@@ -277,6 +277,8 @@ exposes each tab twice), pick one with `index` (0-based, in the device's order) 
 Espresso, and `onAllNodes(...)[n]` in Compose (`set_text` / `fill_field` take no pick yet). `find_elements` also prints each element's current `value` (never for secure fields,
 and never written to the session report) and, for a whole-screen listing, hides repeated-label static
 text and scroll bars unless `include_noise=true`. A timeout can occur after a device action started: inspect before retrying.
+`set_text` / `fill_field` take `timeout_ms` to wait for their field to appear visible and enabled; see
+[verification](verification.md) for their failure codes and the `stage_ms` timings.
 
 #### Selector constraints
 

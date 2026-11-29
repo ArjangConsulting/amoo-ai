@@ -315,7 +315,8 @@ extension DriverToolExecutor {
                 value: value,
                 driver: driver,
                 appID: queryScopeAppID(arguments: arguments, driver: driver),
-                pick: ElementPick.parse(arguments)
+                pick: ElementPick.parse(arguments),
+                timeoutMS: arguments["timeout_ms"].flatMap(Int.init)
             )
 
         // Navigation
@@ -345,9 +346,12 @@ extension DriverToolExecutor {
                 checks.effect = .off
             }
             let request = TapRequest(selector: selector, pick: pick, checks: checks, arguments: arguments, appID: appID)
+            let clock = ContinuousClock()
+            let began = clock.now
             let prepared = try await beforeGesture {
                 try await preparedTap(request, driver: driver)
             }
+            let resolved = clock.now
             let settled: ElementInfo
             let preflight: TapPreflight
             let foregroundBefore: String?
@@ -377,7 +381,8 @@ extension DriverToolExecutor {
             } else {
                 try await driver.tapElement(selector, appID: appID)
             }
-            return try await tapElementResult(
+            let tapped = clock.now
+            let outcome = try await tapElementResult(
                 TapOutcomeContext(
                     matched: settled,
                     foregroundBefore: foregroundBefore,
@@ -393,6 +398,11 @@ extension DriverToolExecutor {
                 ),
                 driver: driver
             )
+            return Self.addingStages(outcome, [
+                "resolve": began.duration(to: resolved),
+                "gesture": resolved.duration(to: tapped),
+                "checks": tapped.duration(to: clock.now)
+            ])
 
         // Queries
         case "find_elements":
@@ -632,7 +642,8 @@ extension DriverToolExecutor {
                 value: value,
                 driver: driver,
                 appID: queryScopeAppID(arguments: arguments, driver: driver),
-                pick: ElementPick.parse(arguments)
+                pick: ElementPick.parse(arguments),
+                timeoutMS: arguments["timeout_ms"].flatMap(Int.init)
             )
 
         case "assert_visible":

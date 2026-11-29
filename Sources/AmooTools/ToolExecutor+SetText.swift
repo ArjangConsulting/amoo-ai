@@ -1,5 +1,11 @@
 import AmooCore
+import AmooLogging
 import Foundation
+
+private let logger = AmooLogger.forType(TextInputResolution.self)
+
+/// Logging category for resolving the field `set_text` / `fill_field` writes to.
+private enum TextInputResolution {}
 
 /// `set_text` / `fill_field`: resolving the one text input, writing to it and confirming the value.
 extension DriverToolExecutor {
@@ -8,23 +14,28 @@ extension DriverToolExecutor {
         value: String,
         driver: any PlatformDriver,
         appID: String? = nil,
-        pick: ElementPick? = nil
+        pick: ElementPick? = nil,
+        timeoutMS: Int? = nil
     ) async throws -> ToolResult {
-        let (resolved, siblings) = try await resolveTextInput(
-            selector: selector, driver: driver, appID: appID, pick: pick
-        )
-        guard let matched = resolved else {
-            return .error("set_text failed: no text field matched the selector")
-        }
-        guard matched.isVisible, matched.isEnabled else {
-            return .error("set_text failed: matched field is not visible and enabled")
+        let matched: ElementInfo
+        let siblings: [ElementInfo]
+        do {
+            (matched, siblings) = try await beforeGesture {
+                try await resolvedTextInput(
+                    selector: selector, driver: driver, appID: appID, pick: pick, timeoutMS: timeoutMS
+                )
+            }
+        } catch let refusal as ToolExecutionError where refusal.code != "deadline_exceeded" {
+            // Returned, not thrown, so a dialog in front can still be answered and the call retried.
+            return refusal.notDispatched.result
         }
         let credential = CredentialDispatch.fieldClass
         if credential == .secret, !matched.isSecureTextEntry {
             return ToolExecutionError(
                 code: "credential_field_not_secure",
                 message: "set_text refused: a secret credential only fills a secure text field, and "
-                    + "[\(matched.id)] \(matched.label) is not one. Target the password field instead."
+                    + "[\(matched.id)] \(matched.label) is not one. Target the password field instead.",
+                extra: ["dispatch_status": .string("not_dispatched")]
             ).result
         }
         let stableSelector = Self.writeSelector(for: matched, siblings: siblings, parent: selector.parentSelector)
@@ -89,8 +100,15 @@ extension DriverToolExecutor {
                 return "cancelled"
             }
             try Task.checkCancellation()
-            let updated = try await OperationDeadline.read(until: deadline) {
-                try await self.resolveTextInput(selector: reread, driver: driver, appID: appID, pick: nil).0
+            let updated: ElementInfo?
+            do {
+                updated = try await OperationDeadline.read(until: deadline) {
+                    try await self.resolveTextInput(selector: reread, driver: driver, appID: appID, pick: nil).0
+                }
+            } catch where Self.isTransientCapture(error) && ContinuousClock.now < deadline {
+                logger.debug("Retrying the written-value read after a transient capture", context: "feature=set_text")
+                _ = await Self.pauseAfterTransientCapture(error, deadline: deadline)
+                continue
             }
             if updated?.value == value {
                 mode = "exact"
@@ -145,6 +163,76 @@ extension DriverToolExecutor {
             id: matched.id,
             label: sharedID && !matched.label.isEmpty ? matched.label : nil,
             parentSelector: parent
+        )
+    }
+
+    /// The visible, enabled text input `set_text` / `fill_field` writes to, and every element the
+    /// selector matched, or the error that refuses the write. Every step only reads.
+    ///
+    /// A read that failed because of the moment it ran (Android's "Accessibility hierarchy changed
+    /// during capture", or a capture past the companion's walk limit on either platform) is retried
+    /// until the call's deadline (`timeout_ms`, else 5 seconds), as `tap_element` does. With
+    /// `timeout_ms`, a field that is not there, hidden or disabled yet is also polled for until that
+    /// deadline; without it, one look decides.
+    func resolvedTextInput(
+        selector: ElementSelector,
+        driver: any PlatformDriver,
+        appID: String?,
+        pick: ElementPick?,
+        timeoutMS: Int?
+    ) async throws -> (ElementInfo, [ElementInfo]) {
+        let deadline = ContinuousClock.now + .milliseconds(max(1, timeoutMS ?? 5000))
+        var attempt = 0
+        while true {
+            try Task.checkCancellation()
+            attempt += 1
+            let read: (ElementInfo?, [ElementInfo])
+            do {
+                // Without timeout_ms a read keeps only the device's own RPC bound, as it always had.
+                read = try await timeoutMS == nil
+                    ? resolveTextInput(selector: selector, driver: driver, appID: appID, pick: pick)
+                    : OperationDeadline.read(until: firstReadDeadline(deadline)) {
+                        try await self.resolveTextInput(selector: selector, driver: driver, appID: appID, pick: pick)
+                    }
+                noteReadCompleted()
+            } catch where Self.isTransientCapture(error) && ContinuousClock.now < deadline {
+                logger.debug("Retrying text field resolution after a transient capture", context: "attempt=\(attempt)")
+                _ = await Self.pauseAfterTransientCapture(error, deadline: deadline)
+                try Task.checkCancellation()
+                // No read can complete past the deadline, so the race is what to report.
+                guard ContinuousClock.now < deadline else {
+                    logger.error(
+                        "Text field resolution kept racing a changing tree until its deadline",
+                        error: error,
+                        context: "feature=set_text action=resolve attempts=\(attempt)"
+                    )
+                    throw error
+                }
+                continue
+            }
+            if let matched = read.0, matched.isVisible, matched.isEnabled {
+                return (matched, read.1)
+            }
+            guard timeoutMS != nil, ContinuousClock.now + .milliseconds(200) < deadline else {
+                throw Self.textInputRefusal(read.0)
+            }
+            try await Task.sleep(for: .milliseconds(200))
+        }
+    }
+
+    /// Why no write was sent: nothing matched, or the match was hidden or disabled.
+    private static func textInputRefusal(_ matched: ElementInfo?) -> ToolExecutionError {
+        guard matched != nil else {
+            return ToolExecutionError(
+                code: "element_not_found",
+                message: "set_text failed: no text field matched the selector",
+                extra: ["dispatch_status": .string("not_dispatched"), "failure_kind": .string("selector_miss")]
+            )
+        }
+        return ToolExecutionError(
+            code: "element_not_actionable",
+            message: "set_text failed: matched field is not visible and enabled",
+            extra: ["dispatch_status": .string("not_dispatched")]
         )
     }
 

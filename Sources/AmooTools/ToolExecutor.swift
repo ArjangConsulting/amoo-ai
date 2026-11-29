@@ -126,8 +126,8 @@ public actor DriverToolExecutor: ToolExecutor {
         var result: ToolResult
         var executionTool = toolName
         var executionArguments = arguments
-        var dispatchStarted = false
         var credentialClass: CredentialField.Class?
+        var marks = StageMarks(start: start)
         do {
             try Task.checkCancellation()
             _ = try ToolRequest(name: toolName, arguments: arguments)
@@ -136,12 +136,13 @@ public actor DriverToolExecutor: ToolExecutor {
             (callArguments, credentialClass) = try await preparedArguments(toolName: toolName, arguments: arguments)
             (executionTool, executionArguments) = try await canonicalGesture(tool: toolName, arguments: callArguments)
             executionArguments = try await normalizedCoordinates(tool: executionTool, arguments: executionArguments)
-            dispatchStarted = true
+            marks.dispatch = clock.now
             let dispatchTool = executionTool
             let dispatchArguments = executionArguments
             result = try await CredentialDispatch.$fieldClass.withValue(credentialClass) {
                 try await self.dispatch(toolName: dispatchTool, arguments: dispatchArguments)
             }
+            marks.dispatched = clock.now
             result = try await retryingPastSystemDialog(
                 result, tool: dispatchTool, arguments: dispatchArguments, credentialClass: credentialClass
             )
@@ -151,19 +152,17 @@ public actor DriverToolExecutor: ToolExecutor {
         } catch is OperationDeadline.DeadlineExceeded {
             result = executionFailureDiagnostics(
                 ToolExecutionError(code: "deadline_exceeded", message: "Operation exceeded its time budget.").result,
-                tool: executionTool, started: start, dispatchStarted: dispatchStarted
+                tool: executionTool, started: start, dispatchStarted: marks.dispatch != nil
             )
         } catch is CancellationError {
             result = ToolExecutionError(code: "cancelled", message: "Operation cancelled.").result
         } catch {
             let failure = await failureResult(toolName: toolName, error: error, arguments: arguments)
             result = executionFailureDiagnostics(
-                failure, tool: executionTool, started: start, dispatchStarted: dispatchStarted
+                failure, tool: executionTool, started: start, dispatchStarted: marks.dispatch != nil
             )
         }
-        result = await diagnoseConnectivityFailure(result, arguments: executionArguments)
-        result = await diagnoseSelectorMiss(result, tool: executionTool, arguments: executionArguments)
-        result = await diagnoseBlockingDialog(result, tool: executionTool, arguments: executionArguments)
+        result = await diagnosingFailure(result, tool: executionTool, arguments: executionArguments, marks: marks)
         result = outcomeFields(result, tool: executionTool)
         if !credentialRedactor.isEmpty {
             result = result.redacted(using: credentialRedactor)

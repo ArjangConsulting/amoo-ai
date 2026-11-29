@@ -3,6 +3,14 @@ import Foundation
 
 /// Shared additions to the public tool contract; used by discovery and request validation.
 enum ToolContracts {
+    /// Where a step's time went; `timeout_ms` bounds only the selector look.
+    static let stageTimingsField = ToolInputProperty(
+        type: "object",
+        description: "Milliseconds per stage: prepare, run (tap_element: resolve, gesture, checks),"
+            + " system_dialog (looking for and answering one after a failure), diagnostics, and total;"
+            + " omitted on a compact success"
+    )
+
     // Catalog enrichment is a linear mapping of tool-specific schema fields.
     // swiftlint:disable:next cyclomatic_complexity function_body_length
     static func enrich(_ definition: ToolDefinition) -> ToolDefinition {
@@ -47,6 +55,14 @@ enum ToolContracts {
         if ["tap_element", "find_elements"].contains(definition.name) {
             definition.properties["timeout_ms"] = .init(
                 type: "integer", description: "Selector observation budget in milliseconds; default 5000"
+            )
+        }
+        if ["set_text", "fill_field"].contains(definition.name) {
+            definition.properties["timeout_ms"] = .init(
+                type: "integer",
+                description: "Field lookup budget in milliseconds: waits this long for the field to appear"
+                    + " visible and enabled. Without it one look decides, and only a capture that raced a"
+                    + " changing tree is retried, for up to 5000"
             )
         }
         if let schema = definition.outputSchema {
@@ -126,6 +142,7 @@ enum ToolContracts {
                     description: "Installation, fresh-process launch and readiness"
                 )
             case "tap_element":
+                fields["stage_ms"] = Self.stageTimingsField
                 fields["expected_effect_met"] = .init(
                     type: "boolean",
                     description: "With expect_*: whether the expected element appeared (or went) in time;"
@@ -150,6 +167,7 @@ enum ToolContracts {
                 fields["screen_token"] = .init(type: "string", description: "Identity of the observed hierarchy")
             case "set_text", "fill_field":
                 fields["verification_mode"] = .init(type: "string", description: "exact, masked_change, or unverified")
+                fields["stage_ms"] = Self.stageTimingsField
             case "end_session":
                 fields["verification_status"] = .init(type: "string", description: "Derived required-check status")
                 fields["verification"] = .init(type: "object", description: "Per-check outcomes and evidence")

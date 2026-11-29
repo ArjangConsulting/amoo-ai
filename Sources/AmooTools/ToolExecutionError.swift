@@ -7,6 +7,15 @@ struct ToolExecutionError: Error {
     /// Extra structured fields merged into the result alongside `code`/`message`/`retryable`.
     var extra: [String: Value] = [:]
 
+    /// This error, marked as raised before anything reached the device unless it already says otherwise.
+    var notDispatched: Self {
+        var marked = self
+        if marked.extra["dispatch_status"] == nil {
+            marked.extra["dispatch_status"] = .string("not_dispatched")
+        }
+        return marked
+    }
+
     var result: ToolResult {
         var object: [String: Value] = [
             "code": .string(code), "message": .string(message), "retryable": .bool(false)
