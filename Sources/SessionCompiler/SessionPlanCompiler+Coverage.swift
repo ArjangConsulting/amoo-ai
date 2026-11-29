@@ -90,7 +90,8 @@ extension SessionPlanCompiler {
         if [.assertSelected, .assertChecked, .assertStateDescription]
             .contains(translated.studioTool) || (isAssertion && exactConstraintCount(action.arguments) > 1) {
             let properties: [StudioTool: String] = [
-                .assertSelected: "selected", .assertChecked: "checked", .assertStateDescription: "state_description"
+                .assertSelected: "selected", .assertChecked: "checked", .assertStateDescription: "state_description",
+                .assertEnabled: "enabled"
             ]
             let property = properties[translated.studioTool] ?? "value"
             let expected = translated.studioArguments["expected"] ?? translated.studioArguments["value"]

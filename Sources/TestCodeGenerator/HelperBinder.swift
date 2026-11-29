@@ -68,6 +68,11 @@ public enum HelperBinder {
     ) -> String? {
         let verbs = keywords(for: operation.tool)
         guard verbs.isEmpty == false else { return nil }
+        // Its `expected` is a state, which the bare `assert` verb would let a value helper take
+        // (`assertValue(id:, equals: "false")`); only a helper the context names for it may assert it.
+        if operation.tool == StudioTool.assertEnabled.rawValue, operation.arguments["expected"] != nil {
+            return nil
+        }
         let semantic = Set(operation.arguments.keys.filter(semanticArgumentKeys.contains))
 
         let candidates = helpers.filter { helper in

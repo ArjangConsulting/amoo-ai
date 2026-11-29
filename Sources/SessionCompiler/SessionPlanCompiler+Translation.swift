@@ -95,8 +95,19 @@ extension SessionPlanCompiler {
         )
     }
 
-    static func translateAssertEnabled(_ arguments: [String: String]) -> TranslatedAction {
+    /// `expected: false` (a disabled control) is kept as `"false"`; `true` or none is the plain
+    /// enabled assertion, so plans that never asked for a disabled control are unchanged. Anything
+    /// else returns `nil`, so the compiler reports the assertion instead of guessing the state.
+    static func translateAssertEnabled(_ arguments: [String: String]) -> TranslatedAction? {
         var mapped = arguments
+        switch arguments["expected"]?.lowercased() {
+        case nil, "true":
+            mapped["expected"] = nil
+        case "false":
+            mapped["expected"] = "false"
+        default:
+            return nil
+        }
         let usesDescription = mapped["id"] == nil && mapped["label"] == nil && mapped["contains_text"] == nil
         if usesDescription {
             mapped["contains_text"] = mapped["description"]
@@ -212,7 +223,8 @@ extension SessionPlanCompiler {
         case .assertNotVisible:
             return ("Assert element\(selector.map { " '\($0)'" } ?? "") is not visible.", "Element is not visible.")
         case .assertEnabled:
-            return ("Assert element\(selector.map { " '\($0)'" } ?? "") is enabled.", "Element is enabled.")
+            let state = arguments[.expected]?.lowercased() == "false" ? "disabled" : "enabled"
+            return ("Assert element\(selector.map { " '\($0)'" } ?? "") is \(state).", "Element is \(state).")
         case .assertChecked:
             return ("Assert native checked state.", "Checked state matches the explicit expectation.")
         case .assertStateDescription:

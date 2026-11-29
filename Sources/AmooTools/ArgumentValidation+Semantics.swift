@@ -21,9 +21,13 @@ extension ToolRequest {
         if selecting.contains(name) {
             try validateSelector(arguments)
         }
-        if ["assert_checked", "assert_selected"].contains(name), let expected = arguments["expected"],
+        if ["assert_checked", "assert_selected", "assert_enabled"].contains(name), let expected = arguments["expected"],
            !["true", "false"].contains(expected.lowercased()) {
             throw invalidArgument("expected", example: "expected=true")
+        }
+        // A description search skips disabled elements, so it could never find the disabled control.
+        if name == "assert_enabled", arguments["expected"]?.lowercased() == "false", arguments["description"] != nil {
+            throw invalidArgument("description", example: "expected=false needs id, label or contains_text")
         }
         if ["assert_value", "assert_state_description"].contains(name), arguments["credential"] == nil,
            (arguments["expected"] != nil) == (arguments["contains"] != nil) {

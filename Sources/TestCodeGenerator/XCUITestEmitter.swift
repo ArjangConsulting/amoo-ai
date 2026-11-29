@@ -319,13 +319,14 @@ public struct XCUITestEmitter: StudioCodeEmitting {
             )
 
         case .assertEnabled:
+            let assertion = try EnabledAssertion.expectation(operation) ? "XCTAssertTrue" : "XCTAssertFalse"
             let (_, variable, declaration) = try lookup(
                 operation, context: context, localNames: &localNames, lookups: &lookups
             )
             return try """
             \(declaration)
             \(indent)\(waitCall("waitForExistence", variable, operation, context: context))
-            \(indent)XCTAssertTrue(\(variable).isEnabled)
+            \(indent)\(assertion)(\(variable).isEnabled)
             """
 
         case .assertChecked, .assertStateDescription:

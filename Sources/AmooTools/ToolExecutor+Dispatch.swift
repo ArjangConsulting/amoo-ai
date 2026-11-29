@@ -670,10 +670,14 @@ extension DriverToolExecutor {
             guard let selector = try preferredSelector(arguments: arguments, includeDescription: true) else {
                 return .error("An element selector is required")
             }
+            let disabled = arguments["expected"]?.lowercased() == "false"
+            var assertion = arguments
+            // The state is in `kind`; `expected` would read as a value comparison in the failure.
+            assertion["expected"] = nil
             return try await executeElementAssertion(
-                kind: .enabled,
+                kind: disabled ? .disabled : .enabled,
                 selector: selector,
-                arguments: arguments,
+                arguments: assertion,
                 driver: driver
             )
 

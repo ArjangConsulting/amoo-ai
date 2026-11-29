@@ -159,6 +159,9 @@ extension DriverToolExecutor {
         /// never produce one.
         case visible
         case enabled
+        /// On screen and not enabled: `assert_enabled` with `expected: false`. A missing element is
+        /// a mismatch, not a pass, so a control that never appeared cannot satisfy it.
+        case disabled
         case absent
         case value
     }
@@ -220,6 +223,10 @@ extension DriverToolExecutor {
             case .enabled:
                 if let match, match.isVisible, match.isEnabled {
                     return assertionSuccess("Element is visible and enabled", element: match)
+                }
+            case .disabled:
+                if let match, match.isVisible, !match.isEnabled {
+                    return assertionSuccess("Element is visible and disabled", element: match)
                 }
             case .value:
                 if let match, valueMatches(match.value, arguments: arguments) {

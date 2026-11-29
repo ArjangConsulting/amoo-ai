@@ -106,10 +106,14 @@ public enum IntentTools {
                 required: ["passed", "screen_summary"]
             )
         ),
-        assertionDefinition(
+        ToolDefinition(
             name: "assert_enabled",
             title: "Assert Enabled",
-            description: "Assert that a matching element is visible and enabled."
+            description: "Poll until a matching element is visible and enabled, or with expected=false visible"
+                + " and disabled (needs id, label or contains_text). A missing element never satisfies either.",
+            properties: assertionSelectorProperties.merging([
+                "expected": .init(type: "string", description: "true (default) or false")
+            ]) { current, _ in current }
         ),
         assertionDefinition(
             name: "assert_absent",

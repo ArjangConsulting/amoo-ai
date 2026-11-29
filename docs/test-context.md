@@ -85,7 +85,9 @@ command still overrides it.
   // Studio assertion tool -> call template, replacing the generated check. Placeholders:
   // {{element}}, {{timeout}}, {{value}} / {{contains}} (string literals) and, for
   // `assert_selected`, {{selected}} (a Bool literal). A template that drops a recorded expectation
-  // is rejected — `assert_selected` requires {{selected}}.
+  // is rejected — `assert_selected` requires {{selected}}. There is no placeholder for a disabled
+  // control, so an `assert_enabled` with `expected: false` and a binding for it is rejected; name a
+  // helper whose template takes {{expected}} instead.
   "assertionBindings": { "assert_selected": "expectSelected({{element}}, {{selected}})" },
 
   // Android only. The generated Kotlin file's `package`, annotations on its class, and a base-class

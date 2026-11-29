@@ -102,7 +102,7 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
         import android.app.Activity
         import android.content.Intent\(gestureImports)
         \(semanticsImports)import androidx.compose.ui.test.assertIsDisplayed
-        import androidx.compose.ui.test.assertIsEnabled
+        import androidx.compose.ui.test.assertIsEnabled\(EnabledAssertion.composeImport(body: body))
         import androidx.compose.ui.test.assertTextContains
         import androidx.compose.ui.test.assertTextEquals
         import androidx.compose.ui.test.hasContentDescription\(ancestorImport)
@@ -345,7 +345,7 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
             """
         case .assertEnabled:
             let target = try guardedNode(operation)
-            return "\(target.wait)\n\(indent)\(target.node).assertIsEnabled()"
+            return try "\(target.wait)\n\(indent)\(target.node).\(EnabledAssertion.composeAssertion(operation))"
         case .takeScreenshot:
             return "\(indent)// take_screenshot: capture through the Android test runner when needed"
         case .relaunchApplication:

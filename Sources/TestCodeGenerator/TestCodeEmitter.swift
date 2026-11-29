@@ -57,6 +57,30 @@ enum SelectedAssertion {
     }
 }
 
+enum EnabledAssertion {
+    /// Whether `assert_enabled` asserts an enabled control (`true`, also when `expected` is
+    /// omitted, as plans before `expected` existed) or a disabled one (`false`).
+    static func expectation(_ operation: StudioToolOperation) throws -> Bool {
+        guard let raw = operation.arguments["expected"] else { return true }
+        switch raw.lowercased() {
+        case "true": return true
+        case "false": return false
+        default:
+            throw TestCodeGeneratorError.invalidArgument(tool: operation.tool, argument: "expected", value: raw)
+        }
+    }
+
+    /// The Compose assertion for `operation`: `assertIsEnabled()` or `assertIsNotEnabled()`.
+    static func composeAssertion(_ operation: StudioToolOperation) throws -> String {
+        try expectation(operation) ? "assertIsEnabled()" : "assertIsNotEnabled()"
+    }
+
+    /// The extra Compose import a disabled assertion in `body` needs, on its own line; empty otherwise.
+    static func composeImport(body: String) -> String {
+        body.contains(".assertIsNotEnabled()") ? "\nimport androidx.compose.ui.test.assertIsNotEnabled" : ""
+    }
+}
+
 enum TestHelperRendering {
     /// Renders only helpers explicitly chosen by the planner. This prevents a helper with a
     /// plausible name from silently changing a recorded test's behavior.
@@ -70,9 +94,11 @@ enum TestHelperRendering {
             throw TestCodeGeneratorError.unknownTestHelper(helperName)
         }
 
-        // A helper that does not take the expectation cannot tell selected from unselected.
-        if [StudioTool.assertSelected, .assertChecked].map(\.rawValue).contains(operation.tool),
-           !helper.callTemplate.contains("{{expected}}") {
+        // A helper that does not take the expectation cannot tell selected from unselected, or a
+        // disabled control from an enabled one.
+        let statesExpectation = [StudioTool.assertSelected, .assertChecked].map(\.rawValue).contains(operation.tool)
+            || (operation.tool == StudioTool.assertEnabled.rawValue && operation.arguments["expected"] != nil)
+        if statesExpectation, !helper.callTemplate.contains("{{expected}}") {
             throw TestCodeGeneratorError.invalidArgument(
                 tool: operation.tool, argument: "helper", value: "\(helperName) drops the recorded expectation"
             )

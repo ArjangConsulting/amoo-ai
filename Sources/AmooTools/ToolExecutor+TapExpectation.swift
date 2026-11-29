@@ -175,28 +175,57 @@ extension DriverToolExecutor {
         defer { failure.map(onError) }
         return await (try? withSpan("tap.expect") { span in
             span.attributes["amoo.expectation.kind"] = expectation.absent ? "absent" : "present"
-            let timeout = Duration(milliseconds: expectation.timeoutMilliseconds)
-            do {
-                if expectation.absent {
-                    if presentBeforeTap == false {
-                        span.attributes["amoo.expectation.already_satisfied"] = true
-                        return TapExpectationStatus.alreadySatisfied
+            if expectation.absent, presentBeforeTap == false {
+                span.attributes["amoo.expectation.already_satisfied"] = true
+                return TapExpectationStatus.alreadySatisfied
+            }
+            // A wait that raced a tree still changing (Android: "Accessibility hierarchy changed during
+            // capture") is waited again for what is left of the expectation's budget, as a tap's own
+            // read and an assertion's are.
+            let deadline = ContinuousClock.now + .milliseconds(max(1, expectation.timeoutMilliseconds))
+            var races = 0
+            while true {
+                do {
+                    // The first wait gets the whole budget; a retry gets what is left of it.
+                    let remaining = max(.milliseconds(1), ContinuousClock.now.duration(to: deadline))
+                    let timeout = Duration(
+                        milliseconds: races == 0 ? expectation.timeoutMilliseconds : Self.milliseconds(remaining)
+                    )
+                    if expectation.absent {
+                        try await driver.waitForElementToDisappear(expectation.selector, timeout: timeout)
+                    } else {
+                        try await driver.waitForElement(expectation.selector, timeout: timeout)
                     }
-                    try await driver.waitForElementToDisappear(expectation.selector, timeout: timeout)
-                } else {
-                    try await driver.waitForElement(expectation.selector, timeout: timeout)
+                    span.attributes["amoo.expectation.capture_races"] = races
+                    return TapExpectationStatus.met
+                } catch AmooError.timeout {
+                    return TapExpectationStatus.notMet
+                } catch where Self.isTransientCapture(error) && ContinuousClock.now < deadline {
+                    races += 1
+                    expectationLogger.debug(
+                        "Retrying tap expectation after a transient capture",
+                        context: "action=tap.expect absent=\(expectation.absent) races=\(races)"
+                    )
+                    _ = await Self.pauseAfterTransientCapture(error, deadline: deadline)
+                    if Task.isCancelled || ContinuousClock.now >= deadline {
+                        failure = String(describing: error)
+                        span.attributes["amoo.expectation.capture_races"] = races
+                        expectationLogger.error(
+                            "Tap expectation kept racing a changing tree until its deadline",
+                            error: error,
+                            context: "action=tap.expect absent=\(expectation.absent) races=\(races)"
+                        )
+                        return TapExpectationStatus.unverified
+                    }
+                } catch {
+                    failure = String(describing: error)
+                    expectationLogger.error(
+                        "Tap expectation could not be checked",
+                        error: error,
+                        context: "action=tap.expect absent=\(expectation.absent) races=\(races)"
+                    )
+                    return TapExpectationStatus.unverified
                 }
-                return TapExpectationStatus.met
-            } catch AmooError.timeout {
-                return TapExpectationStatus.notMet
-            } catch {
-                failure = String(describing: error)
-                expectationLogger.error(
-                    "Tap expectation could not be checked",
-                    error: error,
-                    context: "action=tap.expect absent=\(expectation.absent)"
-                )
-                return TapExpectationStatus.unverified
             }
         }) ?? .unverified
     }

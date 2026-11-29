@@ -307,6 +307,15 @@ The same constraints reach `report.json`, `plan.json` and every emitter: XCUITes
 `.matching(identifier:)` and `NSPredicate` filters, Espresso uses `allOf(…)` with
 `isDescendantOfA(…)`, and Compose joins matchers with `and` and `hasAnyAncestor(…)`.
 
+#### Asserting enabled or disabled
+
+`assert_enabled` (`expected=true|false`, default `true`, plus the usual selector, `timeout_ms`,
+`parent_id`, `index`/`first`) polls until a visible element is enabled, or with `expected=false`
+disabled (a submit button while a form shows an error). A missing element fails both, and
+`expected=false` needs `id`, `label` or `contains_text`: a `description` search skips disabled
+elements. A recorded `expected=false` becomes `XCTAssertFalse(element.isEnabled)` in XCUITest,
+`check(matches(not(isEnabled())))` in Espresso and `assertIsNotEnabled()` in Compose.
+
 #### Asserting selection
 
 `assert_selected` (`id`/`label`/`contains_text`/`description`, `expected=true|false`, default

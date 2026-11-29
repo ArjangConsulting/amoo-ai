@@ -49,7 +49,8 @@ public struct EspressoEmitter: StudioCodeEmitting {
         .map(\.rawValue).contains($0.tool)
         }
             ? "\nimport androidx.test.espresso.matcher.ViewMatchers.isSelected"
-            + "\nimport androidx.test.espresso.matcher.ViewMatchers.isChecked\nimport org.hamcrest.Matchers.not" : ""
+            + "\nimport androidx.test.espresso.matcher.ViewMatchers.isChecked\nimport org.hamcrest.Matchers.not"
+            : body.contains("not(isEnabled())") ? "\nimport org.hamcrest.Matchers.not" : ""
         let stateDescriptionHelper = operations.contains { $0.tool == StudioTool.assertStateDescription.rawValue }
             ? Self.stateDescriptionMatcher : ""
         let ancestorImport = body.contains("isDescendantOfA(")
@@ -386,10 +387,11 @@ public struct EspressoEmitter: StudioCodeEmitting {
                 """
 
         case .assertEnabled:
+            let state = try EnabledAssertion.expectation(operation) ? "isEnabled()" : "not(isEnabled())"
             let target = try matcher(operation)
             return try """
             \(indent)\(displayedWait(target, for: operation, shared: useTestCommons))
-            \(indent)onView(\(target)).check(matches(isEnabled()))
+            \(indent)onView(\(target)).check(matches(\(state)))
             """
 
         case .takeScreenshot:
