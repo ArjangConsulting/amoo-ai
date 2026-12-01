@@ -120,7 +120,9 @@ public actor DriverToolExecutor: ToolExecutor {
     }
 
     // swiftlint:disable multiline_arguments
-    func executeOrdered(toolName: String, arguments: [String: String]) async -> ToolResult {
+    /// One call, run in order with the device's other calls; ``executeOrdered(toolName:arguments:)``
+    /// wraps it.
+    func executeOrderedCall(toolName: String, arguments: [String: String]) async -> ToolResult {
         let clock = ContinuousClock()
         let start = clock.now
         var result: ToolResult
@@ -128,6 +130,7 @@ public actor DriverToolExecutor: ToolExecutor {
         var executionArguments = arguments
         var credentialClass: CredentialField.Class?
         var marks = StageMarks(start: start)
+        var answeredDialog: BlockingSystemDialog?
         do {
             try Task.checkCancellation()
             _ = try ToolRequest(name: toolName, arguments: arguments)
@@ -139,10 +142,11 @@ public actor DriverToolExecutor: ToolExecutor {
             marks.dispatch = clock.now
             let dispatchTool = executionTool
             let dispatchArguments = executionArguments
-            result = try await CredentialDispatch.$fieldClass.withValue(credentialClass) {
-                try await self.dispatch(toolName: dispatchTool, arguments: dispatchArguments)
-            }
-            marks.dispatched = clock.now
+            result = try await dispatchingPastThrownSystemDialog(
+                tool: dispatchTool, arguments: dispatchArguments, credentialClass: credentialClass,
+                answered: &answeredDialog, failed: &marks.dispatched
+            )
+            marks.dispatched = marks.dispatched ?? clock.now
             result = try await retryingPastSystemDialog(
                 result, tool: dispatchTool, arguments: dispatchArguments, credentialClass: credentialClass
             )
@@ -162,6 +166,9 @@ public actor DriverToolExecutor: ToolExecutor {
                 failure, tool: executionTool, started: start, dispatchStarted: marks.dispatch != nil
             )
         }
+        if let answeredDialog {
+            result = Self.notingAnsweredDialog(result, answeredDialog)
+        }
         result = await diagnosingFailure(result, tool: executionTool, arguments: executionArguments, marks: marks)
         result = outcomeFields(result, tool: executionTool)
         if !credentialRedactor.isEmpty {
@@ -176,31 +183,6 @@ public actor DriverToolExecutor: ToolExecutor {
     }
 
     // swiftlint:enable multiline_arguments
-
-    /// A supplied session ID must resolve to an active session; omission alone uses the default.
-    func resolveDriver(arguments: [String: String]) async throws -> any PlatformDriver {
-        guard let sessionID = arguments["session_id"] else { return defaultDriver }
-        guard let manager = sessionManager, let session = await manager.session(sessionID) else {
-            throw ToolExecutionError(
-                code: "session_not_found",
-                message: "Session not found in this MCP server process. Live session IDs cannot attach across"
-                    + " server processes or agent contexts using separate servers. Continue in the owning context,"
-                    + " or call start_session here on an available device; release the owner's session first"
-                    + " if reusing its device. Never drop session_id to bypass this error."
-            )
-        }
-        guard await session.isActive else {
-            let idle = await manager.wasEndedForInactivity(sessionID)
-            throw ToolExecutionError(
-                code: "session_closed",
-                message: idle
-                    ? "Session was ended after its idle limit to release the device (AMOO_SESSION_IDLE_MINUTES)."
-                    + " Its recording is saved. Call start_session again; the companion stays warm."
-                    : "Session is closed. Start a new session."
-            )
-        }
-        return session.driver
-    }
 
     /// amoo's own session / codegen lifecycle tools. A call to one is not an application test step,
     /// so it must never enter a session's recorded action history — otherwise `compile_session_to_plan`
@@ -480,5 +462,39 @@ extension DriverToolExecutor {
             + " query (find_elements with id or parent_id, not an unfiltered one), relaunch the app to"
             + " reset a stuck snapshot, or raise the deadline by starting the MCP server with"
             + " AMOO_RPC_TIMEOUT_SECONDS=<seconds> (1-600)."
+    }
+}
+
+extension DriverToolExecutor {
+    /// Runs one call with its own record of the system dialog presses it makes.
+    func executeOrdered(toolName: String, arguments: [String: String]) async -> ToolResult {
+        await SystemDialogPresses.$current.withValue(SystemDialogPresses()) {
+            await executeOrderedCall(toolName: toolName, arguments: arguments)
+        }
+    }
+
+    /// A supplied session ID must resolve to an active session; omission alone uses the default.
+    func resolveDriver(arguments: [String: String]) async throws -> any PlatformDriver {
+        guard let sessionID = arguments["session_id"] else { return defaultDriver }
+        guard let manager = sessionManager, let session = await manager.session(sessionID) else {
+            throw ToolExecutionError(
+                code: "session_not_found",
+                message: "Session not found in this MCP server process. Live session IDs cannot attach across"
+                    + " server processes or agent contexts using separate servers. Continue in the owning context,"
+                    + " or call start_session here on an available device; release the owner's session first"
+                    + " if reusing its device. Never drop session_id to bypass this error."
+            )
+        }
+        guard await session.isActive else {
+            let idle = await manager.wasEndedForInactivity(sessionID)
+            throw ToolExecutionError(
+                code: "session_closed",
+                message: idle
+                    ? "Session was ended after its idle limit to release the device (AMOO_SESSION_IDLE_MINUTES)."
+                    + " Its recording is saved. Call start_session again; the companion stays warm."
+                    : "Session is closed. Start a new session."
+            )
+        }
+        return session.driver
     }
 }

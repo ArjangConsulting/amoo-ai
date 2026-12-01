@@ -1,6 +1,7 @@
 import AmooCore
 import AmooLogging
 import StudioProtocol
+import Synchronization
 
 private let logger = AmooLogger.forType(BlockingSystemDialog.self)
 
@@ -106,6 +107,28 @@ struct BlockingSystemDialog: Equatable {
     }
 }
 
+/// The harmless buttons `dismiss_system_dialogs` pressed during one tool call, so a failure says
+/// amoo pressed one only after it did.
+final class SystemDialogPresses: Sendable {
+    @TaskLocal static var current: SystemDialogPresses?
+
+    private let presses = Mutex<(sent: [String], failed: [String])>(([], []))
+
+    /// Buttons pressed.
+    var pressed: [String] {
+        presses.withLock { $0.sent }
+    }
+
+    /// Buttons whose press could not be sent.
+    var failed: [String] {
+        presses.withLock { $0.failed }
+    }
+
+    func record(_ label: String, sent: Bool) {
+        presses.withLock { sent ? $0.sent.append(label) : $0.failed.append(label) }
+    }
+}
+
 extension DriverToolExecutor {
     /// The system dialog in front when `frontmost` is Android's own package, read with one query.
     func blockingSystemDialog(frontmost: String?, driver: any PlatformDriver) async -> BlockingSystemDialog? {
@@ -162,15 +185,70 @@ extension DriverToolExecutor {
         // different test. Its own expectation answers the prompt and looks again instead.
         guard result.isError, Self.dialogSensitiveTools.union(["device_launch_app"]).contains(tool),
               result.structuredContent?.objectValue?["dispatch_status"] != .string("completed"),
+              result.structuredContent?.objectValue?["dismissed_dialog"] == nil,
               let answered = await dismissSystemDialog(arguments: arguments) else { return result }
-        var retried = try await CredentialDispatch.$fieldClass.withValue(credentialClass) {
+        let retried = try await CredentialDispatch.$fieldClass.withValue(credentialClass) {
             try await self.dispatch(toolName: tool, arguments: arguments)
         }
-        var fields = retried.structuredContent?.objectValue ?? [:]
-        fields["dismissed_dialog"] = answered.value
-        retried.structuredContent = .object(fields)
-        retried.content += "\n(Answered the system dialog \(answered.shortDescription) and retried.)"
-        return retried
+        return Self.notingAnsweredDialog(retried, answered)
+    }
+
+    /// Runs a tool; when it throws a failure that a system dialog in front can cause (a selector miss,
+    /// a gesture the companion could not send), answers the dialog on request and runs the tool once
+    /// more. `answered` names the dialog, so the result of a retry that throws again still says so;
+    /// `failed` is when the first run threw, for `stage_ms`.
+    func dispatchingPastThrownSystemDialog(
+        tool: String,
+        arguments: [String: String],
+        credentialClass: CredentialField.Class?,
+        answered: inout BlockingSystemDialog?,
+        failed: inout ContinuousClock.Instant?
+    ) async throws -> ToolResult {
+        do {
+            return try await CredentialDispatch.$fieldClass.withValue(credentialClass) {
+                try await self.dispatch(toolName: tool, arguments: arguments)
+            }
+        } catch {
+            guard Self.dialogSensitiveTools.contains(tool), Self.mayBeBehindSystemDialog(error) else { throw error }
+            failed = .now
+            logger.debug("A thrown failure may be a system dialog in front", context: "tool=\(tool)")
+            guard let dialog = await dismissSystemDialog(arguments: arguments) else { throw error }
+            answered = dialog
+            logger.info("Retrying a thrown failure after answering a system dialog", context: "tool=\(tool)")
+            var retried = try await CredentialDispatch.$fieldClass.withValue(credentialClass) {
+                try await self.dispatch(toolName: tool, arguments: arguments)
+            }
+            retried = Self.notingAnsweredDialog(retried, dialog)
+            answered = nil
+            return retried
+        }
+    }
+
+    /// Whether `error` can come from a system dialog covering the app: a selector that matched
+    /// nothing, or a gesture the companion reported as not sent. A gesture known to have landed, a
+    /// device or channel failure, a spent time budget or a cancellation never is.
+    static func mayBeBehindSystemDialog(_ error: any Error) -> Bool {
+        switch error {
+        case let error as ToolExecutionError:
+            ["element_not_found", "element_not_actionable"].contains(error.code)
+                && error.extra["dispatch_status"] == .string("not_dispatched")
+        case is GestureNotSent:
+            true
+        case AmooError.commandFailed:
+            true
+        default:
+            false
+        }
+    }
+
+    /// `result` with the answered dialog in `dismissed_dialog` and its note.
+    static func notingAnsweredDialog(_ result: ToolResult, _ dialog: BlockingSystemDialog) -> ToolResult {
+        var noted = result
+        var fields = noted.structuredContent?.objectValue ?? [:]
+        fields["dismissed_dialog"] = dialog.value
+        noted.structuredContent = .object(fields)
+        noted.content += "\n(Answered the system dialog \(dialog.shortDescription) and retried.)"
+        return noted
     }
 
     /// The platform from the session or the executor's configuration, asking the device only when
@@ -208,7 +286,12 @@ extension DriverToolExecutor {
         logger.info("Failed step met a system dialog", context: "tool=\(tool)")
         fields["blocking_dialog"] = dialog.value
         var result = original
-        result.content += await blockingDialogHint(dialog, arguments: arguments, driver: driver)
+        result.content += await blockingDialogHint(
+            dialog,
+            arguments: arguments,
+            dispatchCompleted: fields["dispatch_status"] == .string("completed"),
+            driver: driver
+        )
         result.structuredContent = .object(fields)
         return result
     }
@@ -217,6 +300,7 @@ extension DriverToolExecutor {
     private func blockingDialogHint(
         _ dialog: BlockingSystemDialog,
         arguments: [String: String],
+        dispatchCompleted: Bool,
         driver: any PlatformDriver
     ) async -> String {
         guard dialog.isSystemPrompt else {
@@ -240,8 +324,22 @@ extension DriverToolExecutor {
             return front + " dismiss_system_dialogs is on, but its title names the target app, so amoo"
                 + " leaves it as a finding."
         }
-        return front + " dismiss_system_dialogs is on, but it was still in front after amoo pressed"
-            + " \(button.label). Answer it with tap_element after a wait_for idle=true."
+        let presses = SystemDialogPresses.current
+        if presses?.pressed.contains(button.label) == true {
+            return front + " dismiss_system_dialogs is on, but it was still in front after amoo pressed"
+                + " \(button.label). Answer it with tap_element after a wait_for idle=true."
+        }
+        // Nothing was pressed: the press failed to send, the step's gesture had already been sent
+        // (never repeated), or the dialog came up after amoo looked for one.
+        let why = if presses?.failed.contains(button.label) == true {
+            "its press could not be sent"
+        } else if dispatchCompleted {
+            "the step's gesture had already been sent, and amoo never sends one twice"
+        } else {
+            "it was not in front when amoo looked for it after the failure"
+        }
+        return front + " dismiss_system_dialogs is on, but amoo did not press \(button.label): \(why)."
+            + " Answer it with tap_element, then retry."
     }
 
     /// With `dismiss_system_dialogs=true`, presses the harmless button of a system dialog in front of the
@@ -269,8 +367,10 @@ extension DriverToolExecutor {
                 try await driver.tap(at: point)
             } catch {
                 logger.error("Could not answer a system dialog", error: error, context: "button=\(button.label)")
+                SystemDialogPresses.current?.record(button.label, sent: false)
                 return nil
             }
+            SystemDialogPresses.current?.record(button.label, sent: true)
             if await systemDialogClosed(dialog, driver: driver, arguments: arguments) {
                 logger.info("Answered a system dialog", context: "button=\(button.label) attempt=\(attempt)")
                 return dialog

@@ -249,6 +249,20 @@ extension DriverToolExecutor {
     /// Swipes from the centre of the match `pick` names, for elements the device cannot tell apart by
     /// selector alone (the companion refuses an ambiguous `element_id`). The step is recorded with its
     /// `element_id` and pick, so generated code scopes the gesture to the same match.
+    /// `swipe_in_direction`'s element matched nothing, so nothing was swiped.
+    static let swipeSelectorMiss = ToolExecutionError(
+        code: "element_not_found",
+        message: "swipe_in_direction failed: no element matched the selector",
+        extra: ["dispatch_status": .string("not_dispatched"), "failure_kind": .string("selector_miss")]
+    )
+
+    /// The iOS companion's answer to a swipe whose element it could not find; it sends nothing then.
+    /// The Android companion swipes the screen's centre instead, so it never reports one.
+    static func isSwipeSelectorMiss(_ error: AmooError) -> Bool {
+        guard case let .commandFailed(command, output) = error else { return false }
+        return command == "swipeInDirection" && output == "Element not found for swipe"
+    }
+
     func swipePickedElement(
         _ selector: ElementSelector,
         pick: ElementPick,
@@ -257,10 +271,14 @@ extension DriverToolExecutor {
         appID: String?
     ) async throws -> ToolResult {
         let (direction, distance, duration) = (gesture.direction, gesture.distance, gesture.durationMilliseconds)
-        guard let matched = try await resolveElement(selector: selector, driver: driver, appID: appID, pick: pick),
-              let start = matched.hitPoint ?? matched.frame?.centre
-        else {
-            return .error("swipe_in_direction failed: no element matched, or it reports no position to swipe from")
+        guard let matched = try await resolveElement(selector: selector, driver: driver, appID: appID, pick: pick)
+        else { throw Self.swipeSelectorMiss }
+        guard let start = matched.hitPoint ?? matched.frame?.centre else {
+            return ToolResult(
+                content: "swipe_in_direction failed: the matched element reports no position to swipe from",
+                isError: true,
+                structuredContent: .object(["dispatch_status": .string("not_dispatched")])
+            )
         }
         let (dx, dy): (Double, Double) = switch direction {
         case .up: (0, -distance)

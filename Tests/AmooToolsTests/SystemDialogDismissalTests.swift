@@ -127,6 +127,88 @@ final class SystemDialogDismissalTests: XCTestCase {
         XCTAssertFalse(result.content.contains("pass dismiss_system_dialogs=true"), result.content)
     }
 
+    /// A selector miss throws before anything is sent; behind a sheet it is answered and the tap runs.
+    func testATapWhoseSelectorMissesBehindASheetAnswersItAndTaps() async {
+        let driver = DialogDriver(platform: .ios, dialog: .savePassword)
+        let result = await DriverToolExecutor(driver: driver).execute(
+            toolName: "tap_element",
+            arguments: ["id": "account.sign_out", "timeout_ms": "200", "dismiss_system_dialogs": "true"]
+        )
+        XCTAssertFalse(result.isError, result.content)
+        let taps = await driver.taps
+        XCTAssertEqual(taps, ["Not Now", "Sign out"])
+        let fields = result.structuredContent?.objectValue
+        XCTAssertNotNil(fields?["dismissed_dialog"])
+        XCTAssertNotNil(fields?["stage_ms"]?.objectValue?["system_dialog"], "\(fields ?? [:])")
+    }
+
+    func testAThrownSelectorMissIsNotAnsweredWithoutTheSwitch() async {
+        let driver = DialogDriver(platform: .ios, dialog: .savePassword)
+        let result = await DriverToolExecutor(driver: driver).execute(
+            toolName: "tap_element", arguments: ["id": "account.sign_out", "timeout_ms": "200"]
+        )
+        XCTAssertTrue(result.isError)
+        XCTAssertEqual(result.structuredContent?.objectValue?["dispatch_status"], .string("not_dispatched"))
+        XCTAssertTrue(result.content.contains("pass dismiss_system_dialogs=true"), result.content)
+        let taps = await driver.taps
+        XCTAssertTrue(taps.isEmpty)
+    }
+
+    /// The companion throws `commandFailed` for a swipe it could not send while a sheet holds the front.
+    func testASwipeTheCompanionCouldNotSendBehindASheetIsAnsweredAndRetried() async {
+        let driver = DialogDriver(platform: .ios, dialog: .savePassword)
+        let result = await DriverToolExecutor(driver: driver).execute(
+            toolName: "swipe_in_direction",
+            arguments: ["direction": "up", "dismiss_system_dialogs": "true"]
+        )
+        XCTAssertFalse(result.isError, result.content)
+        let (taps, swipes) = await (driver.taps, driver.swipes)
+        XCTAssertEqual(taps, ["Not Now"])
+        XCTAssertEqual(swipes, 1)
+        XCTAssertNotNil(result.structuredContent?.objectValue?["dismissed_dialog"])
+    }
+
+    func testASwipeWhoseElementIsNeverFoundIsNotDispatchedAndTimed() async {
+        let driver = DialogDriver(platform: .ios, dialog: nil)
+        let result = await DriverToolExecutor(driver: driver).execute(
+            toolName: "swipe_in_direction",
+            arguments: ["direction": "left", "element_id": "row.missing"]
+        )
+        XCTAssertTrue(result.isError)
+        let fields = result.structuredContent?.objectValue
+        XCTAssertEqual(fields?["dispatch_status"], .string("not_dispatched"), result.content)
+        XCTAssertEqual(fields?["failure_kind"], .string("selector_miss"))
+        XCTAssertNotEqual(fields?["last_successful_stage"], .string("host_dispatch_started"))
+        XCTAssertNotNil(fields?["stage_ms"]?.objectValue?["total"], "\(fields ?? [:])")
+        let swipes = await driver.swipes
+        XCTAssertEqual(swipes, 0)
+    }
+
+    func testASwipeReportsStageTimings() async {
+        let driver = DialogDriver(platform: .ios, dialog: nil)
+        let result = await DriverToolExecutor(driver: driver)
+            .execute(toolName: "swipe_in_direction", arguments: ["direction": "up"])
+        XCTAssertFalse(result.isError, result.content)
+        let stages = result.structuredContent?.objectValue?["stage_ms"]?.objectValue
+        XCTAssertNotNil(stages?["run"])
+        XCTAssertNotNil(stages?["total"])
+    }
+
+    /// "pressed" only after a press was sent: a press that failed to send says so instead.
+    func testTheHintSaysPressedOnlyAfterAPressWasSent() async {
+        let driver = DialogDriver(platform: .ios, dialog: .savePassword, pressesFail: true)
+        let result = await DriverToolExecutor(driver: driver).execute(
+            toolName: "assert_visible",
+            arguments: ["id": "account.sign_out", "timeout_ms": "200", "dismiss_system_dialogs": "true"]
+        )
+        XCTAssertTrue(result.isError)
+        XCTAssertFalse(result.content.contains("after amoo pressed"), result.content)
+        XCTAssertTrue(
+            result.content.contains("amoo did not press Not Now: its press could not be sent"),
+            result.content
+        )
+    }
+
     func testOwnershipIgnoresGenericPackageSegments() {
         let dialog = BlockingSystemDialog(title: "Android System isn't responding", actions: [])
         XCTAssertFalse(dialog.belongs(to: "com.exampleapp.android.qa"))
@@ -149,12 +231,38 @@ actor DialogDriver: PlatformDriver {
     /// The sheet shows only in a read of `sheetHost`; the app's tree is the application element alone.
     private let hosted: Bool
     private(set) var hostReads = 0
+    private(set) var swipes = 0
+    /// Every tap fails to send, as one into a window the companion cannot reach does.
+    private let pressesFail: Bool
 
-    init(platform: Platform, dialog: Dialog?, droppedPresses: Int = 0, hosted: Bool = false) {
+    init(
+        platform: Platform,
+        dialog: Dialog?,
+        droppedPresses: Int = 0,
+        hosted: Bool = false,
+        pressesFail: Bool = false
+    ) {
         self.platform = platform
         self.dialog = dialog
         self.droppedPresses = droppedPresses
         self.hosted = hosted
+        self.pressesFail = pressesFail
+    }
+
+    /// Fails while a dialog is up, and reports an element it cannot find as the iOS companion does.
+    func swipe(
+        direction _: Direction,
+        distance _: Double,
+        duration _: Duration,
+        element: ElementSelector?
+    ) async throws {
+        guard dialog == nil else {
+            throw AmooError.commandFailed(command: "swipeInDirection", output: "swipe not sent")
+        }
+        if let element, screen(element).isEmpty {
+            throw AmooError.commandFailed(command: "swipeInDirection", output: "Element not found for swipe")
+        }
+        swipes += 1
     }
 
     func findElements(_ selector: ElementSelector) async throws -> [ElementInfo] {
@@ -215,6 +323,9 @@ actor DialogDriver: PlatformDriver {
     }
 
     func tap(at point: Point) async throws {
+        guard !pressesFail else {
+            throw AmooError.commandFailed(command: "tap", output: "tap not sent")
+        }
         let labels = screen(ElementSelector()).filter { element in
             guard let frame = element.frame, element.type == .button else { return false }
             return (frame.x ... frame.x + frame.width).contains(point.x)

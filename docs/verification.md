@@ -46,14 +46,17 @@ safe) or `unknown` (the gesture may have landed; inspect the screen before retry
 `set_text` / `fill_field` with `timeout_ms` also wait that long for the field to appear; a miss is
 `element_not_found` (`failure_kind: selector_miss`), a hidden or disabled field is
 `element_not_actionable`, and both are `not_dispatched`. A failure after the write began stays
-`unknown`.
+`unknown`. A `swipe_in_direction` whose `element_id` / `element_label` matched nothing is
+`element_not_found` and `not_dispatched` too (iOS; the Android companion swipes the screen's centre
+instead).
 
 `timeout_ms` bounds only the selector look. The hittable, effect and expectation checks have their
 own budgets, and a failure is followed by reads that explain it, so a step can take longer. The
-results of `tap_element`, `set_text` and `fill_field` carry `stage_ms`, the milliseconds per
-stage: `prepare`, `run` (for `tap_element`, split into `resolve`, `gesture` and `checks`; `gesture`
-includes the pre-tap read an `expect_*` takes), `system_dialog` (after a failure, looking for a system
-dialog to answer and, when `dismissed_dialog` says one was, running again), `diagnostics` and `total`.
+results of `tap_element`, `set_text`, `fill_field` and `swipe_in_direction` carry `stage_ms`, the
+milliseconds per stage: `prepare`, `run` (for `tap_element`, split into `resolve`, `gesture` and
+`checks`; `gesture` includes the pre-tap read an `expect_*` takes), `system_dialog` (after a failure,
+returned or thrown, looking for a system dialog to answer and, when `dismissed_dialog` says one was,
+running again), `diagnostics` and `total`.
 A `response_mode=compact` success leaves it out.
 
 `amoo device --help` renders tool signatures from the installed tool definitions rather than a

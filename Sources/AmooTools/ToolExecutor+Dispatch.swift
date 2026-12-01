@@ -244,12 +244,16 @@ extension DriverToolExecutor {
                     appID: queryScopeAppID(arguments: arguments, driver: driver)
                 )
             }
-            try await driver.swipe(
-                direction: direction,
-                distance: distance,
-                duration: Duration(milliseconds: ms),
-                element: element
-            )
+            do {
+                try await driver.swipe(
+                    direction: direction,
+                    distance: distance,
+                    duration: Duration(milliseconds: ms),
+                    element: element
+                )
+            } catch let error as AmooError where element != nil && Self.isSwipeSelectorMiss(error) {
+                throw Self.swipeSelectorMiss
+            }
             return .success("Swiped \(dirStr) by \(distance) pts")
 
         case "scroll":
