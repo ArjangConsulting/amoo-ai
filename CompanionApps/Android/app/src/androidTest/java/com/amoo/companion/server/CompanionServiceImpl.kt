@@ -10,6 +10,7 @@ import com.amoo.companion.bridge.ElementSnapshot
 import com.amoo.companion.bridge.UIAutomatorBridge
 import com.amoo.companion.handlers.AccessibilityHandler
 import com.amoo.companion.handlers.GestureHandler
+import com.amoo.companion.handlers.SwipeOutcome
 import com.amoo.companion.handlers.TextHandler
 import com.amoo.companion.handlers.TouchHandler
 import amoo.v1.ActionResponse
@@ -224,16 +225,21 @@ class CompanionServiceImpl(
         val direction = request.direction.coreDirection()
         val distance = if (request.distance > 0) request.distance.toInt() else 300
         val durationMs = if (request.durationMs > 0) request.durationMs else 400
-        val resourceId = if (request.hasSelector())
-            request.selector.id.takeUnless { it.isBlank() } else null
-        val label = if (request.hasSelector())
-            request.selector.label.takeUnless { it.isBlank() }
-                ?: request.selector.containsText.takeUnless { it.isBlank() }
-            else null
-        return actionResponse(
-            gesture.swipeInDirection(direction, distance, durationMs, resourceId, label),
-            "swipeInDirection failed"
+        val selector = request.selector.takeIf { request.hasSelector() }
+        val outcome = gesture.swipeInDirection(
+            direction,
+            distance,
+            durationMs,
+            selector?.id?.takeUnless { it.isBlank() },
+            selector?.label?.takeUnless { it.isBlank() },
+            selector?.containsText?.takeUnless { it.isBlank() }
         )
+        // The host reads this exact message as "nothing was sent", as from the iOS companion.
+        return when (outcome) {
+            SwipeOutcome.SENT -> success("ok")
+            SwipeOutcome.NOT_SENT -> actionResponse(false, "swipeInDirection failed")
+            SwipeOutcome.ELEMENT_NOT_FOUND -> actionResponse(false, "Element not found for swipe")
+        }
     }
 
     override suspend fun typeText(request: TypeTextRequest): ActionResponse {

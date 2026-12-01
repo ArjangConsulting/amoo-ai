@@ -23,6 +23,34 @@ final class DismissKeyboardMethodTests: XCTestCase {
         XCTAssertEqual(result.structuredContent?.objectValue?["postcondition_verified"], .bool(true))
     }
 
+    /// The hide animation can outlast a quick check: a keyboard still up for a second is waited out.
+    func testAKeyboardStillHidingIsWaitedForAndTimed() async {
+        let driver = KeyboardDriver(platform: .ios, visibleReadsAfterAction: 3)
+        let result = await DriverToolExecutor(driver: driver)
+            .execute(toolName: "dismiss_keyboard", arguments: ["method": "return"])
+        XCTAssertFalse(result.isError, result.content)
+        let stages = result.structuredContent?.objectValue?["stage_ms"]?.objectValue
+        for stage in ["find", "gesture", "confirm", "total"] {
+            XCTAssertNotNil(stages?[stage], "\(stage): \(stages ?? [:])")
+        }
+    }
+
+    /// The key was sent, so the failure is `completed` with the postcondition unmet, not `unknown`.
+    func testAKeyboardThatStaysUpWasStillDispatched() async {
+        let driver = KeyboardDriver(platform: .ios, visibleReadsAfterAction: .max)
+        let result = await DriverToolExecutor(driver: driver)
+            .execute(toolName: "dismiss_keyboard", arguments: ["method": "return"])
+        XCTAssertTrue(result.isError)
+        let fields = result.structuredContent?.objectValue
+        XCTAssertEqual(fields?["dispatch_status"], .string("completed"), result.content)
+        XCTAssertEqual(fields?["postcondition_verified"], .bool(false))
+        XCTAssertEqual(fields?["keyboard_visible"], .bool(true))
+        XCTAssertGreaterThan(fields?["keyboard_checks"]?.intValue ?? 0, 3)
+        XCTAssertNotNil(fields?["stage_ms"]?.objectValue?["confirm"])
+        let actions = await driver.actions
+        XCTAssertEqual(actions.count, 1, "no further action")
+    }
+
     func testAndroidUsesBackWithoutAnOptIn() async {
         let driver = KeyboardDriver(platform: .android)
         let result = await DriverToolExecutor(driver: driver).execute(toolName: "dismiss_keyboard", arguments: [:])
@@ -37,9 +65,12 @@ actor KeyboardDriver: PlatformDriver {
     private let platform: Platform
     private var visible = true
     private(set) var actions: [String] = []
+    /// Reads that still show the keyboard after the action, as its hide animation runs.
+    private var visibleReadsAfterAction: Int
 
-    init(platform: Platform) {
+    init(platform: Platform, visibleReadsAfterAction: Int = 0) {
         self.platform = platform
+        self.visibleReadsAfterAction = visibleReadsAfterAction
     }
 
     func deviceInfo() async throws -> DeviceInfo {
@@ -47,7 +78,9 @@ actor KeyboardDriver: PlatformDriver {
     }
 
     func isKeyboardVisible() async throws -> Bool {
-        visible
+        guard !visible, visibleReadsAfterAction > 0 else { return visible }
+        visibleReadsAfterAction -= 1
+        return true
     }
 
     func findElements(_ selector: ElementSelector) async throws -> [ElementInfo] {

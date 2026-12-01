@@ -107,25 +107,41 @@ struct BlockingSystemDialog: Equatable {
     }
 }
 
-/// The harmless buttons `dismiss_system_dialogs` pressed during one tool call, so a failure says
-/// amoo pressed one only after it did.
-final class SystemDialogPresses: Sendable {
-    @TaskLocal static var current: SystemDialogPresses?
+/// What `dismiss_system_dialogs` did during one tool call: the harmless buttons it pressed, so a
+/// failure says amoo pressed one only after it did, and whether it already looked and found no dialog,
+/// so the failure's diagnosis does not read the screen for one again.
+final class SystemDialogActivity: Sendable {
+    @TaskLocal static var current: SystemDialogActivity?
 
-    private let presses = Mutex<(sent: [String], failed: [String])>(([], []))
+    private struct State {
+        var sent: [String] = []
+        var failed: [String] = []
+        var foundNone = false
+    }
+
+    private let state = Mutex(State())
 
     /// Buttons pressed.
     var pressed: [String] {
-        presses.withLock { $0.sent }
+        state.withLock { $0.sent }
     }
 
     /// Buttons whose press could not be sent.
     var failed: [String] {
-        presses.withLock { $0.failed }
+        state.withLock { $0.failed }
+    }
+
+    /// Whether a look for a dialog to answer found none.
+    var foundNone: Bool {
+        state.withLock { $0.foundNone }
     }
 
     func record(_ label: String, sent: Bool) {
-        presses.withLock { sent ? $0.sent.append(label) : $0.failed.append(label) }
+        state.withLock { sent ? $0.sent.append(label) : $0.failed.append(label) }
+    }
+
+    func recordFoundNone() {
+        state.withLock { $0.foundNone = true }
     }
 }
 
@@ -276,8 +292,10 @@ extension DriverToolExecutor {
         var fields = original.structuredContent?.objectValue ?? [:]
         let failed = original.isError || fields["expected_effect_met"] == .bool(false)
         // A device or channel failure is not a dialog in front, and asking the device again only waits.
+        // A look this call already made for a dialog to answer is not repeated.
         guard failed, Self.dialogSensitiveTools.contains(tool), fields["blocking_dialog"] == nil,
               fields["failure_scope"] == nil, fields["code"] != .string("deadline_exceeded"),
+              SystemDialogActivity.current?.foundNone != true,
               let driver = try? await resolveDriver(arguments: arguments),
               let dialog = await Self.withinBudget(milliseconds: 2000, {
                   await self.frontSystemDialog(driver: driver, arguments: arguments)
@@ -324,14 +342,14 @@ extension DriverToolExecutor {
             return front + " dismiss_system_dialogs is on, but its title names the target app, so amoo"
                 + " leaves it as a finding."
         }
-        let presses = SystemDialogPresses.current
-        if presses?.pressed.contains(button.label) == true {
+        let activity = SystemDialogActivity.current
+        if activity?.pressed.contains(button.label) == true {
             return front + " dismiss_system_dialogs is on, but it was still in front after amoo pressed"
                 + " \(button.label). Answer it with tap_element after a wait_for idle=true."
         }
         // Nothing was pressed: the press failed to send, the step's gesture had already been sent
         // (never repeated), or the dialog came up after amoo looked for one.
-        let why = if presses?.failed.contains(button.label) == true {
+        let why = if activity?.failed.contains(button.label) == true {
             "its press could not be sent"
         } else if dispatchCompleted {
             "the step's gesture had already been sent, and amoo never sends one twice"
@@ -346,11 +364,15 @@ extension DriverToolExecutor {
     /// app (never the target app's own "isn't responding"), and returns what it answered.
     func dismissSystemDialog(arguments: [String: String]) async -> BlockingSystemDialog? {
         guard boolArgument(arguments["dismiss_system_dialogs"]) ?? dismissSystemDialogsByDefault,
-              let driver = try? await resolveDriver(arguments: arguments),
-              let dialog = await Self.withinBudget(milliseconds: 2000, {
-                  await self.frontSystemDialog(driver: driver, arguments: arguments)
-              }),
-              dialog.isSystemPrompt,
+              let driver = try? await resolveDriver(arguments: arguments)
+        else { return nil }
+        guard let dialog = await Self.withinBudget(milliseconds: 2000, {
+            await self.frontSystemDialog(driver: driver, arguments: arguments)
+        }) else {
+            SystemDialogActivity.current?.recordFoundNone()
+            return nil
+        }
+        guard dialog.isSystemPrompt,
               let button = dialog.harmlessButton, let point = button.hitPoint ?? button.frame?.centre
         else { return nil }
         var target = arguments["app_id"]
@@ -367,10 +389,10 @@ extension DriverToolExecutor {
                 try await driver.tap(at: point)
             } catch {
                 logger.error("Could not answer a system dialog", error: error, context: "button=\(button.label)")
-                SystemDialogPresses.current?.record(button.label, sent: false)
+                SystemDialogActivity.current?.record(button.label, sent: false)
                 return nil
             }
-            SystemDialogPresses.current?.record(button.label, sent: true)
+            SystemDialogActivity.current?.record(button.label, sent: true)
             if await systemDialogClosed(dialog, driver: driver, arguments: arguments) {
                 logger.info("Answered a system dialog", context: "button=\(button.label) attempt=\(attempt)")
                 return dialog

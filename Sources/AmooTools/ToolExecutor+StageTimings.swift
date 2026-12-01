@@ -20,7 +20,9 @@ extension DriverToolExecutor {
     /// Tools whose result reports `stage_ms`, where a step's time went. `timeout_ms` bounds only the
     /// selector look, so a call can run past it in its checks, a system dialog retry or the reads that
     /// explain a failure; the stages show which.
-    static let stageTimedTools: Set = ["tap_element", "set_text", "fill_field", "swipe_in_direction", "swipe"]
+    static let stageTimedTools: Set = [
+        "tap_element", "set_text", "fill_field", "swipe_in_direction", "swipe", "dismiss_keyboard", "assert_selected"
+    ]
 
     static func milliseconds(_ duration: Swift.Duration) -> Int {
         let components = duration.components

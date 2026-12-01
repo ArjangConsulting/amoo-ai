@@ -352,8 +352,13 @@ extension DriverToolExecutor {
             let request = TapRequest(selector: selector, pick: pick, checks: checks, arguments: arguments, appID: appID)
             let clock = ContinuousClock()
             let began = clock.now
-            let prepared = try await beforeGesture {
-                try await preparedTap(request, driver: driver)
+            let prepared: PreparedTap
+            do {
+                prepared = try await beforeGesture {
+                    try await preparedTap(request, driver: driver)
+                }
+            } catch let error as ToolExecutionError where error.code == "deadline_exceeded" {
+                throw request.log.annotating(error, since: began)
             }
             let resolved = clock.now
             let settled: ElementInfo

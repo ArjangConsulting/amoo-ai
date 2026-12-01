@@ -47,16 +47,27 @@ safe) or `unknown` (the gesture may have landed; inspect the screen before retry
 `element_not_found` (`failure_kind: selector_miss`), a hidden or disabled field is
 `element_not_actionable`, and both are `not_dispatched`. A failure after the write began stays
 `unknown`. A `swipe_in_direction` whose `element_id` / `element_label` matched nothing is
-`element_not_found` and `not_dispatched` too (iOS; the Android companion swipes the screen's centre
-instead).
+`element_not_found` and `not_dispatched` too; it never falls back to swiping the screen's centre.
 
-`timeout_ms` bounds only the selector look. The hittable, effect and expectation checks have their
-own budgets, and a failure is followed by reads that explain it, so a step can take longer. The
-results of `tap_element`, `set_text`, `fill_field` and `swipe_in_direction` carry `stage_ms`, the
-milliseconds per stage: `prepare`, `run` (for `tap_element`, split into `resolve`, `gesture` and
-`checks`; `gesture` includes the pre-tap read an `expect_*` takes), `system_dialog` (after a failure,
-returned or thrown, looking for a system dialog to answer and, when `dismissed_dialog` says one was,
-running again), `diagnostics` and `total`.
+`timeout_ms` bounds only the selector look, including the retries after a raced read. The hittable,
+effect and expectation checks have their own budgets, and a failure is followed by reads that explain
+it, so a step can take longer. The results of `tap_element`, `set_text`, `fill_field`,
+`swipe_in_direction`, `dismiss_keyboard` and `assert_selected` carry `stage_ms`, the milliseconds per
+stage: `prepare`, `run`, `system_dialog` (after a failure, returned or thrown, looking for a system
+dialog to answer and, when `dismissed_dialog` says one was, running again), `diagnostics` and `total`.
+`run` is split further:
+
+- `tap_element`: `resolve`, `gesture` and `checks`; `gesture` includes the pre-tap read an
+  `expect_*` takes. When its deadline cuts the step off before the gesture (`deadline_exceeded`,
+  `not_dispatched`), `stage_ms` keeps `resolve` and adds `read_in_flight`, how long the read the
+  deadline cut off had run, and the result carries `resolve_reads` (reads that completed) and
+  `deadline_stage` (`resolve`, `hittable_check` or `settle`).
+- `set_text` / `fill_field`: `resolve` (finding the field, of which `field_wait` is spent on reads
+  that found no visible, enabled field yet and `capture_retry` on reads that raced a changing tree),
+  `write` and `verify` (reading the value back, up to 3 seconds).
+- `dismiss_keyboard`: `find`, `gesture` and `confirm` (reading the keyboard until it is hidden, up to
+  2 seconds for its hide animation). A keyboard still up after that is a failure with
+  `dispatch_status: completed`, `keyboard_visible: true` and `keyboard_checks`.
 A `response_mode=compact` success leaves it out.
 
 `amoo device --help` renders tool signatures from the installed tool definitions rather than a

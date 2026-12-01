@@ -62,6 +62,22 @@ final class SetTextCaptureRaceTests: XCTestCase {
         XCTAssertEqual(writes, 1)
     }
 
+    /// `run` alone could not say whether a slow fill waited for its field, retried a raced read,
+    /// wrote slowly or waited to confirm the value.
+    func testAFillReportsWhereItsRunWent() async {
+        let driver = FieldDriver(races: 1, appearsAfterReads: 3)
+        let (result, fields) = await run(
+            "fill_field", ["id": "email", "value": "a@example.com", "timeout_ms": "3000"], driver: driver
+        )
+        XCTAssertFalse(result.isError, result.content)
+        let stages = fields["stage_ms"]?.objectValue ?? [:]
+        for stage in ["resolve", "field_wait", "capture_retry", "write", "verify", "run", "total"] {
+            XCTAssertNotNil(stages[stage], "\(stage): \(stages)")
+        }
+        XCTAssertGreaterThan(stages["field_wait"]?.intValue ?? 0, 0, "\(stages)")
+        XCTAssertGreaterThan(stages["capture_retry"]?.intValue ?? 0, 0, "\(stages)")
+    }
+
     func testAHiddenFieldIsNotActionableAndNotDispatched() async {
         let driver = FieldDriver(races: 0, disabled: true)
         let (result, fields) = await run("set_text", ["id": "email", "value": "a@example.com"], driver: driver)

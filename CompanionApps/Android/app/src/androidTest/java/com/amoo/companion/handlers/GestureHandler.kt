@@ -24,13 +24,38 @@ class GestureHandler(private val bridge: UIAutomatorBridge) {
         return bridge.scroll(direction, distance)
     }
 
+    /**
+     * Swipes from the centre of the first element matching [resourceId], [text] and [containsText]
+     * (matched as `find_elements` matches them), or from the screen's centre when none is given.
+     * A selector that matches nothing sends nothing: swiping the screen's centre instead can act
+     * on an unrelated row while reporting success.
+     */
     fun swipeInDirection(
         direction: Direction,
         distance: Int,
         durationMs: Int,
         resourceId: String?,
-        text: String?
-    ): Boolean {
-        return bridge.swipeInDirection(direction, distance, durationMs, resourceId, text)
+        text: String?,
+        containsText: String?
+    ): SwipeOutcome {
+        if (resourceId == null && text == null && containsText == null) {
+            return sent(bridge.swipeInDirection(direction, distance, durationMs))
+        }
+        val target = bridge.findElements(resourceId, text, containsText, labeledOnly = true)
+            .firstOrNull { it.frame.width > 0 && it.frame.height > 0 }
+            ?: return SwipeOutcome.ELEMENT_NOT_FOUND
+        val fromX = target.frame.x + target.frame.width / 2
+        val fromY = target.frame.y + target.frame.height / 2
+        return sent(bridge.swipeInDirection(direction, distance, durationMs, fromX, fromY))
     }
+
+    private fun sent(delivered: Boolean): SwipeOutcome =
+        if (delivered) SwipeOutcome.SENT else SwipeOutcome.NOT_SENT
+}
+
+/** What a directional swipe did. */
+enum class SwipeOutcome {
+    SENT,
+    NOT_SENT,
+    ELEMENT_NOT_FOUND
 }

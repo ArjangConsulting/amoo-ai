@@ -338,35 +338,20 @@ class UIAutomatorBridge {
         )
     }
 
+    /**
+     * Swipes [distance] pixels in [direction], from ([fromX], [fromY]) when given, else from the
+     * screen's centre. Returns whether the gesture was sent.
+     */
     fun swipeInDirection(
         direction: Direction,
         distance: Int,
         durationMs: Int,
-        resourceId: String?,
-        text: String?
+        fromX: Int? = null,
+        fromY: Int? = null
     ): Boolean {
         val steps = (durationMs / 5).coerceAtLeast(1)
-        val (w, h) = device.displayWidth to device.displayHeight
-
-        if (resourceId != null || text != null) {
-            val selector = androidx.test.uiautomator.UiSelector().let { s ->
-                var result = s
-                if (resourceId != null) result = result.resourceId(resourceId)
-                if (text != null) result = result.text(text)
-                result
-            }
-            val obj = device.findObject(selector)
-            if (obj != null && obj.exists()) {
-                val bounds = obj.bounds
-                val cx = bounds.centerX()
-                val cy = bounds.centerY()
-                val (dx, dy) = directionDelta(direction, distance)
-                return device.swipe(cx, cy, cx + dx, cy + dy, steps)
-            }
-        }
-
-        val cx = w / 2
-        val cy = h / 2
+        val cx = fromX ?: (device.displayWidth / 2)
+        val cy = fromY ?: (device.displayHeight / 2)
         val (dx, dy) = directionDelta(direction, distance)
         return device.swipe(cx, cy, cx + dx, cy + dy, steps)
     }

@@ -1,6 +1,7 @@
 import AmooCore
 import AmooLogging
 import ProcessRunner
+import Synchronization
 
 private let logger = AmooLogger.forType(GestureNotSent.self)
 
@@ -32,6 +33,11 @@ extension DriverToolExecutor {
         var checks: TapChecks
         var arguments: [String: String]
         var appID: String?
+        /// When the call began looking: a look retried after a raced read keeps this start, so
+        /// `timeout_ms` bounds the whole look rather than each attempt.
+        var lookStarted = ContinuousClock.now
+        /// What the look was doing, so a step its deadline cut off can say where the time went.
+        var log = TapLookLog()
     }
 
     /// What `tap_element` read before it taps: the settled target, the preflight checks and the app in
@@ -72,13 +78,18 @@ extension DriverToolExecutor {
     /// (`timeout_ms`, else 5 seconds), like an assertion's.
     func preparedTap(_ request: TapRequest, driver: any PlatformDriver) async throws -> PreparedTap {
         let timeout = request.arguments["timeout_ms"].flatMap(Int.init) ?? 5000
-        let deadline = ContinuousClock.now + .milliseconds(max(1, timeout))
+        let deadline = request.lookStarted + .milliseconds(max(1, timeout))
+        var lastRace: (any Error)?
         while true {
             do {
                 return try await preparedTapOnce(request, driver: driver)
             } catch where Self.isTransientCapture(error) && ContinuousClock.now < deadline {
                 logger.debug("Retrying tap preparation after a transient capture: tool=tap_element")
+                lastRace = error
                 _ = await Self.pauseAfterTransientCapture(error, deadline: deadline)
+            } catch let expired as OperationDeadline.DeadlineExceeded {
+                // A retried read cut off by the shared deadline: the race is what kept the look going.
+                throw lastRace ?? expired
             }
         }
     }
@@ -90,7 +101,9 @@ extension DriverToolExecutor {
             pick: pick,
             arguments: request.arguments,
             driver: driver,
-            appID: appID
+            appID: appID,
+            lookStarted: request.lookStarted,
+            log: request.log
         )
         guard let matched = target else {
             throw ToolExecutionError(
@@ -104,6 +117,7 @@ extension DriverToolExecutor {
         }
         // Independent of the preflight hierarchy read, so it overlaps it instead of adding a round trip.
         async let foregroundRead = try? await driver.currentApp().bundleID
+        request.log.enter("hittable_check")
         let preflight = try await tapPreflight(
             matched: matched,
             point: matched.hitPoint ?? matched.frame.map(\.centre),
@@ -114,9 +128,53 @@ extension DriverToolExecutor {
         if let refusal = preflight.refusal {
             return .refused(refusal)
         }
+        request.log.enter("settle")
         let settled = try await settledElement(matched, hierarchy: preflight.hierarchy) {
             try await resolveElement(selector: selector, driver: driver, appID: appID, pick: pick)
         }
         return await .ready(matched: settled, preflight: preflight, foreground: foregroundRead)
+    }
+}
+
+/// The reads `tap_element` made before its gesture, and the stage it was in, so a result cut off by
+/// its deadline reports `resolve_reads`, `deadline_stage` and how long the read in flight had run.
+final class TapLookLog: Sendable {
+    private struct State {
+        var reads = 0
+        var readStarted: ContinuousClock.Instant?
+        var stage = "resolve"
+    }
+
+    private let state = Mutex(State())
+
+    func enter(_ stage: String) {
+        state.withLock { $0.stage = stage }
+    }
+
+    func beginRead() {
+        state.withLock { $0.readStarted = .now }
+    }
+
+    func endRead() {
+        state.withLock {
+            $0.reads += 1
+            $0.readStarted = nil
+        }
+    }
+
+    /// `error` with `resolve` and, when a read was in flight, `read_in_flight` in its `stage_ms`, plus
+    /// `resolve_reads` and `deadline_stage`.
+    func annotating(_ error: ToolExecutionError, since began: ContinuousClock.Instant) -> ToolExecutionError {
+        let snapshot = state.withLock { $0 }
+        let now = ContinuousClock.now
+        var stages: [String: Value] = ["resolve": .int(DriverToolExecutor.milliseconds(began.duration(to: now)))]
+        if let readStarted = snapshot.readStarted {
+            stages["read_in_flight"] = .int(DriverToolExecutor.milliseconds(readStarted.duration(to: now)))
+        }
+        var annotated = error
+        annotated.extra["stage_ms"] = .object(stages)
+        annotated.extra["resolve_reads"] = .int(snapshot.reads)
+        annotated.extra["deadline_stage"] = .string(snapshot.stage)
+        return annotated
     }
 }

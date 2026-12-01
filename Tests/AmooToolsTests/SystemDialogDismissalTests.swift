@@ -209,6 +209,19 @@ final class SystemDialogDismissalTests: XCTestCase {
         )
     }
 
+    /// The dismissal's look for a dialog already found none, so the failure's diagnosis does not look again.
+    func testAMissWithTheSwitchOnLooksForADialogOnce() async {
+        let driver = DialogDriver(platform: .ios, dialog: nil)
+        let result = await DriverToolExecutor(driver: driver).execute(
+            toolName: "tap_element",
+            arguments: ["id": "account.missing", "timeout_ms": "200", "dismiss_system_dialogs": "true"]
+        )
+        XCTAssertTrue(result.isError)
+        XCTAssertEqual(result.structuredContent?.objectValue?["code"], .string("element_not_found"), result.content)
+        let hostReads = await driver.hostReads
+        XCTAssertEqual(hostReads, 1)
+    }
+
     func testOwnershipIgnoresGenericPackageSegments() {
         let dialog = BlockingSystemDialog(title: "Android System isn't responding", actions: [])
         XCTAssertFalse(dialog.belongs(to: "com.exampleapp.android.qa"))
@@ -270,6 +283,9 @@ actor DialogDriver: PlatformDriver {
     }
 
     func findElements(_ selector: ElementSelector, appID: String?) async throws -> [ElementInfo] {
+        if appID == Self.sheetHost {
+            hostReads += 1
+        }
         guard hosted, dialog != nil else { return screen(selector) }
         guard appID == Self.sheetHost else {
             return [
@@ -277,7 +293,6 @@ actor DialogDriver: PlatformDriver {
                 Self.element("", "", .other, Rect(x: 0, y: 0, width: 440, height: 956))
             ].filter { element in selector.id.map { $0 == element.id } ?? true }
         }
-        hostReads += 1
         return screen(selector)
     }
 
