@@ -7,8 +7,7 @@ import com.amoo.companion.bridge.UIAutomatorBridge
 class GestureHandler(private val bridge: UIAutomatorBridge) {
 
     fun swipe(fromX: Int, fromY: Int, toX: Int, toY: Int, durationMs: Int): Boolean {
-        val steps = (durationMs / 5).coerceAtLeast(1)
-        return bridge.swipe(fromX, fromY, toX, toY, steps)
+        return bridge.swipe(fromX, fromY, toX, toY, durationMs)
     }
 
     fun drag(fromX: Int, fromY: Int, toX: Int, toY: Int, durationMs: Int, holdMs: Int): Boolean {

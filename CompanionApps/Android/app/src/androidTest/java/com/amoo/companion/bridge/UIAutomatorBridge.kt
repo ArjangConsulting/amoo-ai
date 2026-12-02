@@ -220,9 +220,25 @@ class UIAutomatorBridge {
 
     // -- Gestures --
 
-    fun swipe(fromX: Int, fromY: Int, toX: Int, toY: Int, steps: Int): Boolean {
-        return device.swipe(fromX, fromY, toX, toY, steps)
-    }
+    /**
+     * Swipes from ([fromX], [fromY]) to ([toX], [toY]) over [durationMs] and lifts at once, so the
+     * release keeps the swipe's speed.
+     *
+     * `UiDevice.swipe` waits for the app's next frame after every 5 ms step, so a 400 ms swipe took
+     * about 2.8 s, longer while the app was busy. The app reads the finger's speed from the events'
+     * times, so the swipe ended too slowly for a velocity threshold: a Compose SwipeToDismissBox
+     * snapped back in every step that ran 3 s or more. The moves now go in at the requested pace
+     * without waiting for each frame, as [drag] does.
+     */
+    fun swipe(fromX: Int, fromY: Int, toX: Int, toY: Int, durationMs: Int): Boolean =
+        injectPath(
+            from = fromX.toFloat() to fromY.toFloat(),
+            to = toX.toFloat() to toY.toFloat(),
+            durationMs = durationMs,
+            holdMs = 0,
+            settleMs = 0,
+            eased = false
+        )
 
     /**
      * A true drag: press at the origin, hold there long enough for the target to enter a
@@ -349,11 +365,10 @@ class UIAutomatorBridge {
         fromX: Int? = null,
         fromY: Int? = null
     ): Boolean {
-        val steps = (durationMs / 5).coerceAtLeast(1)
         val cx = fromX ?: (device.displayWidth / 2)
         val cy = fromY ?: (device.displayHeight / 2)
         val (dx, dy) = directionDelta(direction, distance)
-        return device.swipe(cx, cy, cx + dx, cy + dy, steps)
+        return swipe(cx, cy, cx + dx, cy + dy, durationMs)
     }
 
     private fun directionDelta(direction: Direction, distance: Int): Pair<Int, Int> = when (direction) {
