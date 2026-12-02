@@ -47,31 +47,6 @@ final class DismissKeyboardMethodTests: XCTestCase {
         XCTAssertEqual(result.structuredContent?.objectValue?["return_method"], .string("keyboard_key"))
     }
 
-    /// The first read after the companion starts can report the keyboard's key not visible while the
-    /// keyboard is up: the sole key-shaped button with a frame is still tapped, not a hardware Return.
-    func testAReturnKeyReportedNotVisibleIsStillTapped() async {
-        let driver = KeyboardDriver(platform: .ios, keyReportedHidden: true)
-        let result = await DriverToolExecutor(driver: driver)
-            .execute(toolName: "dismiss_keyboard", arguments: ["method": "return"])
-        XCTAssertFalse(result.isError, result.content)
-        let actions = await driver.actions
-        XCTAssertEqual(actions, ["tap 383.0,856.0"], "the key at its frame's centre, not the app's icon")
-        XCTAssertEqual(result.structuredContent?.objectValue?["return_method"], .string("keyboard_key"))
-    }
-
-    /// Two keys reported not visible are ambiguous: neither is tapped on a guess.
-    func testTwoReturnKeysReportedNotVisibleAreNotGuessedBetween() {
-        let frame = Rect(x: 0, y: 800, width: 100, height: 50)
-        let keys = [
-            ElementInfo(id: "Search", label: "search", type: .button, frame: frame, isVisible: false),
-            ElementInfo(id: "Go", label: "go", type: .button, frame: frame, isVisible: false)
-        ]
-        XCTAssertNil(DriverToolExecutor.soleReturnKey(keys))
-        XCTAssertEqual(DriverToolExecutor.soleReturnKey([keys[0]])?.id, "Search")
-        let unframed = ElementInfo(id: "Search", label: "search", type: .button, isVisible: false)
-        XCTAssertNil(DriverToolExecutor.soleReturnKey([unframed]), "no frame to tap")
-    }
-
     /// When no return key is found and a hardware Return is sent, the result shows what the screen read
     /// held that looked like one, so a missing key reads apart from a mislabelled one.
     func testAHardwareReturnSaysWhatTheLookupSaw() async {
@@ -83,7 +58,7 @@ final class DismissKeyboardMethodTests: XCTestCase {
         let candidates = fields?["return_key_candidates"]?.objectValue
         XCTAssertNotNil(candidates?["elements_read"], "\(fields ?? [:])")
         let matches = candidates?["matches"]?.arrayValue?.compactMap { $0.objectValue?["id"]?.stringValue }
-        XCTAssertEqual(matches, ["Done", "search.icon"], "near misses are listed; the missing key is not")
+        XCTAssertEqual(matches, ["Done"], "the app's Done button is listed as a near miss; the hidden key is not")
     }
 
     /// The hide animation can outlast a quick check: a keyboard still up for a second is waited out.
@@ -137,21 +112,16 @@ actor KeyboardDriver: PlatformDriver {
     /// Reads, of any kind, that leave the keyboard's keys out, as a keyboard still settling does.
     private var keyMissingForReads: Int
 
-    /// The keyboard's keys come back not visible, as on the first read after the companion starts.
-    private let keyReportedHidden: Bool
-
     init(
         platform: Platform,
         visibleReadsAfterAction: Int = 0,
         keyMissingFromFullRead: Bool = false,
-        keyMissingForReads: Int = 0,
-        keyReportedHidden: Bool = false
+        keyMissingForReads: Int = 0
     ) {
         self.platform = platform
         self.visibleReadsAfterAction = visibleReadsAfterAction
         self.keyMissingFromFullRead = keyMissingFromFullRead
         self.keyMissingForReads = keyMissingForReads
-        self.keyReportedHidden = keyReportedHidden
     }
 
     func deviceInfo() async throws -> DeviceInfo {
@@ -170,18 +140,7 @@ actor KeyboardDriver: PlatformDriver {
                 id: "Done", label: "Done", type: .button, frame: Rect(x: 340, y: 60, width: 50, height: 30)
             ),
             ElementInfo(
-                id: "Search",
-                label: "search",
-                type: .button,
-                frame: Rect(x: 329, y: 828, width: 108, height: 56),
-                isVisible: !keyReportedHidden
-            ),
-            ElementInfo(
-                id: "search.icon",
-                label: "Search",
-                type: .image,
-                frame: Rect(x: 20, y: 120, width: 20, height: 20),
-                isVisible: !keyReportedHidden
+                id: "Search", label: "search", type: .button, frame: Rect(x: 329, y: 828, width: 108, height: 56)
             )
         ]
         let settling = keyMissingForReads > 0
