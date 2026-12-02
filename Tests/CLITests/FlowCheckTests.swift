@@ -124,6 +124,25 @@ final class FlowCheckTests: XCTestCase {
         XCTAssertEqual(passed.exitCode, 0, passed.output)
         let usage = await CLIApp().run(args: ["flow", "check"])
         XCTAssertEqual(usage.exitCode, 64)
+        let help = await CLIApp().run(args: ["flow", "check", "help"])
+        XCTAssertEqual(help.exitCode, 0)
+        XCTAssertTrue(help.output.hasPrefix("Usage: amoo flow check"), help.output)
+    }
+
+    /// A flow file named `help` is checked, not taken for a help request.
+    func testAFlowFileNamedHelpIsChecked() async throws {
+        let scratch = try TemporaryDirectory()
+        defer { try? scratch.remove() }
+        try #"{ "platform": "ios", "steps": [ { "tool": "wait", "arguments": { "ms": 1 } } ] }"#
+            .write(to: scratch.url.appending(path: "help"), atomically: true, encoding: .utf8)
+        let previous = FileManager.default.currentDirectoryPath
+        FileManager.default.changeCurrentDirectoryPath(scratch.url.path)
+        defer { FileManager.default.changeCurrentDirectoryPath(previous) }
+
+        let result = await CLIApp().run(args: ["flow", "check", "help"])
+
+        XCTAssertEqual(result.exitCode, 1, result.output)
+        XCTAssertTrue(result.output.contains("Unknown argument for wait: ms."), result.output)
     }
 
     /// A run refuses before it looks for a device, so a wrong argument costs no launch.

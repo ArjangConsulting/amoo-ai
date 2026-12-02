@@ -25,7 +25,9 @@ func renderFlowCheckHelp() -> String {
 
 /// `amoo flow check`: every problem in a flow file, found without a device.
 func runFlowCheckCommand(_ arguments: [String]) async -> CLIResult {
-    if arguments.isEmpty || arguments.contains("--help") || arguments.contains("-h") || arguments.first == "help" {
+    // A bare `help` asks for help, unless it names a flow file.
+    let helpWord = arguments.first == "help" && !FileManager.default.fileExists(atPath: "help")
+    if arguments.isEmpty || arguments.contains("--help") || arguments.contains("-h") || helpWord {
         return CLIResult(output: renderFlowCheckHelp(), exitCode: arguments.isEmpty ? 64 : 0)
     }
     var flags = EnvFlagReader(arguments)
