@@ -119,9 +119,10 @@ public struct EspressoEmitter: StudioCodeEmitting {
             }
         }
         """
+        let packageLine = test.testContext?.kotlinPackage.map { "package \($0)\n\n" } ?? ""
         return try StudioTestExportResult(
             fileName: "\(className).kt",
-            source: KotlinSourceFinishing.applyingExtensionCode(test.extensionCode, to: source)
+            source: packageLine + KotlinSourceFinishing.applyingExtensionCode(test.extensionCode, to: source)
         )
     }
 

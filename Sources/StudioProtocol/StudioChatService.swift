@@ -371,6 +371,37 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
         self.relaunchResetEnvironmentKeys = relaunchResetEnvironmentKeys
     }
 
+    /// This context with `kotlinPackage` set to `package`, every other field unchanged.
+    public func replacingKotlinPackage(_ package: String) -> Self {
+        Self(
+            imports: imports,
+            baseClass: baseClass,
+            appFactory: appFactory,
+            harnessLaunchesApp: harnessLaunchesApp,
+            helpers: helpers,
+            selectorExpressions: selectorExpressions,
+            labelExpressions: labelExpressions,
+            idLookupTemplate: idLookupTemplate,
+            requiredIdiom: requiredIdiom,
+            harnessOwnsApp: harnessOwnsApp,
+            factoryOverride: factoryOverride,
+            waitBindings: waitBindings,
+            timeoutExpressions: timeoutExpressions,
+            assertionBindings: assertionBindings,
+            relaunchHelper: relaunchHelper,
+            relaunchResetEnvironmentKeys: relaunchResetEnvironmentKeys,
+            targetPlatform: targetPlatform,
+            repo: repo,
+            launchArguments: launchArguments,
+            launchEnvironment: launchEnvironment,
+            synchronousLifecycle: synchronousLifecycle,
+            factoryOverrides: factoryOverrides,
+            kotlinPackage: package,
+            classAnnotations: classAnnotations,
+            launchWrapper: launchWrapper
+        )
+    }
+
     private enum CodingKeys: String, CodingKey {
         case imports, baseClass, appFactory, harnessLaunchesApp, helpers, selectorExpressions, idLookupTemplate
         case requiredIdiom, harnessOwnsApp, factoryOverride, waitBindings, timeoutExpressions

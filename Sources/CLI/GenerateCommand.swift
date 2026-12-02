@@ -39,6 +39,8 @@ func renderGenerateHelp() -> String {
 
       --plan              Path to the authored/compiled test JSON.
       --out               Directory to write the generated file into. Prints to stdout if omitted.
+                          A Kotlin test written below src/<set>/kotlin (or java) declares that
+                          folder's package unless the test context sets kotlinPackage.
       --context           App-owned JSON or Markdown profile with a fenced amoo-context JSON block.
                           Overrides testContext embedded in the plan. Prose-only Markdown is invalid.
       --ui-toolkit        Override the plan's UI toolkit (defaults to its requirement, then view).
@@ -198,7 +200,7 @@ func runGenerateTestCommand(
         testName: options.testName
     )
     let emitter: any StudioCodeEmitting
-    let test: StudioAuthoredTest
+    var test: StudioAuthoredTest
     do {
         emitter = try pipeline.emitter(for: prepared, toolkit: options.uiToolkit)
         // A plan can record steps that never made it into toolOperations, or carry redacted values.
@@ -223,6 +225,10 @@ func runGenerateTestCommand(
         return CLIResult(output: error.description, exitCode: 65)
     }
 
+    if test.platform == .android, test.testContext?.kotlinPackage == nil,
+       let package = options.outputDirectory.flatMap(kotlinPackage(forOutputDirectory:)) {
+        test = test.replacingTestContext((test.testContext ?? StudioTestContext()).replacingKotlinPackage(package))
+    }
     var exportedTest = test
     var generated = try emitter.generate(exportedTest)
 

@@ -95,7 +95,9 @@ command still overrides it.
   // instead of the generated ActivityScenario launch, so the harness's mock/onboarding setup
   // applies). With `harnessOwnsApp`, the base class also provides `composeTestRule`. A Compose test
   // with a `baseClass`, or with a `@RunWith` in `classAnnotations`, gets no
-  // `@RunWith(AndroidJUnit4::class)` of its own: JUnit inherits the base class's runner.
+  // `@RunWith(AndroidJUnit4::class)` of its own: JUnit inherits the base class's runner. Without
+  // `kotlinPackage`, a test written with `--out` below a Gradle source root
+  // (`app/src/androidTest/kotlin/com/example/app`) declares the package of that folder.
   "kotlinPackage": "com.example.app.generated",
   "classAnnotations": ["@MockedUiTest"],
   "launchWrapper": "launchApp",
