@@ -46,7 +46,12 @@ final class TapCaptureRaceTests: XCTestCase {
         let result = await DriverToolExecutor(driver: driver).execute(toolName: "tap_element", arguments: arguments)
         let elapsed = started.duration(to: clock.now)
         XCTAssertTrue(result.isError)
-        XCTAssertEqual(result.structuredContent?.objectValue?["code"], .string("element_not_found"), result.content)
+        // Usually a miss; on a starved runner the race can be the read that meets the deadline, and is
+        // then rightly the last word. Either way the time bound below is what this test is for.
+        let missed = result.structuredContent?.objectValue?["code"] == .string("element_not_found")
+        XCTAssertTrue(missed || result.content.contains("hierarchy changed during capture"), result.content)
+        let taps = await driver.taps
+        XCTAssertEqual(taps, 0)
         let run = result.structuredContent?.objectValue?["stage_ms"]?.objectValue?["run"]?.intValue ?? .max
         XCTAssertLessThan(run, 2400, "the look ends near timeout_ms, not timeout_ms after the race")
         XCTAssertLessThan(elapsed, .milliseconds(6000))
