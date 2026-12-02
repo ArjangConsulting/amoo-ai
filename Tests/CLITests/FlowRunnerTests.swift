@@ -13,14 +13,20 @@ final class FlowRunnerTests: XCTestCase {
         private(set) var calls: [(tool: String, arguments: [String: String])] = []
         private var failing: Set<String>
         private var screenSummaries: [String]
+        /// How long `take_screenshot` takes, as a capture of an app that is not idle can.
+        private let screenshotDelay: Duration
 
-        init(failing: Set<String> = [], screenSummaries: [String] = ["home"]) {
+        init(failing: Set<String> = [], screenSummaries: [String] = ["home"], screenshotDelay: Duration = .zero) {
             self.failing = failing
             self.screenSummaries = screenSummaries
+            self.screenshotDelay = screenshotDelay
         }
 
         func execute(toolName: String, arguments: [String: String]) async -> ToolResult {
             calls.append((toolName, arguments))
+            if toolName == "take_screenshot", screenshotDelay > .zero {
+                try? await Task.sleep(for: screenshotDelay)
+            }
             if toolName == "get_screen_context" {
                 let summary = screenSummaries.count > 1 ? screenSummaries.removeFirst() : screenSummaries[0]
                 return .success(summary)
@@ -88,6 +94,15 @@ final class FlowRunnerTests: XCTestCase {
         let screenshot = await executor.calls.last
         XCTAssertEqual(screenshot?.tool, "take_screenshot")
         XCTAssertEqual(screenshot?.arguments["output"], expected)
+    }
+
+    /// A step's `elapsed_ms` is its own time; a slow failure screenshot after it is not counted.
+    func testAFailedStepsElapsedTimeLeavesOutItsScreenshot() async {
+        let executor = RecordingExecutor(failing: ["tap_element"], screenshotDelay: .milliseconds(800))
+        let result = await runFlowSteps(flow([.init(tool: "tap_element")]), executor: executor, context: context())
+
+        XCTAssertNotNil(result.steps.first?.failureScreenshot)
+        XCTAssertLessThan(result.steps.first?.elapsedMilliseconds ?? .max, 500)
     }
 
     func testAFailedOptionalStepTakesNoScreenshot() async {

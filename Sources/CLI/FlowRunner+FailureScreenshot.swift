@@ -62,3 +62,10 @@ private struct FailureScreenshotError: Error, CustomStringConvertible {
         message
     }
 }
+
+/// Letters, digits and dashes only, so a step name always makes a safe file name.
+func flowFileStem(_ raw: String) -> String {
+    let cleaned = raw.lowercased().map { $0.isLetter || $0.isNumber ? $0 : "-" }
+    let collapsed = String(cleaned).split(separator: "-", omittingEmptySubsequences: true).joined(separator: "-")
+    return collapsed.isEmpty ? "screen" : String(collapsed.prefix(60))
+}

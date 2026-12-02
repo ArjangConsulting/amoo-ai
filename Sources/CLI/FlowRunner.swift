@@ -248,6 +248,8 @@ private func runFlowStepSequence(
                 runFlowStep(step, number: index + 1, executor: executor, context: context)
             )
             let endedAt = Date().timeIntervalSince1970
+            // The step's own time: the failure screenshot after it is not part of it.
+            let elapsed = milliseconds(since: started)
             // The screen as the step left it, before anything else can change it.
             let screenshot = outcome.isError && !step.optional
                 ? await captureFailureScreen(
@@ -260,7 +262,7 @@ private func runFlowStepSequence(
                 tool: step.tool,
                 repetition: (step.repeatCount ?? 1) > 1 ? repetition + 1 : nil,
                 status: !outcome.isError ? "passed" : step.optional ? "optional_failed" : "failed",
-                elapsedMilliseconds: milliseconds(since: started),
+                elapsedMilliseconds: elapsed,
                 startedAt: startedAt,
                 endedAt: endedAt,
                 message: outcome.content,
@@ -482,13 +484,6 @@ private func runFlowScreenshot(
     }
     let result = await executor.execute(toolName: "take_screenshot", arguments: forwarded)
     return result.isError ? result : .success("Saved \(file.path)")
-}
-
-/// Letters, digits and dashes only, so a step name always makes a safe file name.
-func flowFileStem(_ raw: String) -> String {
-    let cleaned = raw.lowercased().map { $0.isLetter || $0.isNumber ? $0 : "-" }
-    let collapsed = String(cleaned).split(separator: "-", omittingEmptySubsequences: true).joined(separator: "-")
-    return collapsed.isEmpty ? "screen" : String(collapsed.prefix(60))
 }
 
 func boolFlowArgument(_ raw: String?) -> Bool? {
