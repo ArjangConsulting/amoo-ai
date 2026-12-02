@@ -304,7 +304,11 @@ extension TestCodeGeneratorTests {
         // Instrumented tests driving ActivityScenario need the Android runner; without it the
         // generated test compiles and then fails at run time, which codegen alone cannot catch.
         XCTAssertTrue(source.contains("@RunWith(AndroidJUnit4::class)"))
-        XCTAssertTrue(source.contains(#"onNode(hasTestTag("submit")).assertIsDisplayed().performClick()"#))
+        XCTAssertTrue(source.contains(
+            #"onNode(hasTestTag("submit"), useUnmergedTree = "#
+                + #"composeTestRule.onAllNodes(hasTestTag("submit")).fetchSemanticsNodes().isEmpty())"#
+                + ".assertIsDisplayed().performClick()"
+        ), source)
         XCTAssertTrue(source.contains(
             #"composeTestRule.onAllNodes((hasText("Loading") or hasContentDescription("Loading")))"#
                 + #".fetchSemanticsNodes().isEmpty() }"#
@@ -362,8 +366,10 @@ extension TestCodeGeneratorTests {
         ])
         let cardSource = try ComposeEspressoEmitter().generate(swipeCard).source
         XCTAssertTrue(cardSource.contains(
-            #"composeTestRule.onNode(hasTestTag("card")).assertIsDisplayed().performTouchInput { swipeLeft() }"#
-        ))
+            #"composeTestRule.onNode(hasTestTag("card"), useUnmergedTree = "#
+                + #"composeTestRule.onAllNodes(hasTestTag("card")).fetchSemanticsNodes().isEmpty())"#
+                + ".assertIsDisplayed().performTouchInput { swipeLeft() }"
+        ), cardSource)
     }
 
     func testComposeEmitterGuardsAssertionsWithPerStepTimeout() throws {

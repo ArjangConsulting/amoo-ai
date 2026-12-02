@@ -121,20 +121,24 @@ enum KotlinSourceFinishing {
         return result
     }
 
-    /// The matcher of `composeTestRule.waitUntil(…) { composeTestRule.onAllNodes(M)….isNotEmpty() }`.
+    /// The matcher of `composeTestRule.waitUntil(…) { composeTestRule.onAllNodes(M)….isNotEmpty() }`, also
+    /// when the wait looks in both trees (`… || composeTestRule.onAllNodes(M, useUnmergedTree = true)…`).
     private static func waitMatcher(_ line: String) -> String? {
         guard line.hasPrefix("composeTestRule.waitUntil("), line.hasSuffix(".fetchSemanticsNodes().isNotEmpty() }"),
               let start = line.range(of: "composeTestRule.onAllNodes("),
-              let end = line.range(of: ").fetchSemanticsNodes().isNotEmpty() }", options: .backwards)
+              let end = line.range(of: ").fetchSemanticsNodes().isNotEmpty()")
         else { return nil }
         return String(line[start.upperBound ..< end.lowerBound])
     }
 
-    /// The matcher of `composeTestRule.onNode(M).…`, which leaves the node found.
+    /// The matcher of `composeTestRule.onNode(M).…`, which leaves the node found, also when the node is
+    /// taken from either tree (`onNode(M, useUnmergedTree = …)`).
     private static func nodeMatcher(_ line: String) -> String? {
         guard line.hasPrefix("composeTestRule.onNode("),
               let end = line.range(of: ").assertIsDisplayed()") ?? line.range(of: ").assertExists()")
         else { return nil }
-        return String(line[line.index(line.startIndex, offsetBy: "composeTestRule.onNode(".count) ..< end.lowerBound])
+        let node = line[line.index(line.startIndex, offsetBy: "composeTestRule.onNode(".count) ..< end.lowerBound]
+        guard let tree = node.range(of: ", useUnmergedTree = composeTestRule.onAllNodes(") else { return String(node) }
+        return String(node[..<tree.lowerBound])
     }
 }

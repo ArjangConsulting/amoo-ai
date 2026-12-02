@@ -52,7 +52,10 @@ final class GestureCodegenTests: XCTestCase {
         let source = try ComposeEspressoEmitter()
             .generate(makeTest([drag, pinchIn, pinchOutApp], platform: .android)).source
 
-        XCTAssertTrue(source.contains("onNode(hasTestTag(\"done-column\")).fetchSemanticsNode().boundsInRoot.center"))
+        XCTAssertTrue(source.contains(
+            #"onAllNodes(hasTestTag("done-column")).fetchSemanticsNodes().isEmpty())"#
+                + ".fetchSemanticsNode().boundsInRoot.center"
+        ), source)
         XCTAssertTrue(source.contains("advanceEventTime(600L)"), source)
         XCTAssertTrue(source.contains("val from = maxOf(minimum, outer / 2.0f)"), source)
         XCTAssertTrue(source.contains("composeTestRule.onRoot().performTouchInput {"), source)

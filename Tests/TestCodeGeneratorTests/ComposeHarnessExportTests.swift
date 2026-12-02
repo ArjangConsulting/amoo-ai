@@ -37,7 +37,8 @@ final class ComposeHarnessExportTests: XCTestCase {
         XCTAssertFalse(source.contains("import androidx.compose.ui.test.swipeUp"))
         XCTAssertTrue(source.contains(#"launchIntent.putExtra("UI_TEST_PROFILE", "clean-home")"#), source)
         XCTAssertTrue(source.contains(#"(hasText("Practice") or hasContentDescription("Practice"))"#), source)
-        let waits = source.components(separatedBy: #"onAllNodes(hasTestTag("home.search"))"#).count - 1
+        let waits = source.components(separatedBy: #"onAllNodes(hasTestTag("home.search"), useUnmergedTree = true)"#)
+            .count - 1
         XCTAssertEqual(waits, 1, "the tap right after the assertion needs no second wait")
     }
 

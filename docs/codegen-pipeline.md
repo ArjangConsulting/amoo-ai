@@ -81,6 +81,19 @@ That applies only to the derived check; the tap's own target, and an explicit `a
 as strict as written. The assertion-quality review counts it, so a flow that ends on such a tap gets
 no "final mutation has no following semantic assertion" warning.
 
+## Compose test tags and the merged tree
+
+Compose never merges a test tag into a parent that merges its children's semantics (`clickable`,
+a `Button`), so a tag on such a child exists only in the unmerged tree, where UIAutomator, and so a
+flow, finds it. The merged tree still holds what the parent shows, such as its children's text, which
+a text check or a tag-plus-label matcher on a tagged parent needs. `ComposeEspressoEmitter` therefore
+looks for a node named by a tag (`id` or `parent_id`) in both trees: it waits until either has a
+match, then acts on the merged node when there is one and on the unmerged one otherwise
+(`onNode(M, useUnmergedTree = <merged tree has none>)`); `assert_not_visible` waits until neither has
+one. KotlinTestCommons' `waitUntilDisplayed` / `waitUntilGone` search one tree, so tagged steps wait
+inline in that mode too. Steps without a tag stay in the merged tree. Waits stay on one line, because
+`KotlinSourceFinishing.withoutRepeatedWaits` reads them line by line.
+
 ## System prompts in generated tests
 
 A flow that sets `dismiss_system_dialogs` (at the top, or on any step) records

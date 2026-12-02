@@ -281,7 +281,11 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
         case .pinch:
             return try pinchStatement(for: operation)
         case .waitForElement:
-            return try waitForNodePresent(semanticsMatcher(operation), timeout: timeoutMilliseconds(for: operation))
+            return try waitForNodePresent(
+                semanticsMatcher(operation),
+                timeout: timeoutMilliseconds(for: operation),
+                tagged: isTagged(operation)
+            )
         case .assertVisible:
             let target = try guardedNode(operation, shared: useTestCommons)
             return "\(target.wait)\n\(indent)\(target.node).assertIsDisplayed()"
@@ -292,7 +296,8 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
             return try waitForNodeAbsent(
                 semanticsMatcher(operation),
                 timeout: timeoutMilliseconds(for: operation),
-                shared: useTestCommons
+                shared: useTestCommons,
+                tagged: isTagged(operation)
             )
         case .assertText:
             guard let expected = operation.arguments["value"] ?? operation.arguments["expected"] else {
@@ -379,46 +384,6 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
         return try semanticsMatcher(next)
     }
 
-    /// A `waitUntil` that blocks until at least one node matches, plus the `onNode` handle to act on
-    /// afterwards. Mirrors `EspressoEmitter`'s `waitUntilDisplayed` guard so a generated assertion or
-    /// interaction tolerates the same load/transition delay the recording session waited out.
-    static func guardedNode(
-        _ operation: StudioToolOperation,
-        idKey: String = "id",
-        labelKey: String = "label",
-        containsTextKey: String = "contains_text",
-        shared: Bool = false
-    ) throws -> (wait: String, node: String) {
-        let matcher = try semanticsMatcher(
-            operation,
-            idKey: idKey,
-            labelKey: labelKey,
-            containsTextKey: containsTextKey
-        )
-        let timeout = try timeoutMilliseconds(for: operation)
-        let wait = shared
-            ? "\(indent)composeTestRule.waitUntilDisplayed(\(matcher), timeoutMillis = \(timeout)L)"
-            : waitForNodePresent(matcher, timeout: timeout)
-        // A recorded `index` / `first` picks one of several identical matches, which `onNode` rejects.
-        if let pick = try XCUITestEmitter.elementPick(operation) {
-            return (wait, "composeTestRule.onAllNodes(\(matcher))[\(pick.position)]")
-        }
-        return (wait, "composeTestRule.onNode(\(matcher))")
-    }
-
-    private static func waitForNodePresent(_ matcher: String, timeout: Int64) -> String {
-        "\(indent)composeTestRule.waitUntil(timeoutMillis = \(timeout)L) { "
-            + "composeTestRule.onAllNodes(\(matcher)).fetchSemanticsNodes().isNotEmpty() }"
-    }
-
-    private static func waitForNodeAbsent(_ matcher: String, timeout: Int64, shared: Bool = false) -> String {
-        if shared {
-            return "\(indent)composeTestRule.waitUntilGone(\(matcher), timeoutMillis = \(timeout)L)"
-        }
-        return "\(indent)composeTestRule.waitUntil(timeoutMillis = \(timeout)L) { "
-            + "composeTestRule.onAllNodes(\(matcher)).fetchSemanticsNodes().isEmpty() }"
-    }
-
     /// The context's `selectorExpressions` for the test being emitted: recorded test tag to the
     /// repository's own constant (`"home.title"` to `TestTags.Home.title`). Task-local because every
     /// statement builder is static and reaches the matcher several calls down.
@@ -432,7 +397,7 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
 
     /// Every selector field is a constraint, so the node must satisfy all of them, and sit below the
     /// `parent_id` node when one is given.
-    private static func semanticsMatcher(
+    static func semanticsMatcher(
         _ operation: StudioToolOperation,
         idKey: String = "id",
         labelKey: String = "label",
@@ -461,7 +426,7 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
         return constraints.joined(separator: " and ")
     }
 
-    private static func timeoutMilliseconds(for operation: StudioToolOperation) throws -> Int64 {
+    static func timeoutMilliseconds(for operation: StudioToolOperation) throws -> Int64 {
         guard let raw = operation.arguments["timeout_ms"] else { return 5000 }
         guard let value = Int64(raw), value > 0 else {
             throw TestCodeGeneratorError.invalidArgument(tool: operation.tool, argument: "timeout_ms", value: raw)

@@ -30,11 +30,11 @@ final class AndroidTestCommonsTests: XCTestCase {
     ]
 
     private let composeOperations: [StudioToolOperation] = [
-        .init(id: "1", tool: "tap_element", arguments: ["id": "submit"]),
+        .init(id: "1", tool: "tap_element", arguments: ["label": "Submit"]),
         .init(id: "2", tool: "scroll", arguments: ["direction": "down"]),
         .init(id: "3", tool: "assert_visible", arguments: ["id": "footer"]),
         .init(id: "4", tool: "scroll", arguments: ["direction": "down"]),
-        .init(id: "5", tool: "assert_not_visible", arguments: ["id": "spinner"])
+        .init(id: "5", tool: "assert_not_visible", arguments: ["label": "Loading"])
     ]
 
     func testEspressoSharedHelpersAreOptIn() throws {
@@ -114,11 +114,13 @@ final class AndroidTestCommonsTests: XCTestCase {
         XCTAssertTrue(shared.contains("import io.github.maniramezan.testcommons.compose.waitUntilGone"))
         XCTAssertTrue(shared.contains("composeTestRule.scrollContainer(vertical = true).performScrollToNode("))
         XCTAssertTrue(shared.contains("composeTestRule.scrollByViewport(vertical = true, forward = true)"))
-        XCTAssertTrue(shared
-            .contains("composeTestRule.waitUntilDisplayed(hasTestTag(\"submit\"), timeoutMillis = 5000L)"))
-        XCTAssertTrue(shared.contains("composeTestRule.waitUntilGone(hasTestTag(\"spinner\"), timeoutMillis = 5000L)"))
+        let submit = #"(hasText("Submit") or hasContentDescription("Submit"))"#
+        XCTAssertTrue(shared.contains("composeTestRule.waitUntilDisplayed(\(submit), timeoutMillis = 5000L)"), shared)
+        let loading = #"(hasText("Loading") or hasContentDescription("Loading"))"#
+        XCTAssertTrue(shared.contains("composeTestRule.waitUntilGone(\(loading), timeoutMillis = 5000L)"), shared)
+        // The helpers search one tree; a tagged node is waited for inline across both.
+        XCTAssertTrue(shared.contains(#"onAllNodes(hasTestTag("footer"), useUnmergedTree = true)"#), shared)
         XCTAssertFalse(shared.contains("private fun "))
-        XCTAssertFalse(shared.contains("composeTestRule.waitUntil(timeoutMillis"))
         XCTAssertFalse(shared.contains("SemanticsActions"))
     }
 
@@ -139,15 +141,19 @@ final class AndroidTestCommonsTests: XCTestCase {
             selectorExpressions: ["submit": "TestTags.Checkout.submit"]
         )
 
+        let tagged: [StudioToolOperation] = [
+            .init(id: "1", tool: "tap_element", arguments: ["id": "submit"]),
+            .init(id: "2", tool: "assert_not_visible", arguments: ["id": "spinner"])
+        ]
         let source = try ComposeEspressoEmitter()
-            .generate(makeTest(operations: composeOperations, context: context)).source
+            .generate(makeTest(operations: tagged, context: context)).source
 
         XCTAssertTrue(source.contains("import com.example.app.TestTags"))
         XCTAssertTrue(source.contains("hasTestTag(TestTags.Checkout.submit)"))
         XCTAssertFalse(source.contains("hasTestTag(\"submit\")"))
         XCTAssertTrue(source.contains("hasTestTag(\"spinner\")"))
         // The catalog is scoped to one emit; a later test without a context sees none of it.
-        let standalone = try ComposeEspressoEmitter().generate(makeTest(operations: composeOperations)).source
+        let standalone = try ComposeEspressoEmitter().generate(makeTest(operations: tagged)).source
         XCTAssertTrue(standalone.contains("hasTestTag(\"submit\")"))
     }
 
