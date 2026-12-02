@@ -181,21 +181,43 @@ extension DriverToolExecutor {
     private func keyboardReturnKeyOnce(driver: any PlatformDriver) async throws -> ElementInfo? {
         func isKey(_ element: ElementInfo) -> Bool {
             Self.keyboardReturnKeyIDs.contains(element.id) && element.label == element.id.lowercased()
-                && element.isVisible
         }
         let keys = try await driver.findElements(ElementSelector()).filter(isKey)
-        if keys.count == 1 {
-            return keys.first
+        if let key = Self.soleReturnKey(keys) {
+            return key
         }
         guard keys.isEmpty else { return nil }
         for id in Self.keyboardReturnKeyIDs {
             let matches = await ((try? driver.findElements(ElementSelector(id: id))) ?? []).filter(isKey)
-            if matches.count == 1 {
+            if let key = Self.soleReturnKey(matches) {
                 logger.info("Found the keyboard's return key by its identifier", context: "key=\(id)")
-                return matches.first
+                return key
             }
         }
         return nil
+    }
+
+    /// The one return key among `keys`, visible ones first.
+    ///
+    /// The first read after the companion starts can report the keyboard's keys not visible while the
+    /// keyboard is up and settled: XCTest gives the keyboard window's elements an empty visible frame.
+    /// The keyboard is known to be up here, so a sole key-shaped button with a real frame is taken, and
+    /// tapped at its frame's centre.
+    static func soleReturnKey(_ keys: [ElementInfo]) -> ElementInfo? {
+        let visible = keys.filter(\.isVisible)
+        if visible.count == 1 {
+            return visible.first
+        }
+        guard visible.isEmpty else { return nil }
+        let framed = keys.filter { key in
+            key.type == .button && key.frame.map { $0.width > 0 && $0.height > 0 } == true
+        }
+        guard framed.count == 1, let key = framed.first else { return nil }
+        logger.info(
+            "Taking a return key reported not visible",
+            context: "key=\(key.id) frame=\(key.frame.map { "\($0)" } ?? "none") hit_point=\(key.hitPoint != nil)"
+        )
+        return key
     }
 
     /// Identifiers of the software keyboard's return key, most common first.
