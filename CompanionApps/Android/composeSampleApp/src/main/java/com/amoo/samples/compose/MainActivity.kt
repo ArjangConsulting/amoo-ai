@@ -376,6 +376,13 @@ private fun PinchTarget() {
             cumulative = 1f
         }
     }
+    // The result sits above the target: on a small screen (CI's default 320x640 AVD) a label below it
+    // was off screen, and a scroll that starts on the target is taken by its transform, not the column.
+    Text(
+        text = "Last pinch: $lastPinch",
+        modifier = Modifier
+            .testTag("fixture-pinch-state")
+    )
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -388,9 +395,4 @@ private fun PinchTarget() {
     ) {
         Text("Pinch Target", color = MaterialTheme.colorScheme.onSecondaryContainer)
     }
-    Text(
-        text = "Last pinch: $lastPinch",
-        modifier = Modifier
-            .testTag("fixture-pinch-state")
-    )
 }
