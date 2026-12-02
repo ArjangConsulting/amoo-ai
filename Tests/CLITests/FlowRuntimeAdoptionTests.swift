@@ -31,6 +31,20 @@ final class FlowRuntimeAdoptionTests: XCTestCase {
         XCTAssertEqual(flow.port, 22094)
     }
 
+    /// The flow joins the runtime's run, so its screens and ledger go with the runtime's other calls.
+    func testAdoptionReturnsTheRuntimeAndItsRun() throws {
+        let (store, runtime) = try store()
+        var flow = flow()
+        let adopted = try adoptPresentedRuntime(
+            &flow,
+            overrides: FlowOverrides(runtimeID: runtime.id),
+            store: store,
+            environment: [:]
+        )
+        XCTAssertEqual(adopted?.runID, runtime.runID)
+        XCTAssertNotNil(adopted?.runID)
+    }
+
     func testRuntimeReplacesWhatTheFileBakedIn() throws {
         let (store, runtime) = try store()
         var flow = flow(device: "58772957", port: 22087)

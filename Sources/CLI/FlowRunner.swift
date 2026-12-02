@@ -27,6 +27,10 @@ struct FlowRunContext: Sendable {
     var continueOnError: Bool
     /// The project's `screenshots` defaults, from the `amoo.config.json` above the flow file.
     var screenshotPolicy = ScreenshotPolicy.standard
+    /// Which steps save the screen: a failed one after it, and with `actions` every action before it.
+    var screenshotCapture = ScreenshotCapture.failures
+    /// The adopted runtime's run folder, where screens go without `--output-dir`.
+    var runDirectory: URL?
     /// Time source for waits, injectable so tests do not sleep.
     var sleep: @Sendable (Swift.Duration) async -> Void = { try? await Task.sleep(for: $0) }
     /// The flow extensions this run uses (`prefix.step` tools); `nil` when the flow uses none.
@@ -66,10 +70,13 @@ struct FlowStepRecord: Encodable, Equatable {
     var result: Value?
     /// For a failed step: the screen as it was when the step failed.
     var failureScreenshot: String?
+    /// With `--screenshots actions`: the screen the step started from.
+    var beforeScreenshot: String?
 
     enum CodingKeys: String, CodingKey {
         case number, name, tool, repetition, status, message, result
         case failureScreenshot = "failure_screenshot"
+        case beforeScreenshot = "before_screenshot"
         case elapsedMilliseconds = "elapsed_ms"
         case startedAt = "started_at"
         case endedAt = "ended_at"
@@ -242,6 +249,8 @@ private func runFlowStepSequence(
         let policy = context.continueOnError ? .continue : step.onError ?? flow.onError
         for repetition in 0 ..< max(1, step.repeatCount ?? 1) {
             let suffix = (step.repeatCount ?? 1) > 1 ? " [\(repetition + 1)/\(step.repeatCount ?? 1)]" : ""
+            let stem = "\(label)\(suffix)"
+            let before = await captureBeforeScreen(step, stem: stem, number: index + 1, executor, context)
             let started = ContinuousClock.now
             let startedAt = Date().timeIntervalSince1970
             let outcome = await failingUnmetExpectation(
@@ -251,7 +260,7 @@ private func runFlowStepSequence(
             // The step's own time: the failure screenshot after it is not part of it.
             let elapsed = milliseconds(since: started)
             // The screen as the step left it, before anything else can change it.
-            let screenshot = outcome.isError && !step.optional
+            let screenshot = outcome.isError && !step.optional && context.screenshotCapture != .off
                 ? await captureFailureScreen(
                     stem: "\(label)\(suffix)", number: index + 1, executor: executor, context: context
                 )
@@ -267,7 +276,8 @@ private func runFlowStepSequence(
                 endedAt: endedAt,
                 message: outcome.content,
                 result: outcome.structuredContent,
-                failureScreenshot: screenshot?.path
+                failureScreenshot: screenshot?.path,
+                beforeScreenshot: before
             ))
             if outcome.isError, step.optional {
                 result.optionalFailed += 1
@@ -288,17 +298,6 @@ private func runFlowStepSequence(
         }
     }
     return result
-}
-
-/// The first line of an optional step's failure. Its outcome does not matter to the check, so a
-/// multi-line message (an adb stack trace) stays in `report.json` instead of the run's output.
-func optionalFailureLine(_ message: String, reported: Bool) -> String {
-    let lines = message.split(whereSeparator: \.isNewline)
-    guard let first = lines.first, lines.count > 1 else { return message }
-    let more = lines.count - 1
-    return reported
-        ? "\(first) (\(more) more line(s) in report.json)"
-        : "\(first) (\(more) more line(s); --output-dir keeps them in report.json)"
 }
 
 /// `outcome` as a failure when the flow could not verify the tap's postcondition.

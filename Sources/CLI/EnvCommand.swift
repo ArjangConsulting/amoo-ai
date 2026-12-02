@@ -105,6 +105,15 @@ func renderEnvHelp() -> String {
     """
 }
 
+/// A `--screenshots` value, or `nil` when the flag was not given.
+func parseScreenshotCapture(_ value: String?) throws -> ScreenshotCapture? {
+    guard let value else { return nil }
+    guard let capture = ScreenshotCapture(rawValue: value) else {
+        throw EnvCommandParseError.usage("--screenshots must be off, failures or actions, got '\(value)'.")
+    }
+    return capture
+}
+
 func parseEnvCommand(args: [String]) -> Result<EnvAction, EnvCommandParseError> {
     guard let action = args.first else { return .failure(.usage("Missing env action.")) }
     var flags = EnvFlagReader(Array(args.dropFirst()))
@@ -145,12 +154,7 @@ private func parseEnvUp(_ flags: inout EnvFlagReader) throws -> EnvUpOptions {
     options.disablePasswordAutoFill = flags.take("--disable-password-autofill")
     options.compile = try flags.value("--compile")
     options.owner = try flags.value("--owner")
-    if let mode = try flags.value("--screenshots") {
-        guard let capture = ScreenshotCapture(rawValue: mode) else {
-            throw EnvCommandParseError.usage("--screenshots must be off, failures or actions, got '\(mode)'.")
-        }
-        options.screenshots = capture
-    }
+    options.screenshots = try parseScreenshotCapture(flags.value("--screenshots"))
     options.ttlMinutes = try flags.int("--ttl")
     options.readyTimeoutSeconds = try flags.int("--ready-timeout")
     options.json = flags.take("--json")

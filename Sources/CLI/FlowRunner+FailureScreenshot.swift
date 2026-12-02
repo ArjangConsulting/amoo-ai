@@ -1,6 +1,7 @@
 import AmooLogging
 import AmooTools
 import Foundation
+import StudioProtocol
 
 private let logger = AmooLogger.forType(FailureScreenshot.self)
 
@@ -24,7 +25,7 @@ func captureFailureScreen(
     let name = String(format: "%02d-%@-failure.png", number, flowFileStem(stem))
     let directory: URL
     let file: URL
-    if let output = context.outputDirectory {
+    if let output = context.outputDirectory ?? context.runDirectory {
         directory = output
         file = output.appending(path: name)
     } else {
@@ -52,6 +53,45 @@ func captureFailureScreen(
     }
     logger.info("Captured the screen after a failed step", context: "step=\(number)")
     return FailureScreenshot(path: file.path, line: "screenshot: \(file.path)")
+}
+
+/// With `--screenshots actions`, saves the screen before a step that can change it as
+/// `NN-<step>-before.png`, next to `report.json` or in the runtime's run folder, and returns its path.
+/// One frame, unsettled: the screen the step starts from. A capture that fails is logged and skipped.
+func captureBeforeScreen(
+    _ step: TestFlow.Step,
+    stem: String,
+    number: Int,
+    _ executor: any ToolExecutor,
+    _ context: FlowRunContext
+) async -> String? {
+    guard context.screenshotCapture == .actions, DriverToolExecutor.screenChangingTools.contains(step.tool) else {
+        return nil
+    }
+    let directory = context.outputDirectory ?? context.runDirectory
+        ?? FileManager.default.temporaryDirectory.appending(path: "amoo-flow-screens")
+    let file = directory.appending(path: String(format: "%02d-%@-before.png", number, flowFileStem(stem)))
+    do {
+        try FileManager.default.createDirectory(
+            at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]
+        )
+    } catch {
+        logger.error("Could not create a folder for a step screenshot", error: error, context: "step=\(number)")
+        return nil
+    }
+    let result = await executor.execute(
+        toolName: "take_screenshot",
+        arguments: ["output": file.path, "return_image": "false", "settle_timeout_ms": "0"]
+    )
+    guard !result.isError else {
+        logger.error(
+            "Could not capture the screen before a step",
+            error: FailureScreenshotError(message: result.content),
+            context: "step=\(number)"
+        )
+        return nil
+    }
+    return file.path
 }
 
 /// A failure screenshot the device would not take.

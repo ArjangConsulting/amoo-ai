@@ -31,7 +31,7 @@ extension DriverToolExecutor {
     ]
 
     /// Actions that can change what is on screen: with `screenshots=actions`, the screen before each.
-    static let screenChangingTools: Set = [
+    public static let screenChangingTools: Set = [
         "tap", "tap_element", "double_tap", "long_press", "drag", "swipe", "swipe_in_direction", "scroll",
         "scroll_to_element", "pinch", "set_text", "fill_field", "clear_text", "type_text", "press_key",
         "press_back", "press_home", "dismiss_keyboard", "navigate_to", "open_url", "device_launch_app",

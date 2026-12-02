@@ -305,25 +305,7 @@ public struct CLIApp {
         }
         var flags = EnvFlagReader(remaining)
         do {
-            var overrides = try FlowOverrides(
-                deviceID: flags.value("--device"),
-                port: flags.int("--port"),
-                runtimeID: flags.value("--runtime-id")
-            )
-            overrides.outputDirectory = try flags.value("--output-dir")
-            overrides.continueOnError = flags.take("--continue-on-error")
-            overrides.recordVideo = flags.take("--record-video")
-            if overrides.recordVideo, overrides.outputDirectory == nil {
-                throw EnvCommandParseError.usage("--record-video saves <output-dir>/recording.mp4; pass --output-dir.")
-            }
-            try overrides.devices = flowDeviceTargets(from: flags.value("--devices"))
-            while let assignment = try flags.value("--var") {
-                guard let equals = assignment.firstIndex(of: "="), equals != assignment.startIndex else {
-                    throw EnvCommandParseError.usage("--var expects name=value, got '\(assignment)'.")
-                }
-                overrides
-                    .variables[String(assignment[..<equals])] = String(assignment[assignment.index(after: equals)...])
-            }
+            let overrides = try parseFlowOverrides(&flags)
             let paths = flags.remainingPositionals()
             try flags.finish()
             guard paths.count == 1 else { return CLIResult(output: renderFlowHelp(), exitCode: 64) }

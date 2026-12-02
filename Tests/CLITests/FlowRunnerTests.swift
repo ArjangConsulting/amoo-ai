@@ -367,6 +367,53 @@ final class FlowRunnerTests: XCTestCase {
     }
 }
 
+/// Which flow steps save the screen.
+extension FlowRunnerTests {
+    /// With `screenshots=actions`, each action saves the screen it starts from, and a read does not.
+    func testActionsSaveTheScreenBeforeEachAction() async throws {
+        let executor = RecordingExecutor()
+        let output = try makeScratchDirectory().url
+        var context = context(output: output)
+        context.screenshotCapture = .actions
+        let result = await runFlowSteps(
+            flow([.init(name: "Open settings", tool: "tap_element"), .init(tool: "assert_visible")]),
+            executor: executor, context: context
+        )
+
+        let expected = output.appending(path: "01-open-settings-before.png").path
+        XCTAssertEqual(result.steps.first?.beforeScreenshot, expected)
+        XCTAssertNil(result.steps.last?.beforeScreenshot)
+        let calls = await executor.calls
+        XCTAssertEqual(calls.map(\.tool), ["take_screenshot", "tap_element", "assert_visible"])
+        XCTAssertEqual(calls.first?.arguments["output"], expected)
+        XCTAssertEqual(calls.first?.arguments["settle_timeout_ms"], "0", "one frame, not a settled capture")
+    }
+
+    func testOffSavesNoScreenEvenForAFailedStep() async {
+        let executor = RecordingExecutor(failing: ["tap_element"])
+        var context = context()
+        context.screenshotCapture = .off
+        let result = await runFlowSteps(flow([.init(tool: "tap_element")]), executor: executor, context: context)
+
+        XCTAssertNil(result.steps.first?.failureScreenshot)
+        let calls = await executor.calls
+        XCTAssertEqual(calls.map(\.tool), ["tap_element"])
+    }
+
+    /// Without `--output-dir`, a flow on a runtime saves its screens in the runtime's run folder.
+    func testAFlowOnARuntimeSavesItsScreensInTheRunsFolder() async throws {
+        let executor = RecordingExecutor(failing: ["tap_element"])
+        let run = try makeScratchDirectory().url
+        var context = context()
+        context.runDirectory = run
+        let result = await runFlowSteps(
+            flow([.init(name: "Sign in", tool: "tap_element")]), executor: executor, context: context
+        )
+
+        XCTAssertEqual(result.steps.first?.failureScreenshot, run.appending(path: "01-sign-in-failure.png").path)
+    }
+}
+
 // swiftlint:enable multiline_arguments
 
 final class FlowSystemDialogSwitchTests: XCTestCase {

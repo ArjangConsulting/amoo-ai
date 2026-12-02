@@ -206,7 +206,7 @@ func renderFlowHelp() -> String {
     """
     Usage: amoo flow <path.amoo.json> [--device <id>] [--port <n>] [--runtime-id <id>]
                      [--devices <id[:port],...>] [--output-dir <dir>] [--var name=value]...
-                     [--continue-on-error] [--record-video]
+                     [--continue-on-error] [--record-video] [--screenshots off|failures|actions]
 
     Runs a checked-in sequence against one persistent driver connection. Argument values may
     reference ${name}: the flow's "vars", then --var overrides, then the environment, so credentials
@@ -237,6 +237,11 @@ func renderFlowHelp() -> String {
     --device / --port override the file's device_id / port, so one checked-in flow runs against
     whatever `amoo env up` controlled; --runtime-id (or AMOO_RUNTIME_ID) proves the runtime is yours.
 
+    --screenshots saves a failed step's screen as NN-<step>-failure.png (failures, the default), and
+    with actions also every action's starting screen as NN-<step>-before.png, in --output-dir or the
+    runtime's run_dir. Without the flag, the runtime's `env up --screenshots` mode applies, then the
+    project's screenshots.capture.
+
     --devices runs the flow on every listed device in parallel and prints a pass/fail line per
     device. Each entry is a device id with an optional :port; an iOS entry without one uses the
     port derived from its UDID (the one `amoo companion start --port` should be given). Each
@@ -256,6 +261,8 @@ struct FlowOverrides: Equatable {
     var recordVideo = false
     /// `--devices`: run on each of these instead of the single `--device`.
     var devices: [FlowDeviceTarget] = []
+    /// `--screenshots`: which steps save the screen, over the runtime's and the project's mode.
+    var screenshots: ScreenshotCapture?
 }
 
 /// One entry of `--devices`: a device and the companion port serving it.
@@ -278,6 +285,30 @@ struct FlowDeviceTarget: Equatable {
             port = nil
         }
     }
+}
+
+/// The flags of `amoo flow` before its path.
+func parseFlowOverrides(_ flags: inout EnvFlagReader) throws -> FlowOverrides {
+    var overrides = try FlowOverrides(
+        deviceID: flags.value("--device"),
+        port: flags.int("--port"),
+        runtimeID: flags.value("--runtime-id")
+    )
+    overrides.outputDirectory = try flags.value("--output-dir")
+    overrides.continueOnError = flags.take("--continue-on-error")
+    overrides.recordVideo = flags.take("--record-video")
+    overrides.screenshots = try parseScreenshotCapture(flags.value("--screenshots"))
+    if overrides.recordVideo, overrides.outputDirectory == nil {
+        throw EnvCommandParseError.usage("--record-video saves <output-dir>/recording.mp4; pass --output-dir.")
+    }
+    try overrides.devices = flowDeviceTargets(from: flags.value("--devices"))
+    while let assignment = try flags.value("--var") {
+        guard let equals = assignment.firstIndex(of: "="), equals != assignment.startIndex else {
+            throw EnvCommandParseError.usage("--var expects name=value, got '\(assignment)'.")
+        }
+        overrides.variables[String(assignment[..<equals])] = String(assignment[assignment.index(after: equals)...])
+    }
+    return overrides
 }
 
 func runFlowCommand(path: String, overrides: FlowOverrides = FlowOverrides()) async -> CLIResult {
@@ -341,7 +372,7 @@ private func runFlowOnce(path: String, overrides: FlowOverrides) async -> FlowOu
         var flow = try JSONDecoder().decode(TestFlow.self, from: Data(contentsOf: fileURL))
         flow.deviceID = overrides.deviceID ?? flow.deviceID
         flow.port = overrides.port ?? flow.port
-        try adoptPresentedRuntime(&flow, overrides: overrides)
+        let runtime = try adoptPresentedRuntime(&flow, overrides: overrides)
         guard let platform = Platform(rawValue: flow.platform.lowercased()) else {
             return FlowOutcome(output: "Unknown flow platform '\(flow.platform)'.", exitCode: 64)
         }
@@ -362,12 +393,17 @@ private func runFlowOnce(path: String, overrides: FlowOverrides) async -> FlowOu
         context.extensions = flowExtensionSession(for: flow, at: fileURL, platform: platform, overrides: overrides)
         let screenshotPolicy = ScreenshotPolicy.resolve(from: fileURL.deletingLastPathComponent())
         context.screenshotPolicy = screenshotPolicy
+        context.screenshotCapture = overrides.screenshots ?? runtime?.screenshotCapture ?? screenshotPolicy.capture
+            ?? .failures
+        context.runDirectory = runtime?.runID.map(runScreenshotDirectory)
         let executor = DriverToolExecutor(
             driver: driver,
             credentialResolver: CredentialResolver(store: KeychainCredentialStore()),
             screenshotPolicy: { screenshotPolicy },
             accessibilityPolicy: { AccessibilityCheckResolution.resolve(from: fileURL.deletingLastPathComponent()) },
-            runTelemetry: .persistent()
+            runTelemetry: .persistent(),
+            // The flow saves its own step screens; the executor only joins the runtime's run.
+            run: RunCapture(runID: runtime?.runID)
         )
         await executor.setDismissSystemDialogsByDefault(flow.dismissSystemDialogs)
         let started = ContinuousClock.now
@@ -378,7 +414,8 @@ private func runFlowOnce(path: String, overrides: FlowOverrides) async -> FlowOu
         await companion.shutdown()
         openCompanion = nil
         let report = context.outputDirectory.map { directory in
-            let report = FlowReport(flow: fileURL.path, platform: platform, flow: flow, port: port, result: result)
+            var report = FlowReport(flow: fileURL.path, platform: platform, flow: flow, port: port, result: result)
+            report.runID = runtime?.runID
             return writeFlowReport(report, started: started, to: directory)
         }
         return FlowOutcome(

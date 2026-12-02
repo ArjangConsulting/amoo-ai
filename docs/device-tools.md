@@ -129,8 +129,11 @@ Flow-only steps cover what used to need a shell loop:
 
 Every failed step (not an `optional` one) also saves the screen as it left it, as
 `<--output-dir>/NN-<step>-failure.png`, and `report.json` names it in the step's `failure_screenshot`.
-Without `--output-dir` it goes to the system temporary folder under `amoo-flow-failures/`, and the
-run's output prints the path either way.
+Without `--output-dir` it goes to the runtime's `run_dir`, or with no runtime to the system temporary
+folder under `amoo-flow-failures/`, and the run's output prints the path either way. `--screenshots
+actions` (or the runtime's `env up --screenshots actions`) also saves each action's starting screen as
+`NN-<step>-before.png`, named in `before_screenshot`; `--screenshots off` saves neither. See
+[run screenshots](device-runtimes.md#run-screenshots).
 
 One flow can run on several devices at once: `amoo flow f.amoo.json --devices UDID1:22111,UDID2:22112
 --output-dir out/` runs them in parallel, writes screenshots to `out/<device>/`, and ends with a

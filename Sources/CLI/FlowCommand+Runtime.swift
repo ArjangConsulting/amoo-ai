@@ -15,14 +15,15 @@ private let logger = AmooLogger.forType(FlowOverrides.self)
 /// for on the default port rather than the runtime's. A presented runtime now supplies the device,
 /// and the port when it is that runtime's device. An explicit `--device` / `--port` still wins, and
 /// the runtime replaces a device or port baked into the flow file.
+@discardableResult
 func adoptPresentedRuntime(
     _ flow: inout TestFlow,
     overrides: FlowOverrides,
     store: DeviceRuntimeStore = DeviceRuntimeStore(),
     environment: [String: String] = ProcessInfo.processInfo.environment
-) throws {
+) throws -> DeviceRuntime? {
     guard let presented = presentedRuntime(flag: overrides.runtimeID, environment: environment, store: store) else {
-        return
+        return nil
     }
     guard let held = store.runtime(id: presented) else {
         throw DeviceAccessError.unknownRuntime(presented)
@@ -40,6 +41,7 @@ func adoptPresentedRuntime(
         "Flow adopted runtime",
         context: "runtime=\(held.id) device=\(flow.deviceID ?? "none") port=\(flow.port.map(String.init) ?? "default")"
     )
+    return held
 }
 
 /// The companion port a flow connects to, settling an iOS flow's device on the companion's
@@ -83,6 +85,8 @@ struct FlowReport: Encodable {
     /// The report's layout version, raised when a key is renamed or removed, so a reader can tell which
     /// layout it holds.
     var formatVersion = flowReportFormatVersion
+    /// The adopted runtime's run, whose ledger holds the flow's calls.
+    var runID: String?
     var flow: String
     var platform: String
     var deviceID: String?
@@ -134,6 +138,7 @@ struct FlowReport: Encodable {
     enum CodingKeys: String, CodingKey {
         case flow, platform, port, passed, failed, stopped, steps, recordings, teardown
         case formatVersion = "format_version"
+        case runID = "run_id"
         case deviceID = "device_id"
         case amooCommit = "amoo_commit"
         case optionalFailed = "optional_failed"

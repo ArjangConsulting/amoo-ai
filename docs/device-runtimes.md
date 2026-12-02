@@ -72,5 +72,9 @@ Captures are one frame at one pixel per point and the project's `scale`, never i
 that fails or takes over 3 s is skipped without failing its call. The run's ledger entry for each
 call lists its screenshots. `amoo shots montage <run_dir>` lays them out as one contact sheet.
 `take_screenshot` without `output` saves to `run_dir` too. A Mac runtime saves none: its capture is
-the whole desktop. Flows keep their own failure screenshot in `--output-dir`. `env up` removes run
-folders untouched for 7 days, except those of live runtimes.
+the whole desktop. `env up` removes run folders untouched for 7 days, except those of live runtimes.
+
+`amoo flow` on a runtime joins its run (`run_id` in `report.json`) and takes the same mode, or its own
+`--screenshots`. A flow names its files by step: `NN-<step>-failure.png`, and with `actions`
+`NN-<step>-before.png` for each action, in `--output-dir` or, without one, in `run_dir`. Each step's
+record in `report.json` names them in `failure_screenshot` and `before_screenshot`.
