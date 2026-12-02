@@ -90,12 +90,14 @@ final class SystemDialogBeforeTapTests: XCTestCase {
         XCTAssertEqual(taps, ["Sign out"])
     }
 
-    /// The answer is reported on the failure that follows it, and the miss does not answer again.
+    /// The answer is reported on the failure that follows it, and the miss does not answer again. The
+    /// budget is roomy so a slow machine finishes the answer inside it: the look after the answer is
+    /// short anyway, and a 300 ms budget ran out mid-answer on CI's coverage build.
     func testATargetGoneAfterTheAnswerStillReportsIt() async {
         let driver = DialogDriver(platform: .ios, dialog: .savePassword, appBehind: true, appLeavesWithDialog: true)
         let result = await DriverToolExecutor(driver: driver).execute(
             toolName: "tap_element",
-            arguments: ["id": "account.sign_out", "timeout_ms": "300", "dismiss_system_dialogs": "true"]
+            arguments: ["id": "account.sign_out", "timeout_ms": "8000", "dismiss_system_dialogs": "true"]
         )
         XCTAssertTrue(result.isError)
         let fields = result.structuredContent?.objectValue

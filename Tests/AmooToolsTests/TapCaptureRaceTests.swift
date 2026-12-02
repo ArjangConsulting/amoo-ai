@@ -34,11 +34,13 @@ final class TapCaptureRaceTests: XCTestCase {
     }
 
     /// A raced read partway through the look retries it within the same `timeout_ms`, rather than
-    /// starting a fresh one: an absent target took 7.5 seconds on a 5-second budget.
+    /// starting a fresh one: an absent target took 7.5 seconds on a 5-second budget. The budget leaves
+    /// the race well inside the look on a slow machine; at 800 ms CI's coverage build reached it only
+    /// after the deadline, so the race itself was the last word.
     func testARaceDuringTheLookKeepsTheOriginalTimeout() async {
         let driver = RacingDriver(races: 1, missesBeforeRace: 2, matches: false)
         var arguments = arguments
-        arguments["timeout_ms"] = "800"
+        arguments["timeout_ms"] = "2000"
         let clock = ContinuousClock()
         let started = clock.now
         let result = await DriverToolExecutor(driver: driver).execute(toolName: "tap_element", arguments: arguments)
@@ -46,8 +48,8 @@ final class TapCaptureRaceTests: XCTestCase {
         XCTAssertTrue(result.isError)
         XCTAssertEqual(result.structuredContent?.objectValue?["code"], .string("element_not_found"), result.content)
         let run = result.structuredContent?.objectValue?["stage_ms"]?.objectValue?["run"]?.intValue ?? .max
-        XCTAssertLessThan(run, 1100, "the look ends near timeout_ms, not timeout_ms after the race")
-        XCTAssertLessThan(elapsed, .milliseconds(4000))
+        XCTAssertLessThan(run, 2400, "the look ends near timeout_ms, not timeout_ms after the race")
+        XCTAssertLessThan(elapsed, .milliseconds(6000))
     }
 
     /// A read that outlasts the deadline (an Android tree during video playback never goes idle) says
