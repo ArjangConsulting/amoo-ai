@@ -52,9 +52,18 @@ extension DriverToolExecutor {
     ) async -> ToolResult {
         var marks = marks
         marks.finished = .now
-        var result = await diagnoseConnectivityFailure(original, arguments: arguments)
-        result = await diagnoseSelectorMiss(result, tool: tool, arguments: arguments)
-        result = await diagnoseBlockingDialog(result, tool: tool, arguments: arguments)
+        var result = original
+        if FailureFollowUp.skipped {
+            if result.isError {
+                var fields = result.structuredContent?.objectValue ?? [:]
+                fields["failure_follow_up"] = .string("skipped")
+                result.structuredContent = .object(fields)
+            }
+        } else {
+            result = await diagnoseConnectivityFailure(result, arguments: arguments)
+            result = await diagnoseSelectorMiss(result, tool: tool, arguments: arguments)
+            result = await diagnoseBlockingDialog(result, tool: tool, arguments: arguments)
+        }
         // A compact success leaves out what a caller only needs when a step was slow or failed.
         guard result.isError || arguments["response_mode"] != "compact" else {
             guard var fields = result.structuredContent?.objectValue, fields["stage_ms"] != nil else { return result }

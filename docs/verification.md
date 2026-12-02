@@ -53,7 +53,8 @@ show only the application element for a moment after a system sheet closes.
 
 `timeout_ms` bounds only the selector look, including the retries after a raced read. The hittable,
 effect and expectation checks have their own budgets, and a failure is followed by reads that explain
-it, so a step can take longer. The results of `tap_element`, `set_text`, `fill_field`,
+it, so a step can take longer. An `optional` flow step skips that follow-up, so it fails at about its
+`timeout_ms`; its result says `"failure_follow_up": "skipped"`. The results of `tap_element`, `set_text`, `fill_field`,
 `swipe_in_direction`, `dismiss_keyboard` and `assert_selected` carry `stage_ms`, the milliseconds per
 stage: `prepare`, `run`, `system_dialog` (after a failure, returned or thrown, looking for a system
 dialog to answer and, when `dismissed_dialog` says one was, running again), `diagnostics` and `total`.

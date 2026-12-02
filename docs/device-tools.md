@@ -123,7 +123,10 @@ completed step; a step (or the whole flow) with `"on_error": "continue"`, or `--
 keeps going and the exit code is still 1 if anything failed. `--continue-on-error` overrides step
 and flow settings. A step with `"optional": true` is
 reported when it fails but never stops the flow or fails the run; use it only for a step whose outcome
-does not matter to the check, never to make a failing check pass on some devices. `"repeat": N` runs a step N times. `scroll_to_element`, `tap_element`
+does not matter to the check, never to make a failing check pass on some devices. Since nothing acts
+on its failure, an optional step that fails returns when its own work ends, at about its `timeout_ms`:
+it answers no system dialog to run again and makes no reads to explain the miss (no
+`available_controls`), and its result says `"failure_follow_up": "skipped"`. `"repeat": N` runs a step N times. `scroll_to_element`, `tap_element`
 and `screenshot` steps already wait for the screen to settle, so a `wait_for` with `idle` after them only
 adds calls; a `tap_element` whose next step is an assertion or `wait_for` skips its own after-tap read.
 See [`Examples/sign-in.amoo.json`](../Examples/sign-in.amoo.json) for the format. A tool named

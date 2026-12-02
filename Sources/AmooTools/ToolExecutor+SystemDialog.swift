@@ -220,7 +220,8 @@ extension DriverToolExecutor {
     ) async throws -> ToolResult {
         // A gesture that already landed is never sent again: tapping a sign-in button twice is a
         // different test. Its own expectation answers the prompt and looks again instead.
-        guard result.isError, Self.dialogSensitiveTools.union(["device_launch_app"]).contains(tool),
+        guard result.isError, !FailureFollowUp.skipped,
+              Self.dialogSensitiveTools.union(["device_launch_app"]).contains(tool),
               result.structuredContent?.objectValue?["dispatch_status"] != .string("completed"),
               result.structuredContent?.objectValue?["dismissed_dialog"] == nil,
               SystemDialogActivity.current?.actedBeforeGesture != true,
@@ -247,7 +248,8 @@ extension DriverToolExecutor {
                 try await self.dispatch(toolName: tool, arguments: arguments)
             }
         } catch {
-            guard Self.dialogSensitiveTools.contains(tool), Self.mayBeBehindSystemDialog(error),
+            guard !FailureFollowUp.skipped, Self.dialogSensitiveTools.contains(tool),
+                  Self.mayBeBehindSystemDialog(error),
                   SystemDialogActivity.current?.actedBeforeGesture != true else { throw error }
             failed = .now
             logger.debug("A thrown failure may be a system dialog in front", context: "tool=\(tool)")

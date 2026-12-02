@@ -253,9 +253,12 @@ private func runFlowStepSequence(
             let before = await captureBeforeScreen(step, stem: stem, number: index + 1, executor, context)
             let started = ContinuousClock.now
             let startedAt = Date().timeIntervalSince1970
-            let outcome = await failingUnmetExpectation(
-                runFlowStep(step, number: index + 1, executor: executor, context: context)
-            )
+            // Nothing acts on an optional step's failure, so it returns when its own work ends.
+            let outcome = await FailureFollowUp.$skipped.withValue(step.optional) {
+                await failingUnmetExpectation(
+                    runFlowStep(step, number: index + 1, executor: executor, context: context)
+                )
+            }
             let endedAt = Date().timeIntervalSince1970
             // The step's own time: the failure screenshot after it is not part of it.
             let elapsed = milliseconds(since: started)
