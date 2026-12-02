@@ -27,8 +27,9 @@ jobs:
   ios:
     runs-on: xcode-27
     # A cold host cache (evicted under the repo's 10 GB cache budget) adds ~10 min of build and a
-    # ~1.3 GB cache save to the ~33 min warm run, so 45 min cancels it before the smoke runs.
-    timeout-minutes: 60
+    # ~1.3 GB cache save to the ~33 min warm run. Runs on 2026-12-02 took 49 and 60 min (the host
+    # test build alone 11 and 21), and the 60-min run was cancelled during cleanup after passing.
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7
       - uses: maxim-lobanov/setup-xcode@v1
