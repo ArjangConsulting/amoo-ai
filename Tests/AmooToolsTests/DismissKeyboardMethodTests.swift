@@ -47,6 +47,20 @@ final class DismissKeyboardMethodTests: XCTestCase {
         XCTAssertEqual(result.structuredContent?.objectValue?["return_method"], .string("keyboard_key"))
     }
 
+    /// When no return key is found and a hardware Return is sent, the result shows what the screen read
+    /// held that looked like one, so a missing key reads apart from a mislabelled one.
+    func testAHardwareReturnSaysWhatTheLookupSaw() async {
+        let driver = KeyboardDriver(platform: .ios, keyMissingForReads: .max)
+        let result = await DriverToolExecutor(driver: driver)
+            .execute(toolName: "dismiss_keyboard", arguments: ["method": "return"])
+        let fields = result.structuredContent?.objectValue
+        XCTAssertEqual(fields?["return_method"], .string("hardware_return"), result.content)
+        let candidates = fields?["return_key_candidates"]?.objectValue
+        XCTAssertNotNil(candidates?["elements_read"], "\(fields ?? [:])")
+        let matches = candidates?["matches"]?.arrayValue?.compactMap { $0.objectValue?["id"]?.stringValue }
+        XCTAssertEqual(matches, ["Done"], "the app's Done button is listed as a near miss; the hidden key is not")
+    }
+
     /// The hide animation can outlast a quick check: a keyboard still up for a second is waited out.
     func testAKeyboardStillHidingIsWaitedForAndTimed() async {
         let driver = KeyboardDriver(platform: .ios, visibleReadsAfterAction: 3)

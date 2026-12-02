@@ -93,6 +93,7 @@ extension DriverToolExecutor {
         let platform = try? await driver.deviceInfo().platform
         let (action, description): (() async throws -> Void, String)
         var returnMethod: String?
+        var candidates: Value?
         if method == "return" {
             // A hardware Return left a SwiftUI search keyboard up; tapping the keyboard's own key closes it.
             if let key = try await keyboardReturnKey(driver: driver), let point = key.hitPoint ?? key.frame?.centre {
@@ -101,6 +102,7 @@ extension DriverToolExecutor {
             } else {
                 (action, description) = ({ try await driver.pressKey(.returnKey, modifiers: []) }, "the return key")
                 returnMethod = "hardware_return"
+                candidates = await returnKeyCandidates(driver: driver)
             }
         } else if platform == .android {
             (action, description) = ({ try await driver.pressBack() }, "Back")
@@ -120,6 +122,7 @@ extension DriverToolExecutor {
         // Which return was sent: a hardware Return can leave a SwiftUI search keyboard up.
         var fields = result.structuredContent?.objectValue ?? [:]
         fields["return_method"] = .string(returnMethod)
+        fields["return_key_candidates"] = candidates
         var noted = result
         noted.structuredContent = .object(fields)
         return noted
@@ -149,6 +152,27 @@ extension DriverToolExecutor {
             }
             try await Task.sleep(for: .milliseconds(250))
         }
+    }
+
+    /// What a read of the screen held that looks like a keyboard return key, when the lookup found none:
+    /// whether the key was missing, had another label (a glyph-only key), or was not visible. Keyboard key
+    /// names only, never field values.
+    private func returnKeyCandidates(driver: any PlatformDriver) async -> Value {
+        let names = Set(Self.keyboardReturnKeyIDs.map { $0.lowercased() })
+        let elements = await (try? driver.findElements(ElementSelector())) ?? []
+        let seen = elements.filter { names.contains($0.id.lowercased()) || names.contains($0.label.lowercased()) }
+        logger.info("Keyboard return key candidates", context: "count=\(seen.count) total=\(elements.count)")
+        return .object([
+            "elements_read": .int(elements.count),
+            "matches": .array(seen.prefix(8).map { element in
+                .object([
+                    "id": .string(element.id),
+                    "label": .string(element.label),
+                    "type": .string(element.type?.rawValue ?? "unknown"),
+                    "visible": .bool(element.isVisible)
+                ])
+            })
+        ])
     }
 
     /// How long `dismiss_keyboard method=return` looks for the keyboard's own return key.

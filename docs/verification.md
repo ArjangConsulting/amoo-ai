@@ -73,7 +73,9 @@ dialog to answer and, when `dismissed_dialog` says one was, running again), `dia
   `dispatch_status: completed`, `keyboard_visible: true` and `keyboard_checks`. With
   `method=return`, `return_method` says whether the keyboard's own return key was tapped
   (`keyboard_key`) or, with no such key found, a hardware Return was sent (`hardware_return`), which
-  can leave a SwiftUI search keyboard up.
+  can leave a SwiftUI search keyboard up. With `hardware_return`, `return_key_candidates` lists what a
+  read of the screen held that looked like a return key (`id`, `label`, `type`, `visible`), and how
+  many elements it read.
 A `response_mode=compact` success leaves it out.
 
 `amoo device --help` renders tool signatures from the installed tool definitions rather than a
