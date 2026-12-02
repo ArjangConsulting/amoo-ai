@@ -34,6 +34,11 @@ new runtime retires expired records under the device access lock. Cleanup verifi
 before sending signals, so a stale PID cannot terminate an unrelated process. Stopping by device
 also finds orphaned companion processes when their runtime record is missing.
 
+Several `env up` calls can start at once. Choosing a device (including booting an AVD and finding
+which emulator it became) and recording the runtime happen under one host-wide lock per platform, and
+choosing and recording a companion port under another, so each call gets its own device and port; a
+call waits for the one ahead of it, at most 5 minutes.
+
 Present an owned runtime's ID to `env up` to reuse its reachable companion. Starting without its
 credential refuses a device already reserved by another runtime. Unresponsive runtimes must be
 stopped before restarting; this avoids leaving duplicate companion processes.

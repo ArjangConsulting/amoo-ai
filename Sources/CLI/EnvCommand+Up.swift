@@ -1,7 +1,5 @@
 import AdbKit
 import AmooCore
-import AmooLogging
-import AmooTools
 import Foundation
 import IOSDriver
 import MobileCore
@@ -96,13 +94,18 @@ func runEnvUp(
 
     let device: EnvDeviceReport
     var phaseStart = ContinuousClock.now
+    // Choosing the device and recording the runtime happen under one lock per platform, so a second
+    // `env up` sees this one's device as taken, and an AVD it boots meanwhile is not mistaken for ours.
+    let allocation: RuntimeAllocationLock
     do {
+        allocation = try await RuntimeAllocationLock.acquire("\(options.platform.rawValue)-device", in: store.directory)
         device = try await dependencies.resolve(options, store)
         timings.device = milliseconds(since: phaseStart)
     } catch {
         report.error = "\(error)"
         return finish(1)
     }
+    defer { allocation.release() }
     report.device = device
     report.prepareApp(options)
 
@@ -118,6 +121,7 @@ func runEnvUp(
         report.error = "\(error)"
         return finish(3)
     }
+    allocation.release()
     runtime.bootedByRuntime = device.bootedByEnv
     runtime.appID = options.appID
     runtime.screenshotCapture = options.screenshots
@@ -152,20 +156,6 @@ func runEnvUp(
     report.state = .running
     return finish(0)
 }
-
-/// Removes run screenshot folders untouched for `runScreenshotRetention`, keeping every live runtime's.
-private func pruneRunScreenshots(store: DeviceRuntimeStore) {
-    let live = Set(store.all().compactMap(\.runID))
-    let removed = DriverToolExecutor.pruneScratchScreenshots(olderThan: runScreenshotRetention, keeping: live)
-    if removed > 0 {
-        envUpLogger.info("Pruned old run screenshots", context: "folders=\(removed)")
-    }
-}
-
-private let envUpLogger = AmooLogger.forType(EnvUpOptions.self)
-
-/// How long a run's screenshots are kept after their last write.
-let runScreenshotRetention: TimeInterval = 7 * 24 * 3600
 
 /// Whole milliseconds since `start`.
 func milliseconds(since start: ContinuousClock.Instant) -> Int {
@@ -291,15 +281,8 @@ private func startRuntimeCompanion(
     runtime: DeviceRuntime,
     store: DeviceRuntimeStore
 ) async throws -> DeviceRuntime {
-    var runtime = runtime
-    let reservedPorts = Set(store.all().compactMap(\.port))
-    var chosenPort = options.port ?? runtime.port
-    if chosenPort == nil {
-        chosenPort = await pickFreeCompanionPort(reservedPorts: reservedPorts) {
-            await isTCPPortReachable(host: "127.0.0.1", port: $0, timeoutSeconds: 0.3)
-        }
-    }
-    guard let port = chosenPort else {
+    var runtime = try await reservingCompanionPort(options, runtime: runtime, store: store)
+    guard let port = runtime.port else {
         throw EnvError.companionFailed("No free companion port in 22093-22199.")
     }
     guard let executable = AmooBuildInfo.current.executablePath else {
