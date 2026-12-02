@@ -552,7 +552,41 @@ class UIAutomatorBridge {
     @Volatile
     private var boundTargetPackageName: String? = null
 
+    /**
+     * The package of the topmost application window, which is the app on screen.
+     *
+     * `UiDevice.currentPackageName` reads the accessibility active window through the process-wide
+     * `AccessibilityCache`, which nothing here invalidates. Right after a cold boot it kept naming the
+     * launcher for over 7 seconds while the launched app was on screen, so a healthy first launch was
+     * reported as failed. The cache is dropped first, as [captureCurrentElements] does, and the
+     * topmost application window by layer is read. A system window that holds focus, such as an
+     * open notification shade, is in front of every app, so it still wins; the active window
+     * remains the fallback.
+     */
     fun currentPackageName(): String {
+        val automation = instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            runCatching { automation.clearCache() }
+        }
+        val windows = runCatching { automation.windows }.getOrNull().orEmpty()
+        fun packageOf(window: AccessibilityWindowInfo): String? = window.root?.let { root ->
+            val name = root.packageName?.toString()
+            root.recycleQuietly()
+            name
+        }
+        try {
+            val focusedSystem = windows.firstOrNull {
+                it.isActive && it.type == AccessibilityWindowInfo.TYPE_SYSTEM
+            }
+            val front = focusedSystem?.let(::packageOf)
+                ?: windows
+                    .filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+                    .sortedByDescending { it.layer }
+                    .firstNotNullOfOrNull(::packageOf)
+            if (front != null) return front
+        } finally {
+            windows.forEach { runCatching { it.recycle() } }
+        }
         return device.currentPackageName ?: targetPackageName
     }
 
