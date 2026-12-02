@@ -155,6 +155,24 @@ final class StageTimingTests: XCTestCase {
     }
 }
 
+extension SetTextCaptureRaceTests {
+    /// A read of the written value begun inside the polling window finishes past it: one slow read
+    /// of a busy simulator must not turn text that was typed into `deadline_exceeded`.
+    func testAWrittenValueReadThatOutlastsTheWindowStillConfirmsIt() async throws {
+        let driver = FieldDriver(races: 0, slowReadAfterWrite: .milliseconds(600))
+        let executor = DriverToolExecutor(driver: driver)
+        let field = ElementInfo(id: "email", label: "Email", value: "", type: .textField)
+        try await driver.setText(ElementSelector(id: "email"), text: "a@example.com")
+
+        let mode = try await executor.verifyWrittenText(
+            "a@example.com", in: field, before: "", reread: ElementSelector(id: "email"),
+            driver: driver, appID: nil, window: .milliseconds(200)
+        )
+
+        XCTAssertEqual(mode, "exact")
+    }
+}
+
 /// One text field, `email`, that can race a changing tree, appear only after some reads, or report
 /// the foreground app slowly (a diagnostic read).
 private actor FieldDriver: PlatformDriver {
@@ -163,6 +181,9 @@ private actor FieldDriver: PlatformDriver {
     private let slowAppReads: Bool
     private let disabled: Bool
     private var racesAfterWrite: Int
+    /// How long the first read after a write takes, as a busy simulator's read of a password field can.
+    private let slowReadAfterWrite: Swift.Duration
+    private var slowedAfterWrite = false
     private var value = ""
     private(set) var reads = 0
     private(set) var looksBeforeFirstAppRead = 0
@@ -174,9 +195,11 @@ private actor FieldDriver: PlatformDriver {
         appearsAfterReads: Int = 0,
         slowAppReads: Bool = false,
         disabled: Bool = false,
-        racesAfterWrite: Int = 0
+        racesAfterWrite: Int = 0,
+        slowReadAfterWrite: Swift.Duration = .zero
     ) {
         self.races = races
+        self.slowReadAfterWrite = slowReadAfterWrite
         self.disabled = disabled
         self.racesAfterWrite = racesAfterWrite
         self.appearsAfterReads = appearsAfterReads
@@ -189,6 +212,10 @@ private actor FieldDriver: PlatformDriver {
 
     func findElements(_: ElementSelector, appID _: String?) async throws -> [ElementInfo] {
         reads += 1
+        if writes > 0, !slowedAfterWrite, slowReadAfterWrite > .zero {
+            slowedAfterWrite = true
+            try await Task.sleep(for: slowReadAfterWrite)
+        }
         if !appRead {
             looksBeforeFirstAppRead += 1
         }

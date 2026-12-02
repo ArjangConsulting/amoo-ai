@@ -9,6 +9,9 @@ private enum TextInputResolution {}
 
 /// `set_text` / `fill_field`: resolving the one text input, writing to it and confirming the value.
 extension DriverToolExecutor {
+    /// How long one read of the written value may take once begun, past the polling window.
+    static let writtenValueReadAllowance: Swift.Duration = .seconds(8)
+
     func executeSetText(
         selector: ElementSelector,
         value: String,
@@ -93,8 +96,11 @@ extension DriverToolExecutor {
         )
     }
 
-    // Polls for up to three seconds until the field shows `value` (`exact`), or a secure field shows a
-    // changed masked value (`masked_change`); `unverified` otherwise, `cancelled` when cancelled.
+    // Polls for up to `window` (three seconds) until the field shows `value` (`exact`), or a secure field
+    // shows a changed masked value (`masked_change`); `unverified` otherwise, `cancelled` when cancelled.
+    // A read begun inside the window may finish past it, up to `writtenValueReadAllowance`: on a busy
+    // simulator one read of a password field after typing took about five seconds, and cutting it at
+    // the window turned text that was typed into `deadline_exceeded`.
     // swiftlint:disable:next function_parameter_count
     func verifyWrittenText(
         _ value: String,
@@ -102,9 +108,10 @@ extension DriverToolExecutor {
         before: String,
         reread: ElementSelector,
         driver: any PlatformDriver,
-        appID: String?
+        appID: String?,
+        window: Swift.Duration = .seconds(3)
     ) async throws -> String {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(3))
+        let deadline = ContinuousClock.now.advanced(by: window)
         var mode = "unverified"
         repeat {
             if Task.isCancelled {
@@ -113,7 +120,8 @@ extension DriverToolExecutor {
             try Task.checkCancellation()
             let updated: ElementInfo?
             do {
-                updated = try await OperationDeadline.read(until: deadline) {
+                let readDeadline = max(deadline, ContinuousClock.now + Self.writtenValueReadAllowance)
+                updated = try await OperationDeadline.read(until: readDeadline) {
                     try await self.resolveTextInput(selector: reread, driver: driver, appID: appID, pick: nil).0
                 }
             } catch where Self.isTransientCapture(error) && ContinuousClock.now < deadline {
