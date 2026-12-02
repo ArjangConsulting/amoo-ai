@@ -127,6 +127,11 @@ Flow-only steps cover what used to need a shell loop:
 | `wait_for` | `idle: true`, `stable_ms` (500), `timeout_ms` | Waits until the screen stops changing — first frame after a launch, end of a rotation, a dialog still animating in (the system can drop a tap made during that animation). |
 | `screenshot` | `name` (optional) | Saves `<--output-dir>/NN-<name>.png`, numbered by step. |
 
+Every failed step (not an `optional` one) also saves the screen as it left it, as
+`<--output-dir>/NN-<step>-failure.png`, and `report.json` names it in the step's `failure_screenshot`.
+Without `--output-dir` it goes to the system temporary folder under `amoo-flow-failures/`, and the
+run's output prints the path either way.
+
 One flow can run on several devices at once: `amoo flow f.amoo.json --devices UDID1:22111,UDID2:22112
 --output-dir out/` runs them in parallel, writes screenshots to `out/<device>/`, and ends with a
 `PASS`/`FAIL` line per device (`${device}` is available as a variable). An iOS entry without
@@ -420,8 +425,11 @@ dialog stays. A gesture that already landed is never sent again, so `tap_element
 dialog it finds in front before it taps: a tap above a half sheet such as "Save Password?" is absorbed
 by the sheet's backdrop yet reports `completed`. On iOS it looks in the hierarchy of the hittable check
 and, since that read does not show a sheet Safari's view service draws over an intact app, in that
-process too while it runs in the foreground or background (one state query when it does not); on
-Android it uses the app in front. It looks for the target again for up to two seconds after the
+process too while it runs in the foreground or background (one state query when it does not). That
+process in the foreground with no sheet readable yet is about to show one, so the check reads it again
+for up to two seconds, until the sheet shows (answered before the tap) or the process leaves the
+foreground (the tap goes ahead); `waited_for_sheet_ms` says how long. On Android it uses the app in
+front. It looks for the target again for up to two seconds after the
 answer, and reports `dismissed_dialog_when: before_gesture` (`after_gesture` when an expectation
 answered one, `before_and_after_gesture` when both did, `after_failure` when a failed step was run
 again). Every tap the check runs for carries `system_dialog_precheck`: its `result` (`answered`,

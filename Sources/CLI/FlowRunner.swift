@@ -64,9 +64,12 @@ struct FlowStepRecord: Encodable, Equatable {
     var message: String
     /// The tool's structured result: for a failed assertion, its `failure_kind` and last observed state.
     var result: Value?
+    /// For a failed step: the screen as it was when the step failed.
+    var failureScreenshot: String?
 
     enum CodingKeys: String, CodingKey {
         case number, name, tool, repetition, status, message, result
+        case failureScreenshot = "failure_screenshot"
         case elapsedMilliseconds = "elapsed_ms"
         case startedAt = "started_at"
         case endedAt = "ended_at"
@@ -245,6 +248,12 @@ private func runFlowStepSequence(
                 runFlowStep(step, number: index + 1, executor: executor, context: context)
             )
             let endedAt = Date().timeIntervalSince1970
+            // The screen as the step left it, before anything else can change it.
+            let screenshot = outcome.isError && !step.optional
+                ? await captureFailureScreen(
+                    stem: "\(label)\(suffix)", number: index + 1, executor: executor, context: context
+                )
+                : nil
             result.steps.append(FlowStepRecord(
                 number: index + 1,
                 name: label,
@@ -255,7 +264,8 @@ private func runFlowStepSequence(
                 startedAt: startedAt,
                 endedAt: endedAt,
                 message: outcome.content,
-                result: outcome.structuredContent
+                result: outcome.structuredContent,
+                failureScreenshot: screenshot?.path
             ))
             if outcome.isError, step.optional {
                 result.optionalFailed += 1
@@ -263,7 +273,8 @@ private func runFlowStepSequence(
                 result.lines.append("– \(index + 1). \(label)\(suffix) (optional): \(reason)")
             } else if outcome.isError {
                 result.failed += 1
-                result.lines.append("✗ \(index + 1). \(label)\(suffix): \(outcome.content)")
+                result.lines.append("✗ \(index + 1). \(label)\(suffix): \(outcome.content)"
+                    + (screenshot.map { "\n  " + $0.line } ?? ""))
                 if policy == .stop {
                     result.stopped = true
                     return result

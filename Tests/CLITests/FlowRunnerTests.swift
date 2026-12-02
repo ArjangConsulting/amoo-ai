@@ -71,6 +71,33 @@ final class FlowRunnerTests: XCTestCase {
         XCTAssertEqual(result.failed, 1)
         XCTAssertTrue(result.stopped)
         let calls = await executor.calls
+        XCTAssertEqual(calls.map(\.tool), ["tap_element", "take_screenshot"], "the failure's screen, then stop")
+    }
+
+    /// Every failed step keeps the screen as it left it, next to report.json.
+    func testAFailedStepSavesTheScreenItLeft() async throws {
+        let executor = RecordingExecutor(failing: ["tap_element"])
+        let output = try makeScratchDirectory().url
+        let result = await runFlowSteps(
+            flow([.init(name: "Sign in", tool: "tap_element")]), executor: executor, context: context(output: output)
+        )
+
+        let expected = output.appending(path: "01-sign-in-failure.png").path
+        XCTAssertEqual(result.steps.first?.failureScreenshot, expected)
+        XCTAssertTrue(result.lines[0].contains("screenshot: \(expected)"), result.lines[0])
+        let screenshot = await executor.calls.last
+        XCTAssertEqual(screenshot?.tool, "take_screenshot")
+        XCTAssertEqual(screenshot?.arguments["output"], expected)
+    }
+
+    func testAFailedOptionalStepTakesNoScreenshot() async {
+        let executor = RecordingExecutor(failing: ["tap_element"])
+        let result = await runFlowSteps(
+            flow([.init(tool: "tap_element", optional: true)]), executor: executor, context: context()
+        )
+
+        XCTAssertNil(result.steps.first?.failureScreenshot)
+        let calls = await executor.calls
         XCTAssertEqual(calls.map(\.tool), ["tap_element"])
     }
 
@@ -188,7 +215,7 @@ final class FlowRunnerTests: XCTestCase {
         XCTAssertEqual(result.failed, 1)
         XCTAssertTrue(result.lines[0].contains("nope"), result.lines[0])
         let calls = await executor.calls
-        XCTAssertTrue(calls.isEmpty)
+        XCTAssertEqual(calls.map(\.tool), ["take_screenshot"], "only the failure's screenshot reaches the device")
     }
 
     // MARK: - flow-only steps

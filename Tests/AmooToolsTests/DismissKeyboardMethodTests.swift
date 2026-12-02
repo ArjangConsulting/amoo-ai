@@ -35,6 +35,18 @@ final class DismissKeyboardMethodTests: XCTestCase {
         XCTAssertEqual(result.structuredContent?.objectValue?["return_method"], .string("keyboard_key"))
     }
 
+    /// A keyboard still settling can lack its keys for a moment; the lookup waits for the key rather
+    /// than sending a hardware Return, which left a SwiftUI search keyboard up every time.
+    func testAReturnKeyThatAppearsLateIsStillTapped() async {
+        let driver = KeyboardDriver(platform: .ios, keyMissingForReads: 6)
+        let result = await DriverToolExecutor(driver: driver)
+            .execute(toolName: "dismiss_keyboard", arguments: ["method": "return"])
+        XCTAssertFalse(result.isError, result.content)
+        let actions = await driver.actions
+        XCTAssertEqual(actions, ["tap 383.0,856.0"])
+        XCTAssertEqual(result.structuredContent?.objectValue?["return_method"], .string("keyboard_key"))
+    }
+
     /// The hide animation can outlast a quick check: a keyboard still up for a second is waited out.
     func testAKeyboardStillHidingIsWaitedForAndTimed() async {
         let driver = KeyboardDriver(platform: .ios, visibleReadsAfterAction: 3)
@@ -83,10 +95,19 @@ actor KeyboardDriver: PlatformDriver {
     /// A read of the whole screen leaves the keyboard's Search key out, as a capture filled by a long list.
     private let keyMissingFromFullRead: Bool
 
-    init(platform: Platform, visibleReadsAfterAction: Int = 0, keyMissingFromFullRead: Bool = false) {
+    /// Reads, of any kind, that leave the keyboard's keys out, as a keyboard still settling does.
+    private var keyMissingForReads: Int
+
+    init(
+        platform: Platform,
+        visibleReadsAfterAction: Int = 0,
+        keyMissingFromFullRead: Bool = false,
+        keyMissingForReads: Int = 0
+    ) {
         self.platform = platform
         self.visibleReadsAfterAction = visibleReadsAfterAction
         self.keyMissingFromFullRead = keyMissingFromFullRead
+        self.keyMissingForReads = keyMissingForReads
     }
 
     func deviceInfo() async throws -> DeviceInfo {
@@ -108,7 +129,10 @@ actor KeyboardDriver: PlatformDriver {
                 id: "Search", label: "search", type: .button, frame: Rect(x: 329, y: 828, width: 108, height: 56)
             )
         ]
-        let read = keyMissingFromFullRead && selector == ElementSelector() ? all.filter { $0.id != "Search" } : all
+        let settling = keyMissingForReads > 0
+        keyMissingForReads -= 1
+        let read = settling || (keyMissingFromFullRead && selector == ElementSelector())
+            ? all.filter { $0.id != "Search" } : all
         return read.filter { element in
             (selector.label.map { $0 == element.label } ?? true) && (selector.id.map { $0 == element.id } ?? true)
         }

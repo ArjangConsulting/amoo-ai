@@ -173,6 +173,8 @@ extension DriverToolExecutor {
         var hostState: AppState?
         /// The app's own tree went unread on iOS, so a sheet linked into it alone would be missed.
         var skipped = false
+        /// How long it waited for a sheet a host in the foreground was about to show.
+        var waitedForSheet: Swift.Duration?
 
         var report: [String: Value] {
             var report: [String: Value] = [
@@ -181,6 +183,9 @@ extension DriverToolExecutor {
             ]
             if let hostState {
                 report["host_state"] = .string(hostState.rawValue)
+            }
+            if let waitedForSheet {
+                report["waited_for_sheet_ms"] = .int(DriverToolExecutor.milliseconds(waitedForSheet))
             }
             return report
         }
@@ -217,6 +222,12 @@ extension DriverToolExecutor {
     /// `look` after reading each of `BlockingSystemDialog.iosSheetHosts` that runs: one state query for
     /// a host that does not. A view service drawing over another app runs in the background, which the
     /// companion reports as `suspended`, so any running state counts.
+    ///
+    /// A host in the foreground (`running`) that shows no sheet yet is about to: in AutoFill runs every
+    /// tap absorbed by "Save Password?" met the host running with nothing readable, and no tap that met
+    /// it `suspended` was. So a running host is read again, for up to `sheetArrivalMilliseconds`, until
+    /// the sheet shows or the host leaves the foreground. Nothing is sent meanwhile, so no gesture is
+    /// ever sent twice.
     private func lookingInSheetHosts(_ look: DialogLook, driver: any PlatformDriver) async -> DialogLook {
         var look = look
         for host in BlockingSystemDialog.iosSheetHosts {
@@ -225,13 +236,42 @@ extension DriverToolExecutor {
             guard state == .running || state == .suspended else { continue }
             look.lookedIn.append("host")
             logger.debug("Reading a system sheet's host before a tap", context: "host=\(host) state=\(state)")
-            let elements = await (try? driver.findElements(ElementSelector(), appID: host)) ?? []
-            if let dialog = BlockingSystemDialog.findIOS(in: elements), dialog.frame != nil {
+            if let dialog = await hostedSheet(host, driver: driver) {
                 look.dialog = dialog
+                return look
+            }
+            guard state == .running else { continue }
+            let waitStarted = ContinuousClock.now
+            let deadline = waitStarted + .milliseconds(Self.sheetArrivalMilliseconds)
+            var current = state
+            while current == .running, ContinuousClock.now < deadline {
+                try? await Task.sleep(for: .milliseconds(250))
+                current = await (try? driver.appState(appID: host)) ?? .unknown
+                look.hostState = current
+                if current == .running || current == .suspended, let dialog = await hostedSheet(host, driver: driver) {
+                    look.dialog = dialog
+                    break
+                }
+            }
+            look.waitedForSheet = waitStarted.duration(to: .now)
+            logger.info(
+                "Waited for a system sheet its host was about to show",
+                context: "found=\(look.dialog != nil) host_state=\(current)"
+            )
+            if look.dialog != nil {
                 return look
             }
         }
         return look
+    }
+
+    /// How long the check before a tap keeps reading a sheet host in the foreground that shows no sheet yet.
+    static let sheetArrivalMilliseconds = 2000
+
+    private func hostedSheet(_ host: String, driver: any PlatformDriver) async -> BlockingSystemDialog? {
+        let elements = await (try? driver.findElements(ElementSelector(), appID: host)) ?? []
+        guard let dialog = BlockingSystemDialog.findIOS(in: elements), dialog.frame != nil else { return nil }
+        return dialog
     }
 
     /// `result` naming the dialog `tap_element` answered before its gesture, on every way out of the

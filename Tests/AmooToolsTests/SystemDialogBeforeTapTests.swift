@@ -183,6 +183,41 @@ final class SystemDialogBeforeTapTests: XCTestCase {
         XCTAssertEqual(check["host_state"], .string("suspended"), "a view service runs in the background")
     }
 
+    /// The host in the foreground with no sheet readable yet means the sheet is on its way: the check reads
+    /// it again until the sheet shows, answers it, then taps once.
+    func testASheetOnItsWayIsWaitedForAndAnsweredBeforeTheTap() async {
+        let driver = DialogDriver(
+            platform: .ios, dialog: nil, appBehind: true, sheetOnlyInHost: true, sheetArrivesAfterHostReads: 3
+        )
+        let result = await DriverToolExecutor(driver: driver).execute(
+            toolName: "tap_element", arguments: ["id": "account.sign_out", "dismiss_system_dialogs": "true"]
+        )
+        XCTAssertFalse(result.isError, result.content)
+        let taps = await driver.taps
+        XCTAssertEqual(taps, ["Not Now", "Sign out"])
+        let check = result.structuredContent?.objectValue?["system_dialog_precheck"]?.objectValue ?? [:]
+        XCTAssertEqual(check["result"], .string("answered"), "\(check)")
+        XCTAssertNotNil(check["waited_for_sheet_ms"], "\(check)")
+    }
+
+    /// A host that stays in the foreground without a sheet is waited for no longer than the bound, then the
+    /// tap goes ahead.
+    func testAHostThatNeverShowsASheetDelaysTheTapOnlyBriefly() async {
+        let driver = DialogDriver(platform: .ios, dialog: nil, hostRunsWithoutSheet: true)
+        let clock = ContinuousClock()
+        let started = clock.now
+        let result = await DriverToolExecutor(driver: driver).execute(
+            toolName: "tap_element", arguments: ["id": "account.sign_out", "dismiss_system_dialogs": "true"]
+        )
+        XCTAssertFalse(result.isError, result.content)
+        XCTAssertLessThan(started.duration(to: clock.now), .seconds(4))
+        let taps = await driver.taps
+        XCTAssertEqual(taps, ["Sign out"])
+        let check = result.structuredContent?.objectValue?["system_dialog_precheck"]?.objectValue ?? [:]
+        XCTAssertEqual(check["result"], .string("none_found"), "\(check)")
+        XCTAssertEqual(check["host_state"], .string("running"), "\(check)")
+    }
+
     /// With the sheet's host not running, a tap costs one state query and no read of it.
     func testNoHostReadWhileTheSheetsHostIsNotRunning() async {
         let driver = DialogDriver(platform: .ios, dialog: nil)

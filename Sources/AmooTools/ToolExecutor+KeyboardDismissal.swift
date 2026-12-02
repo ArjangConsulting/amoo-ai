@@ -131,7 +131,30 @@ extension DriverToolExecutor {
     /// One read of the whole screen finds it usually. When that read holds none, as when a long list of
     /// results fills the capture before the keyboard, each identifier is asked for by itself: falling back
     /// to a hardware Return left a SwiftUI search keyboard up.
+    ///
+    /// A keyboard that has just come up, or settles after a scroll, can lack its keys for a moment, so the
+    /// lookup repeats for up to `keyboardKeyLookupMilliseconds` before a hardware Return is sent: every
+    /// hardware Return in the runs that showed this left the keyboard up, and every key tap closed it.
     private func keyboardReturnKey(driver: any PlatformDriver) async throws -> ElementInfo? {
+        let deadline = ContinuousClock.now + .milliseconds(Self.keyboardKeyLookupMilliseconds)
+        var attempts = 0
+        while true {
+            attempts += 1
+            if let key = try await keyboardReturnKeyOnce(driver: driver) {
+                return key
+            }
+            guard ContinuousClock.now + .milliseconds(250) < deadline else {
+                logger.info("No keyboard return key found", context: "attempts=\(attempts)")
+                return nil
+            }
+            try await Task.sleep(for: .milliseconds(250))
+        }
+    }
+
+    /// How long `dismiss_keyboard method=return` looks for the keyboard's own return key.
+    static let keyboardKeyLookupMilliseconds = 2000
+
+    private func keyboardReturnKeyOnce(driver: any PlatformDriver) async throws -> ElementInfo? {
         func isKey(_ element: ElementInfo) -> Bool {
             Self.keyboardReturnKeyIDs.contains(element.id) && element.label == element.id.lowercased()
                 && element.isVisible

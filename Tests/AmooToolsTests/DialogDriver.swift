@@ -30,6 +30,11 @@ actor DialogDriver: PlatformDriver {
     private let sheetOnlyInHost: Bool
     /// Element swipes the companion reports missing before the element appears.
     private var swipeMissesBeforeFound: Int
+    /// The sheet's host is in the foreground with nothing readable for this many reads of it, then the
+    /// sheet shows: "Save Password?" on its way after a sign-in.
+    private var sheetArrivesAfterHostReads: Int
+    /// The sheet's host stays in the foreground and never shows a sheet.
+    private let hostRunsWithoutSheet: Bool
 
     init(
         platform: Platform,
@@ -41,7 +46,9 @@ actor DialogDriver: PlatformDriver {
         appLeavesWithDialog: Bool = false,
         slowFullReads: Int = 0,
         sheetOnlyInHost: Bool = false,
-        swipeMissesBeforeFound: Int = 0
+        swipeMissesBeforeFound: Int = 0,
+        sheetArrivesAfterHostReads: Int = 0,
+        hostRunsWithoutSheet: Bool = false
     ) {
         self.platform = platform
         self.dialog = dialog
@@ -53,12 +60,18 @@ actor DialogDriver: PlatformDriver {
         self.slowFullReads = slowFullReads
         self.sheetOnlyInHost = sheetOnlyInHost
         self.swipeMissesBeforeFound = swipeMissesBeforeFound
+        self.sheetArrivesAfterHostReads = sheetArrivesAfterHostReads
+        self.hostRunsWithoutSheet = hostRunsWithoutSheet
     }
 
     /// Safari's view service draws over the app from the background, which the companion reports as
     /// `suspended`.
     func appState(appID: String) async throws -> AppState {
-        appID == Self.sheetHost && dialog != nil && (hosted || sheetOnlyInHost) ? .suspended : .notRunning
+        guard appID == Self.sheetHost else { return .notRunning }
+        if hostRunsWithoutSheet || (dialog == nil && sheetArrivesAfterHostReads > 0) {
+            return .running
+        }
+        return dialog != nil && (hosted || sheetOnlyInHost) ? .suspended : .notRunning
     }
 
     /// What a read of `appID` shows: with `sheetOnlyInHost`, the sheet's host shows the sheet and the
@@ -108,6 +121,12 @@ actor DialogDriver: PlatformDriver {
     func findElements(_ selector: ElementSelector, appID: String?) async throws -> [ElementInfo] {
         if appID == Self.sheetHost {
             hostReads += 1
+            if sheetArrivesAfterHostReads > 0 {
+                sheetArrivesAfterHostReads -= 1
+                if sheetArrivesAfterHostReads == 0 {
+                    dialog = .savePassword
+                }
+            }
         }
         if selector == ElementSelector(), slowFullReads > 0 {
             slowFullReads -= 1
