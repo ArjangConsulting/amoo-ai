@@ -379,6 +379,7 @@ extension CommandContractE2ETests {
 
         let deepLinkResult = await waitForElement(on: server, containsText: deepLink)
         if deepLinkResult.isError {
+            await saveFailureScreenshot(on: server, named: "open-url")
             let appHierarchy = await server.execute(toolName: "get_view_hierarchy", arguments: [:])
             let systemHierarchy = await server.execute(
                 toolName: "get_view_hierarchy", arguments: ["scope": "system"]

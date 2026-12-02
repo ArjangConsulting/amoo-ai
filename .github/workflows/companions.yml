@@ -113,6 +113,8 @@ jobs:
       - name: Simulator smoke
         timeout-minutes: 15
         shell: bash
+        env:
+          AMOO_E2E_ARTIFACTS_DIR: ${{ github.workspace }}/e2e-artifacts
         run: scripts/run-e2e-ios.sh --skip-build --skip-test-build --device "${{ steps.simulator.outputs.udid }}" 2>&1 | tee smoke-ios.log
       - uses: actions/upload-artifact@v7
         if: always()
@@ -123,6 +125,7 @@ jobs:
             companion-ios.log
             CompanionApps/iOS/build/companion-ios-build.log
             CompanionApps/iOS/build/Logs/Test/*.xcresult
+            e2e-artifacts/**
   macos:
     runs-on: xcode-27
     timeout-minutes: 40
@@ -235,6 +238,8 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          AMOO_E2E_ARTIFACTS_DIR: ${{ github.workspace }}/e2e-artifacts
         with:
           api-level: 35
           arch: x86_64
@@ -254,3 +259,4 @@ jobs:
             logcat-android.log
             CompanionApps/Android/app/build/reports/**
             CompanionApps/Android/composeSampleApp/build/reports/**
+            e2e-artifacts/**
