@@ -62,6 +62,15 @@ final class GeneratedCodeCompileTests: XCTestCase {
         try CompileVerification.verifyKotlinCompiles(result.source)
     }
 
+    /// A `package` line has to come before the imports, or kotlinc rejects the file.
+    func testGeneratedEspressoTestInAPackageCompiles() throws {
+        let test = makeTest(platform: .android)
+            .replacingTestContext(StudioTestContext(kotlinPackage: "com.example.app"))
+        let result = try EspressoEmitter().generate(test)
+        XCTAssertTrue(result.source.hasPrefix("package com.example.app\n"))
+        try CompileVerification.verifyKotlinCompiles(result.source)
+    }
+
     func testGeneratedComposeEspressoTestCompiles() throws {
         let result = try ComposeEspressoEmitter().generate(makeTest(platform: .android))
         try CompileVerification.verifyKotlinCompiles(result.source)
