@@ -204,9 +204,13 @@ struct FlowScalar: Codable, Equatable {
 
 func renderFlowHelp() -> String {
     """
-    Usage: amoo flow <path.amoo.json> [--device <id>] [--port <n>] [--runtime-id <id>]
+    Usage: amoo flow check <path.amoo.json> [--var name=value]... [--json]
+           amoo flow <path.amoo.json> [--device <id>] [--port <n>] [--runtime-id <id>]
                      [--devices <id[:port],...>] [--output-dir <dir>] [--var name=value]...
                      [--continue-on-error] [--record-video] [--screenshots off|failures|actions]
+
+    `amoo flow check` lists every problem in a flow without a device (`amoo flow check --help`); a
+    run makes the same check before step 1 and runs nothing while it finds one.
 
     Runs a checked-in sequence against one persistent driver connection. Argument values may
     reference ${name}: the flow's "vars", then --var overrides, then the environment, so credentials
@@ -365,11 +369,17 @@ private func runFlowOnDevices(path: String, overrides: FlowOverrides) async -> C
     return CLIResult(output: lines.joined(separator: "\n"), exitCode: anyFailed ? 1 : 0)
 }
 
+// One run from file to report, in order; splitting it would only scatter that sequence.
+// swiftlint:disable:next function_body_length
 private func runFlowOnce(path: String, overrides: FlowOverrides) async -> FlowOutcome {
     var openCompanion: GRPCCompanionClient?
     do {
         let fileURL = URL(fileURLWithPath: path).standardizedFileURL
-        var flow = try JSONDecoder().decode(TestFlow.self, from: Data(contentsOf: fileURL))
+        let data = try Data(contentsOf: fileURL)
+        if let refusal = await flowRunRefusal(data, overrides: overrides) {
+            return refusal
+        }
+        var flow = try JSONDecoder().decode(TestFlow.self, from: data)
         flow.deviceID = overrides.deviceID ?? flow.deviceID
         flow.port = overrides.port ?? flow.port
         let runtime = try adoptPresentedRuntime(&flow, overrides: overrides)

@@ -300,6 +300,9 @@ public struct CLIApp {
     }
 
     private func handleFlowCommand(remaining: [String]) async -> CLIResult {
+        if remaining.first == "check" {
+            return await runFlowCheckCommand(Array(remaining.dropFirst()))
+        }
         if isHelpRequest(remaining) || remaining.isEmpty {
             return CLIResult(output: renderFlowHelp(), exitCode: remaining.isEmpty ? 64 : 0)
         }

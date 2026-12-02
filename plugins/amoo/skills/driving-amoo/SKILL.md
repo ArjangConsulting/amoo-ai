@@ -75,7 +75,9 @@ Sign in only with `credential="<profile>#<field>"` on `fill_field`/`set_text`, n
 ## Flows and generated tests
 
 A flow (`*.amoo.json`) is the reusable record of a working sequence. Write one when a check will be
-repeated, following [writing a flow](references/execution-modes.md#writing-a-flow), and run it with
+repeated, following [writing a flow](references/execution-modes.md#writing-a-flow). Run
+`amoo flow check <file>` first: it lists every unknown key, tool and argument and every undefined
+`${name}` without a device, which a run would otherwise refuse. Then run it with
 `amoo flow <file> --runtime-id <id> --output-dir <dir>` until it passes twice from a fresh launch.
 
 To generate a test: `amoo generate plan --from-flow <flow> --out <dir>`, read the plan's warnings, then

@@ -28,12 +28,17 @@ func rejectUnknownFlowKeys<Keys: CodingKey & CaseIterable>(
     guard let unknown = container.allKeys.map(\.stringValue).sorted().first(where: { !known.contains($0) }) else {
         return
     }
-    let snake = SnakeCase.converting(unknown)
-    let hint = snake != unknown && known.contains(snake)
-        ? " Did you mean \(snake)? Flow keys are snake_case."
-        : " Accepted: \(known.sorted().joined(separator: ", "))."
     throw DecodingError.dataCorrupted(.init(
         codingPath: decoder.codingPath + [AnyFlowKey(stringValue: unknown)],
-        debugDescription: "Unknown \(part) key '\(unknown)'.\(hint)"
+        debugDescription: unknownFlowKeyMessage(unknown, known: known, of: part)
     ))
+}
+
+/// Why `key` is not a key of a flow or a step, naming the snake_case key when that is what was meant.
+func unknownFlowKeyMessage(_ key: String, known: Set<String>, of part: String) -> String {
+    let snake = SnakeCase.converting(key)
+    let hint = snake != key && known.contains(snake)
+        ? " Did you mean \(snake)? Flow keys are snake_case."
+        : " Accepted: \(known.sorted().joined(separator: ", "))."
+    return "Unknown \(part) key '\(key)'.\(hint)"
 }

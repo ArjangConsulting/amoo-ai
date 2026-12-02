@@ -47,7 +47,7 @@ func runCapabilitiesCommand(_ arguments: [String], store: DeviceRuntimeStore = D
         if let rawPlatform, Platform(rawValue: rawPlatform) == nil {
             throw EnvCommandParseError.usage("Invalid --platform. Example: amoo capabilities --platform ios")
         }
-        var fields = try CapabilityDiscovery.query(tool: tool, platform: platform).objectValue ?? [:]
+        var fields = try capabilityFields(tool: tool, platform: platform)
         if let command {
             guard command == "device" else {
                 throw EnvCommandParseError.usage("Unknown command schema. Example: amoo capabilities --command device")
@@ -65,7 +65,31 @@ func runCapabilitiesCommand(_ arguments: [String], store: DeviceRuntimeStore = D
             ])
         }
         return CLIResult(output: renderJSON(Value.object(fields)), exitCode: 0)
+    } catch let unknown as UnknownCapabilityTool {
+        return CLIResult(output: renderJSON(Value.object([
+            "code": .string("unknown_tool"),
+            "message": .string("Unknown tool: \(unknown.name). `amoo capabilities` lists the device tools; a flow"
+                + " also takes wait, wait_for and screenshot.")
+        ])), exitCode: 1)
     } catch {
         return CLIResult(output: renderJSON(["code": "invalid_argument", "message": "\(error)"]), exitCode: 1)
     }
+}
+
+private struct UnknownCapabilityTool: Error {
+    var name: String
+}
+
+/// One tool's schema, a flow-only step's included, or the catalog when `tool` is `nil`.
+private func capabilityFields(tool: String?, platform: Platform?) throws -> [String: Value] {
+    if let tool, let definition = FlowPseudoTool.definitions[tool] {
+        return [
+            "schema_version": .int(1), "version": .string(AmooVersion.current), "tool": .string(tool),
+            "flow_only": .bool(true), "arguments": definition.inputSchemaValue(), "read_only": .bool(false)
+        ]
+    }
+    if let tool, !ToolCatalog().toolDefinitions().contains(where: { $0.name == tool }) {
+        throw UnknownCapabilityTool(name: tool)
+    }
+    return try CapabilityDiscovery.query(tool: tool, platform: platform).objectValue ?? [:]
 }

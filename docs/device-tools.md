@@ -103,6 +103,16 @@ one companion connection:
 amoo flow Examples/sign-in.amoo.json
 ```
 
+`amoo flow check <file> [--var name=value]... [--json]` lists every problem a run would refuse the
+flow for or fail a step on, without a device or runtime: unknown flow and step keys, unknown tools,
+arguments a tool does not take or values it rejects, and `${name}` references that neither `vars`,
+`--var` nor the environment define (`${device}` and `${output_dir}` count as defined). It asks each
+extension the flow uses which steps it offers, as a run does; since an extension may also set
+variables, an undefined `${name}` in a flow that uses one is only a warning. It exits 0 with no
+problem and 1 with any; `--json` prints `{"ok", "flow", "findings": [{"severity", "code", "step",
+"tool", "key", "message"}]}`. A run makes the same check before step 1 and runs nothing while it
+finds a problem. `amoo capabilities --tool wait|wait_for|screenshot` describes the flow-only steps.
+
 Each step names a normal device tool. `${name}` in an argument value (anywhere in the string)
 resolves from the flow's `"vars"`, then `--var name=value`, then the process environment, so
 credentials do not enter source control. `amoo generate plan --from-flow` resolves only `"vars"`;
