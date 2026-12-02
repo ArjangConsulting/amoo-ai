@@ -435,7 +435,8 @@ answered one, `before_and_after_gesture` when both did, `after_failure` when a f
 again). Every tap the check runs for carries `system_dialog_precheck`: its `result` (`answered`,
 `refused`, `none_found`, `left_alone`, or `skipped_no_hierarchy` for an iOS tap with no hierarchy read,
 as with `check_hittable=false` and `check_effect=false`), where it `looked_in` (`hierarchy`, `host`,
-`foreground`) and the sheet host's `host_state`, with its time in `stage_ms.system_dialog_precheck`.
+`foreground`), the sheet host's `host_state` and, when it was read, `host_elements` (how many elements
+its last read returned), with its time in `stage_ms.system_dialog_precheck`.
 A dialog that stays in front after both presses, or that
 amoo could not press, refuses the tap with `system_dialog_in_front` and `not_dispatched` rather than
 sending it onto the dialog. A step that taps part of the dialog itself (Not Now, Save, a field inside

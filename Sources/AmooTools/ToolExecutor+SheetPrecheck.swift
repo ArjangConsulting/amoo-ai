@@ -175,6 +175,9 @@ extension DriverToolExecutor {
         var skipped = false
         /// How long it waited for a sheet a host in the foreground was about to show.
         var waitedForSheet: Swift.Duration?
+        /// How many elements the last read of the sheet's host returned, so a host showing its own content
+        /// (an in-app browser) reads apart from one about to show a sheet. Nil when it was not read.
+        var hostElements: Int?
 
         var report: [String: Value] {
             var report: [String: Value] = [
@@ -186,6 +189,9 @@ extension DriverToolExecutor {
             }
             if let waitedForSheet {
                 report["waited_for_sheet_ms"] = .int(DriverToolExecutor.milliseconds(waitedForSheet))
+            }
+            if let hostElements {
+                report["host_elements"] = .int(hostElements)
             }
             return report
         }
@@ -236,7 +242,7 @@ extension DriverToolExecutor {
             guard state == .running || state == .suspended else { continue }
             look.lookedIn.append("host")
             logger.debug("Reading a system sheet's host before a tap", context: "host=\(host) state=\(state)")
-            if let dialog = await hostedSheet(host, driver: driver) {
+            if let dialog = await hostedSheet(host, into: &look, driver: driver) {
                 look.dialog = dialog
                 return look
             }
@@ -248,7 +254,8 @@ extension DriverToolExecutor {
                 try? await Task.sleep(for: .milliseconds(250))
                 current = await (try? driver.appState(appID: host)) ?? .unknown
                 look.hostState = current
-                if current == .running || current == .suspended, let dialog = await hostedSheet(host, driver: driver) {
+                if current == .running || current == .suspended,
+                   let dialog = await hostedSheet(host, into: &look, driver: driver) {
                     look.dialog = dialog
                     break
                 }
@@ -268,8 +275,15 @@ extension DriverToolExecutor {
     /// How long the check before a tap keeps reading a sheet host in the foreground that shows no sheet yet.
     static let sheetArrivalMilliseconds = 2000
 
-    private func hostedSheet(_ host: String, driver: any PlatformDriver) async -> BlockingSystemDialog? {
-        let elements = await (try? driver.findElements(ElementSelector(), appID: host)) ?? []
+    /// The sheet `host` shows, noting in `look` how many elements the read returned.
+    private func hostedSheet(
+        _ host: String,
+        into look: inout DialogLook,
+        driver: any PlatformDriver
+    ) async -> BlockingSystemDialog? {
+        let read = try? await driver.findElements(ElementSelector(), appID: host)
+        look.hostElements = read?.count
+        let elements = read ?? []
         guard let dialog = BlockingSystemDialog.findIOS(in: elements), dialog.frame != nil else { return nil }
         return dialog
     }

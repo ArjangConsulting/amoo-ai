@@ -216,6 +216,7 @@ final class SystemDialogBeforeTapTests: XCTestCase {
         let check = result.structuredContent?.objectValue?["system_dialog_precheck"]?.objectValue ?? [:]
         XCTAssertEqual(check["result"], .string("none_found"), "\(check)")
         XCTAssertEqual(check["host_state"], .string("running"), "\(check)")
+        XCTAssertEqual(check["host_elements"], .int(1), "the last read of the host is counted")
     }
 
     /// With the sheet's host not running, a tap costs one state query and no read of it.
