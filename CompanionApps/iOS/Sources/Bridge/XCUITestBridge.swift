@@ -149,14 +149,14 @@ final class XCUITestBridge: @unchecked Sendable {
     /// That wait has no timeout of its own short of about 30 s. On the first keyboard of an app's
     /// process, with AutoFill's QuickType bar up, the app can stay busy in XCTest's eyes after the text
     /// is fully in, so a fill that had worked hung until the test run's teardown killed the app.
-    private nonisolated static let typingWithoutPostEventWait = Mutex(false)
+    nonisolated private static let typingWithoutPostEventWait = Mutex(false)
 
     /// How long `setText` reads a field back for the text it typed before calling it not accepted.
     private static let typedTextSettleSeconds: TimeInterval = 2
 
     /// Makes XCTest's `shouldSkipPostEventQuiescence` true while `typingWithoutPostEventWait` is set,
     /// and leaves it as it was otherwise.
-    private nonisolated static func skipPostEventWaitWhileTyping(_ processClass: AnyClass) {
+    nonisolated private static func skipPostEventWaitWhileTyping(_ processClass: AnyClass) {
         let selector = NSSelectorFromString("shouldSkipPostEventQuiescence")
         guard let method = class_getInstanceMethod(processClass, selector) else { return }
         typealias Flag = @convention(c) (AnyObject, Selector) -> Bool
