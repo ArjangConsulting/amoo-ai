@@ -47,7 +47,9 @@ safe) or `unknown` (the gesture may have landed; inspect the screen before retry
 `element_not_found` (`failure_kind: selector_miss`), a hidden or disabled field is
 `element_not_actionable`, and both are `not_dispatched`. A failure after the write began stays
 `unknown`. A `swipe_in_direction` whose `element_id` / `element_label` matched nothing is
-`element_not_found` and `not_dispatched` too; it never falls back to swiping the screen's centre.
+`element_not_found` and `not_dispatched` too; it never falls back to swiping the screen's centre. It
+keeps looking for its element for `timeout_ms` (2 seconds by default) before failing, since a tree can
+show only the application element for a moment after a system sheet closes.
 
 `timeout_ms` bounds only the selector look, including the retries after a raced read. The hittable,
 effect and expectation checks have their own budgets, and a failure is followed by reads that explain

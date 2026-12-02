@@ -394,15 +394,21 @@ extension DriverToolExecutor {
         guard boolArgument(arguments["dismiss_system_dialogs"]) ?? dismissSystemDialogsByDefault,
               let driver = try? await resolveDriver(arguments: arguments)
         else { return nil }
-        let front: BlockingSystemDialog? = if let found {
-            found
+        // nil when the look ran out of time; .some(nil) when it finished and found none. Only the
+        // second spares the failure's diagnosis a look of its own: a busy host can take longer.
+        let front: BlockingSystemDialog?? = if let found {
+            .some(found)
         } else {
-            await Self.withinBudget(milliseconds: 2000) {
+            try? await OperationDeadline.read(until: .now + .milliseconds(2000)) {
                 await self.frontSystemDialog(driver: driver, arguments: arguments)
             }
         }
-        guard let dialog = front else {
-            SystemDialogActivity.current?.recordFoundNone()
+        guard case let .some(.some(dialog)) = front else {
+            if front != nil {
+                SystemDialogActivity.current?.recordFoundNone()
+            } else {
+                logger.info("Looking for a system dialog ran out of time", context: "budget_ms=2000")
+            }
             return nil
         }
         guard dialog.isSystemPrompt,

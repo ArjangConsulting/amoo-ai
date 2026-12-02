@@ -222,6 +222,42 @@ final class SystemDialogDismissalTests: XCTestCase {
         XCTAssertEqual(hostReads, 1)
     }
 
+    /// After a system sheet closes, the app's tree can show only the application element for a moment;
+    /// an element swipe keeps looking for its element instead of failing on the first miss.
+    func testASwipeKeepsLookingForAnElementNotThereYet() async {
+        let driver = DialogDriver(platform: .ios, dialog: nil, swipeMissesBeforeFound: 3)
+        let result = await DriverToolExecutor(driver: driver).execute(
+            toolName: "swipe_in_direction", arguments: ["direction": "left", "element_id": "account.sign_out"]
+        )
+        XCTAssertFalse(result.isError, result.content)
+        let swipes = await driver.swipes
+        XCTAssertEqual(swipes, 1)
+    }
+
+    func testASwipeStopsLookingAtItsTimeout() async {
+        let driver = DialogDriver(platform: .ios, dialog: nil)
+        let clock = ContinuousClock()
+        let started = clock.now
+        let result = await DriverToolExecutor(driver: driver).execute(
+            toolName: "swipe_in_direction",
+            arguments: ["direction": "left", "element_id": "row.missing", "timeout_ms": "500"]
+        )
+        XCTAssertEqual(result.structuredContent?.objectValue?["code"], .string("element_not_found"), result.content)
+        XCTAssertLessThan(started.duration(to: clock.now), .seconds(2))
+    }
+
+    /// A look for a dialog that ran out of time is not "none found": the failure's diagnosis still
+    /// looks, and names the sheet, on a host too busy for the first look.
+    func testALookThatRanOutOfTimeStillLetsTheDiagnosisNameTheSheet() async {
+        let driver = DialogDriver(platform: .ios, dialog: .savePassword, slowFullReads: 1)
+        let result = await DriverToolExecutor(driver: driver).execute(
+            toolName: "tap_element",
+            arguments: ["id": "account.sign_out", "timeout_ms": "200", "dismiss_system_dialogs": "true"]
+        )
+        XCTAssertTrue(result.isError)
+        XCTAssertNotNil(result.structuredContent?.objectValue?["blocking_dialog"], result.content)
+    }
+
     func testOwnershipIgnoresGenericPackageSegments() {
         let dialog = BlockingSystemDialog(title: "Android System isn't responding", actions: [])
         XCTAssertFalse(dialog.belongs(to: "com.exampleapp.android.qa"))

@@ -418,8 +418,10 @@ dialog's harmless button (Wait, Not Now, Cancel) and run the step once more; the
 send. The press is checked: a sheet still sliding in can drop it, so amoo presses once more if the
 dialog stays. A gesture that already landed is never sent again, so `tap_element` also answers a system
 dialog it finds in front before it taps: a tap above a half sheet such as "Save Password?" is absorbed
-by the sheet's backdrop yet reports `completed`. It uses only reads the tap already makes (on iOS the
-hierarchy of the hittable check, on Android the app in front), looks for the target again for up to
+by the sheet's backdrop yet reports `completed`. On iOS it looks in the hierarchy of the hittable check
+and, since that read does not show a sheet Safari's view service draws over an intact app, in that
+process too while it runs (one state query when it does not); on Android it uses the app in front. It
+looks for the target again for up to
 two seconds after the answer, and reports `dismissed_dialog_when: before_gesture` (`after_gesture` when an expectation
 answered one, `before_and_after_gesture` when both did, `after_failure` when a failed step was run
 again) and `stage_ms.system_dialog_precheck`. On iOS, a tap with no hierarchy read to look in

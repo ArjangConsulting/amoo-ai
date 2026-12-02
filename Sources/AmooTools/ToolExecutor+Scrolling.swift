@@ -1,11 +1,16 @@
 import AmooCore
+import AmooLogging
 import Foundation
+
+private let logger = AmooLogger.forType(PickedSwipe.self)
 
 /// The direction, travel and duration of a swipe aimed at a picked element.
 struct PickedSwipe {
     var direction: Direction
     var distance: Double
     var durationMilliseconds: Int
+    /// Until when to keep looking for the element to swipe on.
+    var lookUntil: ContinuousClock.Instant = .now
 }
 
 extension DriverToolExecutor {
@@ -263,6 +268,45 @@ extension DriverToolExecutor {
         return command == "swipeInDirection" && output == "Element not found for swipe"
     }
 
+    /// How long `swipe_in_direction` keeps looking for its element when the call sets no `timeout_ms`.
+    static let swipeAppearanceGraceMilliseconds = 2000
+
+    /// When `swipe_in_direction` stops looking for an element that is not there yet: `timeout_ms`, else
+    /// a two-second grace. A miss sends nothing, so looking again is safe; a tree still recovering
+    /// after a system sheet closes shows only the application element for a moment.
+    static func swipeLookDeadline(arguments: [String: String]) -> ContinuousClock.Instant {
+        let timeout = arguments["timeout_ms"].flatMap(Int.init) ?? swipeAppearanceGraceMilliseconds
+        return .now + .milliseconds(max(0, timeout))
+    }
+
+    /// Swipes on `element` (or the screen when nil), looking for it again until `gesture.lookUntil` while the
+    /// companion reports it missing.
+    func swipeWaitingForElement(
+        _ element: ElementSelector?,
+        gesture: PickedSwipe,
+        driver: any PlatformDriver
+    ) async throws {
+        var attempts = 0
+        while true {
+            attempts += 1
+            do {
+                try await driver.swipe(
+                    direction: gesture.direction,
+                    distance: gesture.distance,
+                    duration: Duration(milliseconds: gesture.durationMilliseconds),
+                    element: element
+                )
+                return
+            } catch let error as AmooError where element != nil && Self.isSwipeSelectorMiss(error) {
+                guard ContinuousClock.now + .milliseconds(200) < gesture.lookUntil else {
+                    logger.info("Swipe element never appeared", context: "attempts=\(attempts)")
+                    throw Self.swipeSelectorMiss
+                }
+                try await Task.sleep(for: .milliseconds(200))
+            }
+        }
+    }
+
     func swipePickedElement(
         _ selector: ElementSelector,
         pick: ElementPick,
@@ -271,8 +315,12 @@ extension DriverToolExecutor {
         appID: String?
     ) async throws -> ToolResult {
         let (direction, distance, duration) = (gesture.direction, gesture.distance, gesture.durationMilliseconds)
-        guard let matched = try await resolveElement(selector: selector, driver: driver, appID: appID, pick: pick)
-        else { throw Self.swipeSelectorMiss }
+        var found = try await resolveElement(selector: selector, driver: driver, appID: appID, pick: pick)
+        while found == nil, ContinuousClock.now + .milliseconds(200) < gesture.lookUntil {
+            try await Task.sleep(for: .milliseconds(200))
+            found = try await resolveElement(selector: selector, driver: driver, appID: appID, pick: pick)
+        }
+        guard let matched = found else { throw Self.swipeSelectorMiss }
         guard let start = matched.hitPoint ?? matched.frame?.centre else {
             return ToolResult(
                 content: "swipe_in_direction failed: the matched element reports no position to swipe from",

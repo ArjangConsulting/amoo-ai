@@ -94,7 +94,9 @@ it met one. The `waitForExistence` / `waitForHittability` / `waitForAbsence` hel
 condition up to two seconds, answer a prompt covering the app and wait again, so an answered prompt
 costs about two seconds, not the whole timeout; without one they wait out the rest and look for a
 prompt once more if that fails, as amoo answers a prompt behind a failed step and runs it again.
-With TestCommonsXCUI helpers, a wait that answers comes first. Titles are matched in English, as amoo
+A hittability wait first looks for a prompt while Safari's view service runs, since XCTest raises
+"Failed to determine hittability" for an element under the sheet instead of timing out. With
+TestCommonsXCUI helpers, a wait that answers comes first. Titles are matched in English, as amoo
 matches them, so a simulator in another language never answers the prompt. A test whose flow did not ask is unchanged, and waits bound to the app's own helpers
 (`waitBindings`) are the app's to handle. Android tests do not answer dialogs yet.
 

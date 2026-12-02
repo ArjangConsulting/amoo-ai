@@ -231,6 +231,12 @@ extension DriverToolExecutor {
             let element: ElementSelector? = elementID == nil && elementLabel == nil
                 ? nil
                 : ElementSelector(id: elementID, label: elementLabel)
+            let gesture = PickedSwipe(
+                direction: direction,
+                distance: distance,
+                durationMilliseconds: ms,
+                lookUntil: Self.swipeLookDeadline(arguments: arguments)
+            )
             if let pick = try ElementPick.parse(arguments) {
                 guard let element else {
                     return .error("swipe_in_direction failed: index/first pick one of several matches of"
@@ -239,21 +245,12 @@ extension DriverToolExecutor {
                 return try await swipePickedElement(
                     element,
                     pick: pick,
-                    gesture: PickedSwipe(direction: direction, distance: distance, durationMilliseconds: ms),
+                    gesture: gesture,
                     driver: driver,
                     appID: queryScopeAppID(arguments: arguments, driver: driver)
                 )
             }
-            do {
-                try await driver.swipe(
-                    direction: direction,
-                    distance: distance,
-                    duration: Duration(milliseconds: ms),
-                    element: element
-                )
-            } catch let error as AmooError where element != nil && Self.isSwipeSelectorMiss(error) {
-                throw Self.swipeSelectorMiss
-            }
+            try await swipeWaitingForElement(element, gesture: gesture, driver: driver)
             return .success("Swiped \(dirStr) by \(distance) pts")
 
         case "scroll":

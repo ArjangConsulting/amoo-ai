@@ -156,6 +156,30 @@ final class SystemDialogBeforeTapTests: XCTestCase {
         XCTAssertEqual(fields["system_dialog_precheck"], .string("skipped_no_hierarchy"), "\(fields)")
     }
 
+    /// The hierarchy read does not show a sheet Safari's view service draws over the app while the app's
+    /// tree is intact; the check reads that process, while it runs, and answers the sheet before the tap.
+    func testASheetOnlyItsHostShowsIsAnsweredBeforeTheTap() async {
+        let driver = DialogDriver(platform: .ios, dialog: .savePassword, appBehind: true, sheetOnlyInHost: true)
+        let result = await DriverToolExecutor(driver: driver).execute(
+            toolName: "tap_element", arguments: ["id": "account.sign_out", "dismiss_system_dialogs": "true"]
+        )
+        XCTAssertFalse(result.isError, result.content)
+        let (taps, hostReads) = await (driver.taps, driver.hostReads)
+        XCTAssertEqual(taps, ["Not Now", "Sign out"])
+        XCTAssertGreaterThan(hostReads, 0)
+        XCTAssertEqual(result.structuredContent?.objectValue?["dismissed_dialog_when"], .string("before_gesture"))
+    }
+
+    /// With the sheet's host not running, a tap costs one state query and no read of it.
+    func testNoHostReadWhileTheSheetsHostIsNotRunning() async {
+        let driver = DialogDriver(platform: .ios, dialog: nil)
+        _ = await DriverToolExecutor(driver: driver).execute(
+            toolName: "tap_element", arguments: ["id": "account.sign_out", "dismiss_system_dialogs": "true"]
+        )
+        let hostReads = await driver.hostReads
+        XCTAssertEqual(hostReads, 0)
+    }
+
     /// A field inside an Apple sheet belongs to it; the same label on the app's own screen does not.
     func testElementsInsideTheSheetNodeAreItsOwn() throws {
         let fieldFrame = Rect(x: 20, y: 600, width: 400, height: 44)

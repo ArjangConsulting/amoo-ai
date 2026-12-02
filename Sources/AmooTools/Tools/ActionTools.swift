@@ -97,6 +97,11 @@ public enum ActionTools {
                         + " from_y; cannot be combined with element_id or element_label."
                 ),
                 "from_y": .init(type: "string", description: "Optional start Y. Requires from_x."),
+                "timeout_ms": .init(
+                    type: "string",
+                    description: "How long to keep looking for element_id/element_label before failing with"
+                        + " element_not_found; nothing is swiped until it is found. Defaults to 2000."
+                ),
                 "unit": .init(
                     type: "string",
                     description: "Coordinate space for from_x/from_y: points (default), pixels, or"

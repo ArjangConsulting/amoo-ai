@@ -26,7 +26,8 @@ final class SystemPromptCodegenTests: XCTestCase {
     func testWaitsAnswerThePromptAndCompileWithoutWarnings() throws {
         let source = try XCUITestEmitter().generate(makeTest(answering: true)).source
 
-        XCTAssertTrue(source.contains("private func answerSystemPasswordPrompt() -> Bool {"), source)
+        let answer = "private func answerSystemPasswordPrompt(onlyWhileItsServiceRuns: Bool = false) -> Bool {"
+        XCTAssertTrue(source.contains(answer), source)
         XCTAssertTrue(source.contains(#"XCUIApplication(bundleIdentifier: "com.apple.SafariViewService")"#), source)
         XCTAssertFalse(source.contains(#"buttons["Save"]"#), "never presses Save")
         for condition in [
@@ -38,13 +39,19 @@ final class SystemPromptCodegenTests: XCTestCase {
             XCTAssertTrue(source.contains("\(wrapped),"), "\(condition)\n\(source)")
             XCTAssertTrue(wrapped.contains("timeout: $0"), wrapped)
         }
-        XCTAssertTrue(source.contains("let first = min(timeout, 2)"), "looks for a prompt after a short wait")
+        let shortWait = "let first = answeredFirst ? timeout : min(timeout, 2)"
+        XCTAssertTrue(source.contains(shortWait), "looks for a prompt after a short wait")
         XCTAssertTrue(source.contains("XCTContext.runActivity(named: \"Answered"), "an answer shows in the results")
         XCTAssertTrue(source.contains("screenshot.lifetime = .keepAlways"), source)
         XCTAssertTrue(source.contains("for timeout in [2.0, 3.0] {"), "a dropped press is made again")
         XCTAssertTrue(source.contains("guard (try? button.snapshot()) != nil else {"), "a closed prompt is fine")
         XCTAssertTrue(source.contains("(try? prompt.snapshot())?.label"), "naming a closed prompt never fails")
         XCTAssertTrue(source.contains("guard timeout > first else {"), "a short wait looks for a prompt once")
+        XCTAssertTrue(
+            source.contains("waitAnsweringSystemPrompt(timeout: timeout ?? defaultTimeout, lookFirst: true) {"),
+            "a hittability wait looks for a prompt before XCTest evaluates hittability under it"
+        )
+        XCTAssertTrue(source.contains("answerSystemPasswordPrompt(onlyWhileItsServiceRuns: true)"), source)
         try CompileVerification.verifySwiftCompiles(source, swiftVersion: 6, extraArguments: ["-warnings-as-errors"])
     }
 

@@ -23,6 +23,13 @@ actor DialogDriver: PlatformDriver {
     private let appBehind: Bool
     /// The app's controls show only while the dialog is up, so a look after answering it misses.
     private let appLeavesWithDialog: Bool
+    /// Full-screen reads that take longer than a dialog look's budget, as on a busy host.
+    private var slowFullReads: Int
+    /// The sheet shows only in a read of `sheetHost`, while the app's own reads (and its hierarchy) show
+    /// the app intact without it: the link that shows the sheet in the app's tree is not there.
+    private let sheetOnlyInHost: Bool
+    /// Element swipes the companion reports missing before the element appears.
+    private var swipeMissesBeforeFound: Int
 
     init(
         platform: Platform,
@@ -31,7 +38,10 @@ actor DialogDriver: PlatformDriver {
         hosted: Bool = false,
         pressesFail: Bool = false,
         appBehind: Bool = false,
-        appLeavesWithDialog: Bool = false
+        appLeavesWithDialog: Bool = false,
+        slowFullReads: Int = 0,
+        sheetOnlyInHost: Bool = false,
+        swipeMissesBeforeFound: Int = 0
     ) {
         self.platform = platform
         self.dialog = dialog
@@ -40,10 +50,25 @@ actor DialogDriver: PlatformDriver {
         self.pressesFail = pressesFail
         self.appBehind = appBehind
         self.appLeavesWithDialog = appLeavesWithDialog
+        self.slowFullReads = slowFullReads
+        self.sheetOnlyInHost = sheetOnlyInHost
+        self.swipeMissesBeforeFound = swipeMissesBeforeFound
     }
 
-    func getViewHierarchy(appID _: String?) async throws -> ViewNode {
-        let children = screen(ElementSelector()).map { element in
+    func appState(appID: String) async throws -> AppState {
+        appID == Self.sheetHost && dialog != nil && (hosted || sheetOnlyInHost) ? .running : .notRunning
+    }
+
+    /// What a read of `appID` shows: with `sheetOnlyInHost`, the sheet's host shows the sheet and the
+    /// app shows the rest.
+    private func read(_ selector: ElementSelector, appID: String?) -> [ElementInfo] {
+        guard sheetOnlyInHost, dialog != nil else { return screen(selector) }
+        let sheet = dialogElements()
+        return screen(selector).filter { sheet.contains($0) == (appID == Self.sheetHost) }
+    }
+
+    func getViewHierarchy(appID: String?) async throws -> ViewNode {
+        let children = read(ElementSelector(), appID: appID).map { element in
             ViewNode(
                 id: element.id,
                 label: element.label,
@@ -67,7 +92,8 @@ actor DialogDriver: PlatformDriver {
         guard dialog == nil else {
             throw AmooError.commandFailed(command: "swipeInDirection", output: "swipe not sent")
         }
-        if let element, screen(element).isEmpty {
+        if let element, screen(element).isEmpty || swipeMissesBeforeFound > 0 {
+            swipeMissesBeforeFound -= 1
             throw AmooError.commandFailed(command: "swipeInDirection", output: "Element not found for swipe")
         }
         swipes += 1
@@ -81,7 +107,11 @@ actor DialogDriver: PlatformDriver {
         if appID == Self.sheetHost {
             hostReads += 1
         }
-        guard hosted, dialog != nil else { return screen(selector) }
+        if selector == ElementSelector(), slowFullReads > 0 {
+            slowFullReads -= 1
+            try await Task.sleep(for: .milliseconds(2500))
+        }
+        guard hosted, dialog != nil else { return read(selector, appID: appID) }
         guard appID == Self.sheetHost else {
             return [
                 Self.element("", "ExampleApp", .other, Rect(x: 0, y: 0, width: 440, height: 956)),
@@ -102,6 +132,24 @@ actor DialogDriver: PlatformDriver {
 
     /// Everything on screen, the dialog included.
     private func screen(_ selector: ElementSelector) -> [ElementInfo] {
+        var all = dialogElements()
+        let appShown = appLeavesWithDialog ? dialog != nil : dialog == nil || appBehind
+        if appShown {
+            let frame = Rect(x: 20, y: 300, width: 400, height: 50)
+            let signOut = Self.element("account.sign_out", "Sign out", .button, frame)
+            all.insert(signOut, at: 0)
+        }
+        if appShown, appBehind {
+            let frame = Rect(x: 20, y: 200, width: 400, height: 50)
+            all.insert(Self.element("account.save", "Save", .button, frame), at: 0)
+        }
+        return all.filter { element in
+            (selector.id.map { $0 == element.id } ?? true) && (selector.label.map { $0 == element.label } ?? true)
+        }
+    }
+
+    /// The dialog's own elements; none when it is not up.
+    private func dialogElements() -> [ElementInfo] {
         var all: [ElementInfo] = []
         switch dialog {
         case .savePassword:
@@ -125,19 +173,7 @@ actor DialogDriver: PlatformDriver {
         case nil:
             all = []
         }
-        let appShown = appLeavesWithDialog ? dialog != nil : dialog == nil || appBehind
-        if appShown {
-            let frame = Rect(x: 20, y: 300, width: 400, height: 50)
-            let signOut = Self.element("account.sign_out", "Sign out", .button, frame)
-            all.insert(signOut, at: 0)
-        }
-        if appShown, appBehind {
-            let frame = Rect(x: 20, y: 200, width: 400, height: 50)
-            all.insert(Self.element("account.save", "Save", .button, frame), at: 0)
-        }
-        return all.filter { element in
-            (selector.id.map { $0 == element.id } ?? true) && (selector.label.map { $0 == element.label } ?? true)
-        }
+        return all
     }
 
     private static func element(_ id: String, _ label: String, _ type: ElementType, _ frame: Rect) -> ElementInfo {

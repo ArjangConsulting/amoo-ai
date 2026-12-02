@@ -116,16 +116,23 @@ extension DriverToolExecutor {
             if platform == .android {
                 span.attributes["amoo.system_dialog.source"] = "foreground"
                 dialog = await blockingSystemDialog(frontmost: foreground, driver: driver)
-            } else if let hierarchy {
-                span.attributes["amoo.system_dialog.source"] = "hierarchy"
-                // A sheet without a frame cannot tell its own buttons from the app's.
-                dialog = BlockingSystemDialog.findIOS(in: hierarchy).flatMap { $0.frame == nil ? nil : $0 }
             } else {
-                // Without the hittable check's read there is nothing to look in; say so rather than
-                // reading the screen again for every tap.
-                span.attributes["amoo.system_dialog.source"] = "skipped"
-                request.log.skipPrecheck("no_hierarchy")
-                dialog = nil
+                // A sheet without a frame cannot tell its own elements from the app's.
+                let inTree = hierarchy.flatMap(BlockingSystemDialog.findIOS(in:)).flatMap { $0.frame == nil ? nil : $0 }
+                if let inTree {
+                    span.attributes["amoo.system_dialog.source"] = "hierarchy"
+                    dialog = inTree
+                } else {
+                    // The hierarchy read does not show a sheet another process draws over the app, so its
+                    // host is read too, while it runs.
+                    let hosted = await hostedSystemSheet(driver: driver)
+                    span.attributes["amoo.system_dialog.source"] = hosted.looked ? "host" : "hierarchy"
+                    dialog = hosted.dialog
+                    // The app's own tree went unread; a sheet linked into it alone would be missed.
+                    if hierarchy == nil, hosted.dialog == nil {
+                        request.log.skipPrecheck("no_hierarchy")
+                    }
+                }
             }
             guard let dialog, dialog.isSystemPrompt, let button = dialog.harmlessButton, !dialog.owns(matched) else {
                 span.attributes["amoo.system_dialog.answered"] = false
@@ -161,6 +168,23 @@ extension DriverToolExecutor {
                 extra: ["dispatch_status": .string("not_dispatched"), "blocking_dialog": dialog.value]
             ).result)
         }
+    }
+
+    /// An iOS system sheet drawn by one of `BlockingSystemDialog.iosSheetHosts`, read from that process
+    /// only while it runs (one state query otherwise), and whether a host was read at all.
+    func hostedSystemSheet(driver: any PlatformDriver) async -> (dialog: BlockingSystemDialog?, looked: Bool) {
+        var looked = false
+        for host in BlockingSystemDialog.iosSheetHosts {
+            guard let state = try? await driver.appState(appID: host) else { continue }
+            looked = true
+            guard state == .running else { continue }
+            logger.debug("Reading a system sheet's host before a tap", context: "host=\(host)")
+            let elements = await (try? driver.findElements(ElementSelector(), appID: host)) ?? []
+            if let dialog = BlockingSystemDialog.findIOS(in: elements), dialog.frame != nil {
+                return (dialog, true)
+            }
+        }
+        return (nil, looked)
     }
 
     /// `result` naming the dialog `tap_element` answered before its gesture, on every way out of the
