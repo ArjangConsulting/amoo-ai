@@ -23,7 +23,7 @@ jobs:
     name: macOS Lint & Coverage
     # Xcode 27 (Swift 6.4); macos-latest still defaults to Xcode 26.6 (Swift 6.3).
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 35
     env:
       HOMEBREW_NO_AUTO_UPDATE: '1'
       HOMEBREW_NO_INSTALL_CLEANUP: '1'
@@ -58,7 +58,9 @@ jobs:
         run: python3 -m unittest discover -s scripts/tests -v
 
       - name: Test + Coverage Gate
-        timeout-minutes: 20
+        # Passing runs on 2026-12-02 took 13-15 min, slow ones 19.8 and 20; one passed its gate and
+        # was cut off 4 s later at the old 20-min limit.
+        timeout-minutes: 28
         run: ./scripts/ci/test_coverage.sh
 
   macos-release:
