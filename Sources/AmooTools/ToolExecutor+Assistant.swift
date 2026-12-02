@@ -332,7 +332,9 @@ extension DriverToolExecutor {
         // when it needs pixels again, instead of carrying an image through every later turn. Scratch
         // captures live in a per-session temp folder that the long-lived host prunes once stale.
         let output = arguments["output"].flatMap { $0.isEmpty ? nil : $0 }
-            ?? Self.scratchScreenshotPath(sessionID: arguments["session_id"], format: actualFormat)
+            ?? (arguments["session_id"] == nil
+                ? Self.runScreenshotPath(folder: runScreenshotFolder, stem: "take_screenshot", format: actualFormat)
+                : Self.scratchScreenshotPath(sessionID: arguments["session_id"], format: actualFormat))
         if let output {
             let url = URL(fileURLWithPath: (output as NSString).expandingTildeInPath)
             do {
@@ -388,11 +390,13 @@ extension DriverToolExecutor {
         return directory.appending(path: "\(stamp)-\(suffix).\(ext)").path
     }
 
-    /// Removes session folders under `$TMPDIR/amoo-screenshots` untouched for `age`, returning how many
-    /// went. Callers that need a capture beyond a session pass `output`.
+    /// Removes session and run folders under `$TMPDIR/amoo-screenshots` untouched for `age`, except the
+    /// folders named in `keeping`, returning how many went. Callers that need a capture beyond a session
+    /// pass `output`.
     @discardableResult
     public static func pruneScratchScreenshots(
         olderThan age: TimeInterval = 86400,
+        keeping: Set<String> = [],
         root: URL = FileManager.default.temporaryDirectory.appending(path: "amoo-screenshots"),
         now: Date = Date()
     ) -> Int {
@@ -401,7 +405,7 @@ extension DriverToolExecutor {
             at: root, includingPropertiesForKeys: [.contentModificationDateKey]
         ) else { return 0 }
         var removed = 0
-        for folder in folders {
+        for folder in folders where !keeping.contains(folder.lastPathComponent) {
             let modified = (try? folder.resourceValues(forKeys: [.contentModificationDateKey]))?
                 .contentModificationDate ?? .distantPast
             if now.timeIntervalSince(modified) > age, (try? fileManager.removeItem(at: folder)) != nil {

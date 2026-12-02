@@ -104,6 +104,7 @@ The same file holds the project's screenshot defaults, which `amoo init` asks fo
 | --- | --- |
 | `screenshots.scale` | Image size relative to one pixel per point (iOS) or dp (Android), in (0, 1]; default `1`. It sizes the saved file and any inline image. `0.5` keeps a quarter of the pixels. |
 | `screenshots.return_image` | Whether `take_screenshot` also returns the image inline when the call does not say; default `false` (file path only). |
+| `screenshots.capture` | Which `amoo device` calls save the screen to their run's folder: `off`, `failures` (default: a failed action or assertion, after it) or `actions` (also every action that can change the screen, before it). `amoo env up --screenshots <mode>` overrides it for one runtime. See [run screenshots](device-runtimes.md#run-screenshots). |
 
 Every capture is saved to the call's `output` or a folder under `$TMPDIR/amoo-screenshots`. A
 call's own `scale` or `return_image` overrides the project defaults. `run_steps` returns image

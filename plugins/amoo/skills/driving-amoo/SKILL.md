@@ -30,6 +30,9 @@ instead of guessing. Pass multiword selectors with `--arguments-json @args.json`
 need reach your context. Who drives, runtimes and flows: [execution modes](references/execution-modes.md).
 Recover from the error text, which names the cause and the command:
 [recovery table](references/execution-modes.md#recover). Never bulk-kill processes.
+A failed action or assertion's result names `failure_screenshot`, the screen it left; open it only
+when the text does not explain the failure. `env up --screenshots actions` also saves the screen before
+every action to `run_dir`, for walking back a failure.
 
 ## Choose a tool
 

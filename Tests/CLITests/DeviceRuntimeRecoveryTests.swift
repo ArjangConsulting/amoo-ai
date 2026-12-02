@@ -36,6 +36,8 @@ final class DeviceRuntimeRecoveryTests: XCTestCase {
         XCTAssertEqual(report.runtimeID, runtime.id)
         XCTAssertEqual(report.port, 22093)
         XCTAssertEqual(report.recovered, true)
+        XCTAssertEqual(report.runID, runtime.runID, "a recovery keeps the run")
+        XCTAssertTrue(report.runDirectory?.hasSuffix("amoo-screenshots/\(runtime.runID ?? "?")") == true)
         XCTAssertEqual(report.app?.installed, true)
         XCTAssertNotNil(report.recoveryMilliseconds)
         XCTAssertEqual(stoppedIDs, [runtime.id])

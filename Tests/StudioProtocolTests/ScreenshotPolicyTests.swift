@@ -17,6 +17,18 @@ struct ScreenshotPolicyTests {
         #expect(ScreenshotPolicy.resolve(from: scratch.url) == .standard)
     }
 
+    @Test("capture is read when present and left unset otherwise")
+    func captureDecodes() throws {
+        let decoder = JSONDecoder()
+        let set = try decoder.decode(ScreenshotPolicy.self, from: Data(#"{"capture": "actions"}"#.utf8))
+        #expect(set.capture == .actions)
+        let unset = try decoder.decode(ScreenshotPolicy.self, from: Data(#"{"scale": 0.5}"#.utf8))
+        #expect(unset.capture == nil)
+        #expect(throws: DecodingError.self) {
+            try decoder.decode(ScreenshotPolicy.self, from: Data(#"{"capture": "always"}"#.utf8))
+        }
+    }
+
     @Test("writing the policy keeps profiles and round-trips")
     func writeKeepsProfiles() throws {
         let scratch = try TemporaryDirectory()

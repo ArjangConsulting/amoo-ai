@@ -50,3 +50,27 @@ previous shared location so sessions started before an upgrade still block concu
 Init manifests write schema version 2. Reading version 1 converts its saved credentials and process
 fields; subsequent writes use only the runtime vocabulary. `init down` can therefore still clean up
 companions started before the upgrade.
+
+## Run screenshots
+
+Each runtime has a run: `env up` reports its `run_id` and `run_dir`, `$TMPDIR/amoo-screenshots/<run_id>/`,
+a folder only your user can read. Every `amoo device` call on the runtime belongs to that run, so
+`amoo usage report --run-id <run_id>` and `get_run_telemetry` cover all of them; an exported
+`AMOO_RUN_ID` still names another run. An in-place recovery keeps the run.
+
+Calls save the screen to `run_dir`, as `<time>-<tool>-<moment>-<id>.png` files that sort in the order
+they were taken, by the runtime's `env up --screenshots` mode, else the project's
+[`screenshots.capture`](credentials.md#screenshot-defaults), else `failures`:
+
+| Mode | Saves |
+| --- | --- |
+| `off` | Nothing. |
+| `failures` | The screen a failed action or assertion left, as `failure_screenshot` in its result and a `Screenshot:` line. Not after a call refused before it reached the device, nor one the device or companion could not answer. |
+| `actions` | Also the screen before every action that can change it (taps, gestures, text, keys, launches, orientation), so a run can be walked back step by step. Each adds one capture, about 0.1 to 0.3 s. |
+
+Captures are one frame at one pixel per point and the project's `scale`, never inline, and a capture
+that fails or takes over 3 s is skipped without failing its call. The run's ledger entry for each
+call lists its screenshots. `amoo shots montage <run_dir>` lays them out as one contact sheet.
+`take_screenshot` without `output` saves to `run_dir` too. A Mac runtime saves none: its capture is
+the whole desktop. Flows keep their own failure screenshot in `--output-dir`. `env up` removes run
+folders untouched for 7 days, except those of live runtimes.

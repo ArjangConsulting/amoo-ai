@@ -1,5 +1,7 @@
 import AdbKit
 import AmooCore
+import AmooLogging
+import AmooTools
 import Foundation
 import IOSDriver
 import MobileCore
@@ -90,6 +92,7 @@ func runEnvUp(
         return CLIResult(output: options.json ? renderJSON(reused) : reused.humanSummary, exitCode: reused.ok ? 0 : 1)
     }
     store.reapExpired()
+    pruneRunScreenshots(store: store)
 
     let device: EnvDeviceReport
     var phaseStart = ContinuousClock.now
@@ -117,7 +120,9 @@ func runEnvUp(
     }
     runtime.bootedByRuntime = device.bootedByEnv
     runtime.appID = options.appID
+    runtime.screenshotCapture = options.screenshots
     report.runtimeID = runtime.id
+    report.noteRun(runtime)
 
     do {
         phaseStart = .now
@@ -147,6 +152,20 @@ func runEnvUp(
     report.state = .running
     return finish(0)
 }
+
+/// Removes run screenshot folders untouched for `runScreenshotRetention`, keeping every live runtime's.
+private func pruneRunScreenshots(store: DeviceRuntimeStore) {
+    let live = Set(store.all().compactMap(\.runID))
+    let removed = DriverToolExecutor.pruneScratchScreenshots(olderThan: runScreenshotRetention, keeping: live)
+    if removed > 0 {
+        envUpLogger.info("Pruned old run screenshots", context: "folders=\(removed)")
+    }
+}
+
+private let envUpLogger = AmooLogger.forType(EnvUpOptions.self)
+
+/// How long a run's screenshots are kept after their last write.
+let runScreenshotRetention: TimeInterval = 7 * 24 * 3600
 
 /// Whole milliseconds since `start`.
 func milliseconds(since start: ContinuousClock.Instant) -> Int {

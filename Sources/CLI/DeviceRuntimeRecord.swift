@@ -1,5 +1,6 @@
 import AmooCore
 import Foundation
+import StudioProtocol
 
 /// Lifecycle metadata for a companion. Device access is coordinated separately by DeviceAccessLock.
 struct DeviceRuntime: Codable, Equatable, Sendable {
@@ -28,6 +29,12 @@ struct DeviceRuntime: Codable, Equatable, Sendable {
     /// it was stored; those renew by the renewing store's TTL.
     var leaseSeconds: TimeInterval?
     var state: DeviceRuntimeState = .starting
+    /// The run every `amoo device` call on this runtime belongs to: its calls' ledger and screenshots
+    /// (`$TMPDIR/amoo-screenshots/<run_id>/`). Kept across an in-place recovery. `nil` on records
+    /// written before it was stored.
+    var runID: String?
+    /// `env up --screenshots`: which calls save the screen, over the project config.
+    var screenshotCapture: ScreenshotCapture?
 
     init(
         id: String,
@@ -55,6 +62,13 @@ struct DeviceRuntime: Codable, Equatable, Sendable {
         self.createdAt = createdAt
         self.expiresAt = expiresAt
         self.leaseSeconds = leaseSeconds
+    }
+
+    /// On a reuse: a record from before runs were stored gets one now, a recovery keeps its run, and
+    /// an explicit `--screenshots` replaces the runtime's mode.
+    mutating func adoptRun(screenshots: ScreenshotCapture?) {
+        runID = runID ?? UUID().uuidString
+        screenshotCapture = screenshots ?? screenshotCapture
     }
 
     func isExpired(at now: Date = Date()) -> Bool {
