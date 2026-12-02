@@ -105,7 +105,9 @@ amoo flow Examples/sign-in.amoo.json
 
 Each step names a normal device tool. `${name}` in an argument value (anywhere in the string)
 resolves from the flow's `"vars"`, then `--var name=value`, then the process environment, so
-credentials do not enter source control. Argument values may be JSON strings, numbers or booleans.
+credentials do not enter source control. `amoo generate plan --from-flow` resolves only `"vars"`;
+any other `${name}` stays in the plan as written, and `amoo generate test` refuses that plan rather
+than type the placeholder. Argument values may be JSON strings, numbers or booleans.
 The runner stops at the first failed action or assertion and prints the verified result for every
 completed step; a step (or the whole flow) with `"on_error": "continue"`, or `--continue-on-error`,
 keeps going and the exit code is still 1 if anything failed. `--continue-on-error` overrides step
