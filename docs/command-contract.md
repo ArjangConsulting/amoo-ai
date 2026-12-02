@@ -24,6 +24,19 @@ This repo now treats public commands as a release contract.
   - `find_element_by_description`
 - Start a runtime with `amoo env up` and call a tool with `amoo device --runtime-id <id> <tool>`.
 
+## JSON Key Convention
+
+- What agents and flows read and write is snake_case: tool names and arguments (`timeout_ms`), tool
+  results (`dispatch_status`, `stage_ms`), flow files (`terminate_app_at_end`, `on_error`), the flow
+  `report.json` (`format_version`, `elapsed_ms`), `env` / `doctor` JSON and the flow-extension protocol.
+- Documents amoo saves through Swift's own coding are camelCase: the session `report.json`, the
+  `plan.json` envelope (`formatVersion`, `compiledPlan`) and the test context. A plan's tool
+  `arguments` stay snake_case.
+- A flow-extension step's arguments belong to the extension; snake_case is recommended.
+- An unknown flow or step key fails the flow, and an unknown tool argument fails the call; both name
+  the snake_case key when a camelCase spelling of one was given.
+- The flow `report.json` carries `format_version` (1 today), raised when a key is renamed or removed.
+
 ## Blocking vs Informational
 
 - Blocking release coverage is deterministic command behavior on the repo-owned fixture apps.

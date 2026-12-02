@@ -68,6 +68,28 @@ final class FlowCommandTests: XCTestCase {
         XCTAssertEqual(flow.steps[0].arguments, [:])
     }
 
+    /// An unknown key used to be ignored, so a camelCase `terminateAppAtEnd` silently did nothing.
+    func testAnUnknownFlowKeyFailsAndNamesTheSnakeCaseOne() {
+        XCTAssertThrowsError(try JSONDecoder().decode(TestFlow.self, from: Data("""
+        { "platform": "ios", "terminateAppAtEnd": true, "steps": [] }
+        """.utf8))) { error in
+            XCTAssertTrue("\(error)".contains("Did you mean terminate_app_at_end?"), "\(error)")
+        }
+    }
+
+    func testAnUnknownStepKeyFails() {
+        XCTAssertThrowsError(try JSONDecoder().decode(TestFlow.self, from: Data("""
+        { "platform": "ios", "steps": [{ "tool": "press_home", "onError": "continue" }] }
+        """.utf8))) { error in
+            XCTAssertTrue("\(error)".contains("Unknown step key 'onError'. Did you mean on_error?"), "\(error)")
+        }
+        XCTAssertThrowsError(try JSONDecoder().decode(TestFlow.self, from: Data("""
+        { "platform": "ios", "steps": [{ "tool": "press_home", "comment": "x" }] }
+        """.utf8))) { error in
+            XCTAssertTrue("\(error)".contains("Accepted: "), "\(error)")
+        }
+    }
+
     // MARK: - Help
 
     func testHelpIsShownWithoutArgumentsAndExitsAsAUsageError() async {

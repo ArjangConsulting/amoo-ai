@@ -74,9 +74,15 @@ func flowCompanionPort(
     return port
 }
 
+/// The layout of the flow `report.json` this build writes.
+let flowReportFormatVersion = 1
+
 /// What `amoo flow --output-dir` writes to `report.json`: every step with its status, timing and
 /// structured result, so a failed run can be read without probing the device again.
 struct FlowReport: Encodable {
+    /// The report's layout version, raised when a key is renamed or removed, so a reader can tell which
+    /// layout it holds.
+    var formatVersion = flowReportFormatVersion
     var flow: String
     var platform: String
     var deviceID: String?
@@ -127,6 +133,7 @@ struct FlowReport: Encodable {
 
     enum CodingKeys: String, CodingKey {
         case flow, platform, port, passed, failed, stopped, steps, recordings, teardown
+        case formatVersion = "format_version"
         case deviceID = "device_id"
         case amooCommit = "amoo_commit"
         case optionalFailed = "optional_failed"

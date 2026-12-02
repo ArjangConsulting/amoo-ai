@@ -50,7 +50,7 @@ struct TestFlow: Codable, Equatable {
         self.steps = steps
     }
 
-    enum CodingKeys: String, CodingKey {
+    enum CodingKeys: String, CodingKey, CaseIterable {
         case platform
         case port
         case deviceID = "device_id"
@@ -63,6 +63,7 @@ struct TestFlow: Codable, Equatable {
     }
 
     init(from decoder: any Decoder) throws {
+        try rejectUnknownFlowKeys(in: decoder, known: CodingKeys.self, of: "flow")
         let container = try decoder.container(keyedBy: CodingKeys.self)
         platform = try container.decode(String.self, forKey: .platform)
         port = try container.decodeIfPresent(Int.self, forKey: .port)
@@ -128,7 +129,7 @@ struct FlowStep: Codable, Equatable {
         self.optional = optional
     }
 
-    enum CodingKeys: String, CodingKey {
+    enum CodingKeys: String, CodingKey, CaseIterable {
         case name, tool, arguments, optional
         case onError = "on_error"
         case repeatCount = "repeat"
@@ -138,6 +139,7 @@ struct FlowStep: Codable, Equatable {
     /// `"first": true`); the tools take strings, so they are normalized here once. An extension
     /// step keeps its arguments as written as well, objects and arrays included.
     init(from decoder: any Decoder) throws {
+        try rejectUnknownFlowKeys(in: decoder, known: CodingKeys.self, of: "step")
         let container = try decoder.container(keyedBy: CodingKeys.self)
         name = try container.decodeIfPresent(String.self, forKey: .name)
         tool = try container.decode(String.self, forKey: .tool)

@@ -10,6 +10,7 @@ import XCTest
 final class FlowExtensionTests: XCTestCase {
     private actor FakeInvoker: FlowExtensionInvoking {
         private(set) var calls: [(verb: String, request: Value)] = []
+        private(set) var timeouts: [Swift.Duration] = []
         private let steps: [String]
         private let failingSteps: Set<String>
         private let protocolVersion: Int
@@ -27,7 +28,8 @@ final class FlowExtensionTests: XCTestCase {
             self.endReply = endReply
         }
 
-        func invoke(prefix _: String, verb: String, request: Value, timeout _: Swift.Duration) async throws -> Value {
+        func invoke(prefix _: String, verb: String, request: Value, timeout: Swift.Duration) async throws -> Value {
+            timeouts.append(timeout)
             calls.append((verb, request))
             let fields = request.objectValue ?? [:]
             switch verb {
@@ -353,5 +355,32 @@ final class FlowExtensionTests: XCTestCase {
         XCTAssertThrowsError(try invoker.executablePath(for: "missing")) { error in
             XCTAssertTrue("\(error)".contains("amoo-ext-missing is not installed"))
         }
+    }
+}
+
+/// Protocol versions and the timeout an extension step asks for.
+extension FlowExtensionTests {
+    /// Each request lists the protocol versions amoo reads, so an extension that speaks several can pick one.
+    func testRequestsListTheProtocolsAmooReads() async throws {
+        let invoker = FakeInvoker()
+        let flow = try decodeFlow(#"{ "platform": "ios", "steps": [ { "tool": "moq.select_variant" } ] }"#)
+
+        _ = await runFlowSteps(flow, executor: RecordingExecutor(), context: context(invoker))
+
+        let first = await invoker.calls.first
+        XCTAssertEqual(first?.request.objectValue?["protocols"], .array([.int(1)]))
+    }
+
+    /// An extension's own step arguments may be camelCase; its timeoutMs extends the call like timeout_ms.
+    func testACamelCaseTimeoutExtendsTheExtensionCall() async throws {
+        let invoker = FakeInvoker()
+        let flow = try decodeFlow("""
+        { "platform": "ios", "steps": [ { "tool": "moq.select_variant", "arguments": { "timeoutMs": 90000 } } ] }
+        """)
+
+        _ = await runFlowSteps(flow, executor: RecordingExecutor(), context: context(invoker))
+
+        let longest = await invoker.timeouts.max()
+        XCTAssertGreaterThanOrEqual(longest ?? .zero, .seconds(100))
     }
 }

@@ -60,7 +60,8 @@ struct ProcessFlowExtensionEmitter: FlowExtensionEmitting {
         } catch {
             throw FlowExtensionError.malformedReply(executable: name, verb: "emit", detail: "\(error)")
         }
-        guard reply.objectValue?["protocol"]?.intValue == flowExtensionProtocolVersion else {
+        guard let version = reply.objectValue?["protocol"]?.intValue, flowExtensionSupportedProtocols.contains(version)
+        else {
             throw FlowExtensionError.unsupportedProtocol(
                 executable: name,
                 version: reply.objectValue?["protocol"]?.intValue
@@ -118,7 +119,9 @@ func attachingExtensionCode(
 
     func ask(_ prefix: String, phase: String, step: Value? = nil) throws -> [String]? {
         var request: [String: Value] = [
-            "protocol": .int(flowExtensionProtocolVersion), "verb": .string("emit"), "framework": .string(framework),
+            "protocol": .int(flowExtensionProtocolVersion),
+            "protocols": .array(flowExtensionSupportedProtocols.map(Value.int)),
+            "verb": .string("emit"), "framework": .string(framework),
             "platform": .string(test.platform.rawValue), "phase": .string(phase), "test_context": context,
             "vars": vars
         ]

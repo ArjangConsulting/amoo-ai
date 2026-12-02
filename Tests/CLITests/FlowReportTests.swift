@@ -88,6 +88,7 @@ final class FlowReportTests: XCTestCase {
         let json = try XCTUnwrap(JSONSerialization.jsonObject(
             with: Data(contentsOf: directory.appending(path: "report.json"))
         ) as? [String: Any])
+        XCTAssertEqual(json["format_version"] as? Int, 1)
         XCTAssertEqual(json["failed"] as? Int, 1)
         XCTAssertEqual(json["device_id"] as? String, "SIM")
         XCTAssertEqual((json["steps"] as? [[String: Any]])?.count, 2)

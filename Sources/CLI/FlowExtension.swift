@@ -32,8 +32,12 @@ struct FlowExtensionTool: Equatable {
     }
 }
 
-/// The protocol version amoo speaks. An extension that answers with another version is rejected.
+/// The protocol version amoo asks for in each request.
 let flowExtensionProtocolVersion = 1
+
+/// Every protocol version amoo can read a reply in. Each request lists them as `protocols`, so an
+/// extension that speaks several can answer in one amoo knows; a reply in any other is rejected.
+let flowExtensionSupportedProtocols = [1]
 
 /// Runs one request against an extension program and returns its decoded reply.
 protocol FlowExtensionInvoking: Sendable {
@@ -59,7 +63,8 @@ enum FlowExtensionError: Error, CustomStringConvertible, Equatable {
             "\(executable) \(verb) did not reply with a JSON object on stdout: \(detail)"
         case let .unsupportedProtocol(executable, version):
             "\(executable) speaks flow-extension protocol \(version.map(String.init) ?? "(none)"),"
-                + " but this amoo speaks \(flowExtensionProtocolVersion)."
+                + " but this amoo reads "
+                + flowExtensionSupportedProtocols.map(String.init).joined(separator: ", ") + "."
         case let .unknownStep(tool, offered):
             "\(tool) is not a step its extension offers. It offers: \(offered.sorted().joined(separator: ", "))."
         }
@@ -198,7 +203,9 @@ actor FlowExtensionSession {
         arguments: Value
     ) async -> ToolResult {
         var timeout = Self.defaultTimeout
-        if let milliseconds = arguments.objectValue?["timeout_ms"]?.intValue, milliseconds > 0 {
+        // The extension's own arguments; an extension that writes them in camelCase says timeoutMs.
+        let fields = arguments.objectValue
+        if let milliseconds = (fields?["timeout_ms"] ?? fields?["timeoutMs"])?.intValue, milliseconds > 0 {
             timeout = max(timeout, .milliseconds(milliseconds) + .seconds(10))
         }
         do {
@@ -276,6 +283,7 @@ actor FlowExtensionSession {
     ) async throws -> Value {
         var request = fields
         request["protocol"] = .int(flowExtensionProtocolVersion)
+        request["protocols"] = .array(flowExtensionSupportedProtocols.map(Value.int))
         request["verb"] = .string(verb)
         request["run"] = run.value
         request["state"] = states[prefix] ?? .null
@@ -283,7 +291,7 @@ actor FlowExtensionSession {
         let reply = try await invoker.invoke(prefix: prefix, verb: verb, request: .object(request), timeout: timeout)
         let replyFields = reply.objectValue ?? [:]
         let version = replyFields["protocol"]?.intValue
-        guard version == flowExtensionProtocolVersion else {
+        guard let version, flowExtensionSupportedProtocols.contains(version) else {
             throw FlowExtensionError.unsupportedProtocol(executable: "amoo-ext-\(prefix)", version: version)
         }
         if let state = replyFields["state"] {

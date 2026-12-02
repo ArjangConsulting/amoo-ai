@@ -25,9 +25,11 @@ extension ToolRequest {
         }
         if let key = arguments.keys.sorted().first(where: { definition.properties[$0] == nil }) {
             let error = invalidArgument(key, example: "get_capabilities tool=\(name) lists accepted arguments")
+            let snake = SnakeCase.converting(key)
+            let hint = snake != key && definition.properties[snake] != nil ? " Did you mean \(snake)?" : ""
             throw ToolExecutionError(
                 code: error.code,
-                message: "Unknown argument for \(name): \(key). Accepted: "
+                message: "Unknown argument for \(name): \(key).\(hint) Accepted: "
                     + definition.properties.keys.sorted().joined(separator: ", ") + ". " + error.message,
                 extra: error.extra
             )
@@ -111,3 +113,22 @@ extension ToolRequest {
 }
 
 // swiftlint:enable multiline_arguments
+
+/// amoo's tool arguments, flow keys and results are snake_case (`timeout_ms`), not camelCase.
+public enum SnakeCase {
+    /// `key` in snake_case: `timeoutMs` becomes `timeout_ms`; a key already in it is unchanged.
+    public static func converting(_ key: String) -> String {
+        var converted = ""
+        for character in key {
+            if character.isUppercase {
+                if !converted.isEmpty {
+                    converted.append("_")
+                }
+                converted += character.lowercased()
+            } else {
+                converted.append(character)
+            }
+        }
+        return converted
+    }
+}
