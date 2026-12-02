@@ -55,8 +55,10 @@ actor DialogDriver: PlatformDriver {
         self.swipeMissesBeforeFound = swipeMissesBeforeFound
     }
 
+    /// Safari's view service draws over the app from the background, which the companion reports as
+    /// `suspended`.
     func appState(appID: String) async throws -> AppState {
-        appID == Self.sheetHost && dialog != nil && (hosted || sheetOnlyInHost) ? .running : .notRunning
+        appID == Self.sheetHost && dialog != nil && (hosted || sheetOnlyInHost) ? .suspended : .notRunning
     }
 
     /// What a read of `appID` shows: with `sheetOnlyInHost`, the sheet's host shows the sheet and the

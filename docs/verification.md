@@ -60,8 +60,8 @@ dialog to answer and, when `dismissed_dialog` says one was, running again), `dia
 `run` is split further:
 
 - `tap_element`: `resolve`, `gesture` and `checks`; `gesture` includes the pre-tap read an
-  `expect_*` takes. `system_dialog_precheck`, part of `resolve`, is the time spent answering (or
-  failing to answer) a system dialog found in front before the tap; it is absent when none was. When its deadline cuts the step off before the gesture (`deadline_exceeded`,
+  `expect_*` takes. `system_dialog_precheck`, part of `resolve`, is the time spent looking for, and
+  answering, a system dialog in front before the tap, with `dismiss_system_dialogs` on. When its deadline cuts the step off before the gesture (`deadline_exceeded`,
   `not_dispatched`), `stage_ms` keeps `resolve` and adds `read_in_flight`, how long the read the
   deadline cut off had run, and the result carries `resolve_reads` (reads that completed) and
   `deadline_stage` (`resolve`, `hittable_check` or `settle`).
@@ -70,7 +70,10 @@ dialog to answer and, when `dismissed_dialog` says one was, running again), `dia
   `write` and `verify` (reading the value back, up to 3 seconds).
 - `dismiss_keyboard`: `find`, `gesture` and `confirm` (reading the keyboard until it is hidden, up to
   2 seconds for its hide animation). A keyboard still up after that is a failure with
-  `dispatch_status: completed`, `keyboard_visible: true` and `keyboard_checks`.
+  `dispatch_status: completed`, `keyboard_visible: true` and `keyboard_checks`. With
+  `method=return`, `return_method` says whether the keyboard's own return key was tapped
+  (`keyboard_key`) or, with no such key found, a hardware Return was sent (`hardware_return`), which
+  can leave a SwiftUI search keyboard up.
 A `response_mode=compact` success leaves it out.
 
 `amoo device --help` renders tool signatures from the installed tool definitions rather than a

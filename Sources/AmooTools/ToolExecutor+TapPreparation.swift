@@ -173,7 +173,7 @@ final class TapLookLog: Sendable {
         var readStarted: ContinuousClock.Instant?
         var stage = "resolve"
         var precheck = Swift.Duration.zero
-        var precheckSkipped: String?
+        var precheckReport: [String: Value]?
     }
 
     private let state = Mutex(State())
@@ -187,26 +187,23 @@ final class TapLookLog: Sendable {
         state.withLock { $0.precheck += duration }
     }
 
-    /// Why the check for a system dialog before the gesture could not run, when it could not.
-    var precheckSkipped: String? {
-        state.withLock { $0.precheckSkipped }
+    /// What the check for a system dialog before the gesture did, for the result.
+    func reportPrecheck(_ report: [String: Value]) {
+        state.withLock { $0.precheckReport = report }
     }
 
-    func skipPrecheck(_ reason: String) {
-        state.withLock { $0.precheckSkipped = reason }
-    }
-
-    /// `result` with this look's dialog check: `stage_ms.system_dialog_precheck` when it answered or
-    /// refused one, `system_dialog_precheck: skipped_<reason>` when it could not look.
+    /// `result` with this look's dialog check, when it ran: `system_dialog_precheck` (`result`:
+    /// found and answered, refused, none_found, left_alone or skipped_no_hierarchy; `looked_in`;
+    /// `host_state`) and `stage_ms.system_dialog_precheck`.
     func annotatingPrecheck(_ result: ToolResult) -> ToolResult {
-        let (precheck, skipped) = state.withLock { ($0.precheck, $0.precheckSkipped) }
+        let (precheck, report) = state.withLock { ($0.precheck, $0.precheckReport) }
         var annotated = result
         if precheck >= .milliseconds(1) {
             annotated = DriverToolExecutor.addingStages(annotated, ["system_dialog_precheck": precheck])
         }
-        if let skipped {
+        if let report {
             var fields = annotated.structuredContent?.objectValue ?? [:]
-            fields["system_dialog_precheck"] = .string("skipped_\(skipped)")
+            fields["system_dialog_precheck"] = .object(report)
             annotated.structuredContent = .object(fields)
         }
         return annotated

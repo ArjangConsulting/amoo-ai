@@ -92,12 +92,15 @@ extension DriverToolExecutor {
     ) async throws -> ToolResult {
         let platform = try? await driver.deviceInfo().platform
         let (action, description): (() async throws -> Void, String)
+        var returnMethod: String?
         if method == "return" {
             // A hardware Return left a SwiftUI search keyboard up; tapping the keyboard's own key closes it.
             if let key = try await keyboardReturnKey(driver: driver), let point = key.hitPoint ?? key.frame?.centre {
                 (action, description) = ({ try await driver.tap(at: point) }, "the keyboard's '\(key.label)' key")
+                returnMethod = "keyboard_key"
             } else {
                 (action, description) = ({ try await driver.pressKey(.returnKey, modifiers: []) }, "the return key")
+                returnMethod = "hardware_return"
             }
         } else if platform == .android {
             (action, description) = ({ try await driver.pressBack() }, "Back")
@@ -112,18 +115,44 @@ extension DriverToolExecutor {
         let found = ContinuousClock.now
         try await action()
         let marks = KeyboardDismissalMarks(started: started, found: found)
-        return await confirmedKeyboardDismissal(description, driver: driver, marks: marks)
+        let result = await confirmedKeyboardDismissal(description, driver: driver, marks: marks)
+        guard let returnMethod else { return result }
+        // Which return was sent: a hardware Return can leave a SwiftUI search keyboard up.
+        var fields = result.structuredContent?.objectValue ?? [:]
+        fields["return_method"] = .string(returnMethod)
+        var noted = result
+        noted.structuredContent = .object(fields)
+        return noted
     }
 
     /// The software keyboard's return key ("search", "go", "done"…). Keyboard keys report a capitalised
     /// identifier and the same word in lower case as their label, which an app's own Done button does not.
+    ///
+    /// One read of the whole screen finds it usually. When that read holds none, as when a long list of
+    /// results fills the capture before the keyboard, each identifier is asked for by itself: falling back
+    /// to a hardware Return left a SwiftUI search keyboard up.
     private func keyboardReturnKey(driver: any PlatformDriver) async throws -> ElementInfo? {
-        let identifiers: Set = ["Return", "Search", "Go", "Done", "Next", "Send", "Join", "Route", "Continue"]
-        let keys = try await driver.findElements(ElementSelector()).filter {
-            identifiers.contains($0.id) && $0.label == $0.id.lowercased() && $0.isVisible
+        func isKey(_ element: ElementInfo) -> Bool {
+            Self.keyboardReturnKeyIDs.contains(element.id) && element.label == element.id.lowercased()
+                && element.isVisible
         }
-        return keys.count == 1 ? keys.first : nil
+        let keys = try await driver.findElements(ElementSelector()).filter(isKey)
+        if keys.count == 1 {
+            return keys.first
+        }
+        guard keys.isEmpty else { return nil }
+        for id in Self.keyboardReturnKeyIDs {
+            let matches = await ((try? driver.findElements(ElementSelector(id: id))) ?? []).filter(isKey)
+            if matches.count == 1 {
+                logger.info("Found the keyboard's return key by its identifier", context: "key=\(id)")
+                return matches.first
+            }
+        }
+        return nil
     }
+
+    /// Identifiers of the software keyboard's return key, most common first.
+    static let keyboardReturnKeyIDs = ["Search", "Return", "Go", "Done", "Next", "Send", "Join", "Route", "Continue"]
 
     /// The keyboard was read back as hidden, so the dismissal is confirmed, not merely dispatched.
     static let keyboardGone: Value = .object([

@@ -130,16 +130,25 @@ final class SystemDialogBeforeTapTests: XCTestCase {
         XCTAssertNotNil(stages["system_dialog_precheck"], "\(stages)")
     }
 
-    /// A tap with no dialog in front reports no dialog stage, even with the switch on.
-    func testAPlainTapReportsNoDialogStage() async {
+    /// A tap with no dialog in front says the check looked and found none, so a report tells that apart
+    /// from a check that never ran.
+    func testAPlainTapReportsTheCheckFoundNothing() async {
         let driver = DialogDriver(platform: .ios, dialog: nil)
         let result = await DriverToolExecutor(driver: driver).execute(
             toolName: "tap_element", arguments: ["id": "account.sign_out", "dismiss_system_dialogs": "true"]
         )
         XCTAssertFalse(result.isError, result.content)
-        let fields = result.structuredContent?.objectValue ?? [:]
-        XCTAssertNil(fields["stage_ms"]?.objectValue?["system_dialog_precheck"], "\(fields)")
-        XCTAssertNil(fields["system_dialog_precheck"], "\(fields)")
+        let check = result.structuredContent?.objectValue?["system_dialog_precheck"]?.objectValue ?? [:]
+        XCTAssertEqual(check["result"], .string("none_found"), "\(check)")
+        XCTAssertEqual(check["host_state"], .string("notRunning"), "\(check)")
+        XCTAssertEqual(check["looked_in"], .array([.string("hierarchy")]), "\(check)")
+    }
+
+    func testWithoutTheSwitchNoCheckIsReported() async {
+        let driver = DialogDriver(platform: .ios, dialog: nil)
+        let result = await DriverToolExecutor(driver: driver)
+            .execute(toolName: "tap_element", arguments: ["id": "account.sign_out"])
+        XCTAssertNil(result.structuredContent?.objectValue?["system_dialog_precheck"])
     }
 
     /// Without the hittable check's read there is nothing to look in; the result says the check was skipped.
@@ -152,8 +161,8 @@ final class SystemDialogBeforeTapTests: XCTestCase {
                 "dismiss_system_dialogs": "true"
             ]
         )
-        let fields = result.structuredContent?.objectValue ?? [:]
-        XCTAssertEqual(fields["system_dialog_precheck"], .string("skipped_no_hierarchy"), "\(fields)")
+        let check = result.structuredContent?.objectValue?["system_dialog_precheck"]?.objectValue ?? [:]
+        XCTAssertEqual(check["result"], .string("skipped_no_hierarchy"), "\(check)")
     }
 
     /// The hierarchy read does not show a sheet Safari's view service draws over the app while the app's
@@ -167,7 +176,11 @@ final class SystemDialogBeforeTapTests: XCTestCase {
         let (taps, hostReads) = await (driver.taps, driver.hostReads)
         XCTAssertEqual(taps, ["Not Now", "Sign out"])
         XCTAssertGreaterThan(hostReads, 0)
-        XCTAssertEqual(result.structuredContent?.objectValue?["dismissed_dialog_when"], .string("before_gesture"))
+        let fields = result.structuredContent?.objectValue
+        XCTAssertEqual(fields?["dismissed_dialog_when"], .string("before_gesture"))
+        let check = fields?["system_dialog_precheck"]?.objectValue ?? [:]
+        XCTAssertEqual(check["result"], .string("answered"), "\(check)")
+        XCTAssertEqual(check["host_state"], .string("suspended"), "a view service runs in the background")
     }
 
     /// With the sheet's host not running, a tap costs one state query and no read of it.

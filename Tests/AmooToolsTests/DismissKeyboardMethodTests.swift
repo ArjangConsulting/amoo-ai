@@ -23,6 +23,18 @@ final class DismissKeyboardMethodTests: XCTestCase {
         XCTAssertEqual(result.structuredContent?.objectValue?["postcondition_verified"], .bool(true))
     }
 
+    /// A long result list can fill the screen read before the keyboard; the key is then asked for by its
+    /// identifier, since a hardware Return leaves a SwiftUI search keyboard up.
+    func testAReturnKeyMissingFromTheScreenReadIsFoundByItsIdentifier() async {
+        let driver = KeyboardDriver(platform: .ios, keyMissingFromFullRead: true)
+        let result = await DriverToolExecutor(driver: driver)
+            .execute(toolName: "dismiss_keyboard", arguments: ["method": "return"])
+        XCTAssertFalse(result.isError, result.content)
+        let actions = await driver.actions
+        XCTAssertEqual(actions, ["tap 383.0,856.0"], "the keyboard's own key, not a hardware Return")
+        XCTAssertEqual(result.structuredContent?.objectValue?["return_method"], .string("keyboard_key"))
+    }
+
     /// The hide animation can outlast a quick check: a keyboard still up for a second is waited out.
     func testAKeyboardStillHidingIsWaitedForAndTimed() async {
         let driver = KeyboardDriver(platform: .ios, visibleReadsAfterAction: 3)
@@ -68,9 +80,13 @@ actor KeyboardDriver: PlatformDriver {
     /// Reads that still show the keyboard after the action, as its hide animation runs.
     private var visibleReadsAfterAction: Int
 
-    init(platform: Platform, visibleReadsAfterAction: Int = 0) {
+    /// A read of the whole screen leaves the keyboard's Search key out, as a capture filled by a long list.
+    private let keyMissingFromFullRead: Bool
+
+    init(platform: Platform, visibleReadsAfterAction: Int = 0, keyMissingFromFullRead: Bool = false) {
         self.platform = platform
         self.visibleReadsAfterAction = visibleReadsAfterAction
+        self.keyMissingFromFullRead = keyMissingFromFullRead
     }
 
     func deviceInfo() async throws -> DeviceInfo {
@@ -92,7 +108,10 @@ actor KeyboardDriver: PlatformDriver {
                 id: "Search", label: "search", type: .button, frame: Rect(x: 329, y: 828, width: 108, height: 56)
             )
         ]
-        return all.filter { element in selector.label.map { $0 == element.label } ?? true }
+        let read = keyMissingFromFullRead && selector == ElementSelector() ? all.filter { $0.id != "Search" } : all
+        return read.filter { element in
+            (selector.label.map { $0 == element.label } ?? true) && (selector.id.map { $0 == element.id } ?? true)
+        }
     }
 
     func tap(at point: Point) async throws {

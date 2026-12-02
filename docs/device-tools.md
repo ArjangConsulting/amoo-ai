@@ -420,13 +420,15 @@ dialog stays. A gesture that already landed is never sent again, so `tap_element
 dialog it finds in front before it taps: a tap above a half sheet such as "Save Password?" is absorbed
 by the sheet's backdrop yet reports `completed`. On iOS it looks in the hierarchy of the hittable check
 and, since that read does not show a sheet Safari's view service draws over an intact app, in that
-process too while it runs (one state query when it does not); on Android it uses the app in front. It
-looks for the target again for up to
-two seconds after the answer, and reports `dismissed_dialog_when: before_gesture` (`after_gesture` when an expectation
+process too while it runs in the foreground or background (one state query when it does not); on
+Android it uses the app in front. It looks for the target again for up to two seconds after the
+answer, and reports `dismissed_dialog_when: before_gesture` (`after_gesture` when an expectation
 answered one, `before_and_after_gesture` when both did, `after_failure` when a failed step was run
-again) and `stage_ms.system_dialog_precheck`. On iOS, a tap with no hierarchy read to look in
-(`check_hittable=false` with `check_effect=false`, or a read that ran out of time) is sent unchecked and
-says `system_dialog_precheck: skipped_no_hierarchy`. A dialog that stays in front after both presses, or that
+again). Every tap the check runs for carries `system_dialog_precheck`: its `result` (`answered`,
+`refused`, `none_found`, `left_alone`, or `skipped_no_hierarchy` for an iOS tap with no hierarchy read,
+as with `check_hittable=false` and `check_effect=false`), where it `looked_in` (`hierarchy`, `host`,
+`foreground`) and the sheet host's `host_state`, with its time in `stage_ms.system_dialog_precheck`.
+A dialog that stays in front after both presses, or that
 amoo could not press, refuses the tap with `system_dialog_in_front` and `not_dispatched` rather than
 sending it onto the dialog. A step that taps part of the dialog itself (Not Now, Save, a field inside
 it, an `aerr_*` button) or scopes its selector to another app is left alone. Apple prompts are recognised by their English title, so an app's own alert

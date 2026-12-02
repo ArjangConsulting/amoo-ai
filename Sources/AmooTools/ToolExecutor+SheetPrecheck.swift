@@ -110,37 +110,29 @@ extension DriverToolExecutor {
               SystemDialogActivity.current?.actedBeforeGesture != true
         else { return .proceed }
         let started = ContinuousClock.now
+        // Reported on every tap the check runs for, so "looked and found none" reads apart from "never looked".
+        var report: [String: Value] = [:]
+        defer {
+            request.log.addPrecheck(started.duration(to: .now))
+            request.log.reportPrecheck(report)
+        }
         return await withSpan("system_dialog.precheck") { span in
-            let platform = await knownPlatform(driver: driver, arguments: request.arguments)
-            let dialog: BlockingSystemDialog?
-            if platform == .android {
-                span.attributes["amoo.system_dialog.source"] = "foreground"
-                dialog = await blockingSystemDialog(frontmost: foreground, driver: driver)
-            } else {
-                // A sheet without a frame cannot tell its own elements from the app's.
-                let inTree = hierarchy.flatMap(BlockingSystemDialog.findIOS(in:)).flatMap { $0.frame == nil ? nil : $0 }
-                if let inTree {
-                    span.attributes["amoo.system_dialog.source"] = "hierarchy"
-                    dialog = inTree
-                } else {
-                    // The hierarchy read does not show a sheet another process draws over the app, so its
-                    // host is read too, while it runs.
-                    let hosted = await hostedSystemSheet(driver: driver)
-                    span.attributes["amoo.system_dialog.source"] = hosted.looked ? "host" : "hierarchy"
-                    dialog = hosted.dialog
-                    // The app's own tree went unread; a sheet linked into it alone would be missed.
-                    if hierarchy == nil, hosted.dialog == nil {
-                        request.log.skipPrecheck("no_hierarchy")
-                    }
-                }
-            }
-            guard let dialog, dialog.isSystemPrompt, let button = dialog.harmlessButton, !dialog.owns(matched) else {
+            let look = await lookForSystemDialogBeforeTap(
+                hierarchy: hierarchy, foreground: foreground, arguments: request.arguments, driver: driver
+            )
+            span.attributes["amoo.system_dialog.source"] = look.lookedIn.last ?? "none"
+            report = look.report
+            let (dialog, platform) = (look.dialog, look.platform)
+            guard let dialog else {
                 span.attributes["amoo.system_dialog.answered"] = false
                 return .proceed
             }
+            guard dialog.isSystemPrompt, let button = dialog.harmlessButton, !dialog.owns(matched) else {
+                span.attributes["amoo.system_dialog.answered"] = false
+                report["result"] = .string("left_alone")
+                return .proceed
+            }
             logger.info("A system dialog is in front before a tap", context: "platform=\(platform?.rawValue ?? "?")")
-            // Timed only when there was a dialog to answer, so a plain tap reports no such stage.
-            defer { request.log.addPrecheck(started.duration(to: .now)) }
             let activity = SystemDialogActivity.current
             let (pressesBefore, failuresBefore) = (activity?.pressed.count ?? 0, activity?.failed.count ?? 0)
             let answered = await dismissSystemDialog(arguments: request.arguments, found: dialog)
@@ -148,14 +140,17 @@ extension DriverToolExecutor {
             let pressFailed = (activity?.failed.count ?? 0) > failuresBefore
             span.attributes["amoo.system_dialog.answered"] = answered != nil
             if let answered {
+                report["result"] = .string("answered")
                 activity?.recordAnsweredBeforeGesture(answered)
                 logger.info("Answered a system dialog before a tap", context: "button=\(button.label)")
                 return .reprepare
             }
             guard pressed || pressFailed else {
                 // Left alone on purpose (the target app's own "isn't responding"): tap as before.
+                report["result"] = .string("left_alone")
                 return .proceed
             }
+            report["result"] = .string("refused")
             activity?.recordActedBeforeGesture()
             logger.info("A system dialog stayed in front before a tap", context: "pressed=\(pressed)")
             let why = pressed
@@ -170,21 +165,73 @@ extension DriverToolExecutor {
         }
     }
 
-    /// An iOS system sheet drawn by one of `BlockingSystemDialog.iosSheetHosts`, read from that process
-    /// only while it runs (one state query otherwise), and whether a host was read at all.
-    func hostedSystemSheet(driver: any PlatformDriver) async -> (dialog: BlockingSystemDialog?, looked: Bool) {
-        var looked = false
-        for host in BlockingSystemDialog.iosSheetHosts {
-            guard let state = try? await driver.appState(appID: host) else { continue }
-            looked = true
-            guard state == .running else { continue }
-            logger.debug("Reading a system sheet's host before a tap", context: "host=\(host)")
-            let elements = await (try? driver.findElements(ElementSelector(), appID: host)) ?? []
-            if let dialog = BlockingSystemDialog.findIOS(in: elements), dialog.frame != nil {
-                return (dialog, true)
+    /// Where the check before a tap looked for a system dialog, and what it found.
+    struct DialogLook {
+        var dialog: BlockingSystemDialog?
+        var platform: Platform?
+        var lookedIn: [String] = []
+        var hostState: AppState?
+        /// The app's own tree went unread on iOS, so a sheet linked into it alone would be missed.
+        var skipped = false
+
+        var report: [String: Value] {
+            var report: [String: Value] = [
+                "looked_in": .array(lookedIn.map(Value.string)),
+                "result": .string(dialog != nil ? "found" : skipped ? "skipped_no_hierarchy" : "none_found")
+            ]
+            if let hostState {
+                report["host_state"] = .string(hostState.rawValue)
+            }
+            return report
+        }
+    }
+
+    /// Looks for a system dialog in front before a tap: on Android in the app in front, on iOS in the
+    /// hittable check's hierarchy and, since that read does not show a sheet another process draws over
+    /// the app, in that process while it runs.
+    func lookForSystemDialogBeforeTap(
+        hierarchy: ViewNode?,
+        foreground: String?,
+        arguments: [String: String],
+        driver: any PlatformDriver
+    ) async -> DialogLook {
+        var look = await DialogLook(platform: knownPlatform(driver: driver, arguments: arguments))
+        if look.platform == .android {
+            look.lookedIn.append("foreground")
+            look.dialog = await blockingSystemDialog(frontmost: foreground, driver: driver)
+            return look
+        }
+        if let hierarchy {
+            look.lookedIn.append("hierarchy")
+            // A sheet without a frame cannot tell its own elements from the app's.
+            if let inTree = BlockingSystemDialog.findIOS(in: hierarchy), inTree.frame != nil {
+                look.dialog = inTree
+                return look
             }
         }
-        return (nil, looked)
+        look = await lookingInSheetHosts(look, driver: driver)
+        look.skipped = look.dialog == nil && hierarchy == nil
+        return look
+    }
+
+    /// `look` after reading each of `BlockingSystemDialog.iosSheetHosts` that runs: one state query for
+    /// a host that does not. A view service drawing over another app runs in the background, which the
+    /// companion reports as `suspended`, so any running state counts.
+    private func lookingInSheetHosts(_ look: DialogLook, driver: any PlatformDriver) async -> DialogLook {
+        var look = look
+        for host in BlockingSystemDialog.iosSheetHosts {
+            guard let state = try? await driver.appState(appID: host) else { continue }
+            look.hostState = state
+            guard state == .running || state == .suspended else { continue }
+            look.lookedIn.append("host")
+            logger.debug("Reading a system sheet's host before a tap", context: "host=\(host) state=\(state)")
+            let elements = await (try? driver.findElements(ElementSelector(), appID: host)) ?? []
+            if let dialog = BlockingSystemDialog.findIOS(in: elements), dialog.frame != nil {
+                look.dialog = dialog
+                return look
+            }
+        }
+        return look
     }
 
     /// `result` naming the dialog `tap_element` answered before its gesture, on every way out of the
