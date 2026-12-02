@@ -1220,7 +1220,17 @@ final class XCUITestBridge: @unchecked Sendable {
         // A Mac never shows a software keyboard; text goes in through the hardware one.
         false
         #else
-        resolvedTargetApp(bundleID: nil, candidateBundleIDs: []).keyboards.count > 0
+        // A keyboard element can outlive the keyboard on screen: after a dismissal, and while a field
+        // keeps focus but its software keyboard is down. Only a keyboard whose frame reaches into the
+        // app counts as up.
+        let target = resolvedTargetApp(bundleID: nil, candidateBundleIDs: [])
+        let keyboards = target.keyboards.allElementsBoundByIndex
+        guard !keyboards.isEmpty else { return false }
+        let viewport = visibleViewport(for: target)
+        return keyboards.contains { keyboard in
+            let onScreen = keyboard.frame.standardized.intersection(viewport)
+            return !onScreen.isNull && onScreen.width >= 1 && onScreen.height >= 1
+        }
         #endif
     }
 
