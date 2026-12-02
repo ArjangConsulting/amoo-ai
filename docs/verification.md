@@ -58,7 +58,8 @@ dialog to answer and, when `dismissed_dialog` says one was, running again), `dia
 `run` is split further:
 
 - `tap_element`: `resolve`, `gesture` and `checks`; `gesture` includes the pre-tap read an
-  `expect_*` takes. When its deadline cuts the step off before the gesture (`deadline_exceeded`,
+  `expect_*` takes. `system_dialog_precheck`, part of `resolve`, is the time spent answering (or
+  failing to answer) a system dialog found in front before the tap; it is absent when none was. When its deadline cuts the step off before the gesture (`deadline_exceeded`,
   `not_dispatched`), `stage_ms` keeps `resolve` and adds `read_in_flight`, how long the read the
   deadline cut off had run, and the result carries `resolve_reads` (reads that completed) and
   `deadline_stage` (`resolve`, `hittable_check` or `settle`).

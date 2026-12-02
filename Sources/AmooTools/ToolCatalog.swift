@@ -181,7 +181,8 @@ extension ToolDefinition {
             type: "boolean",
             description: "If the step fails behind a system dialog (another app's \"isn't responding\", iOS"
                 + " \"Save Password?\"), press its harmless button (Wait, Not Now, Cancel) and retry once. A tap that"
-                + " already landed is not repeated: its unmet expect_* is checked again instead."
+                + " already landed is not repeated: its unmet expect_* is checked again instead, and tap_element"
+                + " answers a system dialog it finds in front before tapping."
                 + " Never answers the target app's own ANR or alerts; on iOS only known Apple prompts."
                 + " Default false; a flow can set it for every step"
         )

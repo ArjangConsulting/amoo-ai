@@ -169,6 +169,7 @@ public actor DriverToolExecutor: ToolExecutor {
         if let answeredDialog {
             result = Self.notingAnsweredDialog(result, answeredDialog)
         }
+        result = notingDialogAnsweredBeforeGesture(result)
         result = await diagnosingFailure(result, tool: executionTool, arguments: executionArguments, marks: marks)
         result = outcomeFields(result, tool: executionTool)
         if !credentialRedactor.isEmpty {
@@ -466,13 +467,6 @@ extension DriverToolExecutor {
 }
 
 extension DriverToolExecutor {
-    /// Runs one call with its own record of what `dismiss_system_dialogs` did in it.
-    func executeOrdered(toolName: String, arguments: [String: String]) async -> ToolResult {
-        await SystemDialogActivity.$current.withValue(SystemDialogActivity()) {
-            await executeOrderedCall(toolName: toolName, arguments: arguments)
-        }
-    }
-
     /// A supplied session ID must resolve to an active session; omission alone uses the default.
     func resolveDriver(arguments: [String: String]) async throws -> any PlatformDriver {
         guard let sessionID = arguments["session_id"] else { return defaultDriver }

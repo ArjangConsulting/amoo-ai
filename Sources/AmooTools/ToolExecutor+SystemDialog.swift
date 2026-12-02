@@ -1,7 +1,6 @@
 import AmooCore
 import AmooLogging
 import StudioProtocol
-import Synchronization
 
 private let logger = AmooLogger.forType(BlockingSystemDialog.self)
 
@@ -20,6 +19,10 @@ struct BlockingSystemDialog: Equatable {
     /// element types as Apple's sheets, so only a title in `appleSystemPromptTitles` counts, and only
     /// those are ever answered: cancelling the app's "Discard changes?" would hide a behaviour change.
     var isSystemPrompt = true
+    /// The iOS alert or sheet's frame; nil on Android and when the capture reports none.
+    var frame: Rect?
+    /// Every element inside the dialog's node, when it was found in a hierarchy read.
+    var members: [ElementInfo] = []
 
     /// Buttons that close a dialog without changing anything: never Save, Allow, Close app or OK.
     static let harmlessLabels: Set = ["wait", "not now", "cancel", "dismiss", "no thanks", "don't save"]
@@ -69,8 +72,64 @@ struct BlockingSystemDialog: Equatable {
             title: sheet.label,
             actions: buttons.map(\.label),
             harmlessButton: buttons.first { harmlessLabels.contains($0.label.lowercased()) },
-            isSystemPrompt: isAppleSystemPrompt(sheet.label)
+            isSystemPrompt: isAppleSystemPrompt(sheet.label),
+            frame: sheet.frame
         )
+    }
+
+    /// An iOS alert or sheet in `root`, a hierarchy read, as ``findIOS(in:)-([ElementInfo])`` finds one
+    /// among elements.
+    static func findIOS(in root: ViewNode) -> Self? {
+        var elements: [ElementInfo] = []
+        func collect(_ node: ViewNode) {
+            elements.append(ElementInfo(
+                id: node.id,
+                label: node.label,
+                type: node.type,
+                frame: node.frame,
+                hitPoint: node.hitPoint,
+                isEnabled: node.isEnabled,
+                isVisible: node.isVisible
+            ))
+            node.children.forEach(collect)
+        }
+        collect(root)
+        guard var dialog = findIOS(in: elements) else { return nil }
+        func sheetNode(_ node: ViewNode) -> ViewNode? {
+            if node.type == .sheet || node.type == .alert, node.isVisible, node.label == dialog.title {
+                return node
+            }
+            return node.children.lazy.compactMap(sheetNode).first
+        }
+        if let sheet = sheetNode(root) {
+            var inside: [ElementInfo] = []
+            func members(_ node: ViewNode) {
+                inside.append(ElementInfo(id: node.id, label: node.label, type: node.type, frame: node.frame))
+                node.children.forEach(members)
+            }
+            sheet.children.forEach(members)
+            dialog.members = inside
+        }
+        return dialog
+    }
+
+    /// Whether `element` is part of this dialog (a button, field or link inside it): a step that taps it
+    /// answers the dialog itself. An app control under the dialog with the same label is not.
+    func owns(_ element: ElementInfo) -> Bool {
+        if element.id.hasPrefix("aerr_") {
+            return true
+        }
+        guard let point = element.hitPoint ?? element.frame?.centre else { return false }
+        func contains(_ rect: Rect?) -> Bool {
+            guard let rect else { return false }
+            return (rect.x ... rect.x + rect.width).contains(point.x)
+                && (rect.y ... rect.y + rect.height).contains(point.y)
+        }
+        let member = members.contains { node in
+            ((!node.id.isEmpty && node.id == element.id) || (!node.label.isEmpty && node.label == element.label))
+                && contains(node.frame)
+        }
+        return member || (actions.contains(element.label) && contains(frame))
     }
 
     static func isAppleSystemPrompt(_ title: String) -> Bool {
@@ -104,44 +163,6 @@ struct BlockingSystemDialog: Equatable {
     var sentence: String {
         "a system dialog is in front: \"\(title)\" (\(actions.joined(separator: ", "))). Tap one of its buttons"
             + " with tap_element, then retry"
-    }
-}
-
-/// What `dismiss_system_dialogs` did during one tool call: the harmless buttons it pressed, so a
-/// failure says amoo pressed one only after it did, and whether it already looked and found no dialog,
-/// so the failure's diagnosis does not read the screen for one again.
-final class SystemDialogActivity: Sendable {
-    @TaskLocal static var current: SystemDialogActivity?
-
-    private struct State {
-        var sent: [String] = []
-        var failed: [String] = []
-        var foundNone = false
-    }
-
-    private let state = Mutex(State())
-
-    /// Buttons pressed.
-    var pressed: [String] {
-        state.withLock { $0.sent }
-    }
-
-    /// Buttons whose press could not be sent.
-    var failed: [String] {
-        state.withLock { $0.failed }
-    }
-
-    /// Whether a look for a dialog to answer found none.
-    var foundNone: Bool {
-        state.withLock { $0.foundNone }
-    }
-
-    func record(_ label: String, sent: Bool) {
-        state.withLock { sent ? $0.sent.append(label) : $0.failed.append(label) }
-    }
-
-    func recordFoundNone() {
-        state.withLock { $0.foundNone = true }
     }
 }
 
@@ -202,6 +223,7 @@ extension DriverToolExecutor {
         guard result.isError, Self.dialogSensitiveTools.union(["device_launch_app"]).contains(tool),
               result.structuredContent?.objectValue?["dispatch_status"] != .string("completed"),
               result.structuredContent?.objectValue?["dismissed_dialog"] == nil,
+              SystemDialogActivity.current?.actedBeforeGesture != true,
               let answered = await dismissSystemDialog(arguments: arguments) else { return result }
         let retried = try await CredentialDispatch.$fieldClass.withValue(credentialClass) {
             try await self.dispatch(toolName: tool, arguments: arguments)
@@ -225,7 +247,8 @@ extension DriverToolExecutor {
                 try await self.dispatch(toolName: tool, arguments: arguments)
             }
         } catch {
-            guard Self.dialogSensitiveTools.contains(tool), Self.mayBeBehindSystemDialog(error) else { throw error }
+            guard Self.dialogSensitiveTools.contains(tool), Self.mayBeBehindSystemDialog(error),
+                  SystemDialogActivity.current?.actedBeforeGesture != true else { throw error }
             failed = .now
             logger.debug("A thrown failure may be a system dialog in front", context: "tool=\(tool)")
             guard let dialog = await dismissSystemDialog(arguments: arguments) else { throw error }
@@ -262,6 +285,7 @@ extension DriverToolExecutor {
         var noted = result
         var fields = noted.structuredContent?.objectValue ?? [:]
         fields["dismissed_dialog"] = dialog.value
+        fields["dismissed_dialog_when"] = .string("after_failure")
         noted.structuredContent = .object(fields)
         noted.content += "\n(Answered the system dialog \(dialog.shortDescription) and retried.)"
         return noted
@@ -269,7 +293,7 @@ extension DriverToolExecutor {
 
     /// The platform from the session or the executor's configuration, asking the device only when
     /// neither knows: an unresponsive device should not be asked twice.
-    private func knownPlatform(driver: any PlatformDriver, arguments: [String: String]) async -> Platform? {
+    func knownPlatform(driver: any PlatformDriver, arguments: [String: String]) async -> Platform? {
         if let id = arguments["session_id"], let session = await sessionManager?.session(id) {
             return session.platform
         }
@@ -362,13 +386,22 @@ extension DriverToolExecutor {
 
     /// With `dismiss_system_dialogs=true`, presses the harmless button of a system dialog in front of the
     /// app (never the target app's own "isn't responding"), and returns what it answered.
-    func dismissSystemDialog(arguments: [String: String]) async -> BlockingSystemDialog? {
+    /// `found` is a dialog the caller already read in front, which saves reading it again.
+    func dismissSystemDialog(
+        arguments: [String: String],
+        found: BlockingSystemDialog? = nil
+    ) async -> BlockingSystemDialog? {
         guard boolArgument(arguments["dismiss_system_dialogs"]) ?? dismissSystemDialogsByDefault,
               let driver = try? await resolveDriver(arguments: arguments)
         else { return nil }
-        guard let dialog = await Self.withinBudget(milliseconds: 2000, {
-            await self.frontSystemDialog(driver: driver, arguments: arguments)
-        }) else {
+        let front: BlockingSystemDialog? = if let found {
+            found
+        } else {
+            await Self.withinBudget(milliseconds: 2000) {
+                await self.frontSystemDialog(driver: driver, arguments: arguments)
+            }
+        }
+        guard let dialog = front else {
             SystemDialogActivity.current?.recordFoundNone()
             return nil
         }
@@ -438,53 +471,4 @@ extension DriverToolExecutor {
         }
         return ToolResult(content: message, isError: true, structuredContent: .object(fields))
     }
-}
-
-extension DriverToolExecutor {
-    /// The `compile=<mode>` request of `device_install_app`, checked before anything is installed:
-    /// `nil` when the call did not ask for it.
-    func compileRequest(
-        arguments: [String: String],
-        driver: any PlatformDriver
-    ) throws -> CompileRequest? {
-        guard let mode = arguments["compile"], !mode.isEmpty else { return nil }
-        guard ["verify", "speed-profile", "speed", "everything"].contains(mode) else {
-            throw ToolExecutionError(
-                code: "invalid_argument", message: "compile must be verify, speed-profile, speed or everything."
-            )
-        }
-        guard let appID = arguments["app_id"], !appID.isEmpty else {
-            throw ToolExecutionError(code: "invalid_argument", message: "compile needs app_id: the installed package.")
-        }
-        guard let compiler = driver as? any AppCompiling else {
-            throw ToolExecutionError(
-                code: "unsupported", message: "compile is Android-only: this platform has no ahead-of-time step."
-            )
-        }
-        return CompileRequest(mode: mode, appID: appID, compiler: compiler)
-    }
-
-    /// Runs a checked compile request and reports `{mode, ms}`.
-    func compileInstalledApp(_ request: CompileRequest) async throws -> Value {
-        let logger = AmooLogger.forType(Self.self)
-        let started = ContinuousClock.now
-        logger.info("Compiling installed app", context: "mode=\(request.mode) app=\(request.appID)")
-        do {
-            _ = try await request.compiler.compileApp(appID: request.appID, mode: request.mode)
-        } catch {
-            logger.error("Compiling installed app failed", error: error, context: "mode=\(request.mode)")
-            throw error
-        }
-        let elapsed = started.duration(to: .now).components
-        let milliseconds = Int(elapsed.seconds * 1000 + elapsed.attoseconds / 1_000_000_000_000_000)
-        logger.info("Compiled installed app", context: "mode=\(request.mode) ms=\(milliseconds)")
-        return .object(["mode": .string(request.mode), "ms": .int(milliseconds)])
-    }
-}
-
-/// A checked `compile=<mode>` request of `device_install_app`.
-struct CompileRequest {
-    var mode: String
-    var appID: String
-    var compiler: any AppCompiling
 }

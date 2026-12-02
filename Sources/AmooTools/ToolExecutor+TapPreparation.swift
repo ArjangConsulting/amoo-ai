@@ -70,19 +70,35 @@ extension DriverToolExecutor {
         }
     }
 
+    /// How long `tap_element` looks for its target again after answering a system dialog in front.
+    static let relookAfterDialogMilliseconds = 2000
+
     /// Resolves, checks and settles `tap_element`'s target, or returns the result that refuses it.
     ///
-    /// Every step only reads. On Android a read taken while the tree is still changing (text
-    /// streaming in) can fail with "Accessibility hierarchy changed during capture" after the
-    /// companion's own quick retries; such a read is retried until the call's deadline
-    /// (`timeout_ms`, else 5 seconds), like an assertion's.
+    /// Every step only reads, except that with `dismiss_system_dialogs` a system dialog in front is
+    /// answered first (see ``answeringSystemDialogBeforeTap(matched:hierarchy:foreground:request:driver:)``),
+    /// after which the target, on screen a moment before, is looked for again for up to two seconds.
+    /// On Android a read taken while the tree is still changing (text streaming in) can fail with
+    /// "Accessibility hierarchy changed during capture" after the companion's own quick retries; such a
+    /// read is retried until the call's deadline (`timeout_ms`, else 5 seconds), like an assertion's.
     func preparedTap(_ request: TapRequest, driver: any PlatformDriver) async throws -> PreparedTap {
+        var request = request
         let timeout = request.arguments["timeout_ms"].flatMap(Int.init) ?? 5000
-        let deadline = request.lookStarted + .milliseconds(max(1, timeout))
+        var deadline = request.lookStarted + .milliseconds(max(1, timeout))
         var lastRace: (any Error)?
         while true {
             do {
-                return try await preparedTapOnce(request, driver: driver)
+                if let prepared = try await preparedTapOnce(request, driver: driver) {
+                    return prepared
+                }
+                // A system dialog was answered; the next look skips the check, which answers one at most.
+                // It was on screen a moment ago, so the look after the answer gets a short budget rather
+                // than a second timeout_ms.
+                logger.debug("Reading the tap target again after answering a system dialog")
+                let relook = min(max(1, timeout), Self.relookAfterDialogMilliseconds)
+                request.lookStarted = .now
+                request.arguments["timeout_ms"] = String(relook)
+                deadline = request.lookStarted + .milliseconds(relook)
             } catch where Self.isTransientCapture(error) && ContinuousClock.now < deadline {
                 logger.debug("Retrying tap preparation after a transient capture: tool=tap_element")
                 lastRace = error
@@ -94,7 +110,9 @@ extension DriverToolExecutor {
         }
     }
 
-    private func preparedTapOnce(_ request: TapRequest, driver: any PlatformDriver) async throws -> PreparedTap {
+    /// One preparation of the tap, or nil when it answered a system dialog in front and the target must
+    /// be read again.
+    private func preparedTapOnce(_ request: TapRequest, driver: any PlatformDriver) async throws -> PreparedTap? {
         let (selector, pick, appID) = (request.selector, request.pick, request.appID)
         let target = try await resolveTapTarget(
             selector,
@@ -128,11 +146,22 @@ extension DriverToolExecutor {
         if let refusal = preflight.refusal {
             return .refused(refusal)
         }
+        let foreground = await foregroundRead
+        switch await answeringSystemDialogBeforeTap(
+            matched: matched, hierarchy: preflight.hierarchy, foreground: foreground, request: request, driver: driver
+        ) {
+        case .proceed:
+            break
+        case .reprepare:
+            return nil
+        case let .refuse(refusal):
+            return .refused(refusal)
+        }
         request.log.enter("settle")
         let settled = try await settledElement(matched, hierarchy: preflight.hierarchy) {
             try await resolveElement(selector: selector, driver: driver, appID: appID, pick: pick)
         }
-        return await .ready(matched: settled, preflight: preflight, foreground: foregroundRead)
+        return .ready(matched: settled, preflight: preflight, foreground: foreground)
     }
 }
 
@@ -143,9 +172,45 @@ final class TapLookLog: Sendable {
         var reads = 0
         var readStarted: ContinuousClock.Instant?
         var stage = "resolve"
+        var precheck = Swift.Duration.zero
+        var precheckSkipped: String?
     }
 
     private let state = Mutex(State())
+
+    /// Time spent answering a system dialog before the gesture.
+    var precheck: Swift.Duration {
+        state.withLock { $0.precheck }
+    }
+
+    func addPrecheck(_ duration: Swift.Duration) {
+        state.withLock { $0.precheck += duration }
+    }
+
+    /// Why the check for a system dialog before the gesture could not run, when it could not.
+    var precheckSkipped: String? {
+        state.withLock { $0.precheckSkipped }
+    }
+
+    func skipPrecheck(_ reason: String) {
+        state.withLock { $0.precheckSkipped = reason }
+    }
+
+    /// `result` with this look's dialog check: `stage_ms.system_dialog_precheck` when it answered or
+    /// refused one, `system_dialog_precheck: skipped_<reason>` when it could not look.
+    func annotatingPrecheck(_ result: ToolResult) -> ToolResult {
+        let (precheck, skipped) = state.withLock { ($0.precheck, $0.precheckSkipped) }
+        var annotated = result
+        if precheck >= .milliseconds(1) {
+            annotated = DriverToolExecutor.addingStages(annotated, ["system_dialog_precheck": precheck])
+        }
+        if let skipped {
+            var fields = annotated.structuredContent?.objectValue ?? [:]
+            fields["system_dialog_precheck"] = .string("skipped_\(skipped)")
+            annotated.structuredContent = .object(fields)
+        }
+        return annotated
+    }
 
     func enter(_ stage: String) {
         state.withLock { $0.stage = stage }
@@ -170,6 +235,9 @@ final class TapLookLog: Sendable {
         var stages: [String: Value] = ["resolve": .int(DriverToolExecutor.milliseconds(began.duration(to: now)))]
         if let readStarted = snapshot.readStarted {
             stages["read_in_flight"] = .int(DriverToolExecutor.milliseconds(readStarted.duration(to: now)))
+        }
+        if snapshot.precheck >= .milliseconds(1) {
+            stages["system_dialog_precheck"] = .int(DriverToolExecutor.milliseconds(snapshot.precheck))
         }
         var annotated = error
         annotated.extra["stage_ms"] = .object(stages)

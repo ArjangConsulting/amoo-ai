@@ -359,6 +359,14 @@ extension DriverToolExecutor {
                 }
             } catch let error as ToolExecutionError where error.code == "deadline_exceeded" {
                 throw request.log.annotating(error, since: began)
+            } catch var error as ToolExecutionError {
+                // A miss after answering a dialog still says what the answer cost.
+                if request.log.precheck >= .milliseconds(1) {
+                    var stages = error.extra["stage_ms"]?.objectValue ?? [:]
+                    stages["system_dialog_precheck"] = .int(Self.milliseconds(request.log.precheck))
+                    error.extra["stage_ms"] = .object(stages)
+                }
+                throw error
             }
             let resolved = clock.now
             let settled: ElementInfo
@@ -366,7 +374,7 @@ extension DriverToolExecutor {
             let foregroundBefore: String?
             switch prepared {
             case let .refused(refusal):
-                return refusal
+                return request.log.annotatingPrecheck(refusal)
             case let .ready(matched, check, foreground):
                 (settled, preflight, foregroundBefore) = (matched, check, foreground)
             }
@@ -407,11 +415,11 @@ extension DriverToolExecutor {
                 ),
                 driver: driver
             )
-            return Self.addingStages(outcome, [
+            return request.log.annotatingPrecheck(Self.addingStages(outcome, [
                 "resolve": began.duration(to: resolved),
                 "gesture": resolved.duration(to: tapped),
                 "checks": tapped.duration(to: clock.now)
-            ])
+            ]))
 
         // Queries
         case "find_elements":

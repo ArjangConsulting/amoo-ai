@@ -414,8 +414,22 @@ alert is reported as "a dialog in front" and is never answered. `dismiss_system_
 step, or `"dismiss_system_dialogs": true` at the top of a flow for every step, lets amoo press a system
 dialog's harmless button (Wait, Not Now, Cancel) and run the step once more; the result carries
 `dismissed_dialog`. This covers a step that failed before anything was sent too, such as a
-`tap_element` whose selector matched nothing behind the sheet or a swipe the companion could not send. The press is checked: a sheet still sliding in can drop it, so amoo presses once more
-if the dialog stays. A gesture that already landed is never sent again. When a `tap_element`'s
+`tap_element` whose selector matched nothing behind the sheet or a swipe the companion could not
+send. The press is checked: a sheet still sliding in can drop it, so amoo presses once more if the
+dialog stays. A gesture that already landed is never sent again, so `tap_element` also answers a system
+dialog it finds in front before it taps: a tap above a half sheet such as "Save Password?" is absorbed
+by the sheet's backdrop yet reports `completed`. It uses only reads the tap already makes (on iOS the
+hierarchy of the hittable check, on Android the app in front), looks for the target again for up to
+two seconds after the answer, and reports `dismissed_dialog_when: before_gesture` (`after_gesture` when an expectation
+answered one, `before_and_after_gesture` when both did, `after_failure` when a failed step was run
+again) and `stage_ms.system_dialog_precheck`. On iOS, a tap with no hierarchy read to look in
+(`check_hittable=false` with `check_effect=false`, or a read that ran out of time) is sent unchecked and
+says `system_dialog_precheck: skipped_no_hierarchy`. A dialog that stays in front after both presses, or that
+amoo could not press, refuses the tap with `system_dialog_in_front` and `not_dispatched` rather than
+sending it onto the dialog. A step that taps part of the dialog itself (Not Now, Save, a field inside
+it, an `aerr_*` button) or scopes its selector to another app is left alone. Apple prompts are recognised by their English title, so an app's own alert
+titled like one ("Update Password?") is answered too; pass `dismiss_system_dialogs=false` on that step
+to keep a flow-wide default from answering it. When a `tap_element`'s
 expectation is not met because a prompt came up over the result ("Save Password?" after a sign-in),
 amoo answers the prompt and checks the expectation again for up to 5 seconds. It never presses Save,
 Allow, OK or Close app, and never answers the target app's own "isn't responding", which is judged by a distinctive part of its package id in the title: that hang

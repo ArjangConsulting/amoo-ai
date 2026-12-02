@@ -34,8 +34,17 @@ final class SystemPromptCodegenTests: XCTestCase {
             "element.wait(for: \\.isHittable, toEqual: true, timeout: timeout ?? defaultTimeout)",
             "element.wait(for: \\.exists, toEqual: false, timeout: timeout ?? defaultTimeout)"
         ] {
-            XCTAssertTrue(source.contains("waitAnsweringSystemPrompt { \(condition) },"), "\(condition)\n\(source)")
+            let wrapped = XCUITestEmitter.answering(condition)
+            XCTAssertTrue(source.contains("\(wrapped),"), "\(condition)\n\(source)")
+            XCTAssertTrue(wrapped.contains("timeout: $0"), wrapped)
         }
+        XCTAssertTrue(source.contains("let first = min(timeout, 2)"), "looks for a prompt after a short wait")
+        XCTAssertTrue(source.contains("XCTContext.runActivity(named: \"Answered"), "an answer shows in the results")
+        XCTAssertTrue(source.contains("screenshot.lifetime = .keepAlways"), source)
+        XCTAssertTrue(source.contains("for timeout in [2.0, 3.0] {"), "a dropped press is made again")
+        XCTAssertTrue(source.contains("guard (try? button.snapshot()) != nil else {"), "a closed prompt is fine")
+        XCTAssertTrue(source.contains("(try? prompt.snapshot())?.label"), "naming a closed prompt never fails")
+        XCTAssertTrue(source.contains("guard timeout > first else {"), "a short wait looks for a prompt once")
         try CompileVerification.verifySwiftCompiles(source, swiftVersion: 6, extraArguments: ["-warnings-as-errors"])
     }
 
@@ -49,7 +58,8 @@ final class SystemPromptCodegenTests: XCTestCase {
         let context = StudioTestContext(imports: ["TestCommonsXCUI"])
         let source = try XCUITestEmitter().generate(makeTest(answering: true, context: context)).source
 
-        let preWait = "_ = waitAnsweringSystemPrompt { element.waitForExistence(timeout: timeout ?? defaultTimeout) }"
+        let preWait = "_ = waitAnsweringSystemPrompt(timeout: timeout ?? defaultTimeout) {"
+            + " element.waitForExistence(timeout: $0) }"
         XCTAssertTrue(source.contains("        \(preWait)\n        TestCommonsXCUI.waitForExistence(\n"), source)
     }
 }
