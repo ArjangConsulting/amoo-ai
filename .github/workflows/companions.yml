@@ -229,7 +229,21 @@ jobs:
             ~/.gradle/wrapper
           key: gradle-${{ runner.os }}-${{ hashFiles('CompanionApps/Android/**/*.gradle.kts', 'CompanionApps/Android/gradle.properties', 'CompanionApps/Android/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: gradle-${{ runner.os }}-
-      - run: make companion-android-build
+      - name: Build Android companion
+        shell: bash
+        run: |
+          set -o pipefail
+          build_log="$(mktemp)"
+          trap 'rm -f "$build_log"' EXIT
+          if make companion-android-build 2>&1 | tee "$build_log"; then
+            exit 0
+          fi
+          if ! grep -Fq 'Received status code 429 from server' "$build_log"; then
+            exit 1
+          fi
+          echo "::warning::Gradle dependency download was rate-limited. Retrying in 30 seconds."
+          sleep 30
+          make companion-android-build
       - run: scripts/package-companions.sh android
       - run: make sample-app-compose-build
       - run: make companion-android-lint
