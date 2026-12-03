@@ -91,8 +91,15 @@ extension CommandContractE2ETests {
         // screen either way, since a thrown error would otherwise end the test with no evidence.
         var failure: String?
         do {
-            try await acceptDeepLinkConfirmationIfPresent(on: server, driver: driver, url: deepLink)
-            let deepLinkResult = await waitForElement(on: server, containsText: deepLink)
+            let answered = try await acceptDeepLinkConfirmationIfPresent(on: server, driver: driver, url: deepLink)
+            var deepLinkResult = await waitForElement(on: server, containsText: deepLink)
+            if deepLinkResult.isError, answered {
+                // On a fresh CI simulator, answering the prompt has not always delivered the link it
+                // interrupted. iOS remembers the answer, so a second open goes straight to the app.
+                let again = await server.execute(toolName: "open_url", arguments: ["url": deepLink])
+                XCTAssertFalse(again.isError, again.content)
+                deepLinkResult = await waitForElement(on: server, containsText: deepLink)
+            }
             if deepLinkResult.isError {
                 failure = deepLinkResult.content
             }

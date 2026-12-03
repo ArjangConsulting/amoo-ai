@@ -257,12 +257,14 @@ extension CommandContractE2ETests {
 
     /// A fresh iOS installation can require system confirmation before delivering a custom URL.
     /// App-scoped queries cannot see that modal, and relaunching the fixture does not dismiss it.
+    /// Answers iOS's first-time "Open in …?" prompt for `url`, reporting whether there was one.
+    @discardableResult
     func acceptDeepLinkConfirmationIfPresent(
         on server: ToolCatalog,
         driver: any PlatformDriver,
         url: String
-    ) async throws {
-        guard Self.platform == .ios else { return }
+    ) async throws -> Bool {
+        guard Self.platform == .ios else { return false }
         let systemAppID = try XCTUnwrap(driver.systemUIAppID, "iOS deep-link confirmation needs system scope")
         let fixtureAppID = Self.fixtureAppID
         let needsConfirmation = try await waitUntil(
@@ -299,6 +301,7 @@ extension CommandContractE2ETests {
                 accepted.structuredContent?.objectValue?["expected_effect_met"], .bool(true), accepted.content
             )
         }
+        return needsConfirmation == true
     }
 
     func compactArguments(id: String?, label: String?, containsText: String?) -> [String: String] {
