@@ -68,4 +68,48 @@ extension CommandContractE2ETests {
         }
         return open
     }
+
+    /// On iOS a deep link can raise a system "Open in …?" confirmation before the app receives it.
+    func testOpenURLAndScreenshot() async throws {
+        let (server, driver) = try makeServerWithDriver()
+        let reset = await resetFixtureApp(on: server)
+        XCTAssertFalse(reset.isError, reset.content)
+        // This runner starts without a target. Require binding for system-sheet gestures;
+        // device_launch_app's compatibility path treats target binding as best effort.
+        try await driver.setTargetApp(bundleID: Self.fixtureAppID)
+        let bindingClient = try makeCompanion()
+        let binding = try await bindingClient.currentApp()
+        XCTAssertEqual(binding.targetBundleID, Self.fixtureAppID)
+        await bindingClient.shutdown()
+
+        // Keep Android routing distinct from the installed companion's amoo:// handler.
+        let scheme = Self.platform == .android ? "amoo-compose" : "amoo"
+        let deepLink = "\(scheme)://deep-link?source=contract"
+        let openURL = await server.execute(toolName: "open_url", arguments: ["url": deepLink])
+        XCTAssertFalse(openURL.isError, openURL.content)
+        // A companion read that stalls past the helper's wait is cancelled and thrown; record the
+        // screen either way, since a thrown error would otherwise end the test with no evidence.
+        var failure: String?
+        do {
+            try await acceptDeepLinkConfirmationIfPresent(on: server, driver: driver, url: deepLink)
+            let deepLinkResult = await waitForElement(on: server, containsText: deepLink)
+            if deepLinkResult.isError {
+                failure = deepLinkResult.content
+            }
+        } catch {
+            failure = "Waiting for the deep link threw \(error)"
+        }
+        if let failure {
+            await saveFailureScreenshot(on: server, named: "open-url")
+            let appHierarchy = await server.execute(toolName: "get_view_hierarchy", arguments: [:])
+            let systemHierarchy = await server.execute(
+                toolName: "get_view_hierarchy", arguments: ["scope": "system"]
+            )
+            XCTFail("\(failure) | app=\(appHierarchy.content) | system=\(systemHierarchy.content)")
+        }
+
+        let screenshot = await server.execute(toolName: "take_screenshot", arguments: [:])
+        XCTAssertFalse(screenshot.isError)
+        XCTAssertTrue(screenshot.content.contains("bytes"))
+    }
 }

@@ -284,16 +284,19 @@ extension CommandContractE2ETests {
             matching: { $0 != nil }
         )
         if needsConfirmation == true {
+            // A tap on an alert still animating in can be dropped while the dispatch reports success,
+            // so let it settle and tap with an expectation that proves the prompt went away.
+            let settled = await server.execute(
+                toolName: "take_screenshot",
+                arguments: ["settle_timeout_ms": "1500", "return_image": "false"]
+            )
+            XCTAssertFalse(settled.isError, settled.content)
             let accepted = await server.execute(
                 toolName: "tap_element",
-                arguments: ["label": "Open", "scope": "system"]
+                arguments: ["label": "Open", "scope": "system", "expect_label": "Open", "expect_absent": "true"]
             )
-            XCTAssertFalse(accepted.isError, accepted.content)
-            _ = try await waitUntil(
-                timeout: .seconds(10),
-                pollInterval: .milliseconds(200),
-                operation: { try await driver.findElements(.init(label: "Open"), appID: systemAppID) },
-                matching: \.isEmpty
+            XCTAssertEqual(
+                accepted.structuredContent?.objectValue?["expected_effect_met"], .bool(true), accepted.content
             )
         }
     }

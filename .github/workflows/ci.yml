@@ -101,7 +101,7 @@ jobs:
   macos-optimized-tests:
     name: macOS Optimized Subprocess Tests
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -117,9 +117,10 @@ jobs:
           variant: release-debug-tests
 
       # `swift build` has no --enable-testable-imports, so testability is passed to the compiler;
-      # the --skip-build test step repeats the same flags.
+      # the --skip-build test step repeats the same flags. A build without a cache hit takes over
+      # 20 minutes; with one, 3 to 9.
       - name: Build optimized tests
-        timeout-minutes: 20
+        timeout-minutes: 30
         run: swift build -c release -Xswiftc -DDEBUG -Xswiftc -enable-testing --disable-index-store --build-tests
 
       - name: Optimized subprocess regression gate

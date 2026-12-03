@@ -139,9 +139,10 @@ extension CommandContractE2ETests {
             ) { $0.first?.value as? String == "contract text" }
             XCTAssertEqual(typedElements.first?.value as? String, "contract text", "elements: \(typedElements)")
         case .android:
-            let typedHierarchy = await server.execute(toolName: "get_view_hierarchy", arguments: [:])
-            XCTAssertFalse(typedHierarchy.isError, typedHierarchy.content)
-            XCTAssertTrue(typedHierarchy.content.contains("contract text"), typedHierarchy.content)
+            let typedEcho = try await pollFindElements(
+                driver: driver, id: "fixture-text-echo", appID: Self.fixtureAppID
+            ) { $0.first?.label == "Echo: contract text" }
+            XCTAssertEqual(typedEcho.first?.label, "Echo: contract text", "elements: \(typedEcho)")
         }
 
         let clearText = await server.execute(toolName: "clear_text", arguments: [:])
@@ -167,9 +168,12 @@ extension CommandContractE2ETests {
                 "elements: \(clearedElements)"
             )
         case .android:
-            let clearedHierarchy = await server.execute(toolName: "get_view_hierarchy", arguments: [:])
-            XCTAssertFalse(clearedHierarchy.isError, clearedHierarchy.content)
-            XCTAssertFalse(clearedHierarchy.content.contains("contract text"), clearedHierarchy.content)
+            let emptyEchoLabels = ["Echo:", "Echo: "]
+            let clearedEcho = try await pollFindElements(
+                driver: driver, id: "fixture-text-echo", appID: Self.fixtureAppID
+            ) { emptyEchoLabels.contains($0.first?.label ?? "") }
+            let clearedLabel = try XCTUnwrap(clearedEcho.first?.label, "elements: \(clearedEcho)")
+            XCTAssertTrue(emptyEchoLabels.contains(clearedLabel), "elements: \(clearedEcho)")
         }
     }
 
@@ -364,40 +368,6 @@ extension CommandContractE2ETests {
 
         let relaunch = await server.execute(toolName: "device_launch_app", arguments: ["app_id": Self.fixtureAppID])
         XCTAssertFalse(relaunch.isError)
-    }
-
-    func testOpenURLAndScreenshot() async throws {
-        let (server, driver) = try makeServerWithDriver()
-        let reset = await resetFixtureApp(on: server)
-        XCTAssertFalse(reset.isError, reset.content)
-        // This runner starts without a target. Require binding for system-sheet gestures;
-        // device_launch_app's compatibility path treats target binding as best effort.
-        try await driver.setTargetApp(bundleID: Self.fixtureAppID)
-        let bindingClient = try makeCompanion()
-        let binding = try await bindingClient.currentApp()
-        XCTAssertEqual(binding.targetBundleID, Self.fixtureAppID)
-        await bindingClient.shutdown()
-
-        // Keep Android routing distinct from the installed companion's amoo:// handler.
-        let scheme = Self.platform == .android ? "amoo-compose" : "amoo"
-        let deepLink = "\(scheme)://deep-link?source=contract"
-        let openURL = await server.execute(toolName: "open_url", arguments: ["url": deepLink])
-        XCTAssertFalse(openURL.isError, openURL.content)
-        try await acceptDeepLinkConfirmationIfPresent(on: server, driver: driver, url: deepLink)
-
-        let deepLinkResult = await waitForElement(on: server, containsText: deepLink)
-        if deepLinkResult.isError {
-            await saveFailureScreenshot(on: server, named: "open-url")
-            let appHierarchy = await server.execute(toolName: "get_view_hierarchy", arguments: [:])
-            let systemHierarchy = await server.execute(
-                toolName: "get_view_hierarchy", arguments: ["scope": "system"]
-            )
-            XCTFail("\(deepLinkResult.content) | app=\(appHierarchy.content) | system=\(systemHierarchy.content)")
-        }
-
-        let screenshot = await server.execute(toolName: "take_screenshot", arguments: [:])
-        XCTAssertFalse(screenshot.isError)
-        XCTAssertTrue(screenshot.content.contains("bytes"))
     }
 
     func testAssistantToolCanonicalNames() throws {
