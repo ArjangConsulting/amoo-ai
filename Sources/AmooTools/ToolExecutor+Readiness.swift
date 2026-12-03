@@ -56,6 +56,8 @@ extension DriverToolExecutor {
             }
             guard ContinuousClock.now + .milliseconds(200) < lookUntil else { return matched }
             try await Task.sleep(for: .milliseconds(200))
+            // A busy host can oversleep past the deadline. A read started then is cut off at once, which
+            // would turn a selector that every finished read missed into `deadline_exceeded`.
             guard ContinuousClock.now < lookUntil else { return matched }
         }
     }

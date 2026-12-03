@@ -195,8 +195,12 @@ jobs:
             --product amoo \
             --arch arm64 \
             --arch x86_64 \
+            -debug-info-format none \
             --disable-sandbox
           cp "$(swift build --configuration release --arch arm64 --arch x86_64 --show-bin-path)/amoo" amoo
+          xcrun strip -S -x amoo
+          codesign --force --sign - amoo
+          codesign --verify amoo
           archs="$(lipo -archs amoo)"
           for arch in arm64 x86_64; do
             case " ${archs} " in
@@ -272,7 +276,7 @@ jobs:
       - name: Install protoc
         run: |
           apt-get update -qq
-          apt-get install -y -qq protobuf-compiler python3
+          apt-get install -y -qq binutils protobuf-compiler python3
           echo "PROTOC_PATH=$(which protoc)" >> "$GITHUB_ENV"
 
       - name: Stamp version from tag
@@ -303,13 +307,16 @@ jobs:
           swift build \
             --configuration release \
             --product amoo \
+            -debug-info-format none \
             --static-swift-stdlib
+          cp .build/release/amoo amoo
+          strip --strip-debug --discard-all amoo
 
       - name: Smoke test stamped binary
         run: |
-          test "$(.build/release/amoo --version)" = "${RELEASE_VERSION}"
-          .build/release/amoo --help >/dev/null
-          python3 scripts/ci/cli-smoke.py .build/release/amoo
+          test "$(./amoo --version)" = "${RELEASE_VERSION}"
+          ./amoo --help >/dev/null
+          python3 scripts/ci/cli-smoke.py ./amoo
           swift --version > release-toolchain.txt
           cp Package.resolved release-dependencies.json
 
@@ -324,7 +331,6 @@ jobs:
       - name: Package tarball
         run: |
           VERSION="${RELEASE_VERSION}"
-          cp .build/release/amoo amoo
           tar -czf "amoo-${VERSION}-linux-static.tar.gz" \
             amoo \
             CompanionApps/Android \
