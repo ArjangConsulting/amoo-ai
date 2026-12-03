@@ -5,7 +5,8 @@ struct StageMarks {
     let start: ContinuousClock.Instant
     /// When the tool's own work began; `nil` when the call failed before it.
     var dispatch: ContinuousClock.Instant?
-    /// When the tool's own work returned; `nil` when it threw.
+    /// When the tool's own work returned, or threw a failure after which a system dialog was looked
+    /// for; `nil` when it threw otherwise.
     var dispatched: ContinuousClock.Instant?
     /// When the call's result was settled, before the failure diagnostics.
     var finished: ContinuousClock.Instant?
@@ -19,7 +20,9 @@ extension DriverToolExecutor {
     /// Tools whose result reports `stage_ms`, where a step's time went. `timeout_ms` bounds only the
     /// selector look, so a call can run past it in its checks, a system dialog retry or the reads that
     /// explain a failure; the stages show which.
-    static let stageTimedTools: Set = ["tap_element", "set_text", "fill_field"]
+    static let stageTimedTools: Set = [
+        "tap_element", "set_text", "fill_field", "swipe_in_direction", "swipe", "dismiss_keyboard", "assert_selected"
+    ]
 
     static func milliseconds(_ duration: Swift.Duration) -> Int {
         let components = duration.components
@@ -49,9 +52,18 @@ extension DriverToolExecutor {
     ) async -> ToolResult {
         var marks = marks
         marks.finished = .now
-        var result = await diagnoseConnectivityFailure(original, arguments: arguments)
-        result = await diagnoseSelectorMiss(result, tool: tool, arguments: arguments)
-        result = await diagnoseBlockingDialog(result, tool: tool, arguments: arguments)
+        var result = original
+        if FailureFollowUp.skipped {
+            if result.isError {
+                var fields = result.structuredContent?.objectValue ?? [:]
+                fields["failure_follow_up"] = .string("skipped")
+                result.structuredContent = .object(fields)
+            }
+        } else {
+            result = await diagnoseConnectivityFailure(result, arguments: arguments)
+            result = await diagnoseSelectorMiss(result, tool: tool, arguments: arguments)
+            result = await diagnoseBlockingDialog(result, tool: tool, arguments: arguments)
+        }
         // A compact success leaves out what a caller only needs when a step was slow or failed.
         guard result.isError || arguments["response_mode"] != "compact" else {
             guard var fields = result.structuredContent?.objectValue, fields["stage_ms"] != nil else { return result }
@@ -65,8 +77,8 @@ extension DriverToolExecutor {
 
     /// `stage_ms` for a stage-timed tool: `prepare` (argument checks before the tool's work), `run`
     /// (the tool's own work, which `tap_element` splits into `resolve`, `gesture` and `checks`),
-    /// `system_dialog` (after a failure, looking for a system dialog to answer and, when one was
-    /// answered, running again; `dismissed_dialog` says whether it was), `diagnostics` (reads that
+    /// `system_dialog` (after a failure, returned or thrown, looking for a system dialog to answer and,
+    /// when one was answered, running again; `dismissed_dialog` says whether it was), `diagnostics` (reads that
     /// explain a failure) and `total`.
     static func addingStageTimings(
         _ result: ToolResult,

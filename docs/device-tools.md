@@ -103,15 +103,30 @@ one companion connection:
 amoo flow Examples/sign-in.amoo.json
 ```
 
+`amoo flow check <file> [--var name=value]... [--json]` lists every problem a run would refuse the
+flow for or fail a step on, without a device or runtime: unknown flow and step keys, unknown tools,
+arguments a tool does not take or values it rejects, and `${name}` references that neither `vars`,
+`--var` nor the environment define (`${device}` and `${output_dir}` count as defined). It asks each
+extension the flow uses which steps it offers, as a run does; since an extension may also set
+variables, an undefined `${name}` in a flow that uses one is only a warning. It exits 0 with no
+problem and 1 with any; `--json` prints `{"ok", "flow", "findings": [{"severity", "code", "step",
+"tool", "key", "message"}]}`. A run makes the same check before step 1 and runs nothing while it
+finds a problem. `amoo capabilities --tool wait|wait_for|screenshot` describes the flow-only steps.
+
 Each step names a normal device tool. `${name}` in an argument value (anywhere in the string)
 resolves from the flow's `"vars"`, then `--var name=value`, then the process environment, so
-credentials do not enter source control. Argument values may be JSON strings, numbers or booleans.
+credentials do not enter source control. `amoo generate plan --from-flow` resolves only `"vars"`;
+any other `${name}` stays in the plan as written, and `amoo generate test` refuses that plan rather
+than type the placeholder. Argument values may be JSON strings, numbers or booleans.
 The runner stops at the first failed action or assertion and prints the verified result for every
 completed step; a step (or the whole flow) with `"on_error": "continue"`, or `--continue-on-error`,
 keeps going and the exit code is still 1 if anything failed. `--continue-on-error` overrides step
 and flow settings. A step with `"optional": true` is
 reported when it fails but never stops the flow or fails the run; use it only for a step whose outcome
-does not matter to the check, never to make a failing check pass on some devices. `"repeat": N` runs a step N times. `scroll_to_element`, `tap_element`
+does not matter to the check, never to make a failing check pass on some devices. Since nothing acts
+on its failure, an optional step that fails returns when its own work ends, at about its `timeout_ms`:
+it answers no system dialog to run again and makes no reads to explain the miss (no
+`available_controls`), and its result says `"failure_follow_up": "skipped"`. `"repeat": N` runs a step N times. `scroll_to_element`, `tap_element`
 and `screenshot` steps already wait for the screen to settle, so a `wait_for` with `idle` after them only
 adds calls; a `tap_element` whose next step is an assertion or `wait_for` skips its own after-tap read.
 See [`Examples/sign-in.amoo.json`](../Examples/sign-in.amoo.json) for the format. A tool named
@@ -126,6 +141,14 @@ Flow-only steps cover what used to need a shell loop:
 | `wait_for` | `id`/`label`/`contains_text`, `timeout_ms` (default 10000) | Waits for the element (an `assert_visible` with a timeout). |
 | `wait_for` | `idle: true`, `stable_ms` (500), `timeout_ms` | Waits until the screen stops changing — first frame after a launch, end of a rotation, a dialog still animating in (the system can drop a tap made during that animation). |
 | `screenshot` | `name` (optional) | Saves `<--output-dir>/NN-<name>.png`, numbered by step. |
+
+Every failed step (not an `optional` one) also saves the screen as it left it, as
+`<--output-dir>/NN-<step>-failure.png`, and `report.json` names it in the step's `failure_screenshot`.
+Without `--output-dir` it goes to the runtime's `run_dir`, or with no runtime to the system temporary
+folder under `amoo-flow-failures/`, and the run's output prints the path either way. `--screenshots
+actions` (or the runtime's `env up --screenshots actions`) also saves each action's starting screen as
+`NN-<step>-before.png`, named in `before_screenshot`; `--screenshots off` saves neither. See
+[run screenshots](device-runtimes.md#run-screenshots).
 
 One flow can run on several devices at once: `amoo flow f.amoo.json --devices UDID1:22111,UDID2:22112
 --output-dir out/` runs them in parallel, writes screenshots to `out/<device>/`, and ends with a
@@ -413,8 +436,31 @@ prompt title (Save Password, Update Password, Sign In to Apple Account) has `sys
 alert is reported as "a dialog in front" and is never answered. `dismiss_system_dialogs=true` on the
 step, or `"dismiss_system_dialogs": true` at the top of a flow for every step, lets amoo press a system
 dialog's harmless button (Wait, Not Now, Cancel) and run the step once more; the result carries
-`dismissed_dialog`. The press is checked: a sheet still sliding in can drop it, so amoo presses once more
-if the dialog stays. A gesture that already landed is never sent again. When a `tap_element`'s
+`dismissed_dialog`. This covers a step that failed before anything was sent too, such as a
+`tap_element` whose selector matched nothing behind the sheet or a swipe the companion could not
+send. The press is checked: a sheet still sliding in can drop it, so amoo presses once more if the
+dialog stays. A gesture that already landed is never sent again, so `tap_element` also answers a system
+dialog it finds in front before it taps: a tap above a half sheet such as "Save Password?" is absorbed
+by the sheet's backdrop yet reports `completed`. On iOS it looks in the hierarchy of the hittable check
+and, since that read does not show a sheet Safari's view service draws over an intact app, in that
+process too while it runs in the foreground or background (one state query when it does not). That
+process in the foreground with no sheet readable yet is about to show one, so the check reads it again
+for up to two seconds, until the sheet shows (answered before the tap) or the process leaves the
+foreground (the tap goes ahead); `waited_for_sheet_ms` says how long. On Android it uses the app in
+front. It looks for the target again for up to two seconds after the
+answer, and reports `dismissed_dialog_when: before_gesture` (`after_gesture` when an expectation
+answered one, `before_and_after_gesture` when both did, `after_failure` when a failed step was run
+again). Every tap the check runs for carries `system_dialog_precheck`: its `result` (`answered`,
+`refused`, `none_found`, `left_alone`, or `skipped_no_hierarchy` for an iOS tap with no hierarchy read,
+as with `check_hittable=false` and `check_effect=false`), where it `looked_in` (`hierarchy`, `host`,
+`foreground`), the sheet host's `host_state` and, when it was read, `host_elements` (how many elements
+its last read returned), with its time in `stage_ms.system_dialog_precheck`.
+A dialog that stays in front after both presses, or that
+amoo could not press, refuses the tap with `system_dialog_in_front` and `not_dispatched` rather than
+sending it onto the dialog. A step that taps part of the dialog itself (Not Now, Save, a field inside
+it, an `aerr_*` button) or scopes its selector to another app is left alone. Apple prompts are recognised by their English title, so an app's own alert
+titled like one ("Update Password?") is answered too; pass `dismiss_system_dialogs=false` on that step
+to keep a flow-wide default from answering it. When a `tap_element`'s
 expectation is not met because a prompt came up over the result ("Save Password?" after a sign-in),
 amoo answers the prompt and checks the expectation again for up to 5 seconds. It never presses Save,
 Allow, OK or Close app, and never answers the target app's own "isn't responding", which is judged by a distinctive part of its package id in the title: that hang

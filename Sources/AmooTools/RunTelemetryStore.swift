@@ -23,6 +23,8 @@ public actor RunTelemetryStore {
         /// The failure's machine code (`session_not_found`, `startup_failed`), so a report can say why
         /// calls failed and not only how many. Absent on success and in entries older than the field.
         var errorCode: String?
+        /// Screens the call saved to its run's folder (`amoo env up --screenshots`), oldest first.
+        var screenshots: [String]?
     }
 
     struct Snapshot: Sendable {
@@ -62,6 +64,13 @@ public actor RunTelemetryStore {
         if recovery {
             entry.metrics["recovery_ms", default: 0] += milliseconds
         }
+        save(entry)
+    }
+
+    /// Notes a screen the call saved to its run's folder.
+    func screenshot(_ call: RunCallIdentity, path: String) {
+        guard var entry = entries[call.callID] else { return }
+        entry.screenshots = (entry.screenshots ?? []) + [path]
         save(entry)
     }
 

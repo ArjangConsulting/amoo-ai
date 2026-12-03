@@ -1,5 +1,6 @@
 import AmooCore
 import Foundation
+import StudioProtocol
 
 // MARK: - Options
 
@@ -37,6 +38,9 @@ struct EnvUpOptions: Equatable {
     /// Android: the `cmd package compile` mode to run after installing `--app`.
     var compile: String?
     var owner: String?
+    /// `--screenshots off|failures|actions`: which `amoo device` calls on the runtime save the
+    /// screen to its run's folder, over the project config.
+    var screenshots: ScreenshotCapture?
     var ttlMinutes: Int?
     var readyTimeoutSeconds: Int?
     var json = false
@@ -82,6 +86,9 @@ func renderEnvHelp() -> String {
              [--port <n>]                             default: first free 22093+
              [--app <path.apk|path.app>] [--app-id <id>] [--launch]
          [--compile verify|speed-profile|speed]     Android: compile the app after installing it
+             [--screenshots off|failures|actions]     screens saved to the run's folder (run_dir):
+                                                      failed calls (default), or also before
+                                                      every action
              [--owner <label>] [--ttl <minutes>] [--ready-timeout <secs>] [--json]
              Later calls can use --runtime-id <id> or AMOO_RUNTIME_ID.
              --ttl is the lease (default 60); each call on the runtime renews it by that much.
@@ -96,6 +103,15 @@ func renderEnvHelp() -> String {
     Installed means the companion app is installed. Running means its API is reachable.
     Exit codes: 0 ok, 1 failed, 3 device is being controlled by another session.
     """
+}
+
+/// A `--screenshots` value, or `nil` when the flag was not given.
+func parseScreenshotCapture(_ value: String?) throws -> ScreenshotCapture? {
+    guard let value else { return nil }
+    guard let capture = ScreenshotCapture(rawValue: value) else {
+        throw EnvCommandParseError.usage("--screenshots must be off, failures or actions, got '\(value)'.")
+    }
+    return capture
 }
 
 func parseEnvCommand(args: [String]) -> Result<EnvAction, EnvCommandParseError> {
@@ -138,6 +154,7 @@ private func parseEnvUp(_ flags: inout EnvFlagReader) throws -> EnvUpOptions {
     options.disablePasswordAutoFill = flags.take("--disable-password-autofill")
     options.compile = try flags.value("--compile")
     options.owner = try flags.value("--owner")
+    options.screenshots = try parseScreenshotCapture(flags.value("--screenshots"))
     options.ttlMinutes = try flags.int("--ttl")
     options.readyTimeoutSeconds = try flags.int("--ready-timeout")
     options.json = flags.take("--json")

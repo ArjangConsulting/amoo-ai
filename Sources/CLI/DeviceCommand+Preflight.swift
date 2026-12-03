@@ -125,6 +125,8 @@ extension DeviceCommandOptions {
         if adopted.deviceID == nil || adopted.deviceID == "booted" {
             adopted.deviceID = held.deviceID
         }
+        adopted.runID = held.runID
+        adopted.screenshotCapture = held.screenshotCapture
         return .success(adopted)
     }
 }

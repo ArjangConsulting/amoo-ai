@@ -220,9 +220,25 @@ class UIAutomatorBridge {
 
     // -- Gestures --
 
-    fun swipe(fromX: Int, fromY: Int, toX: Int, toY: Int, steps: Int): Boolean {
-        return device.swipe(fromX, fromY, toX, toY, steps)
-    }
+    /**
+     * Swipes from ([fromX], [fromY]) to ([toX], [toY]) over [durationMs] and lifts at once, so the
+     * release keeps the swipe's speed.
+     *
+     * `UiDevice.swipe` waits for the app's next frame after every 5 ms step, so a 400 ms swipe took
+     * about 2.8 s, longer while the app was busy. The app reads the finger's speed from the events'
+     * times, so the swipe ended too slowly for a velocity threshold: a Compose SwipeToDismissBox
+     * snapped back in every step that ran 3 s or more. The moves now go in at the requested pace
+     * without waiting for each frame, as [drag] does.
+     */
+    fun swipe(fromX: Int, fromY: Int, toX: Int, toY: Int, durationMs: Int): Boolean =
+        injectPath(
+            from = fromX.toFloat() to fromY.toFloat(),
+            to = toX.toFloat() to toY.toFloat(),
+            durationMs = durationMs,
+            holdMs = 0,
+            settleMs = 0,
+            eased = false
+        )
 
     /**
      * A true drag: press at the origin, hold there long enough for the target to enter a
@@ -338,37 +354,21 @@ class UIAutomatorBridge {
         )
     }
 
+    /**
+     * Swipes [distance] pixels in [direction], from ([fromX], [fromY]) when given, else from the
+     * screen's centre. Returns whether the gesture was sent.
+     */
     fun swipeInDirection(
         direction: Direction,
         distance: Int,
         durationMs: Int,
-        resourceId: String?,
-        text: String?
+        fromX: Int? = null,
+        fromY: Int? = null
     ): Boolean {
-        val steps = (durationMs / 5).coerceAtLeast(1)
-        val (w, h) = device.displayWidth to device.displayHeight
-
-        if (resourceId != null || text != null) {
-            val selector = androidx.test.uiautomator.UiSelector().let { s ->
-                var result = s
-                if (resourceId != null) result = result.resourceId(resourceId)
-                if (text != null) result = result.text(text)
-                result
-            }
-            val obj = device.findObject(selector)
-            if (obj != null && obj.exists()) {
-                val bounds = obj.bounds
-                val cx = bounds.centerX()
-                val cy = bounds.centerY()
-                val (dx, dy) = directionDelta(direction, distance)
-                return device.swipe(cx, cy, cx + dx, cy + dy, steps)
-            }
-        }
-
-        val cx = w / 2
-        val cy = h / 2
+        val cx = fromX ?: (device.displayWidth / 2)
+        val cy = fromY ?: (device.displayHeight / 2)
         val (dx, dy) = directionDelta(direction, distance)
-        return device.swipe(cx, cy, cx + dx, cy + dy, steps)
+        return swipe(cx, cy, cx + dx, cy + dy, durationMs)
     }
 
     private fun directionDelta(direction: Direction, distance: Int): Pair<Int, Int> = when (direction) {
@@ -552,7 +552,41 @@ class UIAutomatorBridge {
     @Volatile
     private var boundTargetPackageName: String? = null
 
+    /**
+     * The package of the topmost application window, which is the app on screen.
+     *
+     * `UiDevice.currentPackageName` reads the accessibility active window through the process-wide
+     * `AccessibilityCache`, which nothing here invalidates. Right after a cold boot it kept naming the
+     * launcher for over 7 seconds while the launched app was on screen, so a healthy first launch was
+     * reported as failed. The cache is dropped first, as [captureCurrentElements] does, and the
+     * topmost application window by layer is read. A system window that holds focus, such as an
+     * open notification shade, is in front of every app, so it still wins; the active window
+     * remains the fallback.
+     */
     fun currentPackageName(): String {
+        val automation = instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            runCatching { automation.clearCache() }
+        }
+        val windows = runCatching { automation.windows }.getOrNull().orEmpty()
+        fun packageOf(window: AccessibilityWindowInfo): String? = window.root?.let { root ->
+            val name = root.packageName?.toString()
+            root.recycleQuietly()
+            name
+        }
+        try {
+            val focusedSystem = windows.firstOrNull {
+                it.isActive && it.type == AccessibilityWindowInfo.TYPE_SYSTEM
+            }
+            val front = focusedSystem?.let(::packageOf)
+                ?: windows
+                    .filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+                    .sortedByDescending { it.layer }
+                    .firstNotNullOfOrNull(::packageOf)
+            if (front != null) return front
+        } finally {
+            windows.forEach { runCatching { it.recycle() } }
+        }
         return device.currentPackageName ?: targetPackageName
     }
 

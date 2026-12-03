@@ -4,6 +4,7 @@ import AndroidDriver
 import CompanionProtocol
 import IOSDriver
 import ProcessRunner
+import StudioProtocol
 import SwiftyTerminal
 
 // MARK: - DeviceCommandOptions
@@ -22,6 +23,9 @@ struct DeviceCommandOptions {
     var portIsDefault = false
     /// `platform` is the iOS default, not a `--platform` the caller chose, so a runtime may supply it.
     var platformIsDefault = false
+    /// The presented runtime's run and its `env up --screenshots` mode, filled by `applyingRuntime`.
+    var runID: String?
+    var screenshotCapture: ScreenshotCapture?
 }
 
 // MARK: - Parsing

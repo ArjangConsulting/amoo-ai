@@ -13,14 +13,20 @@ final class FlowRunnerTests: XCTestCase {
         private(set) var calls: [(tool: String, arguments: [String: String])] = []
         private var failing: Set<String>
         private var screenSummaries: [String]
+        /// How long `take_screenshot` takes, as a capture of an app that is not idle can.
+        private let screenshotDelay: Duration
 
-        init(failing: Set<String> = [], screenSummaries: [String] = ["home"]) {
+        init(failing: Set<String> = [], screenSummaries: [String] = ["home"], screenshotDelay: Duration = .zero) {
             self.failing = failing
             self.screenSummaries = screenSummaries
+            self.screenshotDelay = screenshotDelay
         }
 
         func execute(toolName: String, arguments: [String: String]) async -> ToolResult {
             calls.append((toolName, arguments))
+            if toolName == "take_screenshot", screenshotDelay > .zero {
+                try? await Task.sleep(for: screenshotDelay)
+            }
             if toolName == "get_screen_context" {
                 let summary = screenSummaries.count > 1 ? screenSummaries.removeFirst() : screenSummaries[0]
                 return .success(summary)
@@ -70,6 +76,42 @@ final class FlowRunnerTests: XCTestCase {
 
         XCTAssertEqual(result.failed, 1)
         XCTAssertTrue(result.stopped)
+        let calls = await executor.calls
+        XCTAssertEqual(calls.map(\.tool), ["tap_element", "take_screenshot"], "the failure's screen, then stop")
+    }
+
+    /// Every failed step keeps the screen as it left it, next to report.json.
+    func testAFailedStepSavesTheScreenItLeft() async throws {
+        let executor = RecordingExecutor(failing: ["tap_element"])
+        let output = try makeScratchDirectory().url
+        let result = await runFlowSteps(
+            flow([.init(name: "Sign in", tool: "tap_element")]), executor: executor, context: context(output: output)
+        )
+
+        let expected = output.appending(path: "01-sign-in-failure.png").path
+        XCTAssertEqual(result.steps.first?.failureScreenshot, expected)
+        XCTAssertTrue(result.lines[0].contains("screenshot: \(expected)"), result.lines[0])
+        let screenshot = await executor.calls.last
+        XCTAssertEqual(screenshot?.tool, "take_screenshot")
+        XCTAssertEqual(screenshot?.arguments["output"], expected)
+    }
+
+    /// A step's `elapsed_ms` is its own time; a slow failure screenshot after it is not counted.
+    func testAFailedStepsElapsedTimeLeavesOutItsScreenshot() async {
+        let executor = RecordingExecutor(failing: ["tap_element"], screenshotDelay: .milliseconds(800))
+        let result = await runFlowSteps(flow([.init(tool: "tap_element")]), executor: executor, context: context())
+
+        XCTAssertNotNil(result.steps.first?.failureScreenshot)
+        XCTAssertLessThan(result.steps.first?.elapsedMilliseconds ?? .max, 500)
+    }
+
+    func testAFailedOptionalStepTakesNoScreenshot() async {
+        let executor = RecordingExecutor(failing: ["tap_element"])
+        let result = await runFlowSteps(
+            flow([.init(tool: "tap_element", optional: true)]), executor: executor, context: context()
+        )
+
+        XCTAssertNil(result.steps.first?.failureScreenshot)
         let calls = await executor.calls
         XCTAssertEqual(calls.map(\.tool), ["tap_element"])
     }
@@ -188,7 +230,7 @@ final class FlowRunnerTests: XCTestCase {
         XCTAssertEqual(result.failed, 1)
         XCTAssertTrue(result.lines[0].contains("nope"), result.lines[0])
         let calls = await executor.calls
-        XCTAssertTrue(calls.isEmpty)
+        XCTAssertEqual(calls.map(\.tool), ["take_screenshot"], "only the failure's screenshot reaches the device")
     }
 
     // MARK: - flow-only steps
@@ -322,6 +364,53 @@ final class FlowRunnerTests: XCTestCase {
         let result = await CLIApp().run(args: ["flow", "/no/such.amoo.json", "--var", "badvalue"])
         XCTAssertEqual(result.exitCode, 64)
         XCTAssertTrue(result.output.contains("--var expects name=value"), result.output)
+    }
+}
+
+/// Which flow steps save the screen.
+extension FlowRunnerTests {
+    /// With `screenshots=actions`, each action saves the screen it starts from, and a read does not.
+    func testActionsSaveTheScreenBeforeEachAction() async throws {
+        let executor = RecordingExecutor()
+        let output = try makeScratchDirectory().url
+        var context = context(output: output)
+        context.screenshotCapture = .actions
+        let result = await runFlowSteps(
+            flow([.init(name: "Open settings", tool: "tap_element"), .init(tool: "assert_visible")]),
+            executor: executor, context: context
+        )
+
+        let expected = output.appending(path: "01-open-settings-before.png").path
+        XCTAssertEqual(result.steps.first?.beforeScreenshot, expected)
+        XCTAssertNil(result.steps.last?.beforeScreenshot)
+        let calls = await executor.calls
+        XCTAssertEqual(calls.map(\.tool), ["take_screenshot", "tap_element", "assert_visible"])
+        XCTAssertEqual(calls.first?.arguments["output"], expected)
+        XCTAssertEqual(calls.first?.arguments["settle_timeout_ms"], "0", "one frame, not a settled capture")
+    }
+
+    func testOffSavesNoScreenEvenForAFailedStep() async {
+        let executor = RecordingExecutor(failing: ["tap_element"])
+        var context = context()
+        context.screenshotCapture = .off
+        let result = await runFlowSteps(flow([.init(tool: "tap_element")]), executor: executor, context: context)
+
+        XCTAssertNil(result.steps.first?.failureScreenshot)
+        let calls = await executor.calls
+        XCTAssertEqual(calls.map(\.tool), ["tap_element"])
+    }
+
+    /// Without `--output-dir`, a flow on a runtime saves its screens in the runtime's run folder.
+    func testAFlowOnARuntimeSavesItsScreensInTheRunsFolder() async throws {
+        let executor = RecordingExecutor(failing: ["tap_element"])
+        let run = try makeScratchDirectory().url
+        var context = context()
+        context.runDirectory = run
+        let result = await runFlowSteps(
+            flow([.init(name: "Sign in", tool: "tap_element")]), executor: executor, context: context
+        )
+
+        XCTAssertEqual(result.steps.first?.failureScreenshot, run.appending(path: "01-sign-in-failure.png").path)
     }
 }
 

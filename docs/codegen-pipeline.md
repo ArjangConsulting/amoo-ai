@@ -81,17 +81,53 @@ That applies only to the derived check; the tap's own target, and an explicit `a
 as strict as written. The assertion-quality review counts it, so a flow that ends on such a tap gets
 no "final mutation has no following semantic assertion" warning.
 
+## Compose test tags and the merged tree
+
+Compose never merges a test tag into a parent that merges its children's semantics (`clickable`,
+a `Button`), so a tag on such a child exists only in the unmerged tree, where UIAutomator, and so a
+flow, finds it. The merged tree still holds what the parent shows, such as its children's text, which
+a text check or a tag-plus-label matcher on a tagged parent needs. `ComposeEspressoEmitter` therefore
+looks for a node named by a tag (`id` or `parent_id`) in both trees: it waits until either has a
+match, then acts on the merged node when there is one and on the unmerged one otherwise
+(`onNode(M, useUnmergedTree = <merged tree has none>)`); `assert_not_visible` waits until neither has
+one. KotlinTestCommons' `waitUntilDisplayed` / `waitUntilGone` search one tree, so tagged steps wait
+inline in that mode too. Steps without a tag stay in the merged tree. Waits stay on one line, because
+`KotlinSourceFinishing.withoutRepeatedWaits` reads them line by line.
+
 ## System prompts in generated tests
 
 A flow that sets `dismiss_system_dialogs` (at the top, or on any step) records
 `dismissSystemDialogs: true` in the plan. The generated iOS test then answers an Apple password
 prompt the way amoo does: a private `answerSystemPasswordPrompt()` looks for a sheet or alert titled
 like "Save Password?" in the app and in Safari's view service (`com.apple.SafariViewService`, which
-draws it) and presses Not Now or Cancel, never Save. The `waitForExistence` / `waitForHittability` /
-`waitForAbsence` helpers call it when they time out and wait once more, as amoo answers a prompt
-behind a failed step and runs it again; with TestCommonsXCUI helpers, a wait that answers comes
-first. A test whose flow did not ask is unchanged, and waits bound to the app's own helpers
-(`waitBindings`) are the app's to handle. Android tests do not answer dialogs yet.
+draws it) and presses Not Now or Cancel, never Save, pressing once more if the prompt stays (a
+prompt still sliding in can drop a press). Each answer is an `XCTContext` activity named "Answered
+"<title>" with <button>", with a screenshot of the prompt kept in the results, so a passing run shows
+it met one. The `waitForExistence` / `waitForHittability` / `waitForAbsence` helpers give their
+condition up to two seconds, answer a prompt covering the app and wait again, so an answered prompt
+costs about two seconds, not the whole timeout; without one they wait out the rest and look for a
+prompt once more if that fails, as amoo answers a prompt behind a failed step and runs it again.
+A hittability wait first looks for a prompt while Safari's view service runs, since XCTest raises
+"Failed to determine hittability" for an element under the sheet instead of timing out. With
+TestCommonsXCUI helpers, a wait that answers comes first. Titles are matched in English, as amoo
+matches them, so a simulator in another language never answers the prompt. A test whose flow did not ask is unchanged, and waits bound to the app's own helpers
+(`waitBindings`) are the app's to handle.
+
+On Android, amoo answers only another app's "isn't responding" dialog, pressing Wait, and the
+generated test does the same. That dialog takes window focus from the app, so every Espresso call
+fails with `RootViewWithoutFocusException` after about 10 seconds until it is answered, while Compose
+queries and actions are not affected (measured on an API 35 emulator). Each Espresso call is wrapped
+on its own in `answeringSystemDialog { ... }`: the waits, the actions and `pressBack()` in a Views test,
+and only `pressBack()` in a Compose test. The wrapper presses Wait and runs that call once more only
+when it failed for want of focus. Espresso sends nothing before it has focus, so the retry never
+repeats an action; a whole step is never wrapped, because an earlier call in it may already have
+landed. It never presses Close app, never answers a crash dialog, and leaves the app under test's
+own dialog alone (named by its label or package in the title), as amoo does. The private helper is
+pasted into the test in both modes and needs
+`androidTestImplementation("androidx.test.uiautomator:uiautomator:<version>")`; KotlinTestCommons'
+`device` module carries the same `answeringSystemDialog`. Extension code and context helper calls are
+the app's to handle. A test whose flow did not ask, or a Compose test without a back press, is
+unchanged.
 
 ## Diagnostic audit and speech evidence
 

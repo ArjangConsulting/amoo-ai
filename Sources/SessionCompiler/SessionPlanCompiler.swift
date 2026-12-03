@@ -289,6 +289,7 @@ public enum SessionPlanCompiler {
                 reason: "contains a redacted value that must be hand-filled before replay or codegen"
             ))
         }
+        warnings += unresolvedVariableWarnings(index: index, action: action, translated.studioArguments)
         if transient {
             warnings.append(transientWarning(index: index, toolName: action.toolName))
         }

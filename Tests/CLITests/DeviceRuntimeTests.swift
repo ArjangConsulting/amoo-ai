@@ -276,6 +276,31 @@ final class DeviceRuntimeEndpointTests: XCTestCase {
         XCTAssertEqual(adopted.deviceID, "UDID-1")
     }
 
+    /// Every runtime has a run, and a device call on it belongs to that run and its screenshot mode.
+    func testADeviceCallJoinsItsRuntimesRun() throws {
+        let (store, started) = try controlled(port: 22093)
+        var runtime = started
+        XCTAssertNotNil(UUID(uuidString: runtime.runID ?? ""), "\(runtime.runID ?? "nil")")
+        runtime.screenshotCapture = .actions
+        runtime = try store.refresh(runtime)
+        let parsed = try options(args: ["--platform", "ios", "--runtime-id", runtime.id, "current_app"])
+
+        let adopted = try parsed.applyingRuntime(store: store, environment: [:]).get()
+
+        XCTAssertEqual(adopted.runID, runtime.runID)
+        XCTAssertEqual(adopted.screenshotCapture, .actions)
+    }
+
+    func testEnvUpTakesAScreenshotModeAndRefusesAnUnknownOne() {
+        guard case let .success(.up(options)) = parseEnvCommand(
+            args: ["up", "--platform", "ios", "--screenshots", "actions"]
+        ) else { return XCTFail("did not parse") }
+        XCTAssertEqual(options.screenshots, .actions)
+        guard case .failure = parseEnvCommand(args: ["up", "--platform", "ios", "--screenshots", "always"]) else {
+            return XCTFail("accepted an unknown mode")
+        }
+    }
+
     func testRuntimeComesFromEnvironment() throws {
         let (store, runtime) = try controlled(port: 22093)
         let parsed = try options(args: ["--platform", "ios", "current_app"])

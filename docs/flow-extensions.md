@@ -38,18 +38,25 @@ installing it. A flow that uses a missing extension fails before its first step.
 
 amoo runs `amoo-ext-<prefix> <verb>` with one JSON object on stdin and reads one JSON object from stdout.
 stderr is free for the extension's own logging. A non-zero exit, or stdout that is not a JSON object, is a
-failure. Each call may take 60 seconds, or the step's `timeout_ms` plus 10 seconds when that is longer.
+failure. Each call may take 60 seconds, or the step's `timeout_ms` (or `timeoutMs`) plus 10 seconds when
+that is longer.
+
+A step's arguments belong to the extension, and amoo passes them through as written. amoo's own JSON
+(flow keys, tool arguments, results, `report.json`) is snake_case, so snake_case step arguments keep a
+flow in one style; an extension that maps them to a camelCase service does so inside itself.
 
 Every request has:
 
 | Field | Value |
 | --- | --- |
 | `protocol` | `1` |
+| `protocols` | every version amoo reads a reply in: `[1]` |
 | `verb` | the verb, also passed as the first argument |
 | `run` | `{id, flow, output_dir, platform, device_id}` for this flow run on one device (absent fields are omitted) |
 | `state` | the last `state` this extension replied with in this run, or `null` |
 
-Every reply has `protocol: 1`; a reply with another version is rejected. Any reply may also carry:
+Every reply has `protocol`, one of the request's `protocols`; a reply in another version is rejected.
+An extension that speaks several versions answers in the highest one listed. Any reply may also carry:
 
 | Field | Effect |
 | --- | --- |

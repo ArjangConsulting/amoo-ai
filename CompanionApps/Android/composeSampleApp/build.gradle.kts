@@ -7,8 +7,11 @@ plugins {
 
 android {
     namespace = "com.amoo.samples.compose"
-    // Compose 1.12 (BOM 2026.08.00) compiles against API 37.
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         // Distinct from com.amoo.companion so both install side by side: the companion drives

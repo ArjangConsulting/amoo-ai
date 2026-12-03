@@ -231,6 +231,12 @@ extension DriverToolExecutor {
             let element: ElementSelector? = elementID == nil && elementLabel == nil
                 ? nil
                 : ElementSelector(id: elementID, label: elementLabel)
+            let gesture = PickedSwipe(
+                direction: direction,
+                distance: distance,
+                durationMilliseconds: ms,
+                lookUntil: Self.swipeLookDeadline(arguments: arguments)
+            )
             if let pick = try ElementPick.parse(arguments) {
                 guard let element else {
                     return .error("swipe_in_direction failed: index/first pick one of several matches of"
@@ -239,17 +245,12 @@ extension DriverToolExecutor {
                 return try await swipePickedElement(
                     element,
                     pick: pick,
-                    gesture: PickedSwipe(direction: direction, distance: distance, durationMilliseconds: ms),
+                    gesture: gesture,
                     driver: driver,
                     appID: queryScopeAppID(arguments: arguments, driver: driver)
                 )
             }
-            try await driver.swipe(
-                direction: direction,
-                distance: distance,
-                duration: Duration(milliseconds: ms),
-                element: element
-            )
+            try await swipeWaitingForElement(element, gesture: gesture, driver: driver)
             return .success("Swiped \(dirStr) by \(distance) pts")
 
         case "scroll":
@@ -348,8 +349,21 @@ extension DriverToolExecutor {
             let request = TapRequest(selector: selector, pick: pick, checks: checks, arguments: arguments, appID: appID)
             let clock = ContinuousClock()
             let began = clock.now
-            let prepared = try await beforeGesture {
-                try await preparedTap(request, driver: driver)
+            let prepared: PreparedTap
+            do {
+                prepared = try await beforeGesture {
+                    try await preparedTap(request, driver: driver)
+                }
+            } catch let error as ToolExecutionError where error.code == "deadline_exceeded" {
+                throw request.log.annotating(error, since: began)
+            } catch var error as ToolExecutionError {
+                // A miss after answering a dialog still says what the answer cost.
+                if request.log.precheck >= .milliseconds(1) {
+                    var stages = error.extra["stage_ms"]?.objectValue ?? [:]
+                    stages["system_dialog_precheck"] = .int(Self.milliseconds(request.log.precheck))
+                    error.extra["stage_ms"] = .object(stages)
+                }
+                throw error
             }
             let resolved = clock.now
             let settled: ElementInfo
@@ -357,7 +371,7 @@ extension DriverToolExecutor {
             let foregroundBefore: String?
             switch prepared {
             case let .refused(refusal):
-                return refusal
+                return request.log.annotatingPrecheck(refusal)
             case let .ready(matched, check, foreground):
                 (settled, preflight, foregroundBefore) = (matched, check, foreground)
             }
@@ -398,11 +412,11 @@ extension DriverToolExecutor {
                 ),
                 driver: driver
             )
-            return Self.addingStages(outcome, [
+            return request.log.annotatingPrecheck(Self.addingStages(outcome, [
                 "resolve": began.duration(to: resolved),
                 "gesture": resolved.duration(to: tapped),
                 "checks": tapped.duration(to: clock.now)
-            ])
+            ]))
 
         // Queries
         case "find_elements":

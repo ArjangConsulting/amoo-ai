@@ -36,22 +36,27 @@ extension DriverToolExecutor {
         pick: ElementPick?,
         arguments: [String: String],
         driver: any PlatformDriver,
-        appID: String?
+        appID: String?,
+        lookStarted: ContinuousClock.Instant = .now,
+        log: TapLookLog? = nil
     ) async throws -> ElementInfo? {
         let timeout = arguments["timeout_ms"].flatMap(Int.init)
-        let deadline = ContinuousClock.now + .milliseconds(max(1, timeout ?? 5000))
+        let deadline = lookStarted + .milliseconds(max(1, timeout ?? 5000))
         let grace = timeout ?? Self.tapAppearanceGraceMilliseconds
-        let lookUntil = min(deadline, ContinuousClock.now + .milliseconds(max(0, grace)))
+        let lookUntil = min(deadline, lookStarted + .milliseconds(max(0, grace)))
         while true {
+            log?.beginRead()
             let matched = try await OperationDeadline.read(until: firstReadDeadline(deadline)) {
                 try await self.resolveElement(selector: selector, driver: driver, appID: appID, pick: pick)
             }
+            log?.endRead()
             noteReadCompleted()
             if let matched, matched.isVisible, matched.isEnabled {
                 return matched
             }
             guard ContinuousClock.now + .milliseconds(200) < lookUntil else { return matched }
             try await Task.sleep(for: .milliseconds(200))
+            guard ContinuousClock.now < lookUntil else { return matched }
         }
     }
 }

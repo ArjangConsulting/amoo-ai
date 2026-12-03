@@ -77,9 +77,9 @@ func reuseDeviceRuntime(
             report.companionPID = runtime.companionPID
         }
         report.prepareApp(options)
-        if let appID = options.appID {
-            runtime.appID = appID
-        }
+        runtime.appID = options.appID ?? runtime.appID
+        runtime.adoptRun(screenshots: options.screenshots)
+        report.noteRun(runtime)
         _ = try store.refresh(runtime)
         access.release()
         try await dependencies.prepare(options, runtime, &report.app)

@@ -1,11 +1,16 @@
 import AmooCore
+import AmooLogging
 import Foundation
+
+private let logger = AmooLogger.forType(PickedSwipe.self)
 
 /// The direction, travel and duration of a swipe aimed at a picked element.
 struct PickedSwipe {
     var direction: Direction
     var distance: Double
     var durationMilliseconds: Int
+    /// Until when to keep looking for the element to swipe on.
+    var lookUntil: ContinuousClock.Instant = .now
 }
 
 extension DriverToolExecutor {
@@ -249,6 +254,59 @@ extension DriverToolExecutor {
     /// Swipes from the centre of the match `pick` names, for elements the device cannot tell apart by
     /// selector alone (the companion refuses an ambiguous `element_id`). The step is recorded with its
     /// `element_id` and pick, so generated code scopes the gesture to the same match.
+    /// `swipe_in_direction`'s element matched nothing, so nothing was swiped.
+    static let swipeSelectorMiss = ToolExecutionError(
+        code: "element_not_found",
+        message: "swipe_in_direction failed: no element matched the selector",
+        extra: ["dispatch_status": .string("not_dispatched"), "failure_kind": .string("selector_miss")]
+    )
+
+    /// A companion's answer to a swipe whose element it could not find; it sends nothing then. An
+    /// Android companion built before this answer swiped the screen's centre instead.
+    static func isSwipeSelectorMiss(_ error: AmooError) -> Bool {
+        guard case let .commandFailed(command, output) = error else { return false }
+        return command == "swipeInDirection" && output == "Element not found for swipe"
+    }
+
+    /// How long `swipe_in_direction` keeps looking for its element when the call sets no `timeout_ms`.
+    static let swipeAppearanceGraceMilliseconds = 2000
+
+    /// When `swipe_in_direction` stops looking for an element that is not there yet: `timeout_ms`, else
+    /// a two-second grace. A miss sends nothing, so looking again is safe; a tree still recovering
+    /// after a system sheet closes shows only the application element for a moment.
+    static func swipeLookDeadline(arguments: [String: String]) -> ContinuousClock.Instant {
+        let timeout = arguments["timeout_ms"].flatMap(Int.init) ?? swipeAppearanceGraceMilliseconds
+        return .now + .milliseconds(max(0, timeout))
+    }
+
+    /// Swipes on `element` (or the screen when nil), looking for it again until `gesture.lookUntil` while the
+    /// companion reports it missing.
+    func swipeWaitingForElement(
+        _ element: ElementSelector?,
+        gesture: PickedSwipe,
+        driver: any PlatformDriver
+    ) async throws {
+        var attempts = 0
+        while true {
+            attempts += 1
+            do {
+                try await driver.swipe(
+                    direction: gesture.direction,
+                    distance: gesture.distance,
+                    duration: Duration(milliseconds: gesture.durationMilliseconds),
+                    element: element
+                )
+                return
+            } catch let error as AmooError where element != nil && Self.isSwipeSelectorMiss(error) {
+                guard ContinuousClock.now + .milliseconds(200) < gesture.lookUntil else {
+                    logger.info("Swipe element never appeared", context: "attempts=\(attempts)")
+                    throw Self.swipeSelectorMiss
+                }
+                try await Task.sleep(for: .milliseconds(200))
+            }
+        }
+    }
+
     func swipePickedElement(
         _ selector: ElementSelector,
         pick: ElementPick,
@@ -257,10 +315,18 @@ extension DriverToolExecutor {
         appID: String?
     ) async throws -> ToolResult {
         let (direction, distance, duration) = (gesture.direction, gesture.distance, gesture.durationMilliseconds)
-        guard let matched = try await resolveElement(selector: selector, driver: driver, appID: appID, pick: pick),
-              let start = matched.hitPoint ?? matched.frame?.centre
-        else {
-            return .error("swipe_in_direction failed: no element matched, or it reports no position to swipe from")
+        var found = try await resolveElement(selector: selector, driver: driver, appID: appID, pick: pick)
+        while found == nil, ContinuousClock.now + .milliseconds(200) < gesture.lookUntil {
+            try await Task.sleep(for: .milliseconds(200))
+            found = try await resolveElement(selector: selector, driver: driver, appID: appID, pick: pick)
+        }
+        guard let matched = found else { throw Self.swipeSelectorMiss }
+        guard let start = matched.hitPoint ?? matched.frame?.centre else {
+            return ToolResult(
+                content: "swipe_in_direction failed: the matched element reports no position to swipe from",
+                isError: true,
+                structuredContent: .object(["dispatch_status": .string("not_dispatched")])
+            )
         }
         let (dx, dy): (Double, Double) = switch direction {
         case .up: (0, -distance)
@@ -282,107 +348,6 @@ extension DriverToolExecutor {
     func screenLayout(driver: any PlatformDriver, appID: String?) async -> ScreenLayout? {
         guard let elements = try? await driver.findElements(ElementSelector(), appID: appID) else { return nil }
         return ScreenLayout(elements.prefix(300))
-    }
-
-    /// Hides the keyboard using one unambiguous, explicitly named dismissal button, or Back on Android.
-    ///
-    /// Return can submit a form, Escape can close a sheet, and a generic Done button can save it.
-    /// Swiping can dismiss the sheet too, so none of those are default fallbacks; `method=return`
-    /// opts in to the return key. Android's Back closes the keyboard first and nothing else while it
-    /// is shown, so it is safe there.
-    func executeDismissKeyboard(arguments: [String: String], driver: any PlatformDriver) async throws -> ToolResult {
-        let method = arguments["method"] ?? "auto"
-        guard ["auto", "return"].contains(method) else {
-            throw ToolExecutionError(code: "invalid_argument", message: "method must be auto or return")
-        }
-        guard try await driver.isKeyboardVisible() else {
-            return .success("Keyboard was not visible", structuredContent: .object([
-                "dispatch_status": .string("not_dispatched"), "postcondition_verified": .bool(true)
-            ]))
-        }
-        let appID = queryScopeAppID(arguments: arguments, driver: driver)
-        var candidates: [ElementInfo] = []
-        for label in ["Hide keyboard", "Dismiss keyboard"] {
-            let elements = try await driver.findElements(ElementSelector(label: label), appID: appID)
-            candidates += elements.filter {
-                $0.label == label && $0.type == .button && $0.isVisible && $0.isEnabled
-                    && ($0.hitPoint ?? $0.frame?.centre) != nil
-            }
-        }
-        guard candidates.count == 1, let button = candidates.first,
-              let point = button.hitPoint ?? button.frame?.centre else {
-            return try await dismissKeyboardWithoutAButton(method: method, driver: driver)
-        }
-        try await driver.tap(at: point)
-        if await keyboardIsGone(driver) {
-            return .success(
-                "Keyboard dismissed with the '\(button.label)' button",
-                structuredContent: Self.keyboardGone
-            )
-        }
-        return .error(
-            "dismiss_keyboard failed: the keyboard is still visible after tapping '\(button.label)'."
-                + " No further action was taken. Inspect the screen and use an explicit app control."
-        )
-    }
-
-    /// No dedicated control: Back on Android, the return key when asked for, otherwise a refusal that
-    /// names both options.
-    private func dismissKeyboardWithoutAButton(method: String, driver: any PlatformDriver) async throws -> ToolResult {
-        let platform = try? await driver.deviceInfo().platform
-        let (action, description): (() async throws -> Void, String)
-        if method == "return" {
-            // A hardware Return left a SwiftUI search keyboard up; tapping the keyboard's own key closes it.
-            if let key = try await keyboardReturnKey(driver: driver), let point = key.hitPoint ?? key.frame?.centre {
-                (action, description) = ({ try await driver.tap(at: point) }, "the keyboard's '\(key.label)' key")
-            } else {
-                (action, description) = ({ try await driver.pressKey(.returnKey, modifiers: []) }, "the return key")
-            }
-        } else if platform == .android {
-            (action, description) = ({ try await driver.pressBack() }, "Back")
-        } else {
-            return .error(
-                "dismiss_keyboard failed: no unambiguous keyboard-dismiss control was found."
-                    + " No action was taken. If pressing the keyboard's return key is acceptable here (a search"
-                    + " field submits its query), call dismiss_keyboard method=return; otherwise use tap_element"
-                    + " with an explicit app control."
-            )
-        }
-        try await action()
-        if await keyboardIsGone(driver) {
-            return .success("Keyboard dismissed with \(description)", structuredContent: Self.keyboardGone)
-        }
-        return .error(
-            "dismiss_keyboard failed: the keyboard is still visible after \(description)."
-                + " No further action was taken. Inspect the screen and use an explicit app control."
-        )
-    }
-
-    /// The software keyboard's return key ("search", "go", "done"…). Keyboard keys report a capitalised
-    /// identifier and the same word in lower case as their label, which an app's own Done button does not.
-    private func keyboardReturnKey(driver: any PlatformDriver) async throws -> ElementInfo? {
-        let identifiers: Set = ["Return", "Search", "Go", "Done", "Next", "Send", "Join", "Route", "Continue"]
-        let keys = try await driver.findElements(ElementSelector()).filter {
-            identifiers.contains($0.id) && $0.label == $0.id.lowercased() && $0.isVisible
-        }
-        return keys.count == 1 ? keys.first : nil
-    }
-
-    /// The keyboard was read back as hidden, so the dismissal is confirmed, not merely dispatched.
-    static let keyboardGone: Value = .object([
-        "dispatch_status": .string("completed"),
-        "outcome_status": .string("target_state_confirmed"),
-        "postcondition_verified": .bool(true)
-    ])
-
-    private func keyboardIsGone(_ driver: any PlatformDriver) async -> Bool {
-        for _ in 0 ..< 3 {
-            try? await Task.sleep(for: .milliseconds(250))
-            if await (try? driver.isKeyboardVisible()) == false {
-                return true
-            }
-        }
-        return false
     }
 }
 

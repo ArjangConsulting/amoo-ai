@@ -22,7 +22,14 @@ func makeDeviceToolExecutor(_ options: DeviceCommandOptions, driver: any Platfor
         credentialResolver: CredentialResolver(store: KeychainCredentialStore()),
         screenshotPolicy: { ScreenshotPolicy.resolve() },
         accessibilityPolicy: { AccessibilityCheckResolution.resolve() },
-        runTelemetry: .persistent()
+        runTelemetry: .persistent(),
+        run: RunCapture(
+            runID: options.runID,
+            // A failed call keeps its screen unless the runtime or the project says otherwise. A Mac
+            // capture shows the whole desktop, not an app under test, so it is never taken.
+            screenshots: options.platform == .macos
+                ? .off : options.screenshotCapture ?? ScreenshotPolicy.resolve().capture ?? .failures
+        )
     )
 }
 

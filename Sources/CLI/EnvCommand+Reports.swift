@@ -1,4 +1,5 @@
 import AmooCore
+import Foundation
 
 struct EnvDeviceReport: Codable, Equatable {
     var id: String
@@ -94,9 +95,14 @@ struct EnvUpReport: Codable {
     var recoveryMilliseconds: Int?
     var companion: EnvCompanionReport?
     var timings: EnvUpTimings?
+    /// The run every `amoo device` call on the runtime belongs to, and the folder its screens go to.
+    var runID: String?
+    var runDirectory: String?
 
     enum CodingKeys: String, CodingKey {
         case ok, state, platform, device, port, app, log, error, recovered, companion
+        case runID = "run_id"
+        case runDirectory = "run_dir"
         case timings = "timings_ms"
         case recoveryMilliseconds = "recovery_ms"
         case runtimeID = "runtime_id"
@@ -116,6 +122,9 @@ struct EnvUpReport: Codable {
             "Use it: export AMOO_RUNTIME_ID=\(runtimeID)  (or pass --runtime-id \(runtimeID))",
             "Stop: amoo env down --runtime-id \(runtimeID)"
         ]
+        if let runDirectory {
+            lines.append("Screenshots: \(runDirectory)")
+        }
         if let identity = companion?.buildIdentity {
             lines.append(identity.summary)
         }
@@ -129,7 +138,19 @@ struct EnvUpReport: Codable {
     }
 }
 
+/// Where a run's screenshots go: `$TMPDIR/amoo-screenshots/<run_id>/`.
+func runScreenshotDirectory(_ runID: String) -> URL {
+    FileManager.default.temporaryDirectory.appending(path: "amoo-screenshots/\(runID)", directoryHint: .isDirectory)
+}
+
 extension EnvUpReport {
+    /// Reports `runtime`'s run and the folder its screens go to.
+    mutating func noteRun(_ runtime: DeviceRuntime) {
+        guard let runID = runtime.runID else { return }
+        self.runID = runID
+        runDirectory = runScreenshotDirectory(runID).path
+    }
+
     mutating func prepareApp(_ options: EnvUpOptions) {
         guard options.appID != nil || options.appPath != nil else { return }
         app = EnvAppReport(

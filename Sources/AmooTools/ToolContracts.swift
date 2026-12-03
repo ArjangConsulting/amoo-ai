@@ -6,9 +6,10 @@ enum ToolContracts {
     /// Where a step's time went; `timeout_ms` bounds only the selector look.
     static let stageTimingsField = ToolInputProperty(
         type: "object",
-        description: "Milliseconds per stage: prepare, run (tap_element: resolve, gesture, checks),"
-            + " system_dialog (looking for and answering one after a failure), diagnostics, and total;"
-            + " omitted on a compact success"
+        description: "Milliseconds per stage: prepare, run (tap_element: resolve, gesture, checks,"
+            + " system_dialog_precheck; set_text/fill_field: resolve, field_wait, capture_retry, write, verify;"
+            + " dismiss_keyboard: find, gesture, confirm), system_dialog (looking for and answering one after a"
+            + " failure), diagnostics, and total; omitted on a compact success"
     )
 
     // Catalog enrichment is a linear mapping of tool-specific schema fields.

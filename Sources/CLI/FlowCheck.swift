@@ -1,0 +1,309 @@
+import AmooCore
+import AmooTools
+import Foundation
+
+/// One problem `amoo flow check` found in a flow file, without a device.
+struct FlowCheckFinding: Equatable {
+    enum Severity: String {
+        /// The run would refuse the flow or fail at this step.
+        case error
+        /// The run may still fail here, depending on something only the run knows.
+        case warning
+    }
+
+    var severity = Severity.error
+    var code: String
+    /// The 1-based step, or `nil` for the flow itself.
+    var step: Int?
+    var tool: String?
+    var key: String?
+    var message: String
+
+    var line: String {
+        let place = step.map { number in tool.map { "step \(number) (\($0))" } ?? "step \(number)" } ?? "flow"
+        return (severity == .warning ? "warning: " : "") + "\(place): \(message)"
+    }
+
+    var value: Value {
+        var fields: [String: Value] = [
+            "severity": .string(severity.rawValue), "code": .string(code), "message": .string(message)
+        ]
+        fields["step"] = step.map(Value.int)
+        fields["tool"] = tool.map(Value.string)
+        fields["key"] = key.map(Value.string)
+        return .object(fields)
+    }
+}
+
+/// What a check knows about the run beyond the file.
+struct FlowCheckContext {
+    /// Built-ins (`device`, `output_dir`) and `--var` values, over the flow's own `vars`.
+    var variables: [String: String]
+    var environment: [String: String]
+    /// The steps the extension with this prefix offers, from its `describe`; `nil` skips that check.
+    var describe: (@Sendable (String) async throws -> [String])?
+}
+
+private let deviceToolDefinitions = Dictionary(
+    ToolCatalog().toolDefinitions().map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first }
+)
+
+/// Every problem in the flow `data` that a run would refuse it for or fail a step on, found without a
+/// device: unknown flow and step keys, unknown tools, arguments a tool does not take or values it
+/// rejects, and `${name}` references nothing defines. A run stops at the first of these, some only
+/// when their step comes; this lists them all.
+func checkFlow(_ data: Data, context: FlowCheckContext) async -> [FlowCheckFinding] {
+    let top: [String: Any]
+    do {
+        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return [FlowCheckFinding(code: "invalid_flow", message: "A flow is a JSON object.")]
+        }
+        top = object
+    } catch {
+        return [FlowCheckFinding(code: "invalid_flow", message: "Not valid JSON: \(error.localizedDescription)")]
+    }
+    var findings: [FlowCheckFinding] = []
+    let cleaned = withoutUnknownFlowKeys(top, findings: &findings)
+    let flow: TestFlow
+    do {
+        flow = try JSONDecoder().decode(TestFlow.self, from: JSONSerialization.data(withJSONObject: cleaned))
+    } catch {
+        findings.append(FlowCheckFinding(code: "invalid_flow", message: flowDecodingMessage(error)))
+        return findings
+    }
+    if Platform(rawValue: flow.platform.lowercased()) == nil {
+        findings.append(FlowCheckFinding(
+            code: "invalid_flow", key: "platform", message: "Unknown flow platform '\(flow.platform)'."
+        ))
+    }
+    if flow.steps.isEmpty {
+        findings.append(FlowCheckFinding(code: "invalid_flow", key: "steps", message: "The flow has no steps."))
+    }
+    let offered = await offeredExtensionSteps(flow, context: context, findings: &findings)
+    var variables = flow.vars
+    variables.merge(context.variables) { _, given in given }
+    let checker = FlowStepChecker(
+        variables: variables,
+        environment: context.environment,
+        extensionsMaySet: !flow.extensionPrefixes.isEmpty,
+        offered: offered
+    )
+    for (index, step) in flow.steps.enumerated() {
+        findings += checker.findings(for: step, number: index + 1)
+    }
+    // The flow's own problems first, then each step's in order; within a step, as found.
+    return findings.enumerated().sorted { ($0.element.step ?? 0, $0.offset) < ($1.element.step ?? 0, $1.offset) }
+        .map(\.element)
+}
+
+/// `top` without the flow and step keys a flow does not have, each reported in `findings`.
+private func withoutUnknownFlowKeys(_ top: [String: Any], findings: inout [FlowCheckFinding]) -> [String: Any] {
+    var cleaned = top
+    let flowKeys = Set(TestFlow.CodingKeys.allCases.map(\.stringValue))
+    for key in top.keys.sorted() where !flowKeys.contains(key) {
+        findings.append(FlowCheckFinding(
+            code: "unknown_flow_key", key: key, message: unknownFlowKeyMessage(key, known: flowKeys, of: "flow")
+        ))
+        cleaned[key] = nil
+    }
+    let stepKeys = Set(FlowStep.CodingKeys.allCases.map(\.stringValue))
+    if let steps = top["steps"] as? [Any] {
+        cleaned["steps"] = steps.enumerated().map { index, raw -> Any in
+            guard var step = raw as? [String: Any] else { return raw }
+            for key in step.keys.sorted() where !stepKeys.contains(key) {
+                findings.append(FlowCheckFinding(
+                    code: "unknown_step_key",
+                    step: index + 1,
+                    tool: step["tool"] as? String,
+                    key: key,
+                    message: unknownFlowKeyMessage(key, known: stepKeys, of: "step")
+                ))
+                step[key] = nil
+            }
+            return step
+        }
+    }
+    return cleaned
+}
+
+/// The steps each extension the flow uses offers, as far as `describe` answered.
+private func offeredExtensionSteps(
+    _ flow: TestFlow,
+    context: FlowCheckContext,
+    findings: inout [FlowCheckFinding]
+) async -> [String: [String]] {
+    guard let describe = context.describe else { return [:] }
+    var offered: [String: [String]] = [:]
+    for prefix in flow.extensionPrefixes {
+        do {
+            offered[prefix] = try await describe(prefix)
+        } catch {
+            findings.append(FlowCheckFinding(code: "extension_unavailable", key: prefix, message: "\(error)"))
+        }
+    }
+    return offered
+}
+
+/// Checks one step at a time against what the whole flow defines.
+private struct FlowStepChecker {
+    var variables: [String: String]
+    var environment: [String: String]
+    /// An extension can set variables at flow_start, which only a run learns.
+    var extensionsMaySet: Bool
+    var offered: [String: [String]]
+
+    func findings(for step: FlowStep, number: Int) -> [FlowCheckFinding] {
+        var findings: [FlowCheckFinding] = []
+        let add = { (code: String, key: String?, message: String, severity: FlowCheckFinding.Severity) in
+            findings.append(FlowCheckFinding(
+                severity: severity, code: code, step: number, tool: step.tool, key: key, message: message
+            ))
+        }
+        let resolved = resolvedArguments(step, add: add)
+        toolProblems(step, resolved: resolved, add: add)
+        return findings
+    }
+
+    /// The step's arguments with their variables filled in; a value a variable leaves unknown is left out.
+    private func resolvedArguments(
+        _ step: FlowStep,
+        add: (String, String?, String, FlowCheckFinding.Severity) -> Void
+    ) -> [String: String] {
+        var resolved: [String: String] = [:]
+        for (key, value) in step.arguments.sorted(by: { $0.key < $1.key }) {
+            let undefined = undefinedFlowVariables(in: value, variables: variables, environment: environment)
+            for name in undefined {
+                let message = name == "output_dir"
+                    ? "\(key): ${output_dir} is set only by --output-dir."
+                    : "\(key): ${\(name)} is not defined by vars, --var or the environment."
+                let unlessSet = " It fails here unless an extension sets it at flow_start."
+                if extensionsMaySet {
+                    add("undefined_variable", key, message + unlessSet, .warning)
+                } else {
+                    add("undefined_variable", key, message, .error)
+                }
+            }
+            guard undefined.isEmpty else { continue }
+            do {
+                resolved[key] = try interpolateFlowVariables(
+                    in: value, variables: variables, environment: environment
+                )
+            } catch let AmooError.commandFailed(_, output) {
+                add("undefined_variable", key, "\(key): \(output)", .error)
+            } catch {
+                add("undefined_variable", key, "\(key): \(error)", .error)
+            }
+        }
+        return resolved
+    }
+
+    /// What the step's tool would refuse. Values a variable left unknown are not checked; their keys are.
+    private func toolProblems(
+        _ step: FlowStep,
+        resolved: [String: String],
+        add: (String, String?, String, FlowCheckFinding.Severity) -> Void
+    ) {
+        let complete = resolved.count == step.arguments.count
+        if let tool = FlowExtensionTool(toolName: step.tool) {
+            if let steps = offered[tool.prefix], !steps.contains(tool.step) {
+                let list = steps.sorted().joined(separator: ", ")
+                let message = "\(tool.executableName) does not offer \(tool.step). It offers: \(list)."
+                add("unknown_extension_step", nil, message, .error)
+            }
+        } else if FlowPseudoTool.all.contains(step.tool) {
+            let arguments = complete ? resolved : step.arguments
+            for problem in FlowPseudoTool.problems(tool: step.tool, arguments: arguments)
+                where complete || problem.code == "unknown_argument" {
+                add(problem.code, problem.key, problem.message, .error)
+            }
+        } else if let definition = deviceToolDefinitions[step.tool] {
+            let accepted = Set(definition.properties.keys)
+            for key in step.arguments.keys.sorted() where !accepted.contains(key) {
+                let message = unknownArgumentMessage(tool: step.tool, key: key, accepted: accepted)
+                add("unknown_argument", key, message, .error)
+            }
+            let known = resolved.filter { accepted.contains($0.key) }
+            if complete, let refusal = ToolCatalog.validateArguments(tool: step.tool, arguments: known) {
+                let argument = refusal.structuredContent?.objectValue?["argument"]?.stringValue
+                add("invalid_argument", argument, refusal.content, .error)
+            }
+        } else {
+            add(
+                "unknown_tool",
+                nil,
+                "Unknown tool '\(step.tool)'. `amoo capabilities` lists device tools; the flow-only steps are"
+                    + " wait, wait_for and screenshot; an extension step is prefix.step.",
+                .error
+            )
+        }
+    }
+}
+
+/// The names `value` needs that nothing defines, following references through `variables`, each once.
+func undefinedFlowVariables(
+    in value: String,
+    variables: [String: String],
+    environment: [String: String],
+    following: Set<String> = []
+) -> [String] {
+    var undefined: [String] = []
+    for name in flowVariableReferences(in: value) where !following.contains(name) {
+        let found: [String] = if let variable = variables[name] {
+            undefinedFlowVariables(
+                in: variable, variables: variables, environment: environment, following: following.union([name])
+            )
+        } else if environment[name] == nil {
+            [name]
+        } else {
+            []
+        }
+        undefined += found.filter { !undefined.contains($0) }
+    }
+    return undefined
+}
+
+/// The names `value` references as `${name}`, in order.
+func flowVariableReferences(in value: String) -> [String] {
+    var names: [String] = []
+    var rest = Substring(value)
+    while let open = rest.range(of: "${"), let close = rest[open.upperBound...].firstIndex(of: "}") {
+        names.append(String(rest[open.upperBound ..< close]))
+        rest = rest[rest.index(after: close)...]
+    }
+    return names
+}
+
+/// A decoding failure as a line a flow author can act on: where in the file, and what was expected.
+func flowDecodingMessage(_ error: any Error) -> String {
+    guard let error = error as? DecodingError else { return "\(error)" }
+    let context: DecodingError.Context
+    switch error {
+    case let .typeMismatch(_, found), let .valueNotFound(_, found), let .dataCorrupted(found):
+        context = found
+    case let .keyNotFound(key, found):
+        let path = flowCodingPath(found.codingPath)
+        return "\(path.isEmpty ? "" : path + ": ")missing key '\(key.stringValue)'."
+    @unknown default:
+        return "\(error)"
+    }
+    let path = flowCodingPath(context.codingPath)
+    return (path.isEmpty ? "" : path + ": ") + context.debugDescription
+}
+
+private func flowCodingPath(_ path: [any CodingKey]) -> String {
+    path.map { key in key.intValue.map { "[\($0 + 1)]" } ?? (key.stringValue.isEmpty ? "" : ".\(key.stringValue)") }
+        .joined()
+        .trimmingCharacters(in: CharacterSet(charactersIn: "."))
+}
+
+/// `findings` as `amoo flow check` prints them.
+func renderFlowCheck(_ findings: [FlowCheckFinding], path: String) -> String {
+    let errors = findings.filter { $0.severity == .error }.count
+    let warnings = findings.count - errors
+    guard !findings.isEmpty else { return "No problems in \(path)." }
+    var summary = errors == 1 ? "1 problem" : "\(errors) problems"
+    if warnings > 0 {
+        summary += warnings == 1 ? ", 1 warning" : ", \(warnings) warnings"
+    }
+    return (findings.map(\.line) + ["\(summary) in \(path)."]).joined(separator: "\n")
+}

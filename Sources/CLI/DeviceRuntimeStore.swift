@@ -116,9 +116,11 @@ struct DeviceRuntimeStore: Sendable {
             expiresAt: Self.storedPrecision(now.addingTimeInterval(ttl)),
             leaseSeconds: ttl
         )
-        try publish(runtime)
+        var started = runtime
+        started.runID = UUID().uuidString
+        try publish(started)
         logger.info("Started runtime", context: "device=\(deviceID) runtime=\(runtime.id)")
-        return runtime
+        return started
     }
 
     /// Persists changes to an owned runtime and pushes its expiry out by the runtime's own lease

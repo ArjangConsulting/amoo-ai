@@ -11,7 +11,7 @@ public struct EspressoEmitter: StudioCodeEmitting {
     /// The context `imports` entry that opts a generated test into the shared device helpers.
     static let sharedHelpersImport = "io.github.maniramezan.testcommons.device.*"
 
-    private let useTestCommons: Bool
+    let useTestCommons: Bool
 
     /// Creates an emitter. Shared helpers require the KotlinTestCommons `device` artifact in the
     /// receiving `androidTest` source set.
@@ -30,11 +30,9 @@ public struct EspressoEmitter: StudioCodeEmitting {
         let pascalName = TestIdentifierNaming.pascalCase(test.name)
         let className = "\(pascalName)Test"
         let methodName = pascalName.prefix(1).lowercased() + pascalName.dropFirst()
-        let shared = useTestCommons
-            || TestHelperRendering.imports(for: test.testContext).contains(Self.sharedHelpersImport)
-        let body = try operations
-            .map { try Self.statement(for: $0, context: test.testContext, useTestCommons: shared) }
-            .joined(separator: "\n")
+        let shared = usesSharedHelpers(test)
+        let body = try bodyStatements(test).joined(separator: "\n")
+        let answersSystemDialogs = body.contains(KotlinSystemDialog.wrapperCall)
         let launchedBody = body.split(separator: "\n", omittingEmptySubsequences: false)
             .map { "    \($0)" }
             .joined(separator: "\n")
@@ -77,7 +75,8 @@ public struct EspressoEmitter: StudioCodeEmitting {
         ].compactMap(\.self).map { $0 + "\n" }.joined(separator: "\n")
         let waitHelpers = shared ? "" : Self.waitHelpers
         let stateDescriptionBlock = stateDescriptionHelper.isEmpty ? "" : "\n" + stateDescriptionHelper
-        let helperBlock = "\n\(matcherHelpers)\n\(waitHelpers)\(stateDescriptionBlock)\n"
+        let systemDialogBlock = answersSystemDialogs ? "\n\n" + KotlinSystemDialog.helpers : ""
+        let helperBlock = "\n\(matcherHelpers)\n\(waitHelpers)\(stateDescriptionBlock)\(systemDialogBlock)\n"
         let gestureImports = needsGestureHelpers ? Self.gestureImports : ""
         let contextImports = TestHelperRendering.imports(for: test.testContext)
             .map { "import \($0)" }
@@ -89,6 +88,9 @@ public struct EspressoEmitter: StudioCodeEmitting {
             nativeState: nativeStateImports,
             allOf: allOfImport,
             gesture: gestureImports,
+            systemDialog: answersSystemDialogs
+                ? "\n" + KotlinSystemDialog.imports.filter { !$0.contains("InstrumentationRegistry") }
+                .joined(separator: "\n") : "",
             context: contextImports
         )
         let importBlock = shared
@@ -96,6 +98,7 @@ public struct EspressoEmitter: StudioCodeEmitting {
                 body: body,
                 nativeStateImports: nativeStateImports,
                 gestureImports: gestureImports,
+                systemDialogImports: answersSystemDialogs ? KotlinSystemDialog.imports : [],
                 contextImports: contextImports
             )
             : Self.standaloneImports(importFragments)
@@ -119,9 +122,10 @@ public struct EspressoEmitter: StudioCodeEmitting {
             }
         }
         """
+        let packageLine = test.testContext?.kotlinPackage.map { "package \($0)\n\n" } ?? ""
         return try StudioTestExportResult(
             fileName: "\(className).kt",
-            source: KotlinSourceFinishing.applyingExtensionCode(test.extensionCode, to: source)
+            source: packageLine + KotlinSourceFinishing.applyingExtensionCode(test.extensionCode, to: source)
         )
     }
 
@@ -353,7 +357,7 @@ public struct EspressoEmitter: StudioCodeEmitting {
             return try useTestCommons
                 ? """
                 \(indent)waitUntilDisplayed(
-                \(indent)    allOf(\(target), \(state)), \(timeout)L
+                \(indent)    allOf(\(target), \(state)), \(timeout).milliseconds
                 \(indent))
                 \(indent)onView(\(target)).check(matches(\(state)))
                 """
@@ -375,7 +379,7 @@ public struct EspressoEmitter: StudioCodeEmitting {
             return try useTestCommons
                 ? """
                 \(indent)waitUntilDisplayed(
-                \(indent)    allOf(\(target), \(state)), \(timeout)L
+                \(indent)    allOf(\(target), \(state)), \(timeout).milliseconds
                 \(indent))
                 \(indent)onView(\(target)).check(matches(\(state)))
                 """

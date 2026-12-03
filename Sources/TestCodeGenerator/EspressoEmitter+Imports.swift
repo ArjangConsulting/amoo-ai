@@ -7,6 +7,7 @@ extension EspressoEmitter {
         var nativeState: String
         var allOf: String
         var gesture: String
+        var systemDialog: String
         var context: String
     }
 
@@ -38,7 +39,7 @@ extension EspressoEmitter {
         import androidx.test.ext.junit.runners.AndroidJUnit4
         import androidx.test.platform.app.InstrumentationRegistry
         import androidx.test.espresso.util.HumanReadables
-        import androidx.test.espresso.util.TreeIterables
+        import androidx.test.espresso.util.TreeIterables\(fragments.systemDialog)
         import org.hamcrest.Description
         import org.hamcrest.Matcher
         import org.hamcrest.Matchers.containsString
@@ -54,6 +55,7 @@ extension EspressoEmitter {
         body: String,
         nativeStateImports: String,
         gestureImports: String,
+        systemDialogImports: [String] = [],
         contextImports: String
     ) -> String {
         let sharedFunctions = ["waitUntilDisplayed", "waitUntilNotDisplayed", "hasResourceEntryName", "withIndex"]
@@ -62,7 +64,9 @@ extension EspressoEmitter {
         let optional = [
             ("scrollTo()", "import androidx.test.espresso.action.ViewActions.scrollTo"),
             ("isDescendantOfA(", "import androidx.test.espresso.matcher.ViewMatchers.isDescendantOfA"),
-            ("allOf(", "import org.hamcrest.Matchers.allOf")
+            ("allOf(", "import org.hamcrest.Matchers.allOf"),
+            // KotlinTestCommons takes its wait budgets as a Duration.
+            (".milliseconds", "import kotlin.time.Duration.Companion.milliseconds")
         ]
         .filter { body.contains($0.0) }
         .map(\.1)
@@ -106,7 +110,9 @@ extension EspressoEmitter {
             "import org.hamcrest.Description",
             "import org.hamcrest.Matcher"
         ]
-        let sorted = (fixed + sharedFunctions + optional + helperImports + gestureHelperImports).sorted()
+        let sorted =
+            Set(fixed + sharedFunctions + optional + helperImports + gestureHelperImports + systemDialogImports)
+                .sorted()
         return (sorted + (contextImports.isEmpty ? [] : [contextImports])).joined(separator: "\n")
     }
 

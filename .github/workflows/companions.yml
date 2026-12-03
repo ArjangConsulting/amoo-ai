@@ -27,8 +27,9 @@ jobs:
   ios:
     runs-on: xcode-27
     # A cold host cache (evicted under the repo's 10 GB cache budget) adds ~10 min of build and a
-    # ~1.3 GB cache save to the ~33 min warm run, so 45 min cancels it before the smoke runs.
-    timeout-minutes: 60
+    # ~1.3 GB cache save to the ~33 min warm run. Runs on 2026-12-02 took 49 and 60 min (the host
+    # test build alone 11 and 21), and the 60-min run was cancelled during cleanup after passing.
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7
       - uses: maxim-lobanov/setup-xcode@v1
@@ -112,6 +113,8 @@ jobs:
       - name: Simulator smoke
         timeout-minutes: 15
         shell: bash
+        env:
+          AMOO_E2E_ARTIFACTS_DIR: ${{ github.workspace }}/e2e-artifacts
         run: scripts/run-e2e-ios.sh --skip-build --skip-test-build --device "${{ steps.simulator.outputs.udid }}" 2>&1 | tee smoke-ios.log
       - uses: actions/upload-artifact@v7
         if: always()
@@ -122,6 +125,7 @@ jobs:
             companion-ios.log
             CompanionApps/iOS/build/companion-ios-build.log
             CompanionApps/iOS/build/Logs/Test/*.xcresult
+            e2e-artifacts/**
   macos:
     runs-on: xcode-27
     timeout-minutes: 40
@@ -210,6 +214,7 @@ jobs:
           echo "$HOME/.local/share/swiftly/bin" >> "$GITHUB_PATH"
           swift --version
       - uses: android-actions/setup-android@v4
+      - run: sdkmanager "platforms;android-37.2"
       - run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
       - name: Cache SPM dependencies
         uses: actions/cache@v6
@@ -234,6 +239,8 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          AMOO_E2E_ARTIFACTS_DIR: ${{ github.workspace }}/e2e-artifacts
         with:
           api-level: 35
           arch: x86_64
@@ -253,3 +260,4 @@ jobs:
             logcat-android.log
             CompanionApps/Android/app/build/reports/**
             CompanionApps/Android/composeSampleApp/build/reports/**
+            e2e-artifacts/**

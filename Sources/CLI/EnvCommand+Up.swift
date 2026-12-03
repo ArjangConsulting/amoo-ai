@@ -90,16 +90,22 @@ func runEnvUp(
         return CLIResult(output: options.json ? renderJSON(reused) : reused.humanSummary, exitCode: reused.ok ? 0 : 1)
     }
     store.reapExpired()
+    pruneRunScreenshots(store: store)
 
     let device: EnvDeviceReport
     var phaseStart = ContinuousClock.now
+    // Choosing the device and recording the runtime happen under one lock per platform, so a second
+    // `env up` sees this one's device as taken, and an AVD it boots meanwhile is not mistaken for ours.
+    let allocation: RuntimeAllocationLock
     do {
+        allocation = try await RuntimeAllocationLock.acquire("\(options.platform.rawValue)-device", in: store.directory)
         device = try await dependencies.resolve(options, store)
         timings.device = milliseconds(since: phaseStart)
     } catch {
         report.error = "\(error)"
         return finish(1)
     }
+    defer { allocation.release() }
     report.device = device
     report.prepareApp(options)
 
@@ -115,9 +121,12 @@ func runEnvUp(
         report.error = "\(error)"
         return finish(3)
     }
+    allocation.release()
     runtime.bootedByRuntime = device.bootedByEnv
     runtime.appID = options.appID
+    runtime.screenshotCapture = options.screenshots
     report.runtimeID = runtime.id
+    report.noteRun(runtime)
 
     do {
         phaseStart = .now
@@ -272,15 +281,8 @@ private func startRuntimeCompanion(
     runtime: DeviceRuntime,
     store: DeviceRuntimeStore
 ) async throws -> DeviceRuntime {
-    var runtime = runtime
-    let reservedPorts = Set(store.all().compactMap(\.port))
-    var chosenPort = options.port ?? runtime.port
-    if chosenPort == nil {
-        chosenPort = await pickFreeCompanionPort(reservedPorts: reservedPorts) {
-            await isTCPPortReachable(host: "127.0.0.1", port: $0, timeoutSeconds: 0.3)
-        }
-    }
-    guard let port = chosenPort else {
+    var runtime = try await reservingCompanionPort(options, runtime: runtime, store: store)
+    guard let port = runtime.port else {
         throw EnvError.companionFailed("No free companion port in 22093-22199.")
     }
     guard let executable = AmooBuildInfo.current.executablePath else {

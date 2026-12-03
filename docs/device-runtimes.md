@@ -34,6 +34,11 @@ new runtime retires expired records under the device access lock. Cleanup verifi
 before sending signals, so a stale PID cannot terminate an unrelated process. Stopping by device
 also finds orphaned companion processes when their runtime record is missing.
 
+Several `env up` calls can start at once. Choosing a device (including booting an AVD and finding
+which emulator it became) and recording the runtime happen under one host-wide lock per platform, and
+choosing and recording a companion port under another, so each call gets its own device and port; a
+call waits for the one ahead of it, at most 5 minutes.
+
 Present an owned runtime's ID to `env up` to reuse its reachable companion. Starting without its
 credential refuses a device already reserved by another runtime. Unresponsive runtimes must be
 stopped before restarting; this avoids leaving duplicate companion processes.
@@ -50,3 +55,31 @@ previous shared location so sessions started before an upgrade still block concu
 Init manifests write schema version 2. Reading version 1 converts its saved credentials and process
 fields; subsequent writes use only the runtime vocabulary. `init down` can therefore still clean up
 companions started before the upgrade.
+
+## Run screenshots
+
+Each runtime has a run: `env up` reports its `run_id` and `run_dir`, `$TMPDIR/amoo-screenshots/<run_id>/`,
+a folder only your user can read. Every `amoo device` call on the runtime belongs to that run, so
+`amoo usage report --run-id <run_id>` and `get_run_telemetry` cover all of them; an exported
+`AMOO_RUN_ID` still names another run. An in-place recovery keeps the run.
+
+Calls save the screen to `run_dir`, as `<time>-<tool>-<moment>-<id>.png` files that sort in the order
+they were taken, by the runtime's `env up --screenshots` mode, else the project's
+[`screenshots.capture`](credentials.md#screenshot-defaults), else `failures`:
+
+| Mode | Saves |
+| --- | --- |
+| `off` | Nothing. |
+| `failures` | The screen a failed action or assertion left, as `failure_screenshot` in its result and a `Screenshot:` line. Not after a call refused before it reached the device, nor one the device or companion could not answer. |
+| `actions` | Also the screen before every action that can change it (taps, gestures, text, keys, launches, orientation), so a run can be walked back step by step. Each adds one capture, about 0.1 to 0.3 s. |
+
+Captures are one frame at one pixel per point and the project's `scale`, never inline, and a capture
+that fails or takes over 3 s is skipped without failing its call. The run's ledger entry for each
+call lists its screenshots. `amoo shots montage <run_dir>` lays them out as one contact sheet.
+`take_screenshot` without `output` saves to `run_dir` too. A Mac runtime saves none: its capture is
+the whole desktop. `env up` removes run folders untouched for 7 days, except those of live runtimes.
+
+`amoo flow` on a runtime joins its run (`run_id` in `report.json`) and takes the same mode, or its own
+`--screenshots`. A flow names its files by step: `NN-<step>-failure.png`, and with `actions`
+`NN-<step>-before.png` for each action, in `--output-dir` or, without one, in `run_dir`. Each step's
+record in `report.json` names them in `failure_screenshot` and `before_screenshot`.

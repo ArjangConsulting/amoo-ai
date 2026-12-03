@@ -106,6 +106,7 @@ extension DriverToolExecutor {
         // is never repeated.
         if status == .notMet, let answered = await dismissSystemDialog(arguments: context.arguments) {
             fields["dismissed_dialog"] = answered.value
+            fields["dismissed_dialog_when"] = .string("after_gesture")
             answeredNote = " (Answered the system dialog \(answered.shortDescription) and checked again;"
                 + " the tap was not repeated.)"
             var recheck = expectation

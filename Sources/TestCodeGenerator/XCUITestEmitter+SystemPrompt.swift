@@ -5,9 +5,12 @@ extension XCUITestEmitter {
     /// answer system prompts (`dismiss_system_dialogs`). Other tests are returned unchanged.
     ///
     /// amoo answers such a prompt when a step fails behind it and runs the step once more; the
-    /// generated waits do the same: when one times out and a prompt covers the app, they press its Not
-    /// Now (never Save) and wait once more. iOS draws "Save Password?" in Safari's view service, over
-    /// the app, so the helper looks there as well as in the app.
+    /// generated waits do the same. A wait first gives its condition up to two seconds; if a prompt
+    /// covers the app then, it presses its Not Now (never Save) and waits again, so an answered prompt
+    /// costs about two seconds rather than the whole timeout. Otherwise it waits out the rest, and
+    /// looks for a prompt once more if that fails. iOS draws "Save Password?" in Safari's view
+    /// service, over the app, so the helper looks there as well as in the app. Each answer is an
+    /// activity in the test's results, with a screenshot of the prompt, so a pass shows it met one.
     static func answeringSystemPrompts(_ source: String, test: StudioAuthoredTest) -> String {
         guard test.platform == .ios, test.compiledPlan?.dismissSystemDialogs == true,
               let helpers = source.range(of: "    private func replaceText(") else { return source }
@@ -18,17 +21,29 @@ extension XCUITestEmitter {
             // after a prompt was answered.
             source = source.replacingOccurrences(
                 of: "            \(condition),\n",
-                with: "            waitAnsweringSystemPrompt { \(condition) },\n"
+                with: "            \(answering(condition)),\n"
             )
         }
         for (call, condition) in zip(testCommonsCalls, waitConditions) {
             // TestCommons asserts inside, so its wait is preceded by one that answers a prompt.
             source = source.replacingOccurrences(
                 of: "        \(call)(\n",
-                with: "        _ = waitAnsweringSystemPrompt { \(condition) }\n        \(call)(\n"
+                with: "        _ = \(answering(condition))\n        \(call)(\n"
             )
         }
         return source
+    }
+
+    /// `condition`, a wait for `timeout ?? defaultTimeout`, as a call to the helper that runs it for
+    /// the time the helper passes in.
+    ///
+    /// A hittability wait looks for a prompt first: XCTest raises "Failed to determine hittability"
+    /// rather than timing out on an element under the sheet, so a look after the wait would come too
+    /// late.
+    static func answering(_ condition: String) -> String {
+        let timed = condition.replacingOccurrences(of: "timeout: timeout ?? defaultTimeout", with: "timeout: $0")
+        let lookFirst = condition.contains("\\.isHittable") ? ", lookFirst: true" : ""
+        return "waitAnsweringSystemPrompt(timeout: timeout ?? defaultTimeout\(lookFirst)) { \(timed) }"
     }
 
     private static let waitConditions = [
@@ -44,18 +59,42 @@ extension XCUITestEmitter {
     ]
 
     static let systemPromptHelpers = """
-        /// Whether `condition` holds, waiting once more after answering an Apple password prompt
-        /// that covers the app, as amoo's `dismiss_system_dialogs` does.
-        private func waitAnsweringSystemPrompt(_ condition: () -> Bool) -> Bool {
-            if condition() {
+        /// Whether `condition` holds within `timeout`, answering an Apple password prompt that covers
+        /// the app, as amoo's `dismiss_system_dialogs` does. `condition` waits for the time it is given.
+        /// With `lookFirst`, a prompt is looked for before the first wait, while Safari's view service runs:
+        /// evaluating hittability under the sheet raises an error rather than timing out.
+        private func waitAnsweringSystemPrompt(
+            timeout: TimeInterval,
+            lookFirst: Bool = false,
+            _ condition: (TimeInterval) -> Bool
+        ) -> Bool {
+            let answeredFirst = lookFirst && answerSystemPasswordPrompt(onlyWhileItsServiceRuns: true)
+            let first = answeredFirst ? timeout : min(timeout, 2)
+            if condition(first) {
                 return true
             }
-            return answerSystemPasswordPrompt() && condition()
+            if answerSystemPasswordPrompt() {
+                return condition(timeout)
+            }
+            // A wait of two seconds or less has already looked for a prompt once.
+            guard timeout > first else {
+                return false
+            }
+            if condition(timeout - first) {
+                return true
+            }
+            return answerSystemPasswordPrompt() && condition(timeout)
         }
 
         /// Presses the harmless button of an Apple password prompt ("Save Password?") in the app or
-        /// in Safari's view service, which draws it. Never presses Save. Returns whether it answered one.
-        private func answerSystemPasswordPrompt() -> Bool {
+        /// in Safari's view service, which draws it, once more if the prompt stays (a prompt still
+        /// sliding in can drop a press). Never presses Save. Returns whether it answered one, which the
+        /// test's results show as an activity with a screenshot of the prompt.
+        private func answerSystemPasswordPrompt(onlyWhileItsServiceRuns: Bool = false) -> Bool {
+            let service = XCUIApplication(bundleIdentifier: "com.apple.SafariViewService")
+            if onlyWhileItsServiceRuns, service.state == .notRunning || service.state == .unknown {
+                return false
+            }
             let titles = [
                 "Save Password", "Save this password", "Would you like to save this password", "Update Password",
                 "Update saved password", "Sign in to Apple Account"
@@ -68,15 +107,31 @@ extension XCUITestEmitter {
                 [XCUIElement.ElementType.sheet.rawValue, XCUIElement.ElementType.alert.rawValue]
             )
             let promptQuery = NSCompoundPredicate(andPredicateWithSubpredicates: [kinds, titled])
-            for host in [app, XCUIApplication(bundleIdentifier: "com.apple.SafariViewService")] {
+            for host in [app, service] {
                 guard host.state != .notRunning, host.state != .unknown else { continue }
                 let prompt = host.descendants(matching: .any).matching(promptQuery).firstMatch
                 guard prompt.exists else { continue }
                 for label in ["Not Now", "Cancel", "No Thanks", "Don't Save"] {
                     let button = prompt.buttons[label].firstMatch
-                    if button.exists {
-                        button.tap()
-                        return prompt.wait(for: \\.exists, toEqual: false, timeout: 5)
+                    guard button.exists else { continue }
+                    // A snapshot of an element that is gone throws instead of failing the test, so the
+                    // prompt closing on its own between the look and the press is not a failure.
+                    let title = (try? prompt.snapshot())?.label ?? "Apple password prompt"
+                    return XCTContext.runActivity(named: "Answered \\"\\(title)\\" with \\(label)") { activity in
+                        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+                        screenshot.name = "System prompt"
+                        screenshot.lifetime = .keepAlways
+                        activity.add(screenshot)
+                        for timeout in [2.0, 3.0] {
+                            guard (try? button.snapshot()) != nil else {
+                                return true
+                            }
+                            button.tap()
+                            if prompt.wait(for: \\.exists, toEqual: false, timeout: timeout) {
+                                return true
+                            }
+                        }
+                        return false
                     }
                 }
             }

@@ -6,29 +6,45 @@ import Foundation
 /// `scale` and path-only delivery cut agent cost. They are defaults, never a block: a call's own
 /// `scale` or `return_image` argument wins. `amoo init` asks for them; the MCP server and
 /// `amoo device` apply them.
+/// Which `amoo device` calls in a run save the screen to the run's folder
+/// (`$TMPDIR/amoo-screenshots/<run_id>/`), so a failure can be walked back.
+public enum ScreenshotCapture: String, Codable, Equatable, Sendable, CaseIterable {
+    /// None.
+    case off
+    /// A call that failed, after it.
+    case failures
+    /// Every action that can change the screen, before it, and a failed call after it.
+    case actions
+}
+
 public struct ScreenshotPolicy: Codable, Equatable, Sendable {
     /// Image size relative to the default of one pixel per point (iOS) or dp (Android), in (0, 1].
     /// It sizes the saved file and any returned image alike.
     public var scale: Double
     /// Whether `take_screenshot` also returns the image inline when the call does not say.
     public var returnImage: Bool
+    /// Which `amoo device` calls save the screen to the run's folder; `nil` when the config does not
+    /// say, which means `failures`. `amoo env up --screenshots` overrides it for one runtime.
+    public var capture: ScreenshotCapture?
 
     public static let standard = Self()
 
     enum CodingKeys: String, CodingKey {
-        case scale
+        case scale, capture
         case returnImage = "return_image"
     }
 
-    public init(scale: Double = 1, returnImage: Bool = false) {
+    public init(scale: Double = 1, returnImage: Bool = false, capture: ScreenshotCapture? = nil) {
         self.scale = scale
         self.returnImage = returnImage
+        self.capture = capture
     }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         scale = try container.decodeIfPresent(Double.self, forKey: .scale) ?? 1
         returnImage = try container.decodeIfPresent(Bool.self, forKey: .returnImage) ?? false
+        capture = try container.decodeIfPresent(ScreenshotCapture.self, forKey: .capture)
     }
 
     /// Problems with the section, empty when it is valid.

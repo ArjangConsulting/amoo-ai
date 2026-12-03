@@ -158,7 +158,9 @@ final class AndroidAdaptiveDeviceTests: XCTestCase {
         let display = try await driver.setDisplayPreset(.tablet)
         XCTAssertEqual(display, DeviceDisplayConfiguration(widthPixels: 1920, heightPixels: 1200, densityDPI: 240))
         let commands = await adb.rawCommands()
-        XCTAssertEqual(commands.filter { $0.contains("resize-display") }.count, 2)
+        // Re-sent once a second while the read-back lags, so how many depends on how fast reads run;
+        // CI's coverage build read slowly enough for a third.
+        XCTAssertGreaterThanOrEqual(commands.filter { $0.contains("resize-display") }.count, 2)
     }
 
     func testReadBackUsesActiveDisplayInsteadOfDefaultModeAndOtherDisplays() {

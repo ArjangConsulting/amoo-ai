@@ -23,6 +23,72 @@ final class DismissKeyboardMethodTests: XCTestCase {
         XCTAssertEqual(result.structuredContent?.objectValue?["postcondition_verified"], .bool(true))
     }
 
+    /// A long result list can fill the screen read before the keyboard; the key is then asked for by its
+    /// identifier, since a hardware Return leaves a SwiftUI search keyboard up.
+    func testAReturnKeyMissingFromTheScreenReadIsFoundByItsIdentifier() async {
+        let driver = KeyboardDriver(platform: .ios, keyMissingFromFullRead: true)
+        let result = await DriverToolExecutor(driver: driver)
+            .execute(toolName: "dismiss_keyboard", arguments: ["method": "return"])
+        XCTAssertFalse(result.isError, result.content)
+        let actions = await driver.actions
+        XCTAssertEqual(actions, ["tap 383.0,856.0"], "the keyboard's own key, not a hardware Return")
+        XCTAssertEqual(result.structuredContent?.objectValue?["return_method"], .string("keyboard_key"))
+    }
+
+    /// A keyboard still settling can lack its keys for a moment; the lookup waits for the key rather
+    /// than sending a hardware Return, which left a SwiftUI search keyboard up every time.
+    func testAReturnKeyThatAppearsLateIsStillTapped() async {
+        let driver = KeyboardDriver(platform: .ios, keyMissingForReads: 6)
+        let result = await DriverToolExecutor(driver: driver)
+            .execute(toolName: "dismiss_keyboard", arguments: ["method": "return"])
+        XCTAssertFalse(result.isError, result.content)
+        let actions = await driver.actions
+        XCTAssertEqual(actions, ["tap 383.0,856.0"])
+        XCTAssertEqual(result.structuredContent?.objectValue?["return_method"], .string("keyboard_key"))
+    }
+
+    /// When no return key is found and a hardware Return is sent, the result shows what the screen read
+    /// held that looked like one, so a missing key reads apart from a mislabelled one.
+    func testAHardwareReturnSaysWhatTheLookupSaw() async {
+        let driver = KeyboardDriver(platform: .ios, keyMissingForReads: .max)
+        let result = await DriverToolExecutor(driver: driver)
+            .execute(toolName: "dismiss_keyboard", arguments: ["method": "return"])
+        let fields = result.structuredContent?.objectValue
+        XCTAssertEqual(fields?["return_method"], .string("hardware_return"), result.content)
+        let candidates = fields?["return_key_candidates"]?.objectValue
+        XCTAssertNotNil(candidates?["elements_read"], "\(fields ?? [:])")
+        let matches = candidates?["matches"]?.arrayValue?.compactMap { $0.objectValue?["id"]?.stringValue }
+        XCTAssertEqual(matches, ["Done"], "the app's Done button is listed as a near miss; the hidden key is not")
+    }
+
+    /// The hide animation can outlast a quick check: a keyboard still up for a second is waited out.
+    func testAKeyboardStillHidingIsWaitedForAndTimed() async {
+        let driver = KeyboardDriver(platform: .ios, visibleReadsAfterAction: 3)
+        let result = await DriverToolExecutor(driver: driver)
+            .execute(toolName: "dismiss_keyboard", arguments: ["method": "return"])
+        XCTAssertFalse(result.isError, result.content)
+        let stages = result.structuredContent?.objectValue?["stage_ms"]?.objectValue
+        for stage in ["find", "gesture", "confirm", "total"] {
+            XCTAssertNotNil(stages?[stage], "\(stage): \(stages ?? [:])")
+        }
+    }
+
+    /// The key was sent, so the failure is `completed` with the postcondition unmet, not `unknown`.
+    func testAKeyboardThatStaysUpWasStillDispatched() async {
+        let driver = KeyboardDriver(platform: .ios, visibleReadsAfterAction: .max)
+        let result = await DriverToolExecutor(driver: driver)
+            .execute(toolName: "dismiss_keyboard", arguments: ["method": "return"])
+        XCTAssertTrue(result.isError)
+        let fields = result.structuredContent?.objectValue
+        XCTAssertEqual(fields?["dispatch_status"], .string("completed"), result.content)
+        XCTAssertEqual(fields?["postcondition_verified"], .bool(false))
+        XCTAssertEqual(fields?["keyboard_visible"], .bool(true))
+        XCTAssertGreaterThan(fields?["keyboard_checks"]?.intValue ?? 0, 3)
+        XCTAssertNotNil(fields?["stage_ms"]?.objectValue?["confirm"])
+        let actions = await driver.actions
+        XCTAssertEqual(actions.count, 1, "no further action")
+    }
+
     func testAndroidUsesBackWithoutAnOptIn() async {
         let driver = KeyboardDriver(platform: .android)
         let result = await DriverToolExecutor(driver: driver).execute(toolName: "dismiss_keyboard", arguments: [:])
@@ -37,9 +103,25 @@ actor KeyboardDriver: PlatformDriver {
     private let platform: Platform
     private var visible = true
     private(set) var actions: [String] = []
+    /// Reads that still show the keyboard after the action, as its hide animation runs.
+    private var visibleReadsAfterAction: Int
 
-    init(platform: Platform) {
+    /// A read of the whole screen leaves the keyboard's Search key out, as a capture filled by a long list.
+    private let keyMissingFromFullRead: Bool
+
+    /// Reads, of any kind, that leave the keyboard's keys out, as a keyboard still settling does.
+    private var keyMissingForReads: Int
+
+    init(
+        platform: Platform,
+        visibleReadsAfterAction: Int = 0,
+        keyMissingFromFullRead: Bool = false,
+        keyMissingForReads: Int = 0
+    ) {
         self.platform = platform
+        self.visibleReadsAfterAction = visibleReadsAfterAction
+        self.keyMissingFromFullRead = keyMissingFromFullRead
+        self.keyMissingForReads = keyMissingForReads
     }
 
     func deviceInfo() async throws -> DeviceInfo {
@@ -47,7 +129,9 @@ actor KeyboardDriver: PlatformDriver {
     }
 
     func isKeyboardVisible() async throws -> Bool {
-        visible
+        guard !visible, visibleReadsAfterAction > 0 else { return visible }
+        visibleReadsAfterAction -= 1
+        return true
     }
 
     func findElements(_ selector: ElementSelector) async throws -> [ElementInfo] {
@@ -59,7 +143,13 @@ actor KeyboardDriver: PlatformDriver {
                 id: "Search", label: "search", type: .button, frame: Rect(x: 329, y: 828, width: 108, height: 56)
             )
         ]
-        return all.filter { element in selector.label.map { $0 == element.label } ?? true }
+        let settling = keyMissingForReads > 0
+        keyMissingForReads -= 1
+        let read = settling || (keyMissingFromFullRead && selector == ElementSelector())
+            ? all.filter { $0.id != "Search" } : all
+        return read.filter { element in
+            (selector.label.map { $0 == element.label } ?? true) && (selector.id.map { $0 == element.id } ?? true)
+        }
     }
 
     func tap(at point: Point) async throws {

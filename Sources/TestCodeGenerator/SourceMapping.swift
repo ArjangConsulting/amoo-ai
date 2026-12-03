@@ -23,8 +23,7 @@ public extension EspressoEmitter {
     func generateMapped(_ test: StudioAuthoredTest) throws -> StudioGeneratedSource {
         let result = try generate(test)
         let operations = test.compiledPlan?.toolOperations ?? []
-        let statements = try operations.map { try Self.statement(for: $0, context: test.testContext) }
-        return mapped(result, statements: statements, operations: operations)
+        return try mapped(result, statements: bodyStatements(test), operations: operations)
     }
 }
 
@@ -32,9 +31,11 @@ public extension ComposeEspressoEmitter {
     func generateMapped(_ test: StudioAuthoredTest) throws -> StudioGeneratedSource {
         let result = try generate(test)
         let operations = test.compiledPlan?.toolOperations ?? []
-        let statements = try operations.indices.map { index in
-            let next = index + 1 < operations.count ? operations[index + 1] : nil
-            return try Self.statement(for: operations[index], next: next, context: test.testContext)
+        let statements = try Self.$answersSystemDialogs.withValue(test.compiledPlan?.dismissSystemDialogs == true) {
+            try operations.indices.map { index in
+                let next = index + 1 < operations.count ? operations[index + 1] : nil
+                return try Self.statement(for: operations[index], next: next, context: test.testContext)
+            }
         }
         return mapped(result, statements: statements, operations: operations)
     }

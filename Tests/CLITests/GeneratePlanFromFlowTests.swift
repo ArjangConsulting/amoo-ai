@@ -1,5 +1,6 @@
 @testable import CLI
 import Foundation
+@testable import SessionCompiler
 import StudioProtocol
 import TestCodeGenerator
 import TestCommons
@@ -83,6 +84,17 @@ final class GeneratePlanFromFlowTests: XCTestCase {
         XCTAssertEqual(operations.first?.arguments["label"], "Jungle")
         XCTAssertEqual(operations.filter { $0.tool == "scroll" }.count, 2)
         XCTAssertEqual(operations.last?.arguments["value"], "${AMOO_TEST_PASSWORD}")
+        let unresolved = test.compiledPlan?.warnings?.filter { $0.kind == .redacted } ?? []
+        XCTAssertEqual(unresolved.count, 1, "\(unresolved)")
+        XCTAssertEqual(unresolved.first?.toolName, "set_text")
+        XCTAssertTrue(unresolved.first?.reason.contains("${AMOO_TEST_PASSWORD}") == true, "\(unresolved)")
+    }
+
+    /// A flow variable the flow does not define would be typed as the literal `${name}`, so
+    /// generation refuses it; text that only looks like one, such as `${}` or `${a b}`, is input.
+    func testOnlyIdentifierReferencesCountAsUnresolvedVariables() {
+        XCTAssertEqual(SessionPlanCompiler.unresolvedVariableNames(in: "${password} and ${_x1}"), ["password", "_x1"])
+        XCTAssertEqual(SessionPlanCompiler.unresolvedVariableNames(in: "${} ${a b} ${1x} $ {y} {z}"), [])
     }
 
     /// The first launch configures the test; a later one that only drops the reset key is a

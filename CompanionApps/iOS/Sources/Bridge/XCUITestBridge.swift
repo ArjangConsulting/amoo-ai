@@ -2,6 +2,7 @@
 import AppKit
 #endif
 import ObjectiveC.runtime
+import Synchronization
 import XCTest
 
 /// Single point of contact with Apple's XCUITest framework.
@@ -114,6 +115,7 @@ final class XCUITestBridge: @unchecked Sendable {
         }
 
         if replacedMethod {
+            skipPostEventWaitWhileTyping(processClass)
             return true
         }
 
@@ -140,6 +142,30 @@ final class XCUITestBridge: @unchecked Sendable {
 
         return replacedMethod
     }()
+
+    /// Set while `setText` types: XCTest then skips its wait for the app to go idle after the keys,
+    /// and `setText` reads the field back itself for up to `typedTextSettleSeconds`.
+    ///
+    /// That wait has no timeout of its own short of about 30 s. On the first keyboard of an app's
+    /// process, with AutoFill's QuickType bar up, the app can stay busy in XCTest's eyes after the text
+    /// is fully in, so a fill that had worked hung until the test run's teardown killed the app.
+    nonisolated private static let typingWithoutPostEventWait = Mutex(false)
+
+    /// How long `setText` reads a field back for the text it typed before calling it not accepted.
+    private static let typedTextSettleSeconds: TimeInterval = 2
+
+    /// Makes XCTest's `shouldSkipPostEventQuiescence` true while `typingWithoutPostEventWait` is set,
+    /// and leaves it as it was otherwise.
+    nonisolated private static func skipPostEventWaitWhileTyping(_ processClass: AnyClass) {
+        let selector = NSSelectorFromString("shouldSkipPostEventQuiescence")
+        guard let method = class_getInstanceMethod(processClass, selector) else { return }
+        typealias Flag = @convention(c) (AnyObject, Selector) -> Bool
+        let original = unsafeBitCast(method_getImplementation(method), to: Flag.self)
+        let skipWhileTyping: @convention(block) (AnyObject) -> Bool = { process in
+            typingWithoutPostEventWait.withLock { $0 } || original(process, selector)
+        }
+        method_setImplementation(method, imp_implementationWithBlock(skipWhileTyping))
+    }
 
     /// Deliberately short. It exists to collapse the burst of queries an agent issues about one
     /// screen state, not to hold a tree across anything a person would perceive as a wait.
@@ -936,21 +962,76 @@ final class XCUITestBridge: @unchecked Sendable {
         // made a one-character value into a prefilled field slower than eleven into an empty one.
         let keyboard = gestureTarget()
         let delete = XCUIKeyboardKey.delete.rawValue
-        keyboard.typeText(String(repeating: delete, count: before.count) + text)
-        var after = currentText(of: textInput)
+        // A secure field reports a mask rather than what was typed, so an exact match is not
+        // always available — but the content still has to have moved off what was there before.
+        let accepted: (String) -> Bool = { after in
+            after == text || (isSecure && !text.isEmpty && !after.isEmpty && after != before)
+        }
+        typeWithoutIdleWait(String(repeating: delete, count: before.count) + text, into: keyboard)
+        var after = await readBack(textInput, until: accepted)
         if !isSecure, after != text {
             // The clear deletes as many characters as the field read back, from the caret. When the
             // caret sat left of the existing text, or the field reformats what it holds, that left
             // some of it behind and the new text landed beside it ("0" + "8" → "08"). One retry
-            // that over-deletes — extra deletes on an empty field are harmless — settles it.
+            // that over-deletes (extra deletes on an empty field are harmless) settles it. The text
+            // goes in only once the field reads empty: keys dropped under load once left the deletes
+            // undone and the retry doubled the text ("user@exampuser@example.com").
             await placeCaretAtEnd(frame: fieldFrame, of: textInput)
-            keyboard.typeText(String(repeating: delete, count: max(after.count, before.count) + 4) + text)
-            after = currentText(of: textInput)
+            guard await emptied(textInput, deleting: max(after.count, before.count) + 4, with: keyboard) else {
+                return .valueNotAccepted
+            }
+            typeWithoutIdleWait(text, into: keyboard)
+            after = await readBack(textInput, until: accepted)
         }
-        // A secure field reports a mask rather than what was typed, so an exact match is not
-        // always available — but the content still has to have moved off what was there before.
-        let accepted = after == text || (isSecure && !text.isEmpty && !after.isEmpty && after != before)
-        return accepted ? .set : .valueNotAccepted
+        return accepted(after) ? .set : .valueNotAccepted
+    }
+
+    /// Types `keys` without XCTest's wait for the app to go idle afterwards; the caller reads the
+    /// field back instead.
+    private func typeWithoutIdleWait(_ keys: String, into keyboard: XCUIElement) {
+        Self.typingWithoutPostEventWait.withLock { $0 = true }
+        defer { Self.typingWithoutPostEventWait.withLock { $0 = false } }
+        keyboard.typeText(keys)
+    }
+
+    /// The field's value once `done` holds, read every 100 ms for up to `typedTextSettleSeconds`, or
+    /// the last value read.
+    private func readBack(_ field: XCUIElement, until done: (String) -> Bool) async -> String {
+        let deadline = Date().addingTimeInterval(Self.typedTextSettleSeconds)
+        var value = currentText(of: field)
+        while !done(value), Date() < deadline {
+            try? await Task.sleep(for: .milliseconds(100))
+            value = currentText(of: field)
+        }
+        return value
+    }
+
+    /// Whether the field reads empty after `count` deletes, and, when keys were dropped, after
+    /// selecting all of it and deleting once more.
+    private func emptied(_ field: XCUIElement, deleting count: Int, with keyboard: XCUIElement) async -> Bool {
+        let delete = XCUIKeyboardKey.delete.rawValue
+        typeWithoutIdleWait(String(repeating: delete, count: count), into: keyboard)
+        if await readsEmpty(field) {
+            return true
+        }
+        keyboard.typeKey("a", modifierFlags: .command)
+        typeWithoutIdleWait(delete, into: keyboard)
+        return await readsEmpty(field)
+    }
+
+    /// Whether a read of `field` shows nothing typed, read as `readBack` does. A field that cannot be
+    /// read does not count as empty.
+    private func readsEmpty(_ field: XCUIElement) async -> Bool {
+        func isEmpty() -> Bool {
+            guard let snapshot = try? field.snapshot() else { return false }
+            return enteredText(value: snapshot.value, placeholder: snapshot.placeholderValue).isEmpty
+        }
+        let deadline = Date().addingTimeInterval(Self.typedTextSettleSeconds)
+        while !isEmpty() {
+            guard Date() < deadline else { return false }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        return true
     }
 
     /// Taps just inside the trailing edge of a field at `frame`, so deletes start from the end of its
@@ -1139,7 +1220,17 @@ final class XCUITestBridge: @unchecked Sendable {
         // A Mac never shows a software keyboard; text goes in through the hardware one.
         false
         #else
-        resolvedTargetApp(bundleID: nil, candidateBundleIDs: []).keyboards.count > 0
+        // A keyboard element can outlive the keyboard on screen: after a dismissal, and while a field
+        // keeps focus but its software keyboard is down. Only a keyboard whose frame reaches into the
+        // app counts as up.
+        let target = resolvedTargetApp(bundleID: nil, candidateBundleIDs: [])
+        let keyboards = target.keyboards.allElementsBoundByIndex
+        guard !keyboards.isEmpty else { return false }
+        let viewport = visibleViewport(for: target)
+        return keyboards.contains { keyboard in
+            let onScreen = keyboard.frame.standardized.intersection(viewport)
+            return !onScreen.isNull && onScreen.width >= 1 && onScreen.height >= 1
+        }
         #endif
     }
 

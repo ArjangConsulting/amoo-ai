@@ -28,7 +28,8 @@ func renderGeneratePlanHelp() -> String {
                           such as tap_element / set_text / assert_visible; a device_launch_app step
                           supplies the app id, launch arguments and environment instead of becoming
                           a test step. ${ENV} values are kept verbatim, not read from the
-                          environment — put fixture values in the flow, or bind a helper through
+                          environment, and `generate test` refuses a plan that still has one —
+                          put fixture values in the flow's vars, or bind a helper through
                           --context. Give exactly one of --report and --from-flow.
       --out               Directory to write plan.json and flow.json into.
       --context           App-owned JSON or Markdown profile with a fenced amoo-context JSON block

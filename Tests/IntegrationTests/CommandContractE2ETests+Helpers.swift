@@ -311,4 +311,15 @@ extension CommandContractE2ETests {
         }
         return arguments
     }
+
+    /// Saves the screen as `<platform>-<name>.png` in `AMOO_E2E_ARTIFACTS_DIR`, which CI uploads, so a
+    /// failure that a hierarchy dump cannot explain (a system alert another process draws) shows what
+    /// was on screen. Does nothing when the variable is unset.
+    func saveFailureScreenshot(on server: ToolCatalog, named name: String) async {
+        let directory = ProcessInfo.processInfo.environment["AMOO_E2E_ARTIFACTS_DIR"] ?? ""
+        guard !directory.isEmpty else { return }
+        try? FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+        let path = URL(fileURLWithPath: directory).appending(path: "\(Self.platform.rawValue)-\(name).png").path
+        _ = await server.execute(toolName: "take_screenshot", arguments: ["output": path, "return_image": "false"])
+    }
 }

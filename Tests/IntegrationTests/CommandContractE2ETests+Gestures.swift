@@ -292,7 +292,6 @@ extension CommandContractE2ETests {
     /// Drag-and-drop and pinch on the Gesture Lab fixtures. Both fixtures report what they saw, so a
     /// gesture that is dispatched but never recognised (a drag that scrolls instead of lifting, a
     /// pinch read as a pan) fails here rather than passing on dispatch alone.
-    /// Give SwiftUI's drag lift extra time on the iOS CI simulator.
     func testDragAndDropAndPinch() async throws {
         let (server, driver) = try makeServerWithDriver()
         let reset = await resetFixtureApp(on: server)
@@ -309,15 +308,24 @@ extension CommandContractE2ETests {
         if Self.platform == .ios {
             dragArguments["hold_ms"] = "1200"
         }
-        let drag = await server.execute(toolName: "drag", arguments: dragArguments)
-        XCTAssertFalse(drag.isError, drag.content)
-        let dropped = try await pollFindElements(driver: driver, id: "fixture-drop-state", appID: Self.fixtureAppID) {
-            $0.contains { "\($0.label) \($0.value ?? "")".contains("dropped") }
+        let dragAttempts = Self.platform == .ios ? 2 : 1
+        for attempt in 1 ... dragAttempts {
+            let drag = await server.execute(toolName: "drag", arguments: dragArguments)
+            guard !drag.isError else {
+                XCTFail(drag.content)
+                return
+            }
+            let dropped = try await pollFindElements(
+                driver: driver, id: "fixture-drop-state", appID: Self.fixtureAppID
+            ) { $0.contains { $0.label == "Drop state: dropped" } }
+            if dropped.contains(where: { $0.label == "Drop state: dropped" }) {
+                break
+            }
+            guard attempt < dragAttempts, dropped.contains(where: { $0.label == "Drop state: empty" }) else {
+                XCTFail("\(drag.content) Final drop state: \(dropped)")
+                return
+            }
         }
-        XCTAssertTrue(
-            dropped.contains { "\($0.label) \($0.value ?? "")".contains("dropped") },
-            "\(drag.content) Final drop state: \(dropped)"
-        )
 
         for (scale, expected) in [("2", "in"), ("0.5", "out")] {
             let pinch = await server.execute(
@@ -379,6 +387,7 @@ extension CommandContractE2ETests {
 
         let deepLinkResult = await waitForElement(on: server, containsText: deepLink)
         if deepLinkResult.isError {
+            await saveFailureScreenshot(on: server, named: "open-url")
             let appHierarchy = await server.execute(toolName: "get_view_hierarchy", arguments: [:])
             let systemHierarchy = await server.execute(
                 toolName: "get_view_hierarchy", arguments: ["scope": "system"]

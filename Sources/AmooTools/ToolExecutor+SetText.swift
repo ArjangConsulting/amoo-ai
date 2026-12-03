@@ -9,6 +9,9 @@ private enum TextInputResolution {}
 
 /// `set_text` / `fill_field`: resolving the one text input, writing to it and confirming the value.
 extension DriverToolExecutor {
+    /// How long one read of the written value may take once begun, past the polling window.
+    static let writtenValueReadAllowance: Swift.Duration = .seconds(8)
+
     func executeSetText(
         selector: ElementSelector,
         value: String,
@@ -19,16 +22,18 @@ extension DriverToolExecutor {
     ) async throws -> ToolResult {
         let matched: ElementInfo
         let siblings: [ElementInfo]
+        var look = TextInputLook()
         do {
             (matched, siblings) = try await beforeGesture {
                 try await resolvedTextInput(
-                    selector: selector, driver: driver, appID: appID, pick: pick, timeoutMS: timeoutMS
+                    selector: selector, driver: driver, appID: appID, pick: pick, timeoutMS: timeoutMS, look: &look
                 )
             }
         } catch let refusal as ToolExecutionError where refusal.code != "deadline_exceeded" {
             // Returned, not thrown, so a dialog in front can still be answered and the call retried.
-            return refusal.notDispatched.result
+            return Self.addingStages(refusal.notDispatched.result, look.stages(until: .now))
         }
+        let resolved = ContinuousClock.now
         let credential = CredentialDispatch.fieldClass
         if credential == .secret, !matched.isSecureTextEntry {
             return ToolExecutionError(
@@ -56,16 +61,25 @@ extension DriverToolExecutor {
             parentSelector: selector.parentSelector
         )
 
+        let written = ContinuousClock.now
         let mode = try await verifyWrittenText(
             value, in: matched, before: before, reread: reread, driver: driver, appID: appID
         )
+        var stages = look.stages(until: resolved)
+        stages["write"] = resolved.duration(to: written)
+        stages["verify"] = written.duration(to: .now)
         if mode == "cancelled" {
             return ToolExecutionError(code: "cancelled", message: "Operation cancelled.").result
         }
-        let verified = mode == "exact"
+        return Self.addingStages(Self.setTextResult(mode: mode, matched: matched, value: value), stages)
+    }
+
+    /// The result of a write confirmed as `mode`. A credential's length is never reported.
+    private static func setTextResult(mode: String, matched: ElementInfo, value: String) -> ToolResult {
+        let credential = CredentialDispatch.fieldClass
         let filled = credential == nil ? "\(value.count) char(s)" : "a credential"
         var structured: [String: Value] = [
-            "verified": .bool(verified),
+            "verified": .bool(mode == "exact"),
             "verification_mode": .string(mode),
             "element_id": .string(matched.id),
             "element_label": .string(matched.label)
@@ -82,8 +96,11 @@ extension DriverToolExecutor {
         )
     }
 
-    // Polls for up to three seconds until the field shows `value` (`exact`), or a secure field shows a
-    // changed masked value (`masked_change`); `unverified` otherwise, `cancelled` when cancelled.
+    // Polls for up to `window` (three seconds) until the field shows `value` (`exact`), or a secure field
+    // shows a changed masked value (`masked_change`); `unverified` otherwise, `cancelled` when cancelled.
+    // A read begun inside the window may finish past it, up to `writtenValueReadAllowance`: on a busy
+    // simulator one read of a password field after typing took about five seconds, and cutting it at
+    // the window turned text that was typed into `deadline_exceeded`.
     // swiftlint:disable:next function_parameter_count
     func verifyWrittenText(
         _ value: String,
@@ -91,9 +108,10 @@ extension DriverToolExecutor {
         before: String,
         reread: ElementSelector,
         driver: any PlatformDriver,
-        appID: String?
+        appID: String?,
+        window: Swift.Duration = .seconds(3)
     ) async throws -> String {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(3))
+        let deadline = ContinuousClock.now.advanced(by: window)
         var mode = "unverified"
         repeat {
             if Task.isCancelled {
@@ -102,7 +120,8 @@ extension DriverToolExecutor {
             try Task.checkCancellation()
             let updated: ElementInfo?
             do {
-                updated = try await OperationDeadline.read(until: deadline) {
+                let readDeadline = max(deadline, ContinuousClock.now + Self.writtenValueReadAllowance)
+                updated = try await OperationDeadline.read(until: readDeadline) {
                     try await self.resolveTextInput(selector: reread, driver: driver, appID: appID, pick: nil).0
                 }
             } catch where Self.isTransientCapture(error) && ContinuousClock.now < deadline {
@@ -166,6 +185,7 @@ extension DriverToolExecutor {
         )
     }
 
+    // swiftlint:disable function_parameter_count
     /// The visible, enabled text input `set_text` / `fill_field` writes to, and every element the
     /// selector matched, or the error that refuses the write. Every step only reads.
     ///
@@ -173,19 +193,22 @@ extension DriverToolExecutor {
     /// during capture", or a capture past the companion's walk limit on either platform) is retried
     /// until the call's deadline (`timeout_ms`, else 5 seconds), as `tap_element` does. With
     /// `timeout_ms`, a field that is not there, hidden or disabled yet is also polled for until that
-    /// deadline; without it, one look decides.
+    /// deadline; without it, one look decides. `look` collects where the time went.
     func resolvedTextInput(
         selector: ElementSelector,
         driver: any PlatformDriver,
         appID: String?,
         pick: ElementPick?,
-        timeoutMS: Int?
+        timeoutMS: Int?,
+        look: inout TextInputLook
     ) async throws -> (ElementInfo, [ElementInfo]) {
+        // swiftlint:enable function_parameter_count
         let deadline = ContinuousClock.now + .milliseconds(max(1, timeoutMS ?? 5000))
         var attempt = 0
         while true {
             try Task.checkCancellation()
             attempt += 1
+            let attemptStarted = ContinuousClock.now
             let read: (ElementInfo?, [ElementInfo])
             do {
                 // Without timeout_ms a read keeps only the device's own RPC bound, as it always had.
@@ -198,6 +221,7 @@ extension DriverToolExecutor {
             } catch where Self.isTransientCapture(error) && ContinuousClock.now < deadline {
                 logger.debug("Retrying text field resolution after a transient capture", context: "attempt=\(attempt)")
                 _ = await Self.pauseAfterTransientCapture(error, deadline: deadline)
+                look.captureRetry += attemptStarted.duration(to: .now)
                 try Task.checkCancellation()
                 // No read can complete past the deadline, so the race is what to report.
                 guard ContinuousClock.now < deadline else {
@@ -217,6 +241,7 @@ extension DriverToolExecutor {
                 throw Self.textInputRefusal(read.0)
             }
             try await Task.sleep(for: .milliseconds(200))
+            look.fieldWait += attemptStarted.duration(to: .now)
         }
     }
 
@@ -252,5 +277,20 @@ extension DriverToolExecutor {
         let inputs = all.filter { $0.type == .textField }
         let candidates = pick == nil && all.count > 1 && inputs.count == 1 ? inputs : all
         return try (pickElement(candidates, pick: pick), all)
+    }
+}
+
+/// Where `set_text` / `fill_field`'s look for its field spent its time, for `stage_ms`.
+struct TextInputLook {
+    let started = ContinuousClock.now
+    /// Reads that found no visible, enabled field yet, and the pauses after them.
+    var fieldWait = Swift.Duration.zero
+    /// Reads that raced a changing tree, and the pauses after them.
+    var captureRetry = Swift.Duration.zero
+
+    /// `resolve` (the whole look), `field_wait` and `capture_retry`, the two parts of it that a field
+    /// still appearing or a tree still changing cost.
+    func stages(until end: ContinuousClock.Instant) -> [String: Swift.Duration] {
+        ["resolve": started.duration(to: end), "field_wait": fieldWait, "capture_retry": captureRetry]
     }
 }

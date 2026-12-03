@@ -29,7 +29,7 @@ public enum StudioGenerationError: Error, CustomStringConvertible, Equatable {
                 .map { "  - step \($0.actionIndex) (\($0.toolName)): \($0.reason)" }
                 .joined(separator: "\n")
             return """
-            This plan contains \(redacted.count) redacted value(s), so generation would emit
+            This plan contains \(redacted.count) redacted or undefined value(s), so generation would emit
             placeholders as executable input:
             \(details)
 

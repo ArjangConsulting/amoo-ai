@@ -14,6 +14,10 @@ func unknownArgumentMessage(tool: String, arguments: [String: String]) -> String
     guard !unknown.isEmpty else { return nil }
     let accepted = definition.properties.keys.filter { $0 != "session_id" }.sorted()
     let noun = unknown.count == 1 ? "argument" : "arguments"
-    return "Unknown \(noun) for \(tool): \(unknown.joined(separator: ", ")). "
+    // Arguments are snake_case; a camelCase spelling of one gets named.
+    let meant = unknown.map { SnakeCase.converting($0) }
+        .filter { definition.properties[$0] != nil && !unknown.contains($0) }
+    let hint = meant.isEmpty ? "" : "Did you mean \(meant.joined(separator: ", "))? Arguments are snake_case. "
+    return "Unknown \(noun) for \(tool): \(unknown.joined(separator: ", ")). " + hint
         + (accepted.isEmpty ? "It takes no arguments." : "Accepted: \(accepted.joined(separator: ", ")).")
 }

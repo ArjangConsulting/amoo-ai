@@ -44,6 +44,12 @@ final class DeviceArgumentValidationTests: XCTestCase {
         XCTAssertNil(unknownArgumentMessage(tool: "no_such_tool", arguments: ["x": "1"]))
     }
 
+    /// Arguments are snake_case; a camelCase spelling of a real one names it.
+    func testACamelCaseArgumentNamesItsSnakeCaseSpelling() throws {
+        let message = try XCTUnwrap(unknownArgumentMessage(tool: "tap_element", arguments: ["timeoutMs": "5000"]))
+        XCTAssertTrue(message.contains("Did you mean timeout_ms?"), message)
+    }
+
     /// Validation runs before any companion lookup or connection, so it answers instantly.
     func testRunDeviceCommandRejectsBeforeConnecting() async {
         let options = DeviceCommandOptions(
