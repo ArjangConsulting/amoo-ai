@@ -4,6 +4,7 @@ import AndroidDriver
 import CommandContract
 import CompanionProtocol
 import IOSDriver
+import TestCommons
 import XCTest
 #if canImport(Darwin)
 import Darwin.C
@@ -350,20 +351,25 @@ extension CommandContractE2ETests {
     }
 
     func testPressHomeAndRelaunch() async throws {
-        let server = try makeServer()
+        let (server, driver) = try makeServerWithDriver()
         let reset = await resetFixtureApp(on: server)
         XCTAssertFalse(reset.isError, reset.content)
 
         let homeResult = await server.execute(toolName: "press_home", arguments: [:])
         XCTAssertFalse(homeResult.isError)
 
-        let hierarchy = try await currentDriver().getViewHierarchy()
         switch Self.platform {
         case .ios:
+            let hierarchy = try await driver.getViewHierarchy()
             XCTAssertTrue(hierarchy.label.contains("springboard") || hierarchy.id.contains("springboard") || !hierarchy
                 .children.isEmpty)
         case .android:
-            XCTAssertNotEqual(hierarchy.label, Self.fixtureAppID)
+            _ = try await waitUntil(
+                timeout: .seconds(5),
+                pollInterval: .milliseconds(200),
+                operation: { try await driver.currentApp().bundleID },
+                matching: { !$0.isEmpty && $0 != Self.fixtureAppID }
+            )
         }
 
         let relaunch = await server.execute(toolName: "device_launch_app", arguments: ["app_id": Self.fixtureAppID])
