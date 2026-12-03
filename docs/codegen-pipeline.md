@@ -111,7 +111,23 @@ A hittability wait first looks for a prompt while Safari's view service runs, si
 "Failed to determine hittability" for an element under the sheet instead of timing out. With
 TestCommonsXCUI helpers, a wait that answers comes first. Titles are matched in English, as amoo
 matches them, so a simulator in another language never answers the prompt. A test whose flow did not ask is unchanged, and waits bound to the app's own helpers
-(`waitBindings`) are the app's to handle. Android tests do not answer dialogs yet.
+(`waitBindings`) are the app's to handle.
+
+On Android, amoo answers only another app's "isn't responding" dialog, pressing Wait, and the
+generated test does the same. That dialog takes window focus from the app, so every Espresso call
+fails with `RootViewWithoutFocusException` after about 10 seconds until it is answered, while Compose
+queries and actions are not affected (measured on an API 35 emulator). Each Espresso call is wrapped
+on its own in `answeringSystemDialog { ... }`: the waits, the actions and `pressBack()` in a Views test,
+and only `pressBack()` in a Compose test. The wrapper presses Wait and runs that call once more only
+when it failed for want of focus. Espresso sends nothing before it has focus, so the retry never
+repeats an action; a whole step is never wrapped, because an earlier call in it may already have
+landed. It never presses Close app, never answers a crash dialog, and leaves the app under test's
+own dialog alone (named by its label or package in the title), as amoo does. The private helper is
+pasted into the test in both modes and needs
+`androidTestImplementation("androidx.test.uiautomator:uiautomator:<version>")`; KotlinTestCommons'
+`device` module carries the same `answeringSystemDialog`. Extension code and context helper calls are
+the app's to handle. A test whose flow did not ask, or a Compose test without a back press, is
+unchanged.
 
 ## Diagnostic audit and speech evidence
 
