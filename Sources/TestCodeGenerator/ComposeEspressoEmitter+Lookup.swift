@@ -22,7 +22,7 @@ extension ComposeEspressoEmitter {
         let tagged = isTagged(operation, idKey: idKey)
         // KotlinTestCommons' wait searches one tree, so a tagged node waits inline across both.
         let wait = shared && !tagged
-            ? "\(indent)composeTestRule.waitUntilDisplayed(\(matcher), timeoutMillis = \(timeout)L)"
+            ? "\(indent)composeTestRule.waitUntilDisplayed(\(matcher), timeout = \(timeout).milliseconds)"
             : waitForNodePresent(matcher, timeout: timeout, tagged: tagged)
         let tree = tagged ? ", useUnmergedTree = \(mergedTreeLacks(matcher))" : ""
         // A recorded `index` / `first` picks one of several identical matches, which `onNode` rejects.
@@ -70,7 +70,7 @@ extension ComposeEspressoEmitter {
                 + "composeTestRule.onAllNodes(\(matcher), useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }"
         }
         if shared {
-            return "\(indent)composeTestRule.waitUntilGone(\(matcher), timeoutMillis = \(timeout)L)"
+            return "\(indent)composeTestRule.waitUntilGone(\(matcher), timeout = \(timeout).milliseconds)"
         }
         return "\(indent)composeTestRule.waitUntil(timeoutMillis = \(timeout)L) { "
             + "composeTestRule.onAllNodes(\(matcher)).fetchSemanticsNodes().isEmpty() }"

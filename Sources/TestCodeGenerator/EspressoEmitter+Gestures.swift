@@ -14,7 +14,7 @@ extension EspressoEmitter {
         let timeout = try timeoutMilliseconds(for: operation)
         let wait = { (matcher: String, timeout: Int64) in
             shared
-                ? "\(Self.indent)waitUntilDisplayed(\(matcher), \(timeout)L)"
+                ? "\(Self.indent)waitUntilDisplayed(\(matcher), \(timeout).milliseconds)"
                 : "\(Self.indent)onView(isRoot()).perform(waitUntilDisplayed(\(matcher), \(timeout)L))"
         }
         return """
@@ -35,7 +35,7 @@ extension EspressoEmitter {
         let target = try matcher(operation)
         let timeout = try timeoutMilliseconds(for: operation)
         let wait = shared
-            ? "\(indent)waitUntilDisplayed(\(target), \(timeout)L)"
+            ? "\(indent)waitUntilDisplayed(\(target), \(timeout).milliseconds)"
             : "\(indent)onView(isRoot()).perform(waitUntilDisplayed(\(target), \(timeout)L))"
         return try """
         \(wait)

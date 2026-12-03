@@ -354,7 +354,7 @@ public struct EspressoEmitter: StudioCodeEmitting {
             return try useTestCommons
                 ? """
                 \(indent)waitUntilDisplayed(
-                \(indent)    allOf(\(target), \(state)), \(timeout)L
+                \(indent)    allOf(\(target), \(state)), \(timeout).milliseconds
                 \(indent))
                 \(indent)onView(\(target)).check(matches(\(state)))
                 """
@@ -376,7 +376,7 @@ public struct EspressoEmitter: StudioCodeEmitting {
             return try useTestCommons
                 ? """
                 \(indent)waitUntilDisplayed(
-                \(indent)    allOf(\(target), \(state)), \(timeout)L
+                \(indent)    allOf(\(target), \(state)), \(timeout).milliseconds
                 \(indent))
                 \(indent)onView(\(target)).check(matches(\(state)))
                 """

@@ -62,7 +62,9 @@ extension EspressoEmitter {
         let optional = [
             ("scrollTo()", "import androidx.test.espresso.action.ViewActions.scrollTo"),
             ("isDescendantOfA(", "import androidx.test.espresso.matcher.ViewMatchers.isDescendantOfA"),
-            ("allOf(", "import org.hamcrest.Matchers.allOf")
+            ("allOf(", "import org.hamcrest.Matchers.allOf"),
+            // KotlinTestCommons takes its wait budgets as a Duration.
+            (".milliseconds", "import kotlin.time.Duration.Companion.milliseconds")
         ]
         .filter { body.contains($0.0) }
         .map(\.1)

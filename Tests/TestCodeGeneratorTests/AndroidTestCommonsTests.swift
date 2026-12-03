@@ -54,6 +54,10 @@ final class AndroidTestCommonsTests: XCTestCase {
         XCTAssertTrue(shared.contains("import io.github.maniramezan.testcommons.device.launchTargetApp"))
         XCTAssertTrue(shared.contains("launchTargetApp().use {"))
         XCTAssertTrue(shared.contains("        waitUntilNotDisplayed(anyOf("))
+        // KotlinTestCommons takes its wait budgets as a Duration.
+        XCTAssertTrue(shared.contains("import kotlin.time.Duration.Companion.milliseconds"), shared)
+        XCTAssertTrue(shared.contains(", 5000.milliseconds)"), shared)
+        XCTAssertFalse(shared.contains(", 5000L)"), shared)
         XCTAssertFalse(shared.contains("onView(isRoot()).perform(waitUntil"))
         XCTAssertFalse(shared.contains("private fun "))
         XCTAssertFalse(shared.contains("ActivityScenario.launch"))
@@ -112,12 +116,21 @@ final class AndroidTestCommonsTests: XCTestCase {
         XCTAssertTrue(shared.contains("import io.github.maniramezan.testcommons.compose.scrollByViewport"))
         XCTAssertTrue(shared.contains("import io.github.maniramezan.testcommons.compose.waitUntilDisplayed"))
         XCTAssertTrue(shared.contains("import io.github.maniramezan.testcommons.compose.waitUntilGone"))
+        // KotlinTestCommons takes its wait budgets as a Duration.
+        XCTAssertTrue(shared.contains("import kotlin.time.Duration.Companion.milliseconds"), shared)
+        XCTAssertFalse(standalone.contains("kotlin.time"), standalone)
         XCTAssertTrue(shared.contains("composeTestRule.scrollContainer(vertical = true).performScrollToNode("))
         XCTAssertTrue(shared.contains("composeTestRule.scrollByViewport(vertical = true, forward = true)"))
         let submit = #"(hasText("Submit") or hasContentDescription("Submit"))"#
-        XCTAssertTrue(shared.contains("composeTestRule.waitUntilDisplayed(\(submit), timeoutMillis = 5000L)"), shared)
+        XCTAssertTrue(
+            shared.contains("composeTestRule.waitUntilDisplayed(\(submit), timeout = 5000.milliseconds)"),
+            shared
+        )
         let loading = #"(hasText("Loading") or hasContentDescription("Loading"))"#
-        XCTAssertTrue(shared.contains("composeTestRule.waitUntilGone(\(loading), timeoutMillis = 5000L)"), shared)
+        XCTAssertTrue(
+            shared.contains("composeTestRule.waitUntilGone(\(loading), timeout = 5000.milliseconds)"),
+            shared
+        )
         // The helpers search one tree; a tagged node is waited for inline across both.
         XCTAssertTrue(shared.contains(#"onAllNodes(hasTestTag("footer"), useUnmergedTree = true)"#), shared)
         XCTAssertFalse(shared.contains("private fun "))

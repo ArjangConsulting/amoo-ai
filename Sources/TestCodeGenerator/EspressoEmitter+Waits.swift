@@ -13,13 +13,13 @@ extension EspressoEmitter {
 
     static func displayedWait(_ target: String, timeout: Int64, shared: Bool) -> String {
         shared
-            ? "waitUntilDisplayed(\(target), \(timeout)L)"
+            ? "waitUntilDisplayed(\(target), \(timeout).milliseconds)"
             : "onView(isRoot()).perform(waitUntilDisplayed(\(target), \(timeout)L))"
     }
 
     static func notDisplayedWait(_ target: String, timeout: Int64, shared: Bool) -> String {
         shared
-            ? "waitUntilNotDisplayed(\(target), \(timeout)L)"
+            ? "waitUntilNotDisplayed(\(target), \(timeout).milliseconds)"
             : "onView(isRoot()).perform(waitUntilNotDisplayed(\(target), \(timeout)L))"
     }
 }

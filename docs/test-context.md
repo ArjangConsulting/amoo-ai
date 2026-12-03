@@ -267,6 +267,9 @@ explicitly opted in. Each emitter has its own marker and artifact:
 | `EspressoEmitter` (Views) | `io.github.maniramezan.testcommons.device.*` | `...testcommons:device:<version>` |
 | `ComposeEspressoEmitter` | `io.github.maniramezan.testcommons.compose.*` | `...testcommons:compose:<version>` |
 
+Generated code needs KotlinTestCommons 0.2.0 or later: its waits take a `Duration`
+(`waitUntilDisplayed(matcher, 5000.milliseconds)`), where 0.1.0 took milliseconds as a `Long`.
+
 ```json
 { "imports": ["io.github.maniramezan.testcommons.device.*"] }
 ```

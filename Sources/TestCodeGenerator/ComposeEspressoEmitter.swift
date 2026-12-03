@@ -158,6 +158,8 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
         ["scrollByViewport", "scrollContainer", "waitUntilDisplayed", "waitUntilGone"]
             .filter { body.contains("\($0)(") }
             .map { "import io.github.maniramezan.testcommons.compose.\($0)" }
+            // KotlinTestCommons takes its wait budgets as a Duration.
+            + (body.contains(".milliseconds)") ? ["import kotlin.time.Duration.Companion.milliseconds"] : [])
     }
 
     private static func isUnscopedScroll(_ operation: StudioToolOperation) -> Bool {
