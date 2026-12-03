@@ -2,6 +2,24 @@
 # Build relocatable companions for release archives; never boot a CI simulator.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
+
+stage_products() {
+  local platform="$1"
+  local target="$root/CompanionApps/iOS/prebuilt/$platform"
+  mkdir -p "$target"
+  rm -rf "$target/Products"
+  rsync -a \
+    --exclude='/*/*.o' \
+    --exclude='/*/*.swiftmodule' \
+    --exclude='/*/*.dSYM' \
+    "$root/.build-companion-release/$platform/Build/Products/" "$target/Products/"
+  if [[ "$platform" == iphonesimulator ]]; then
+    python3 "$root/scripts/sign-simulator-products.py" "$target/Products"
+  fi
+  python3 "$root/scripts/validate-companion-products.py" "$target/Products"
+  git -C "$root" rev-parse HEAD >"$target/source-commit"
+}
+
 if [[ "${1:-all}" != android ]]; then
   "$root/CompanionApps/iOS/generate-protos.sh"
   (cd "$root/CompanionApps/iOS" && xcodegen generate)
@@ -15,19 +33,10 @@ if [[ "${1:-all}" != android ]]; then
     xcodebuild build-for-testing \
       -project "$root/CompanionApps/iOS/AmooCompanion.xcodeproj" \
       -scheme AmooCompanion -destination "$destination" \
+      -configuration Release -enableCodeCoverage NO GCC_GENERATE_DEBUGGING_SYMBOLS=NO \
       -derivedDataPath "$root/.build-companion-release/$platform" \
       CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=NO "ARCHS=$architectures"
-    target="$root/CompanionApps/iOS/prebuilt/$platform"
-    mkdir -p "$target"
-    rm -rf "$target/Products"
-    cp -R "$root/.build-companion-release/$platform/Build/Products" "$target/Products"
-    if [[ "$platform" == iphonesimulator ]]; then
-      python3 "$root/scripts/sign-simulator-products.py" "$target/Products"
-    fi
-    # xctestrun uses __TESTROOT__ for app/test paths. Refuse non-relocatable app paths.
-    python3 "$root/scripts/validate-companion-products.py" "$target/Products"
-    # The commit these products came from, which `env up` reports as the companion's source_commit.
-    git -C "$root" rev-parse HEAD >"$target/source-commit"
+    stage_products "$platform"
   done
   # The macOS companion, for `--platform macos`. Unlike the iOS products it stays ad hoc signed:
   # a Mac runner must carry a signature to launch, and the signature is what grants its App Sandbox
@@ -35,14 +44,10 @@ if [[ "${1:-all}" != android ]]; then
   xcodebuild build-for-testing \
     -project "$root/CompanionApps/iOS/AmooCompanion.xcodeproj" \
     -scheme AmooCompanionMac -destination 'generic/platform=macOS' \
+    -configuration Release -enableCodeCoverage NO GCC_GENERATE_DEBUGGING_SYMBOLS=NO \
     -derivedDataPath "$root/.build-companion-release/macosx" \
     ONLY_ACTIVE_ARCH=NO "ARCHS=arm64 x86_64"
-  target="$root/CompanionApps/iOS/prebuilt/macosx"
-  mkdir -p "$target"
-  rm -rf "$target/Products"
-  cp -R "$root/.build-companion-release/macosx/Build/Products" "$target/Products"
-  python3 "$root/scripts/validate-companion-products.py" "$target/Products"
-  git -C "$root" rev-parse HEAD >"$target/source-commit"
+  stage_products macosx
 fi
 android="$root/CompanionApps/Android"
 jdk="$("$root/scripts/android-jdk.sh")"

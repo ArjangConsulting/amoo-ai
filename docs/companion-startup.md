@@ -74,9 +74,9 @@ with Developer Mode enabled, and the existing USB tunnel tooling are still requi
 
 ## Release packaging
 
-`scripts/package-companions.sh` builds simulator products for arm64 and x86_64, device products for
-arm64, and Android APKs. Simulator products receive ad hoc signatures. The products' `.xctestrun`
-paths are validated after relocation.
+`scripts/package-companions.sh` builds Release products for iOS Simulator and macOS on arm64 and
+x86_64, and for physical iOS devices on arm64. Simulator products receive ad hoc signatures.
+Packaging drops Xcode intermediates and validates the `.xctestrun` paths after relocation.
 
 Android packaging builds the Release app and instrumentation APKs with R8 and signs both with the
 same Android test key. The packaged APKs use the existing `app-debug*.apk` filenames expected by
@@ -85,5 +85,5 @@ code. Its shrinker rules preserve the runner entry point that the CLI invokes by
 app APK preserves the shared Kotlin standard library's binary interface for the instrumentation
 runner.
 
-Release CI transfers a tar archive to preserve executable
-permissions and symbolic links, and includes the products in the macOS/Linux distributions.
+Release CI transfers a tar archive to preserve executable permissions and symbolic links, and
+includes the products in the macOS/Linux distributions.

@@ -25,6 +25,9 @@ def validate(value):
         for key, item in value.items():
             if key in ('TestBundlePath', 'UITargetAppPath'):
                 resolve(item, host)
+            elif key == 'DependentProductPaths':
+                for dependency in item:
+                    resolve(dependency, host)
             validate(item)
     elif isinstance(value, list):
         for item in value:
