@@ -46,6 +46,27 @@ extension CommandContractE2ETests {
         XCTAssertTrue(tailVisible, "Scrolling must reveal the fixture's final details row")
     }
 
+    /// iOS labels the navigation back button with the previous screen's title, not "Back", so the
+    /// companion finds it by UIKit's `BackButton` identifier.
+    func testPressBackLeavesDetails() async throws {
+        let server = try makeServer()
+        let detailsReady = await openFixtureScreen(
+            on: server,
+            launcherID: "fixture-open-details",
+            launcherLabel: "Open Details",
+            readyID: "fixture-detail-row-0"
+        )
+        XCTAssertFalse(detailsReady.isError, detailsReady.content)
+
+        let back = await server.execute(toolName: "press_back", arguments: [:])
+        XCTAssertFalse(back.isError, back.content)
+        let home = await server.execute(
+            toolName: "assert_visible",
+            arguments: ["id": "fixture-open-details", "timeout_ms": "10000"]
+        )
+        XCTAssertFalse(home.isError, home.content)
+    }
+
     func testHierarchyReflectsCurrentlyRenderedDetailsRows() async throws {
         guard Self.platform == .ios else {
             throw XCTSkip("Rendered hierarchy assertion is currently iOS-specific")

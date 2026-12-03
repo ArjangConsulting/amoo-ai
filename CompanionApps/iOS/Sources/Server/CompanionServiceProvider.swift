@@ -396,7 +396,7 @@ actor CompanionServiceProvider: Amoo_CompanionService.SimpleServiceProtocol {
         request _: Amoo_Empty,
         context _: ServerContext
     ) async throws -> Amoo_ActionResponse {
-        let tapped = await touch.tapElement(id: nil, label: "Back")
+        let tapped = await touch.tapBackButton()
         return tapped ? successResponse() : failResponse("Back button not found")
     }
 

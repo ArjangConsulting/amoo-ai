@@ -1061,9 +1061,28 @@ final class XCUITestBridge: @unchecked Sendable {
 
     // MARK: - Navigation
 
-    func pressBack() {
+    /// Taps the target app's back button, reporting whether there was one.
+    ///
+    /// UIKit identifies the navigation bar's back button as `BackButton` and labels it with the
+    /// previous screen's title ("Fixture"), so a search for the label "Back" misses it. A button
+    /// labelled "Back" stays the fallback for a back control an app draws itself. The lookup uses the
+    /// gesture target, as every gesture does: a lookup with no app named resolves to the frontmost app,
+    /// which skips this runner's own host app.
+    func tapBackButton() async -> Bool {
         defer { invalidateSnapshotCache() }
-        gestureTarget().navigationBars.buttons.element(boundBy: 0).tap()
+        let target = gestureTarget()
+        let candidates = [
+            target.navigationBars.buttons.matching(identifier: "BackButton").firstMatch,
+            target.buttons.matching(identifier: "BackButton").firstMatch,
+            target.buttons.matching(NSPredicate(format: "label == %@", "Back")).firstMatch
+        ]
+        for button in candidates where button.exists {
+            let frame = button.frame.standardized
+            guard !frame.isNull, !frame.isEmpty else { continue }
+            await tapWithoutCacheInvalidation(x: frame.midX, y: frame.midY)
+            return true
+        }
+        return false
     }
 
     // MARK: - Accessibility Queries

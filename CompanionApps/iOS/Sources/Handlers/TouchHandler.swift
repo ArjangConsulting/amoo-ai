@@ -42,6 +42,11 @@ final class TouchHandler: @unchecked Sendable {
         )
     }
 
+    /// Taps the target app's back button; see `XCUITestBridge.tapBackButton()`.
+    func tapBackButton() async -> Bool {
+        await bridge.tapBackButton()
+    }
+
     /// XCUITest's hit test for one element; `frame` arrives in display space like every point.
     func hitTest(
         id: String,
