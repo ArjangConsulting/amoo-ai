@@ -4,6 +4,7 @@ import AndroidDriver
 import CommandContract
 import CompanionProtocol
 import IOSDriver
+import TestCommons
 import XCTest
 #if canImport(Darwin)
 import Darwin.C
@@ -188,7 +189,14 @@ extension CommandContractE2ETests {
                 "elements: \(clearedElements)"
             )
         case .android:
-            let clearedHierarchy = await server.execute(toolName: "get_view_hierarchy", arguments: [:])
+            // A read while Compose redraws the cleared field can see only the root, which the tool
+            // reports as an empty observation; the next read sees the screen.
+            let clearedHierarchy = try await waitUntil(
+                timeout: .seconds(5),
+                pollInterval: .milliseconds(250),
+                operation: { await server.execute(toolName: "get_view_hierarchy", arguments: [:]) },
+                matching: { !$0.isError }
+            )
             XCTAssertFalse(clearedHierarchy.isError, clearedHierarchy.content)
             XCTAssertFalse(clearedHierarchy.content.contains("contract text"), clearedHierarchy.content)
         }
