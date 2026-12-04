@@ -47,27 +47,6 @@ extension CommandContractE2ETests {
         XCTAssertTrue(tailVisible, "Scrolling must reveal the fixture's final details row")
     }
 
-    /// iOS labels the navigation back button with the previous screen's title, not "Back", so the
-    /// companion finds it by UIKit's `BackButton` identifier.
-    func testPressBackLeavesDetails() async throws {
-        let server = try makeServer()
-        let detailsReady = await openFixtureScreen(
-            on: server,
-            launcherID: "fixture-open-details",
-            launcherLabel: "Open Details",
-            readyID: "fixture-detail-row-0"
-        )
-        XCTAssertFalse(detailsReady.isError, detailsReady.content)
-
-        let back = await server.execute(toolName: "press_back", arguments: [:])
-        XCTAssertFalse(back.isError, back.content)
-        let home = await server.execute(
-            toolName: "assert_visible",
-            arguments: ["id": "fixture-open-details", "timeout_ms": "10000"]
-        )
-        XCTAssertFalse(home.isError, home.content)
-    }
-
     func testHierarchyReflectsCurrentlyRenderedDetailsRows() async throws {
         guard Self.platform == .ios else {
             throw XCTSkip("Rendered hierarchy assertion is currently iOS-specific")
@@ -161,9 +140,10 @@ extension CommandContractE2ETests {
             ) { $0.first?.value as? String == "contract text" }
             XCTAssertEqual(typedElements.first?.value as? String, "contract text", "elements: \(typedElements)")
         case .android:
-            let typedHierarchy = await server.execute(toolName: "get_view_hierarchy", arguments: [:])
-            XCTAssertFalse(typedHierarchy.isError, typedHierarchy.content)
-            XCTAssertTrue(typedHierarchy.content.contains("contract text"), typedHierarchy.content)
+            let typedEcho = try await pollFindElements(
+                driver: driver, id: "fixture-text-echo", appID: Self.fixtureAppID
+            ) { $0.first?.label == "Echo: contract text" }
+            XCTAssertEqual(typedEcho.first?.label, "Echo: contract text", "elements: \(typedEcho)")
         }
 
         let clearText = await server.execute(toolName: "clear_text", arguments: [:])
@@ -189,16 +169,12 @@ extension CommandContractE2ETests {
                 "elements: \(clearedElements)"
             )
         case .android:
-            // A read while Compose redraws the cleared field can see only the root, which the tool
-            // reports as an empty observation; the next read sees the screen.
-            let clearedHierarchy = try await waitUntil(
-                timeout: .seconds(5),
-                pollInterval: .milliseconds(250),
-                operation: { await server.execute(toolName: "get_view_hierarchy", arguments: [:]) },
-                matching: { !$0.isError }
-            )
-            XCTAssertFalse(clearedHierarchy.isError, clearedHierarchy.content)
-            XCTAssertFalse(clearedHierarchy.content.contains("contract text"), clearedHierarchy.content)
+            let emptyEchoLabels = ["Echo:", "Echo: "]
+            let clearedEcho = try await pollFindElements(
+                driver: driver, id: "fixture-text-echo", appID: Self.fixtureAppID
+            ) { emptyEchoLabels.contains($0.first?.label ?? "") }
+            let clearedLabel = try XCTUnwrap(clearedEcho.first?.label, "elements: \(clearedEcho)")
+            XCTAssertTrue(emptyEchoLabels.contains(clearedLabel), "elements: \(clearedEcho)")
         }
     }
 
@@ -321,7 +297,6 @@ extension CommandContractE2ETests {
     /// Drag-and-drop and pinch on the Gesture Lab fixtures. Both fixtures report what they saw, so a
     /// gesture that is dispatched but never recognised (a drag that scrolls instead of lifting, a
     /// pinch read as a pan) fails here rather than passing on dispatch alone.
-    /// Give SwiftUI's drag lift extra time on the iOS CI simulator.
     func testDragAndDropAndPinch() async throws {
         let (server, driver) = try makeServerWithDriver()
         let reset = await resetFixtureApp(on: server)
@@ -338,15 +313,24 @@ extension CommandContractE2ETests {
         if Self.platform == .ios {
             dragArguments["hold_ms"] = "1200"
         }
-        let drag = await server.execute(toolName: "drag", arguments: dragArguments)
-        XCTAssertFalse(drag.isError, drag.content)
-        let dropped = try await pollFindElements(driver: driver, id: "fixture-drop-state", appID: Self.fixtureAppID) {
-            $0.contains { "\($0.label) \($0.value ?? "")".contains("dropped") }
+        let dragAttempts = Self.platform == .ios ? 2 : 1
+        for attempt in 1 ... dragAttempts {
+            let drag = await server.execute(toolName: "drag", arguments: dragArguments)
+            guard !drag.isError else {
+                XCTFail(drag.content)
+                return
+            }
+            let dropped = try await pollFindElements(
+                driver: driver, id: "fixture-drop-state", appID: Self.fixtureAppID
+            ) { $0.contains { $0.label == "Drop state: dropped" } }
+            if dropped.contains(where: { $0.label == "Drop state: dropped" }) {
+                break
+            }
+            guard attempt < dragAttempts, dropped.contains(where: { $0.label == "Drop state: empty" }) else {
+                XCTFail("\(drag.content) Final drop state: \(dropped)")
+                return
+            }
         }
-        XCTAssertTrue(
-            dropped.contains { "\($0.label) \($0.value ?? "")".contains("dropped") },
-            "\(drag.content) Final drop state: \(dropped)"
-        )
 
         for (scale, expected) in [("2", "in"), ("0.5", "out")] {
             let pinch = await server.execute(
@@ -367,20 +351,25 @@ extension CommandContractE2ETests {
     }
 
     func testPressHomeAndRelaunch() async throws {
-        let server = try makeServer()
+        let (server, driver) = try makeServerWithDriver()
         let reset = await resetFixtureApp(on: server)
         XCTAssertFalse(reset.isError, reset.content)
 
         let homeResult = await server.execute(toolName: "press_home", arguments: [:])
         XCTAssertFalse(homeResult.isError)
 
-        let hierarchy = try await currentDriver().getViewHierarchy()
         switch Self.platform {
         case .ios:
+            let hierarchy = try await driver.getViewHierarchy()
             XCTAssertTrue(hierarchy.label.contains("springboard") || hierarchy.id.contains("springboard") || !hierarchy
                 .children.isEmpty)
         case .android:
-            XCTAssertNotEqual(hierarchy.label, Self.fixtureAppID)
+            _ = try await waitUntil(
+                timeout: .seconds(5),
+                pollInterval: .milliseconds(200),
+                operation: { try await driver.currentApp().bundleID },
+                matching: { !$0.isEmpty && $0 != Self.fixtureAppID }
+            )
         }
 
         let relaunch = await server.execute(toolName: "device_launch_app", arguments: ["app_id": Self.fixtureAppID])

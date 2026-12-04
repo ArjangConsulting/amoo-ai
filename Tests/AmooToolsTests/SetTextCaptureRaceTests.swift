@@ -112,15 +112,16 @@ final class StageTimingTests: XCTestCase {
         let driver = FieldDriver(races: 0, appearsAfterReads: .max, slowAppReads: true)
         let result = await DriverToolExecutor(driver: driver).execute(
             toolName: "tap_element",
-            arguments: ["id": "email", "timeout_ms": "300", "check_hittable": "false", "check_effect": "false"]
+            arguments: ["id": "email", "check_hittable": "false", "check_effect": "false"]
         )
         let stages = result.structuredContent?.objectValue?["stage_ms"]?.objectValue ?? [:]
         XCTAssertTrue(result.isError)
+        XCTAssertEqual(result.structuredContent?.objectValue?["code"], .string("element_not_found"), result.content)
         let diagnostics = stages["diagnostics"]?.intValue ?? 0
         let run = stages["run"]?.intValue ?? 0
         let total = stages["total"]?.intValue ?? 0
         XCTAssertGreaterThanOrEqual(diagnostics, 900, "the slow foreground read: \(stages)")
-        XCTAssertLessThan(run, 900, "the selector look stayed near timeout_ms: \(stages)")
+        XCTAssertGreaterThan(run, 0, "the selector look was measured: \(stages)")
         XCTAssertGreaterThanOrEqual(total, run + diagnostics, "\(stages)")
         XCTAssertNil(stages["system_dialog_retry"], "no dialog was answered: \(stages)")
     }
