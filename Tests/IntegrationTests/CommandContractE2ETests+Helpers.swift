@@ -255,16 +255,28 @@ extension CommandContractE2ETests {
         return readyAfterLabel
     }
 
-    /// A fresh iOS installation can require system confirmation before delivering a custom URL.
-    /// App-scoped queries cannot see that modal, and relaunching the fixture does not dismiss it.
-    /// Answers iOS's first-time "Open in …?" prompt for `url`, reporting whether there was one.
-    @discardableResult
-    func acceptDeepLinkConfirmationIfPresent(
+    /// Waits for the fixture to display the URL after clearing any iOS confirmation.
+    func waitForOpenedDeepLink(
         on server: ToolCatalog,
         driver: any PlatformDriver,
         url: String
-    ) async throws -> Bool {
-        guard Self.platform == .ios else { return false }
+    ) async throws -> ToolResult {
+        do {
+            try await acceptDeepLinkConfirmationIfPresent(on: server, driver: driver, url: url)
+        } catch let timeout as ObservationTimeout<Bool?> {
+            return .error("iOS showed neither the confirmation nor the opened deep link: \(timeout)")
+        }
+        return await waitForElement(on: server, containsText: url)
+    }
+
+    /// A fresh iOS installation can require system confirmation before delivering a custom URL.
+    /// App-scoped queries cannot see that modal, and relaunching the fixture does not dismiss it.
+    private func acceptDeepLinkConfirmationIfPresent(
+        on server: ToolCatalog,
+        driver: any PlatformDriver,
+        url: String
+    ) async throws {
+        guard Self.platform == .ios else { return }
         let systemAppID = try XCTUnwrap(driver.systemUIAppID, "iOS deep-link confirmation needs system scope")
         let fixtureAppID = Self.fixtureAppID
         let needsConfirmation = try await waitUntil(
@@ -301,7 +313,6 @@ extension CommandContractE2ETests {
                 accepted.structuredContent?.objectValue?["expected_effect_met"], .bool(true), accepted.content
             )
         }
-        return needsConfirmation == true
     }
 
     func compactArguments(id: String?, label: String?, containsText: String?) -> [String: String] {
