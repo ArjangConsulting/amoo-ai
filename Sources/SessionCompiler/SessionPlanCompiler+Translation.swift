@@ -62,6 +62,23 @@ extension SessionPlanCompiler {
         return TranslatedAction(studioTool: .pinch, studioArguments: mapped, approximate: false)
     }
 
+    /// A step typed from a `credential` reference carries no value: amoo resolved it at run time and
+    /// never recorded it. Its value argument becomes the redaction placeholder, so the plan's
+    /// `redacted` warning stops generation at this step instead of emitting a call with no input.
+    static func standingInForCredential(_ translated: TranslatedAction) -> TranslatedAction {
+        guard let reference = translated.studioArguments["credential"] else { return translated }
+        let valueKey = translated.studioTool == .typeText ? "text" : "value"
+        var arguments = translated.studioArguments
+        if arguments[valueKey] == nil || arguments[valueKey]?.isEmpty == true {
+            arguments[valueKey] = "<redacted, credential \(reference)>"
+        }
+        return TranslatedAction(
+            studioTool: translated.studioTool,
+            studioArguments: arguments,
+            approximate: translated.approximate
+        )
+    }
+
     static func translateFillField(_ arguments: [String: String]) -> TranslatedAction {
         var mapped = arguments
         let usesDescription = mapped["id"] == nil && mapped["label"] == nil && mapped["contains_text"] == nil

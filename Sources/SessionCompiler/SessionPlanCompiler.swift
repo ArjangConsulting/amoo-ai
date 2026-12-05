@@ -134,11 +134,11 @@ public enum SessionPlanCompiler {
     /// replayable `testFlow`).
     private static func translate(toolName: String, arguments: [String: String]) -> TranslatedAction? {
         if let tool = StudioTool(rawValue: toolName), directTranslations.contains(tool) {
-            return TranslatedAction(studioTool: tool, studioArguments: arguments, approximate: false)
+            return standingInForCredential(.init(studioTool: tool, studioArguments: arguments, approximate: false))
         }
         switch toolName {
         case "fill_field":
-            return translateFillField(arguments)
+            return standingInForCredential(translateFillField(arguments))
         case "drag":
             return translateDrag(arguments)
         case "pinch":

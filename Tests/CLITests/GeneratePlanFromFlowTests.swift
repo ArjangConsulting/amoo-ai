@@ -90,6 +90,32 @@ final class GeneratePlanFromFlowTests: XCTestCase {
         XCTAssertTrue(unresolved.first?.reason.contains("${AMOO_TEST_PASSWORD}") == true, "\(unresolved)")
     }
 
+    /// A `credential` fill carries no value, so the plan stands the redaction placeholder in for it
+    /// and warns `redacted`; generation then stops at that step instead of failing on a missing
+    /// argument.
+    func testCredentialFillIsARedactedStepThatStopsGeneration() throws {
+        let test = try plan(from: """
+        {
+          "platform": "ios",
+          "steps": [
+            { "tool": "device_launch_app", "arguments": { "app_id": "com.example.app" } },
+            { "tool": "fill_field", "arguments": { "id": "login.password", "credential": "mock-user#password" } }
+          ]
+        }
+        """)
+        let operation = try XCTUnwrap(test.compiledPlan?.toolOperations?.last)
+        XCTAssertEqual(operation.tool, "set_text")
+        XCTAssertEqual(operation.arguments["value"], "<redacted, credential mock-user#password>")
+        let redacted = test.compiledPlan?.warnings?.filter { $0.kind == .redacted } ?? []
+        XCTAssertEqual(redacted.map(\.toolName), ["fill_field"], "\(redacted)")
+        let pipeline = StudioTestGenerationPipeline(emitters: StudioCodeEmitters())
+        XCTAssertThrowsError(try pipeline.checkCompleteness(test, allowIncomplete: true)) { error in
+            guard case StudioGenerationError.redacted = error else {
+                return XCTFail("expected a redacted refusal, got \(error)")
+            }
+        }
+    }
+
     /// A flow variable the flow does not define would be typed as the literal `${name}`, so
     /// generation refuses it; text that only looks like one, such as `${}` or `${a b}`, is input.
     func testOnlyIdentifierReferencesCountAsUnresolvedVariables() {
