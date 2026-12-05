@@ -150,10 +150,14 @@ extension XCUITestEmitter {
 
             """
         }
+        // The base class may declare the hook nonisolated, and `XCUIApplication` is main-actor
+        // isolated. XCTest builds the app on the main thread, so the configuration runs there.
         return """
             override func makeApplication() -> XCUIApplication {
                 let app = \(expression)
-        \(configuration.joined(separator: "\n"))
+                MainActor.assumeIsolated {
+        \(configuration.map { "    \($0)" }.joined(separator: "\n"))
+                }
                 return app
             }
 

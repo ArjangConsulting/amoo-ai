@@ -46,6 +46,12 @@ StudioProtocol carries the plan and optional app-owned test context: base class,
 launch behavior, imports, helper bindings, and identifier expressions. Supply that context when
 your test target needs its own conventions. Generation does not infer arbitrary app helpers.
 
+Generated XCUITest classes are `@MainActor` and target Swift 6.4 (Xcode 27) or later. When the
+context names a `factoryOverride`, the generated `makeApplication()` override configures the app's
+launch arguments and environment inside `MainActor.assumeIsolated { }`, because a base class without
+`@MainActor` declares that hook nonisolated. Your base class must therefore call
+`makeApplication()` on the main thread, for example from `setUpWithError()`, which XCTest runs there.
+
 TestCodeGenerator emits XCUITest, Espresso, or Compose Espresso source. AmooTools does not depend
 on TestCodeGenerator; the CLI composes the offline generation workflow. Review plan warnings and
 resolve unsupported steps before treating the result as a regression test. The generated file

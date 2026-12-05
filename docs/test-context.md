@@ -166,6 +166,31 @@ compiles without isolation warnings under Swift 6, and a custom base class's own
 language mode and whether the discovered base class is isolated, so a reviewer can see which case
 applies.
 
+### A base class with synchronous hooks
+
+Build generated tests with Swift 6.4 (Xcode 27) or later. Its XCTest SDK lets a `@MainActor` subclass
+override `setUpWithError()` / `tearDownWithError()` and set `continueAfterFailure` or add attachments
+there without isolation diagnostics.
+
+A base class without `@MainActor` declares its own hooks, such as `makeApplication()`, nonisolated,
+and the generated override inherits that. The override sets the flow's launch arguments and
+environment on an `XCUIApplication`, which is main-actor isolated, so it does that inside
+`MainActor.assumeIsolated { }`:
+
+```swift
+override func makeApplication() -> XCUIApplication {
+    let app = super.makeApplication()
+    MainActor.assumeIsolated {
+        app.launchEnvironment["UI_TEST_PROFILE"] = "clean-home"
+    }
+    return app
+}
+```
+
+**Requirement:** the base class must call `makeApplication()` on the main thread. XCTest runs
+`setUpWithError()` there, so calling it from that hook is enough. Calling it from a background task, or
+from a nonisolated `setUp() async`, stops the test at `assumeIsolated`.
+
 ## Complete XCUITest example
 
 The minimal context every host app needs — a support module, a base class, an app factory, and

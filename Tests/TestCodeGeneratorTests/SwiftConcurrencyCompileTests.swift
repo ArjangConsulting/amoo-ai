@@ -196,6 +196,55 @@ final class SwiftConcurrencyCompileTests: XCTestCase {
         XCTAssertFalse(source.contains("attachDiagnostics"), source)
     }
 
+    /// A base class with no isolation, the common shape of a harness with a synchronous lifecycle,
+    /// declares `makeApplication()` nonisolated. The generated override configures the app, which is
+    /// main-actor isolated, so the configuration must not leave a single isolation warning behind:
+    /// XCTest's UI isolation diagnostics stay warnings even under `-warnings-as-errors`.
+    func testTheFactoryOverrideConfiguresTheAppWithoutWarningsOnANonisolatedBase() throws {
+        let context = StudioTestContext(
+            baseClass: "PlainUITestCase",
+            harnessLaunchesApp: true,
+            harnessOwnsApp: true,
+            factoryOverride: "super.makeApplication()",
+            synchronousLifecycle: true
+        )
+        let test = StudioAuthoredTest(
+            formatVersion: 1, name: "Concurrency Flow", description: "", platform: .ios,
+            steps: [.init(id: "step-1", instruction: "Tap", expected: "Tapped")],
+            requirements: StudioTestRequirements(
+                launchArguments: ["-UITest"],
+                launchEnvironment: ["UI_TEST_PROFILE": "clean-home"]
+            ),
+            testContext: context,
+            compiledPlan: .init(compiler: "ai", compilerVersion: "1", toolOperations: Self.operations)
+        )
+        let source = try XCUITestEmitter().generate(test).source
+        XCTAssertTrue(source.contains("MainActor.assumeIsolated {"), source)
+        let result = try CompileVerification.swiftTypecheck(source + Self.plainOwningBase, swiftVersion: 6)
+        XCTAssertEqual(result.exitCode, 0, result.output)
+        let warnings = result.output.split(separator: "\n").filter { $0.contains(": warning:") }
+        XCTAssertTrue(warnings.isEmpty, warnings.joined(separator: "\n"))
+    }
+
+    /// A harness base class with no isolation: a synchronous lifecycle that owns `app`.
+    private static let plainOwningBase = """
+
+    class PlainUITestCase: XCTestCase {
+        var app: XCUIApplication!
+
+        func makeApplication() -> XCUIApplication {
+            MainActor.assumeIsolated { XCUIApplication() }
+        }
+
+        override func setUpWithError() throws {
+            try super.setUpWithError()
+            let application = makeApplication()
+            app = application
+            MainActor.assumeIsolated { application.launch() }
+        }
+    }
+    """
+
     /// A main-actor base class whose lifecycle methods are `nonisolated`, so it can run its own
     /// setup synchronously, the shape of a harness whose async UI-test teardown traps.
     private static let nonisolatedLifecycleOwningBase = """
