@@ -107,7 +107,8 @@ extension XCUITestEmitter {
                 [XCUIElement.ElementType.sheet.rawValue, XCUIElement.ElementType.alert.rawValue]
             )
             let promptQuery = NSCompoundPredicate(andPredicateWithSubpredicates: [kinds, titled])
-            for host in [app, service] {
+            let hosts: [XCUIApplication] = [app, service]
+            for host in hosts {
                 guard host.state != .notRunning, host.state != .unknown else { continue }
                 let prompt = host.descendants(matching: .any).matching(promptQuery).firstMatch
                 guard prompt.exists else { continue }

@@ -55,6 +55,32 @@ final class SystemPromptCodegenTests: XCTestCase {
         try CompileVerification.verifySwiftCompiles(source, swiftVersion: 6, extraArguments: ["-warnings-as-errors"])
     }
 
+    /// A harness that owns `app` usually declares it `XCUIApplication!`. The answer helper's list of
+    /// hosts is typed, so that `app` is unwrapped instead of making the list optional.
+    func testTheAnswerCompilesAgainstAHarnessThatOwnsAnImplicitlyUnwrappedApp() throws {
+        let context = StudioTestContext(
+            baseClass: "OwningUITestCase",
+            harnessLaunchesApp: true,
+            harnessOwnsApp: true
+        )
+        let source = try XCUITestEmitter().generate(makeTest(answering: true, context: context)).source
+        XCTAssertTrue(source.contains("let hosts: [XCUIApplication] = [app, service]"), source)
+        let base = """
+
+        @MainActor
+        class OwningUITestCase: XCTestCase {
+            var app: XCUIApplication!
+
+            override func setUp() async throws {
+                try await super.setUp()
+                app = XCUIApplication()
+                app.launch()
+            }
+        }
+        """
+        try CompileVerification.verifySwiftCompiles(source + base, swiftVersion: 6)
+    }
+
     func testATestWhoseFlowDidNotAskIsUnchanged() throws {
         let plain = try XCUITestEmitter().generate(makeTest(answering: false)).source
         XCTAssertFalse(plain.contains("answerSystemPasswordPrompt"), plain)
