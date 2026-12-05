@@ -411,6 +411,9 @@ public struct EspressoEmitter: StudioCodeEmitting {
             let call = try TestCodeGeneratorRelaunch.call(for: operation, context: context)
             return "        \(call)"
 
+        case .terminateApplication:
+            throw TestCodeGeneratorRelaunch.terminateUnsupported
+
         case .pressBack:
             return "\(indent)pressBack()"
         }

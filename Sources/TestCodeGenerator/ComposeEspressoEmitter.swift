@@ -373,6 +373,8 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
         case .relaunchApplication:
             let call = try TestCodeGeneratorRelaunch.call(for: operation, context: context)
             return "        \(call)"
+        case .terminateApplication:
+            throw TestCodeGeneratorRelaunch.terminateUnsupported
         case .pressBack:
             // The one Espresso call here, and the only one another app's "isn't responding" dialog stops.
             return answersSystemDialogs ? "\(indent)answeringSystemDialog { pressBack() }" : "\(indent)pressBack()"

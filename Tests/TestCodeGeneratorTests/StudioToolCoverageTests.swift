@@ -28,7 +28,7 @@ final class StudioToolCoverageTests: XCTestCase {
             ["id": "greeting", "value": "hi"]
         case .assertSelected, .assertChecked:
             ["id": "day", "expected": "true"]
-        case .takeScreenshot, .pressBack, .relaunchApplication:
+        case .takeScreenshot, .pressBack, .relaunchApplication, .terminateApplication:
             [:]
         }
     }
@@ -59,6 +59,12 @@ final class StudioToolCoverageTests: XCTestCase {
                     "XCUITestEmitter cannot emit \(tool.rawValue)"
                 )
             }
+            // An instrumentation test runs inside the app's process and cannot stop it.
+            if tool == .terminateApplication {
+                XCTAssertThrowsError(try EspressoEmitter().generate(makeTest(tool, platform: .android)))
+                XCTAssertThrowsError(try ComposeEspressoEmitter().generate(makeTest(tool, platform: .android)))
+                continue
+            }
             XCTAssertNoThrow(
                 try EspressoEmitter().generate(makeTest(tool, platform: .android)),
                 "EspressoEmitter cannot emit \(tool.rawValue)"
@@ -68,6 +74,12 @@ final class StudioToolCoverageTests: XCTestCase {
                 "ComposeEspressoEmitter cannot emit \(tool.rawValue)"
             )
         }
+    }
+
+    /// A terminate kept in place by the compiler is the ordinary XCUITest call.
+    func testATerminateIsTheOrdinaryXCUITestCall() throws {
+        let source = try XCUITestEmitter().generate(makeTest(.terminateApplication, platform: .ios)).source
+        XCTAssertTrue(source.contains("        app.terminate()"), source)
     }
 
     func testAndroidEmittersPreserveSelectedAssertions() throws {

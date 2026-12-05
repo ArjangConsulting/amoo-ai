@@ -29,7 +29,7 @@ extension SessionPlanCompiler {
     /// Collapsing them into one tool would silently reverse every recorded scroll.
     static let directTranslations: Set<StudioTool> = [
         .tapElement, .setText, .typeText, .swipeInDirection, .scroll, .scrollToElement, .takeScreenshot, .pressBack,
-        .relaunchApplication
+        .relaunchApplication, .terminateApplication
     ]
 
     /// A drag compiles only when both ends were recorded as elements. Coordinates alone cannot be
@@ -257,6 +257,8 @@ extension SessionPlanCompiler {
             return ("Take a screenshot.", "Screenshot is captured.")
         case .relaunchApplication:
             return ("Relaunch the application preserving stored state.", "Stored state survives relaunch.")
+        case .terminateApplication:
+            return ("Terminate the application.", "The application is not running.")
         case .pressBack:
             return ("Press back.", "Previous screen is shown.")
         case .scrollToElement:

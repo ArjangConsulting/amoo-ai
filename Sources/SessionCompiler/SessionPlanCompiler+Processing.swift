@@ -59,7 +59,10 @@ extension SessionPlanCompiler {
             )
             if let launchOffset = launchFollowingTerminate(at: offset, in: actions), launchOffset > offset + 1,
                safeRelaunch(action, actions[launchOffset], appID: appID, session: session) != nil {
-                processed.append(foldedTerminate(index: offset, launchIndex: launchOffset))
+                processed.append(
+                    splitTerminate(index: offset, launchIndex: launchOffset, action: action, platform: platform)
+                )
+                recentElements = []
                 continue
             }
             if let relaunch = relaunchAction(
@@ -155,17 +158,40 @@ extension SessionPlanCompiler {
     }
 
     /// A terminate whose relaunch is compiled at its launch, after the extension steps between them.
-    /// The relaunch terminates the app first, so each app step sees the same state; only the
-    /// extension steps run while the old process is still up.
-    static func foldedTerminate(index: Int, launchIndex: Int) -> ProcessedAction {
-        ProcessedAction(
+    ///
+    /// On iOS and macOS it stays where it ran, as `terminate_application`, so those steps run while
+    /// the app is down, in the flow's order: a mock-server mark then counts only the new process's
+    /// requests. An Android instrumentation test runs inside the app's process and cannot stop it, so
+    /// there the terminate is folded into the relaunch, and the steps run before it.
+    static func splitTerminate(
+        index: Int,
+        launchIndex: Int,
+        action: SessionAction,
+        platform: Platform
+    ) -> ProcessedAction {
+        guard platform == .android else {
+            return process(
+                index: index,
+                action: SessionAction(
+                    timestamp: action.timestamp,
+                    toolName: StudioTool.terminateApplication.rawValue,
+                    arguments: [:],
+                    result: action.result,
+                    isError: false
+                ),
+                next: nil,
+                retry: .single(0)
+            )
+        }
+        return ProcessedAction(
             operation: nil,
             step: nil,
             warnings: [SessionPlanWarning(
                 kind: .notApplicable,
                 actionIndex: index,
                 toolName: "device_terminate_app",
-                reason: "part of the relaunch compiled at action \(launchIndex), after the extension steps between them"
+                reason: "part of the relaunch compiled at action \(launchIndex), after the extension steps"
+                    + " between them; an Android instrumentation test cannot stop the app's process"
             )]
         )
     }

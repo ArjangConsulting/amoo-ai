@@ -393,6 +393,10 @@ public struct XCUITestEmitter: StudioCodeEmitting {
             let call = try TestCodeGeneratorRelaunch.call(for: operation, context: context)
             lookups.removeAll()
             return "\(indent)\(call)"
+
+        case .terminateApplication:
+            lookups.removeAll()
+            return "\(indent)app.terminate()"
         }
     }
 

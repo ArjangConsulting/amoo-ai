@@ -16,16 +16,19 @@ final class SessionRelaunchCompilerTests: XCTestCase {
     }
 
     /// An extension step between the terminate and the launch (a mock-server mark) keeps them one
-    /// relaunch on every platform. The relaunch lands at the launch, so the mark still runs first.
+    /// relaunch. On iOS and macOS the terminate stays where it ran, so the mark runs while the app is
+    /// down; an Android instrumentation test cannot stop its own process, so there it folds into the
+    /// relaunch at the launch.
     func testATerminateAndLaunchPairAcrossExtensionSteps() throws {
-        for platform in ["ios", "android"] {
+        let expected = [
+            "ios": ["terminate_application", "moq.mark", "auth.note", "relaunch_application", "assert_visible"],
+            "macos": ["terminate_application", "moq.mark", "auth.note", "relaunch_application", "assert_visible"],
+            "android": ["moq.mark", "auth.note", "relaunch_application", "assert_visible"]
+        ]
+        for (platform, tools) in expected {
             let result = try compile(appID: "com.example.app", platform: platform, between: ["moq.mark", "auth.note"])
             let plan = try XCTUnwrap(result.studioTest.compiledPlan)
-            XCTAssertEqual(
-                plan.toolOperations?.map(\.tool),
-                ["moq.mark", "auth.note", "relaunch_application", "assert_visible"],
-                platform
-            )
+            XCTAssertEqual(plan.toolOperations?.map(\.tool), tools, platform)
             XCTAssertTrue(plan.excludedWarnings.isEmpty, "\(platform): \(plan.excludedWarnings)")
         }
     }
