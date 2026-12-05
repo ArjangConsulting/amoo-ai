@@ -244,6 +244,16 @@ private func declaringFlowOptions(
     return test.declaringExtensions(flow?.extensions ?? [], vars: flow?.vars ?? [:]).answeringSystemDialogs(answers)
 }
 
+/// The test a flow names by its file: `sign-out.amoo.json` is `sign-out`, which generates
+/// `SignOutTest`. `--test-name` overrides it.
+func testName(forFlowAt url: URL) -> String? {
+    var name = url.lastPathComponent
+    for suffix in [".json", ".amoo"] where name.hasSuffix(suffix) {
+        name.removeLast(suffix.count)
+    }
+    return name.isEmpty ? nil : name
+}
+
 func runGeneratePlanCommand(options: GeneratePlanOptions) throws -> CLIResult {
     let report: SessionReport
     var sourceFlow: TestFlow?
@@ -270,7 +280,7 @@ func runGeneratePlanCommand(options: GeneratePlanOptions) throws -> CLIResult {
 
     var result = try SessionPlanCompiler.compile(
         report: report,
-        testName: options.testName,
+        testName: options.testName ?? options.flowPath.flatMap { testName(forFlowAt: URL(fileURLWithPath: $0)) },
         testDescription: options.testDescription
     )
     let context = try options.contextPath.map {

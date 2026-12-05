@@ -90,6 +90,21 @@ final class GeneratePlanFromFlowTests: XCTestCase {
         XCTAssertTrue(unresolved.first?.reason.contains("${AMOO_TEST_PASSWORD}") == true, "\(unresolved)")
     }
 
+    /// Without `--test-name`, a flow names its test by its file, so generated classes are told apart.
+    func testAFlowNamesItsTestByItsFile() throws {
+        let directory = try makeScratchDirectory().url
+        let flowURL = directory.appendingPathComponent("sign-out.amoo.json")
+        try Data(flowJSON.utf8).write(to: flowURL)
+        let result = try runGeneratePlanCommand(options: GeneratePlanOptions(
+            flowPath: flowURL.path, outputDirectory: nil, contextPath: nil, testName: nil, testDescription: nil
+        ))
+        let test = try JSONDecoder().decode(StudioAuthoredTest.self, from: Data(result.output.utf8))
+        XCTAssertEqual(test.name, "sign-out")
+        XCTAssertTrue(try XCUITestEmitter().generate(test).source.contains("final class SignOutTest:"))
+        XCTAssertEqual(testName(forFlowAt: URL(fileURLWithPath: "/flows/checkout.json")), "checkout")
+        XCTAssertEqual(try plan(from: flowJSON).name, "Reports Flow", "--test-name wins")
+    }
+
     /// A `credential` fill carries no value, so the plan stands the redaction placeholder in for it
     /// and warns `redacted`; generation then stops at that step instead of failing on a missing
     /// argument.
