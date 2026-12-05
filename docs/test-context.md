@@ -346,7 +346,9 @@ Document onboarding, initial reset, language, persistence, and relative calendar
 profile. Apply the appropriate factory expression and relative catalog mappings for the scenario;
 the deterministic compiler cannot infer relative date intent from a literal recorded date.
 Adjacent successful `device_terminate_app` / `device_launch_app` calls for the session app,
-without launch overrides, compile to `relaunch_application`. On iOS and macOS, where launching replaces
+without launch overrides, compile to `relaunch_application`. Extension steps between them (a
+`moq.mark`, say) keep them a pair on every platform; the relaunch is placed at the launch, so those
+steps still run before it. On iOS and macOS, where launching replaces
 a running process, a later `device_launch_app` alone does too. A relaunch may also repeat the session's
 launch arguments and drop environment keys from its launch environment (a second launch without
 `APP_RESET_STATE`, to check persistence): it compiles to `relaunch_application` with

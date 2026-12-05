@@ -15,6 +15,21 @@ final class SessionRelaunchCompilerTests: XCTestCase {
         XCTAssertEqual(result.testFlow.steps.count, 3)
     }
 
+    /// An extension step between the terminate and the launch (a mock-server mark) keeps them one
+    /// relaunch on every platform. The relaunch lands at the launch, so the mark still runs first.
+    func testATerminateAndLaunchPairAcrossExtensionSteps() throws {
+        for platform in ["ios", "android"] {
+            let result = try compile(appID: "com.example.app", platform: platform, between: ["moq.mark", "auth.note"])
+            let plan = try XCTUnwrap(result.studioTest.compiledPlan)
+            XCTAssertEqual(
+                plan.toolOperations?.map(\.tool),
+                ["moq.mark", "auth.note", "relaunch_application", "assert_visible"],
+                platform
+            )
+            XCTAssertTrue(plan.excludedWarnings.isEmpty, "\(platform): \(plan.excludedWarnings)")
+        }
+    }
+
     func testOtherAppLifecycleRemainsExcluded() throws {
         let result = try compile(appID: "com.other.app")
         XCTAssertEqual(result.studioTest.compiledPlan?.excludedWarnings.count, 2)
@@ -83,8 +98,15 @@ final class SessionRelaunchCompilerTests: XCTestCase {
         return try SessionPlanCompiler.compile(report: report, testName: "Persistence", testDescription: "")
     }
 
-    private func compile(appID: String) throws -> CompileSessionToPlanResult {
+    private func compile(
+        appID: String,
+        platform: String = "ios",
+        between: [String] = []
+    ) throws -> CompileSessionToPlanResult {
         let now = Date()
+        let extensionSteps = between.map {
+            SessionAction(timestamp: now, toolName: $0, arguments: ["label": "relaunch"], result: "ok", isError: false)
+        }
         let actions: [SessionAction] = [
             .init(
                 timestamp: now,
@@ -92,7 +114,8 @@ final class SessionRelaunchCompilerTests: XCTestCase {
                 arguments: ["app_id": appID],
                 result: "ok",
                 isError: false
-            ),
+            )
+        ] + extensionSteps + [
             .init(
                 timestamp: now,
                 toolName: "device_launch_app",
@@ -103,8 +126,8 @@ final class SessionRelaunchCompilerTests: XCTestCase {
             .init(timestamp: now, toolName: "assert_visible", arguments: ["id": "habit"], result: "ok", isError: false)
         ]
         let report = SessionReport(
-            sessionID: "session", appID: "com.example.app", deviceID: "device", platform: "ios",
-            startedAt: now, endedAt: now, durationSeconds: 1, actionCount: 3, errorCount: 0,
+            sessionID: "session", appID: "com.example.app", deviceID: "device", platform: platform,
+            startedAt: now, endedAt: now, durationSeconds: 1, actionCount: actions.count, errorCount: 0,
             isActive: false, actions: actions
         )
         return try SessionPlanCompiler.compile(report: report, testName: "Persistence", testDescription: "")

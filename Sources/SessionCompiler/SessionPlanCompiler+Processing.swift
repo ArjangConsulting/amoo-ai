@@ -57,6 +57,11 @@ extension SessionPlanCompiler {
                 attachGestureTargetLabel(swipeResolved, recentElements: recentElements),
                 recentElements: recentElements
             )
+            if let launchOffset = launchFollowingTerminate(at: offset, in: actions), launchOffset > offset + 1,
+               safeRelaunch(action, actions[launchOffset], appID: appID, session: session) != nil {
+                processed.append(foldedTerminate(index: offset, launchIndex: launchOffset))
+                continue
+            }
             if let relaunch = relaunchAction(
                 at: offset,
                 in: actions,
@@ -105,6 +110,8 @@ extension SessionPlanCompiler {
         let action = actions[offset]
         let dropped: [String]? = if offset + 1 < actions.count, action.toolName == "device_terminate_app" {
             safeRelaunch(action, actions[offset + 1], appID: appID, session: session)
+        } else if let terminate = terminatePrecedingLaunch(at: offset, in: actions) {
+            safeRelaunch(actions[terminate], action, appID: appID, session: session)
         } else if platform != .android {
             relaunchingLaunch(action, appID: appID, session: session)
         } else {
@@ -117,6 +124,49 @@ extension SessionPlanCompiler {
             arguments: dropped.isEmpty ? [:] : [relaunchDroppedEnvironmentArgument: dropped.joined(separator: ",")],
             result: action.result,
             isError: false
+        )
+    }
+
+    /// The launch a terminate at `offset` pairs with: the next action that is not an extension step.
+    /// An extension step (a mock-server mark, say) never touches the app, so a terminate, extension
+    /// steps, then a launch is still one relaunch.
+    static func launchFollowingTerminate(at offset: Int, in actions: [SessionAction]) -> Int? {
+        guard actions[offset].toolName == "device_terminate_app" else { return nil }
+        var cursor = offset + 1
+        while cursor < actions.count, StudioExtensionCode.isExtensionTool(actions[cursor].toolName) {
+            cursor += 1
+        }
+        return cursor < actions.count ? cursor : nil
+    }
+
+    /// The terminate a launch at `offset` pairs with across one or more extension steps, or `nil`
+    /// when the previous action that is not an extension step is not a terminate. An adjacent pair is
+    /// compiled at the terminate instead.
+    static func terminatePrecedingLaunch(at offset: Int, in actions: [SessionAction]) -> Int? {
+        guard actions[offset].toolName == "device_launch_app" else { return nil }
+        var cursor = offset - 1
+        while cursor >= 0, StudioExtensionCode.isExtensionTool(actions[cursor].toolName) {
+            cursor -= 1
+        }
+        guard cursor >= 0, cursor < offset - 1, actions[cursor].toolName == "device_terminate_app" else {
+            return nil
+        }
+        return cursor
+    }
+
+    /// A terminate whose relaunch is compiled at its launch, after the extension steps between them.
+    /// The relaunch terminates the app first, so each app step sees the same state; only the
+    /// extension steps run while the old process is still up.
+    static func foldedTerminate(index: Int, launchIndex: Int) -> ProcessedAction {
+        ProcessedAction(
+            operation: nil,
+            step: nil,
+            warnings: [SessionPlanWarning(
+                kind: .notApplicable,
+                actionIndex: index,
+                toolName: "device_terminate_app",
+                reason: "part of the relaunch compiled at action \(launchIndex), after the extension steps between them"
+            )]
         )
     }
 
