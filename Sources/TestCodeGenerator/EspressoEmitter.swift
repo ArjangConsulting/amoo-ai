@@ -31,7 +31,12 @@ public struct EspressoEmitter: StudioCodeEmitting {
         let className = "\(pascalName)Test"
         let methodName = pascalName.prefix(1).lowercased() + pascalName.dropFirst()
         let shared = usesSharedHelpers(test)
-        let body = try bodyStatements(test).joined(separator: "\n")
+        let statements = try UncompiledSteps.inserting(
+            into: bodyStatements(test),
+            operations: operations,
+            plan: test.compiledPlan
+        ) { "        org.junit.Assert.fail(\(Self.literal($0)))" }
+        let body = statements.joined(separator: "\n")
         let answersSystemDialogs = body.contains(KotlinSystemDialog.wrapperCall)
         let launchedBody = body.split(separator: "\n", omittingEmptySubsequences: false)
             .map { "    \($0)" }

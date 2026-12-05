@@ -118,5 +118,6 @@ The reply needs `protocol: 1` and may carry:
 
 A reply with nothing but `protocol` emits nothing. `ok: false` with a `message` means the extension
 cannot express that part in this framework: generation stops and names it, as it does for a step
-with no equivalent, unless `--allow-incomplete` is passed, which puts a failing statement there.
+with no equivalent, unless `--allow-incomplete` is passed, which puts a failing statement there (for a refused
+`setup` or `teardown`, in that method).
 A missing extension, a non-zero exit or a reply that is not JSON stops generation.

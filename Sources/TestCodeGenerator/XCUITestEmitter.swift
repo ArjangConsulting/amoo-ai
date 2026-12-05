@@ -27,19 +27,15 @@ public struct XCUITestEmitter: StudioCodeEmitting {
         let methodName = "test\(TestIdentifierNaming.pascalCase(test.name))"
         var localNames = LocalNameAllocator()
         var lookups = [String: String]()
-        var statements = try operations.map {
-            try Self.statement(
-                for: $0, context: test.testContext, localNames: &localNames, lookups: &lookups, target: target
-            )
-        }
-        for warning in (test.compiledPlan?.excludedWarnings ?? []).reversed() {
-            let message =
-                "Uncompiled required action \(warning.actionIndex) (\(warning.toolName)): \(warning.reason)"
-            statements.insert(
-                "        XCTFail(\(Self.literal(message)))",
-                at: min(warning.actionIndex, statements.count)
-            )
-        }
+        let statements = try UncompiledSteps.inserting(
+            into: operations.map {
+                try Self.statement(
+                    for: $0, context: test.testContext, localNames: &localNames, lookups: &lookups, target: target
+                )
+            },
+            operations: operations,
+            plan: test.compiledPlan
+        ) { "        XCTFail(\(Self.literal($0)))" }
         let body = Self.collapsingRepeatedWaits(statements.joined(separator: "\n"))
         let extensionCode = test.extensionCode ?? StudioExtensionCode()
         let imports = TestHelperRendering.imports(for: test.testContext)

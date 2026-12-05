@@ -193,8 +193,10 @@ XCUITest places setup and teardown in its lifecycle overrides, and the Kotlin em
 `amoo generate test` refuses to emit when `compiledPlan` has `excluded` warnings (a recorded step
 with no `StudioTool` equivalent — usually a raw coordinate tap on an unidentified element). Fixing
 the recording (add an accessibility id, drive through an addressable ancestor, re-record) is the
-intended response. `--allow-incomplete` emits anyway and inserts an `XCTFail` at the exact missing
-application step — never for a lifecycle call (those are `.notApplicable`, see above).
+intended response. `--allow-incomplete` emits anyway and inserts a failing statement (`XCTFail`, or
+`org.junit.Assert.fail` in Espresso and Compose) where the missing application step ran: before the
+first operation compiled from a later action, read from the operations' `step-<index>` ids
+(`UncompiledSteps`) — never for a lifecycle call (those are `.notApplicable`, see above).
 
 ## Tests that lock this down
 

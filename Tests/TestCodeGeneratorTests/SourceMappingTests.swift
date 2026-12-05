@@ -79,6 +79,31 @@ final class SourceMappingTests: XCTestCase {
         XCTAssertTrue(lines[(last.startLine - 1) ... (last.endLine - 1)].joined().contains("settings"))
     }
 
+    /// An uncompiled action's failure goes where the action ran, read from the operations' step ids,
+    /// not at its action index as an offset into the operations: a tap's expectation adds an
+    /// assertion and other actions compile to nothing. Each emitter places it the same way.
+    func testUncompiledActionFailsWhereItRanOnEveryEmitter() throws {
+        let operations: [StudioToolOperation] = [
+            .init(id: "step-3", tool: "tap_element", arguments: ["id": "submit"]),
+            .init(id: "step-3", tool: "assert_visible", arguments: ["id": "done", "first": "true"]),
+            .init(id: "step-5", tool: "tap_element", arguments: ["id": "close"])
+        ]
+        let warning = StudioPlanWarning(kind: .excluded, actionIndex: 4, toolName: "pinch", reason: "no equivalent")
+        let sources = try [
+            XCUITestEmitter().generate(test(.ios, operations, warnings: [warning])).source,
+            EspressoEmitter().generate(test(.android, operations, warnings: [warning])).source,
+            ComposeEspressoEmitter().generate(test(.android, operations, warnings: [warning])).source
+        ]
+        for source in sources {
+            let lines = source.components(separatedBy: "\n")
+            let failure = lines.firstIndex { $0.contains("Uncompiled required action 4 (pinch)") }
+            let done = lines.firstIndex { $0.contains("\"done\"") }
+            let close = lines.lastIndex { $0.contains("\"close\"") }
+            let order = try [done, failure, close].map { try XCTUnwrap($0, source) }
+            XCTAssertEqual(order, order.sorted(), source)
+        }
+    }
+
     func testTheMapperToleratesReindentationAndInsertions() {
         let source = """
         header

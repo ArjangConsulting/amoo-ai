@@ -30,17 +30,21 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
         let answers = test.compiledPlan?.dismissSystemDialogs == true
         let body = try Self.$answersSystemDialogs.withValue(answers) {
             try Self.$tagExpressions.withValue(test.testContext?.selectorExpressions ?? [:]) {
-                try operations.indices
-                    .map { index -> String in
-                        let next = index + 1 < operations.count ? operations[index + 1] : nil
-                        return try Self.statement(
-                            for: operations[index],
-                            next: next,
-                            context: test.testContext,
-                            useTestCommons: shared
-                        )
-                    }
-                    .joined(separator: "\n")
+                let statements = try operations.indices.map { index -> String in
+                    let next = index + 1 < operations.count ? operations[index + 1] : nil
+                    return try Self.statement(
+                        for: operations[index],
+                        next: next,
+                        context: test.testContext,
+                        useTestCommons: shared
+                    )
+                }
+                let failing = UncompiledSteps.inserting(
+                    into: statements,
+                    operations: operations,
+                    plan: test.compiledPlan
+                ) { "        org.junit.Assert.fail(\(Self.literal($0)))" }
+                return failing.joined(separator: "\n")
             }
         }
         let answersSystemDialogs = body.contains(KotlinSystemDialog.wrapperCall)

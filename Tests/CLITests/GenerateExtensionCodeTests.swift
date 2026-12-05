@@ -13,13 +13,15 @@ final class GenerateExtensionCodeTests: XCTestCase {
     private final class FakeEmitter: FlowExtensionEmitting, @unchecked Sendable {
         private(set) var requests: [(prefix: String, request: [String: Value])] = []
         var refuse: Set<String> = []
+        var refusePhases: Set<String> = []
 
         func emit(prefix: String, request: Value) throws -> Value {
             let fields = request.objectValue ?? [:]
             requests.append((prefix, fields))
             let phase = fields["phase"]?.stringValue ?? ""
             let tool = fields["step"]?.objectValue?["tool"]?.stringValue
-            if let tool, refuse.contains(tool) {
+            if refusePhases.contains(phase) || tool.map(refuse.contains) == true {
+                let tool = tool ?? phase
                 return .object(["protocol": .int(1), "ok": .bool(false), "message": .string("no \(tool) here")])
             }
             switch phase {
@@ -138,6 +140,30 @@ final class GenerateExtensionCodeTests: XCTestCase {
             allowed.output.contains(#"XCTFail("moq.assert_request has no xcuitest equivalent")"#),
             allowed.output
         )
+    }
+
+    /// A refused setup or teardown fails the test there under `--allow-incomplete`, as a refused step
+    /// does, instead of being left out.
+    func testARefusedSetupOrTeardownFailsThereWhenIncompleteIsAllowed() throws {
+        let emitter = FakeEmitter()
+        emitter.refusePhases = ["setup", "teardown"]
+        let planPath = try plan(fromFlow: flow)
+
+        let refused = try runGenerateTestCommand(
+            options: GenerateTestOptions(planPath: planPath, outputDirectory: nil),
+            emitters: emitters,
+            extensionEmitter: emitter
+        )
+        XCTAssertEqual(refused.exitCode, 65, refused.output)
+
+        let allowed = try runGenerateTestCommand(
+            options: GenerateTestOptions(planPath: planPath, outputDirectory: nil, allowIncomplete: true),
+            emitters: emitters,
+            extensionEmitter: emitter
+        )
+        XCTAssertEqual(allowed.exitCode, 0, allowed.output)
+        XCTAssertTrue(allowed.output.contains(#"XCTFail("moq setup has no xcuitest equivalent")"#), allowed.output)
+        XCTAssertTrue(allowed.output.contains(#"XCTFail("moq teardown has no xcuitest equivalent")"#), allowed.output)
     }
 
     func testAnAndroidComposePlanAsksForComposeAndGetsBeforeAndAfter() throws {

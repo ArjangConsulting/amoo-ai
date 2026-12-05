@@ -142,9 +142,13 @@ func attachingExtensionCode(
         return strings(reply["lines"])
     }
 
+    // A refused setup or teardown fails there, as a refused step does, rather than vanishing.
     for prefix in plan.extensionPrefixes {
-        code.setUp += try ask(prefix, phase: "setup") ?? []
-        try teardowns.append(ask(prefix, phase: "teardown") ?? [])
+        func refused(_ phase: String) -> [String] {
+            [failingStatement(framework: framework, message: "\(prefix) \(phase) has no \(framework) equivalent")]
+        }
+        code.setUp += try ask(prefix, phase: "setup") ?? refused("setup")
+        try teardowns.append(ask(prefix, phase: "teardown") ?? refused("teardown"))
     }
     code.tearDown = teardowns.reversed().flatMap(\.self)
 
