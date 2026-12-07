@@ -169,6 +169,10 @@ final class FlowCallTests: XCTestCase {
     }
 
     func testFlowCheckJSONCarriesTheExpandedFlowNumberedAsFindingsAre() async throws {
+        let signIn = try String(contentsOf: directory.appending(path: "lib/sign-in.amoo.json"), encoding: .utf8)
+        try write("lib/sign-in.amoo.json", signIn.replacingOccurrences(
+            of: #"{ "platform": "ios","#, with: #"{ "platform": "ios", "extensions": ["example"],"#
+        ))
         let url = try write("main.amoo.json", """
         { "platform": "ios", "vars": { "account_email": "user@example.com" }, "steps": [
           { "tool": "device_launch_app", "arguments": { "app_id": "com.example.app" } },
@@ -184,6 +188,7 @@ final class FlowCallTests: XCTestCase {
 
         let expanded = try XCTUnwrap(report["expanded"] as? [String: Any])
         XCTAssertEqual(expanded["vars"] as? [String: String], ["account_email": "other@example.com"])
+        XCTAssertEqual(expanded["extensions"] as? [String], ["example"])
         let steps = try XCTUnwrap(expanded["steps"] as? [[String: Any]])
         XCTAssertEqual(steps.compactMap { $0["step"] as? Int }, [1, 2, 3, 4, 5])
         XCTAssertEqual(steps.map { $0["tool"] as? String }, [

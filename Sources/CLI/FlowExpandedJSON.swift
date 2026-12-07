@@ -15,6 +15,7 @@ enum FlowExpandedJSON {
         }
         return .object([
             "platform": .string(flow.platform),
+            "extensions": .array(flow.extensionPrefixes.map(Value.string)),
             "vars": .object(flow.vars.merging(overrides) { _, given in given }.mapValues(Value.string)),
             "steps": .array(steps),
             "groups": .array(groups)

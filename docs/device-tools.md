@@ -114,7 +114,8 @@ problem and 1 with any; `--json` prints `{"ok", "flow", "findings": [{"severity"
 finds a problem.
 
 `expanded` is the flow a run sees, for tools that read flow files but should not expand `call` steps
-themselves: `{"platform", "vars", "steps", "groups"}`. Each step is numbered (`"step"`) as findings
+themselves: `{"platform", "extensions", "vars", "steps", "groups"}`. `"extensions"` lists the
+extension prefixes a run starts: those this flow and every flow it calls declare or use. Each step is numbered (`"step"`) as findings
 count them and keeps its keys as written in its own file, with the call's `with` values filled in.
 A step from a called flow also has `"group"` (the call path, as `report.json` names it, such as
 `checkout/sign-in`) and `"groups"` (indexes into `"groups"`, outermost first). Each group has

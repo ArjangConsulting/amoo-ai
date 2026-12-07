@@ -19,7 +19,8 @@ func renderFlowCheckHelp() -> String {
     Exit 0 when there is no problem (warnings allowed), 1 when there is.
     --json prints {"ok", "flow", "findings": [{"severity", "code", "step", "tool", "key", "message"}],
     "expanded"}. "expanded" is the flow with every call step replaced by the called flow's steps:
-    {"platform", "vars", "steps", "groups"}. Each step has its "step" number, as findings count them,
+    {"platform", "extensions", "vars", "steps", "groups"}; "extensions" are the prefixes a run starts,
+    from this flow and every called flow. Each step has its "step" number, as findings count them,
     its keys as written in its file (with the call's parameters filled in), and when it came from a
     call, "group" (the call path, as report.json names it) and "groups" (indexes into "groups",
     outermost first). Each group has "index", "name", "path", "flow", "with", "defaults" and
