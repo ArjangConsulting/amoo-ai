@@ -460,18 +460,7 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
     }
 
     static func literal(_ value: String) -> String {
-        var escaped = value
-            .replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "\"", with: "\\\"")
-            .replacingOccurrences(of: "\n", with: "\\n")
-            .replacingOccurrences(of: "\r", with: "\\r")
-            .replacingOccurrences(of: "\t", with: "\\t")
-        escaped = String(escaped.unicodeScalars.map { scalar -> String in
-            guard scalar.value < 0x20 else { return String(scalar) }
-            let hex = String(scalar.value, radix: 16)
-            return "\\u\(String(repeating: "0", count: 4 - hex.count))\(hex)"
-        }.joined())
-        return "\"\(escaped)\""
+        EspressoEmitter.literal(value)
     }
 
     /// Compose's touch-injection gesture name for this operation's direction.

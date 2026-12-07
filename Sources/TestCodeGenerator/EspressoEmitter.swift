@@ -481,10 +481,12 @@ public struct EspressoEmitter: StudioCodeEmitting {
         return milliseconds
     }
 
+    /// A Kotlin string literal of `value`. `$` is escaped too, since Kotlin reads `"$name"` as a template.
     static func literal(_ value: String) -> String {
         var escaped = value
             .replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "\"", with: "\\\"")
+            .replacingOccurrences(of: "$", with: "\\$")
             .replacingOccurrences(of: "\n", with: "\\n")
             .replacingOccurrences(of: "\r", with: "\\r")
             .replacingOccurrences(of: "\t", with: "\\t")

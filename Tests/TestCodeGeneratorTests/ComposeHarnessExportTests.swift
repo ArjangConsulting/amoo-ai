@@ -86,6 +86,24 @@ final class ComposeHarnessExportTests: XCTestCase {
         XCTAssertEqual(LaunchPlacement.unplacedEnvironmentKeys(in: plain), ["A_FLAG", "UI_TEST_PROFILE"])
     }
 
+    /// Kotlin reads `"$name"` as a string template, so recorded text with a `$` is escaped.
+    func testADollarSignInRecordedTextStaysLiteralInKotlin() throws {
+        let test = StudioAuthoredTest(
+            formatVersion: 1,
+            name: "Price",
+            description: "",
+            platform: .android,
+            steps: [],
+            compiledPlan: .init(compiler: "ai", compilerVersion: "1", toolOperations: [
+                .init(id: "op-1", tool: "assert_visible", arguments: ["label": "$total ${due}"])
+            ])
+        )
+        for source in try [ComposeEspressoEmitter().generate(test).source, EspressoEmitter().generate(test).source] {
+            XCTAssertTrue(source.contains(#""\$total \${due}""#), source)
+            XCTAssertFalse(source.contains(#""$total"#), source)
+        }
+    }
+
     func testTheViewsEmitterAlsoCarriesTheLaunchEnvironment() throws {
         let test = makeTest(requirements: StudioTestRequirements(launchEnvironment: ["UI_TEST_PROFILE": "clean-home"]))
         let source = try EspressoEmitter().generate(test).source
