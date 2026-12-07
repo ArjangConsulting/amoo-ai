@@ -1,6 +1,5 @@
 import StudioProtocol
 
-
 /// The import and launch fragments of a generated Espresso test, in standalone and shared modes.
 extension EspressoEmitter {
     /// The body-driven, truly optional import fragments, accumulated in `generate`.
