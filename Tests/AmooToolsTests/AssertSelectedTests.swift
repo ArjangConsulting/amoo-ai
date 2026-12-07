@@ -294,6 +294,22 @@ final class AssertSelectedTests: XCTestCase {
         XCTAssertTrue(missing.isError)
     }
 
+    func testAnAbsenceCheckUnderAParentThatMatchesNothingFailsInsteadOfPassing() async {
+        let driver = scopedCalendar()
+        let missingParent = await run(
+            "assert_absent",
+            ["id": "calendar.day.2026-10-30", "parent_id": "calendar.month.dec", "timeout_ms": "300"],
+            driver: driver
+        )
+        XCTAssertTrue(missingParent.isError, "the day is on screen; a parent that is not must not make it absent")
+        XCTAssertEqual(fields(missingParent)["code"], .string("parent_not_found"), missingParent.content)
+
+        let presentParent = await run(
+            "assert_absent", ["id": "calendar.day.2026-10-30", "parent_id": "calendar.month.nov"], driver: driver
+        )
+        XCTAssertFalse(presentParent.isError, presentParent.content)
+    }
+
     func testAScopeThatCannotBeAppliedIsAnErrorNotASilentlyUnscopedQuery() async {
         let driver = CalendarDriver(cells(selected: true))
         let result = await run(

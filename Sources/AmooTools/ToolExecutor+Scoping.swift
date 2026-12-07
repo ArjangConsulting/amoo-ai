@@ -46,6 +46,20 @@ extension DriverToolExecutor {
         return try await driver.findElements(unscoped, appID: appID).filter { inside.contains(Self.scopeKey($0)) }
     }
 
+    /// Whether `selector`'s `parent_id` names an element on screen; `true` when it has no parent.
+    ///
+    /// A scoped query under a parent that matches nothing finds nothing, which an absence check would
+    /// otherwise read as a pass while the element is on screen elsewhere.
+    func scopeParentExists(
+        _ selector: ElementSelector,
+        driver: any PlatformDriver,
+        appID: String?
+    ) async throws -> Bool {
+        guard case let .selector(parent)? = selector.parentSelector else { return true }
+        let tree = try await driver.getViewHierarchy(appID: appID)
+        return !Self.nodes(in: tree, matching: parent).isEmpty
+    }
+
     private static func nodes(in tree: ViewNode, matching selector: ElementSelector) -> [ViewNode] {
         var found: [ViewNode] = []
         var pending = [tree]

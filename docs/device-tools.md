@@ -345,7 +345,9 @@ text and scroll bars unless `include_noise=true`. A timeout can occur after a de
 id=day.30 contains_text="Range end"` passes only for an element that has that identifier *and* a
 label containing the text; a correct identifier with the wrong text fails. `parent_id` scopes the
 search to that element's descendants before any constraint applies, and `index` / `first` pick among
-the survivors afterwards. `description` / `field_description` are natural-language guesses, not
+the survivors afterwards. `parent_id` is an identifier: on iOS the accessibility identifier, never the
+label. A parent that matches nothing finds nothing, so `assert_absent` under such a parent fails with
+`parent_not_found` instead of passing. `description` / `field_description` are natural-language guesses, not
 constraints, so combining one with an exact field is rejected with `invalid_argument` rather than
 ignored. For `swipe_in_direction`, `element_id` and `element_label` follow the same rule. (Before,
 the host used the first of `id`, `label`, `contains_text` and dropped the rest, so such a call

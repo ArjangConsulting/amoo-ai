@@ -182,6 +182,7 @@ extension DriverToolExecutor {
         var lastMatch: ElementInfo?
         var reads = 0
         var lastTransientCapture: String?
+        var parentMissing = false
         repeat {
             if Task.isCancelled {
                 return ToolExecutionError(code: "cancelled", message: "Operation cancelled.").result
@@ -215,7 +216,10 @@ extension DriverToolExecutor {
             reads += 1
             switch kind {
             case .absent where match == nil:
-                return assertionSuccess("Element is absent", element: nil)
+                parentMissing = try await !scopeParentExists(selector, driver: driver, appID: appID)
+                if !parentMissing {
+                    return assertionSuccess("Element is absent", element: nil)
+                }
             case .visible:
                 if let match, match.isVisible {
                     return assertionSuccess("Element is visible", element: match)
@@ -238,6 +242,14 @@ extension DriverToolExecutor {
             try? await Task.sleep(until: min(deadline, .now + .milliseconds(200)), clock: .continuous)
         } while ContinuousClock.now < deadline
 
+        if parentMissing, case let .selector(parent)? = selector.parentSelector {
+            throw ToolExecutionError(
+                code: "parent_not_found",
+                message: "parent_id \(parent.id ?? parent.label ?? "") matched nothing on screen, so the element's"
+                    + " absence inside it cannot be checked. Assert that the parent is absent instead, or drop"
+                    + " parent_id. On iOS, parent_id is the accessibility identifier, never the label."
+            )
+        }
         return assertionFailure(
             kind: kind, arguments: arguments, lastMatch: lastMatch, reads: reads,
             started: started, observationError: reads == 0 ? lastTransientCapture : nil
