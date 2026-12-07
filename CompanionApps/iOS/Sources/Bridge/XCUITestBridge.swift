@@ -1380,7 +1380,7 @@ final class XCUITestBridge: @unchecked Sendable {
         let frame = Self.reportedFrame(snapshot.frame, isRoot: isRoot, viewport: viewport)
 
         return ViewNodeSnapshot(
-            id: stableNodeID(identifier: snapshot.identifier, label: snapshot.label),
+            id: snapshot.identifier,
             label: snapshot.label,
             value: snapshot.value as? String ?? "",
             isSecureTextEntry: snapshot.elementType == .secureTextField,
@@ -1420,7 +1420,7 @@ final class XCUITestBridge: @unchecked Sendable {
         let frame = Self.reportedFrame(element.frame, isRoot: isRoot, viewport: viewport)
 
         return ViewNodeSnapshot(
-            id: stableNodeID(identifier: element.identifier, label: element.label),
+            id: element.identifier,
             label: element.label,
             value: element.value as? String ?? "",
             isSecureTextEntry: element.elementType == .secureTextField,
@@ -1976,18 +1976,6 @@ final class XCUITestBridge: @unchecked Sendable {
         let coordinate = gestureTarget().coordinate(withNormalizedOffset: .zero)
             .withOffset(CGVector(dx: frame.maxX - 8, dy: frame.midY))
         coordinate.tap()
-    }
-
-    private func stableNodeID(identifier: String, label: String?) -> String {
-        if !identifier.isEmpty {
-            return identifier
-        }
-
-        if let label, !label.isEmpty {
-            return label
-        }
-
-        return "root"
     }
 }
 

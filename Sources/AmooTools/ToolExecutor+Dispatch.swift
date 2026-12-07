@@ -434,8 +434,9 @@ extension DriverToolExecutor {
             // only needs node/interactable counts and wants to skip the token cost of the full tree.
             if arguments["format"]?.lowercased() == "summary" {
                 let summary = hierarchySummary(hierarchy)
+                let root = hierarchy.id.isEmpty ? "(none)" : hierarchy.id
                 return .success(
-                    "Hierarchy root=\(hierarchy.id) nodes=\(summary.nodes) interactable=\(summary.interactable)."
+                    "Hierarchy root=\(root) nodes=\(summary.nodes) interactable=\(summary.interactable)."
                 )
             }
             return try renderHierarchy(hierarchy, arguments: arguments)

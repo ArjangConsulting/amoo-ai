@@ -81,8 +81,8 @@ extension DriverToolExecutor {
         scopeKey(id: element.id, label: element.label, frame: element.frame)
     }
 
-    /// The hierarchy names an element with no identifier by its label, while a flat query reports an
-    /// empty identifier, so an identifier-less element is keyed by its label on both sides.
+    /// An element with no identifier is keyed by its label, on both sides. Companions older than the
+    /// one that stopped doing so named such an element by its label in the hierarchy only.
     private static func scopeKey(id: String, label: String, frame: Rect?) -> String {
         func round(_ value: Double) -> Int {
             Int((value * 2).rounded())
