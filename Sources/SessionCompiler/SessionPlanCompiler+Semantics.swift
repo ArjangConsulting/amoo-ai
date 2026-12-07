@@ -155,7 +155,8 @@ extension SessionPlanCompiler {
                 id: operation.id,
                 tool: operation.tool,
                 arguments: arguments,
-                helper: operation.helper
+                helper: operation.helper,
+                references: operation.references
             )
         }
     }

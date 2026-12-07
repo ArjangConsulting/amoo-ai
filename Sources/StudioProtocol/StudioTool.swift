@@ -103,10 +103,12 @@ public extension StudioToolOperation {
     /// selector keys, so emitters resolve it with the same element lookup as the source.
     var dropTarget: StudioToolOperation {
         var mapped: [String: String] = [:]
+        var written: [String: String] = [:]
         for key in Self.selectorKeys {
             mapped[key] = arguments[Self.dropTargetPrefix + key]
+            written[key] = references?[Self.dropTargetPrefix + key]
         }
-        return StudioToolOperation(id: "\(id).target", tool: tool, arguments: mapped)
+        return StudioToolOperation(id: "\(id).target", tool: tool, arguments: mapped, references: written)
     }
 
     /// Whether the operation names an element with `id`, `label` or `contains_text`, after an

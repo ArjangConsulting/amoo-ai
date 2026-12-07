@@ -167,6 +167,12 @@ public struct StudioAuthoredTest: Codable, Sendable {
         return replacingCompiledPlan(plan)
     }
 
+    /// This test with `operations` in place of its plan's tool operations.
+    public func replacingToolOperations(_ operations: [StudioToolOperation]) -> Self {
+        guard let plan = compiledPlan else { return self }
+        return replacingCompiledPlan(plan.replacingToolOperations(operations))
+    }
+
     /// This test with its plan keeping the flows its flow called. No groups leave the test unchanged.
     public func declaringGroups(_ groups: [StudioPlanGroup]) -> Self {
         guard !groups.isEmpty, var plan = compiledPlan else { return self }
@@ -556,15 +562,32 @@ public struct StudioToolOperation: Codable, Equatable, Sendable {
     public let arguments: [String: String]
     /// The context helper deliberately selected by the planner for this operation.
     public let helper: String?
-    public init(id: String, tool: String, arguments: [String: String] = [:], helper: String? = nil) {
+    /// The arguments whose flow text held a `${name}` reference, as written, keyed as `arguments` is.
+    /// `arguments` holds the same values with the flow's `vars` filled in. `generate test` renders an
+    /// argument from its written form when a name in it maps to an expression. `nil` when none.
+    public let references: [String: String]?
+
+    public init(
+        id: String,
+        tool: String,
+        arguments: [String: String] = [:],
+        helper: String? = nil,
+        references: [String: String]? = nil
+    ) {
         self.id = id; self.tool = tool; self.arguments = arguments; self.helper = helper
+        self.references = references?.isEmpty == true ? nil : references
     }
 
     /// A copy that routes through `helper` instead of the tool's default emission. Used by the
     /// `generate test` context pass to bind an operation to a declared helper whose call template
     /// matches its selector shape — never overrides a helper the planner already chose.
     public func bindingHelper(_ helper: String) -> Self {
-        Self(id: id, tool: tool, arguments: arguments, helper: self.helper ?? helper)
+        Self(id: id, tool: tool, arguments: arguments, helper: self.helper ?? helper, references: references)
+    }
+
+    /// A copy carrying `references`, the written form of the arguments that held a `${name}`.
+    public func referencing(_ references: [String: String]) -> Self {
+        Self(id: id, tool: tool, arguments: arguments, helper: helper, references: references)
     }
 }
 

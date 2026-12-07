@@ -146,25 +146,37 @@ func sessionReport(fromFlow flow: TestFlow, name: String) -> SessionReport {
 }
 
 /// The report a flow stands for, and for each of its actions the index of the flow step it came from.
-func flowSession(_ flow: TestFlow, name: String) -> (report: SessionReport, actionSteps: [Int]) {
+/// The report a flow stands for, with what the plan needs that a report does not hold.
+struct FlowSession {
+    var report: SessionReport
+    /// For each action, the index of the flow step it came from.
+    var actionSteps: [Int]
+    /// For each action whose step held a `${name}` reference, its arguments as written, by action index.
+    var writtenArguments: [Int: [String: String]]
+}
+
+func flowSession(_ flow: TestFlow, name: String) -> FlowSession {
     var appID = ""
     var launchArguments: [String] = []
     var launchEnvironment: [String: String] = [:]
     var actions: [SessionAction] = []
     var actionSteps: [Int] = []
+    var writtenArguments: [Int: [String: String]] = [:]
     let start = Date(timeIntervalSince1970: 0)
     let steps = flow.steps.enumerated().flatMap { index, step in
         var resolved = step
+        var written = step
         resolved.arguments = step.arguments.mapValues { resolvingFlowVariables(in: $0, from: flow.vars) }
-        if let written = step.extensionArguments {
+        if let arguments = step.extensionArguments {
             // The extension that writes this step's code reads its arguments as JSON, as `amoo flow` sent them.
-            let arguments = Value.object(written).mappingStrings { resolvingFlowVariables(in: $0, from: flow.vars) }
-            resolved.arguments = [StudioExtensionCode.argumentsJSONArgument: arguments.jsonText]
+            let filled = Value.object(arguments).mappingStrings { resolvingFlowVariables(in: $0, from: flow.vars) }
+            resolved.arguments = [StudioExtensionCode.argumentsJSONArgument: filled.jsonText]
+            written.arguments = [StudioExtensionCode.argumentsJSONArgument: Value.object(arguments).jsonText]
         }
-        return Array(repeating: (index, resolved), count: max(1, step.repeatCount ?? 1))
+        return Array(repeating: (index, resolved, written), count: max(1, step.repeatCount ?? 1))
     }
     var launched = false
-    for (stepIndex, step) in steps {
+    for (stepIndex, step, written) in steps {
         // The first launch is the session's configuration; a later one is a step, as in a recording,
         // so the compiler can tell a state-preserving relaunch from a reconfigured one.
         if (step.tool == "device_launch_app" && launched == false) || step.tool == "start_session" {
@@ -179,6 +191,9 @@ func flowSession(_ flow: TestFlow, name: String) -> (report: SessionReport, acti
         // Flow-only steps lower to what a recording would hold: waiting for an element is an
         // assertion, and pauses, idle waits and screenshots reproduce nothing in a test.
         guard let (tool, arguments) = flowStepForPlan(step) else { continue }
+        if written.arguments != step.arguments, let (_, writtenForm) = flowStepForPlan(written) {
+            writtenArguments[actions.count] = writtenForm
+        }
         actions.append(SessionAction(
             timestamp: start.addingTimeInterval(Double(actions.count) * flowStepSpacingSeconds),
             toolName: tool,
@@ -204,13 +219,13 @@ func flowSession(_ flow: TestFlow, name: String) -> (report: SessionReport, acti
         launchArguments: launchArguments,
         launchEnvironment: launchEnvironment
     )
-    return (report, actionSteps)
+    return FlowSession(report: report, actionSteps: actionSteps, writtenArguments: writtenArguments)
 }
 
 /// The report a plan compiles from a flow, and the flow's calls as plan groups.
-private func planSession(_ flow: TestFlow, at url: URL) -> (SessionReport, [StudioPlanGroup]) {
+private func planSession(_ flow: TestFlow, at url: URL) -> (session: FlowSession, groups: [StudioPlanGroup]) {
     let session = flowSession(flow, name: url.deletingPathExtension().lastPathComponent)
-    return (session.report, planGroups(for: flow, actionSteps: session.actionSteps))
+    return (session, planGroups(for: flow, actionSteps: session.actionSteps))
 }
 
 /// The flow's expanded calls as plan groups, each over the actions its steps produced.
@@ -318,28 +333,44 @@ private func planFlow(at url: URL) throws -> TestFlow {
     return flow
 }
 
-func runGeneratePlanCommand(options: GeneratePlanOptions) throws -> CLIResult {
-    let report: SessionReport
-    var sourceFlow: TestFlow?
+/// What a plan compiles from: a flow's report and what the plan keeps of the flow, or a recording.
+private struct PlanInput {
+    var report: SessionReport
+    var flow: TestFlow?
     var groups: [StudioPlanGroup] = []
+    var writtenArguments: [Int: [String: String]] = [:]
+}
+
+private func planInput(_ options: GeneratePlanOptions) throws -> PlanInput {
     if let flowPath = options.flowPath {
         let flowURL = URL(fileURLWithPath: (flowPath as NSString).expandingTildeInPath)
-        do {
-            let flow = try planFlow(at: flowURL)
-            sourceFlow = flow
-            (report, groups) = planSession(flow, at: flowURL)
-        } catch let refusal as PlanFlowRefusal {
-            return refusal.result
-        }
-    } else if let reportPath = options.reportPath {
-        let reportURL = URL(fileURLWithPath: (reportPath as NSString).expandingTildeInPath)
-        report = try SessionReport.makeJSONDecoder().decode(
-            SessionReport.self,
-            from: Data(contentsOf: reportURL)
+        let flow = try planFlow(at: flowURL)
+        let planned = planSession(flow, at: flowURL)
+        return PlanInput(
+            report: planned.session.report,
+            flow: flow,
+            groups: planned.groups,
+            writtenArguments: planned.session.writtenArguments
         )
-    } else {
+    }
+    guard let reportPath = options.reportPath else {
         throw GeneratePlanParseError.missingValue(flag: "--report")
     }
+    let reportURL = URL(fileURLWithPath: (reportPath as NSString).expandingTildeInPath)
+    return try PlanInput(report: SessionReport.makeJSONDecoder().decode(
+        SessionReport.self,
+        from: Data(contentsOf: reportURL)
+    ))
+}
+
+func runGeneratePlanCommand(options: GeneratePlanOptions) throws -> CLIResult {
+    let input: PlanInput
+    do {
+        input = try planInput(options)
+    } catch let refusal as PlanFlowRefusal {
+        return refusal.result
+    }
+    let report = input.report
 
     var result = try SessionPlanCompiler.compile(
         report: report,
@@ -353,7 +384,10 @@ func runGeneratePlanCommand(options: GeneratePlanOptions) throws -> CLIResult {
         )
     } ?? RepositoryTestProfile.discover(platform: result.studioTest.platform)
     var studioTest = context.map { result.studioTest.replacingTestContext($0) } ?? result.studioTest
-    studioTest = declaringFlowOptions(studioTest, flow: sourceFlow, report: report).declaringGroups(groups)
+    studioTest = declaringFlowOptions(studioTest, flow: input.flow, report: report).declaringGroups(input.groups)
+    studioTest = SessionPlanCompiler.attachingReferences(
+        to: studioTest, actions: report.actions, writtenArguments: input.writtenArguments
+    )
     result = CompileSessionToPlanResult(
         testFlow: result.testFlow,
         studioTest: studioTest,

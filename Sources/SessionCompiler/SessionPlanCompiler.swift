@@ -132,7 +132,7 @@ public enum SessionPlanCompiler {
     /// arguments translate. Anything not listed here has no Studio-tool equivalent and is
     /// excluded from `compiledPlan.toolOperations` (but still included, untranslated, in the
     /// replayable `testFlow`).
-    private static func translate(toolName: String, arguments: [String: String]) -> TranslatedAction? {
+    static func translate(toolName: String, arguments: [String: String]) -> TranslatedAction? {
         if let tool = StudioTool(rawValue: toolName), directTranslations.contains(tool) {
             return standingInForCredential(.init(studioTool: tool, studioArguments: arguments, approximate: false))
         }

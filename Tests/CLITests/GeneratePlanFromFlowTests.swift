@@ -1,3 +1,4 @@
+import AmooTools
 @testable import CLI
 import Foundation
 @testable import SessionCompiler
@@ -88,6 +89,40 @@ final class GeneratePlanFromFlowTests: XCTestCase {
         XCTAssertEqual(unresolved.count, 1, "\(unresolved)")
         XCTAssertEqual(unresolved.first?.toolName, "set_text")
         XCTAssertTrue(unresolved.first?.reason.contains("${AMOO_TEST_PASSWORD}") == true, "\(unresolved)")
+    }
+
+    func testAPlanKeepsTheWrittenFormOfEachReferencedArgumentBesideItsValue() throws {
+        let test = try plan(from: """
+        {
+          "platform": "ios",
+          "vars": { "account_email": "", "row": "7", "prefix": "Account" },
+          "steps": [
+            { "tool": "device_launch_app", "arguments": { "app_id": "com.example.app" } },
+            { "tool": "fill_field", "arguments": { "id": "email", "value": "${account_email}" } },
+            { "tool": "tap_element", "arguments": { "id": "row.${row}", "label": "${prefix} ${missing}" } },
+            { "tool": "tap_element", "arguments": { "id": "plain" } },
+            { "tool": "example.seed", "arguments": { "user": { "email": "${account_email}" }, "count": 2 } }
+          ]
+        }
+        """)
+        let operations = try XCTUnwrap(test.compiledPlan?.toolOperations)
+        XCTAssertEqual(operations.map(\.tool), ["set_text", "tap_element", "tap_element", "example.seed"])
+        // The plan still holds the filled-in values; the written form sits beside them.
+        XCTAssertEqual(operations[0].arguments["value"], "")
+        XCTAssertEqual(operations[0].references, ["value": "${account_email}"])
+        XCTAssertEqual(operations[1].arguments["id"], "row.7")
+        XCTAssertEqual(operations[1].references, ["id": "row.${row}", "label": "${prefix} ${missing}"])
+        XCTAssertNil(operations[2].references)
+        let written = try XCTUnwrap(operations[3].references?[StudioExtensionCode.argumentsJSONArgument])
+        XCTAssertEqual(
+            try JSONDecoder().decode(Value.self, from: Data(written.utf8)),
+            .object(["user": .object(["email": .string("${account_email}")]), "count": .int(2)])
+        )
+
+        let plain = try plan(from: flowJSON)
+        XCTAssertTrue(plain.compiledPlan?.toolOperations?.allSatisfy { $0.references == nil } == true)
+        let encoded = try XCTUnwrap(String(bytes: JSONEncoder().encode(plain), encoding: .utf8))
+        XCTAssertFalse(encoded.contains("references"), "a plan without references keeps today's shape")
     }
 
     /// Without `--test-name`, a flow names its test by its file, so generated classes are told apart.

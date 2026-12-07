@@ -104,6 +104,15 @@ call that produced none has `lastAction == firstAction - 1`, before the next act
 a nested call. A repeated call is one group per repetition. Emitters ignore groups today and emit the
 expanded steps, as an older amoo reading the plan does.
 
+## Flow variable references in a plan
+
+`generate plan --from-flow` fills `${name}` from the flow's `vars`, as today, so every operation's
+`arguments` hold values. An operation whose flow arguments held a reference also carries
+`references`: those arguments as written, keyed as `arguments` is (`{"value": "${account_email}"}`;
+an extension step's `arguments_json` as written). An argument a later compiler pass rewrote keeps no
+reference. A name the flow does not define stays as `${name}` in `arguments` with today's `redacted`
+warning. Plans without references omit the key, and an older amoo ignores it and emits the values.
+
 ## System prompts in generated tests
 
 A flow that sets `dismiss_system_dialogs` (at the top, or on any step) records
