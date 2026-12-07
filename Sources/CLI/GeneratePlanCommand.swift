@@ -142,12 +142,18 @@ func resolvingFlowVariables(in value: String, from variables: [String: String], 
 /// step with `repeat` contributes one action per run. References to anything else stay literal: the
 /// environment is where credentials live, and they must never be written into a generated test.
 func sessionReport(fromFlow flow: TestFlow, name: String) -> SessionReport {
+    flowSession(flow, name: name).report
+}
+
+/// The report a flow stands for, and for each of its actions the index of the flow step it came from.
+func flowSession(_ flow: TestFlow, name: String) -> (report: SessionReport, actionSteps: [Int]) {
     var appID = ""
     var launchArguments: [String] = []
     var launchEnvironment: [String: String] = [:]
     var actions: [SessionAction] = []
+    var actionSteps: [Int] = []
     let start = Date(timeIntervalSince1970: 0)
-    let steps = flow.steps.flatMap { step in
+    let steps = flow.steps.enumerated().flatMap { index, step in
         var resolved = step
         resolved.arguments = step.arguments.mapValues { resolvingFlowVariables(in: $0, from: flow.vars) }
         if let written = step.extensionArguments {
@@ -155,10 +161,10 @@ func sessionReport(fromFlow flow: TestFlow, name: String) -> SessionReport {
             let arguments = Value.object(written).mappingStrings { resolvingFlowVariables(in: $0, from: flow.vars) }
             resolved.arguments = [StudioExtensionCode.argumentsJSONArgument: arguments.jsonText]
         }
-        return Array(repeating: resolved, count: max(1, step.repeatCount ?? 1))
+        return Array(repeating: (index, resolved), count: max(1, step.repeatCount ?? 1))
     }
     var launched = false
-    for step in steps {
+    for (stepIndex, step) in steps {
         // The first launch is the session's configuration; a later one is a step, as in a recording,
         // so the compiler can tell a state-preserving relaunch from a reconfigured one.
         if (step.tool == "device_launch_app" && launched == false) || step.tool == "start_session" {
@@ -181,8 +187,9 @@ func sessionReport(fromFlow flow: TestFlow, name: String) -> SessionReport {
             isError: false,
             intent: flowIntent(forTool: tool, arguments: arguments)
         ))
+        actionSteps.append(stepIndex)
     }
-    return SessionReport(
+    let report = SessionReport(
         sessionID: name,
         appID: appID,
         deviceID: flow.deviceID ?? "booted",
@@ -197,6 +204,35 @@ func sessionReport(fromFlow flow: TestFlow, name: String) -> SessionReport {
         launchArguments: launchArguments,
         launchEnvironment: launchEnvironment
     )
+    return (report, actionSteps)
+}
+
+/// The report a plan compiles from a flow, and the flow's calls as plan groups.
+private func planSession(_ flow: TestFlow, at url: URL) -> (SessionReport, [StudioPlanGroup]) {
+    let session = flowSession(flow, name: url.deletingPathExtension().lastPathComponent)
+    return (session.report, planGroups(for: flow, actionSteps: session.actionSteps))
+}
+
+/// The flow's expanded calls as plan groups, each over the actions its steps produced.
+func planGroups(for flow: TestFlow, actionSteps: [Int]) -> [StudioPlanGroup] {
+    flow.callGroups.indices.map { id in
+        let group = flow.callGroups[id]
+        let stepIndexes = flow.steps.indices.filter { flow.steps[$0].groupInstances.contains(id) }
+        let actions = actionSteps.indices.filter { stepIndexes.contains(actionSteps[$0]) }
+        // A group that produced no action sits before the first action after its steps.
+        let next = stepIndexes.last.map { last in actionSteps.firstIndex { $0 > last } ?? actionSteps.count }
+            ?? actionSteps.count
+        return StudioPlanGroup(
+            id: "group-\(id + 1)",
+            name: group.name,
+            flow: group.flow,
+            arguments: group.arguments,
+            defaults: group.defaults.isEmpty ? nil : group.defaults,
+            firstAction: actions.first ?? next,
+            lastAction: actions.last ?? next - 1,
+            parent: group.parent.map { "group-\($0 + 1)" }
+        )
+    }
 }
 
 /// The tool and arguments a flow step contributes to a plan, or `nil` when it contributes nothing.
@@ -285,16 +321,16 @@ private func planFlow(at url: URL) throws -> TestFlow {
 func runGeneratePlanCommand(options: GeneratePlanOptions) throws -> CLIResult {
     let report: SessionReport
     var sourceFlow: TestFlow?
+    var groups: [StudioPlanGroup] = []
     if let flowPath = options.flowPath {
         let flowURL = URL(fileURLWithPath: (flowPath as NSString).expandingTildeInPath)
-        let flow: TestFlow
         do {
-            flow = try planFlow(at: flowURL)
+            let flow = try planFlow(at: flowURL)
+            sourceFlow = flow
+            (report, groups) = planSession(flow, at: flowURL)
         } catch let refusal as PlanFlowRefusal {
             return refusal.result
         }
-        report = sessionReport(fromFlow: flow, name: flowURL.deletingPathExtension().lastPathComponent)
-        sourceFlow = flow
     } else if let reportPath = options.reportPath {
         let reportURL = URL(fileURLWithPath: (reportPath as NSString).expandingTildeInPath)
         report = try SessionReport.makeJSONDecoder().decode(
@@ -317,7 +353,7 @@ func runGeneratePlanCommand(options: GeneratePlanOptions) throws -> CLIResult {
         )
     } ?? RepositoryTestProfile.discover(platform: result.studioTest.platform)
     var studioTest = context.map { result.studioTest.replacingTestContext($0) } ?? result.studioTest
-    studioTest = declaringFlowOptions(studioTest, flow: sourceFlow, report: report)
+    studioTest = declaringFlowOptions(studioTest, flow: sourceFlow, report: report).declaringGroups(groups)
     result = CompileSessionToPlanResult(
         testFlow: result.testFlow,
         studioTest: studioTest,

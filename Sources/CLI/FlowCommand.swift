@@ -33,6 +33,8 @@ struct TestFlow: Codable, Equatable {
     /// `flow_end`: an app left running keeps calling with what the run set up (a released
     /// mock-server session), which a shared server then attributes to another run.
     var terminateAppAtEnd = false
+    /// The expanded `call`s, indexed by ``FlowStep/groupInstances``. Not part of the flow file.
+    var callGroups: [FlowCallGroup] = []
 
     init(
         platform: String,
@@ -115,6 +117,9 @@ struct FlowStep: Codable, Equatable {
     /// The called flow this step came from when a `call` was expanded, `nil` at the top level:
     /// `sign-in`, or `checkout/sign-in` when nested. Not part of the flow file.
     var group: String?
+    /// The expanded calls this step came from, outermost first, as indexes into
+    /// ``TestFlow/callGroups``. Not part of the flow file.
+    var groupInstances: [Int] = []
 
     init(
         name: String? = nil,

@@ -2,6 +2,22 @@ import AmooLogging
 import AmooTools
 import Foundation
 
+/// One expanded `call`: which flow it ran and with what, for a plan to keep beside the flat steps.
+struct FlowCallGroup: Equatable {
+    /// The called file's name without `.amoo.json`.
+    var name: String
+    /// The names of the enclosing calls and this one: `checkout/sign-in`.
+    var path: String
+    /// The called file, relative to the top-level flow's directory.
+    var flow: String
+    /// The call's `with`, as written (after an enclosing call's parameters were substituted).
+    var arguments: [String: String]
+    /// The called flow's `vars` the call did not pass.
+    var defaults: [String: String]
+    /// The enclosing call's index in ``TestFlow/callGroups``, `nil` at the top level.
+    var parent: Int?
+}
+
 /// Why a `call` step cannot be expanded.
 struct FlowCallError: Error, CustomStringConvertible, Equatable {
     var description: String
@@ -70,31 +86,38 @@ enum FlowCall {
     static func expand(_ flow: TestFlow, at fileURL: URL, callerVariables: Set<String> = []) throws -> TestFlow {
         guard flow.steps.contains(where: { $0.tool == FlowPseudoTool.call }) else { return flow }
         logger.debug("Expanding flow calls", context: "steps=\(flow.steps.count)")
-        var expanded = flow
-        var extensions = flow.extensions
-        expanded.steps = try expandSteps(
-            flow.steps,
-            in: fileURL.standardizedFileURL,
+        let root = fileURL.standardizedFileURL
+        var state = Expansion(
+            root: root.deletingLastPathComponent(),
             platform: flow.platform,
             callerNames: Set(flow.vars.keys).union(callerVariables),
-            chain: [fileURL.standardizedFileURL],
-            groupPrefix: nil,
-            extensions: &extensions
+            extensions: flow.extensions
         )
-        expanded.extensions = extensions
-        logger.debug("Expanded flow calls", context: "steps=\(expanded.steps.count)")
+        var expanded = flow
+        expanded.steps = try expandSteps(flow.steps, in: root, chain: [root], parent: nil, state: &state)
+        expanded.extensions = state.extensions
+        expanded.callGroups = state.groups
+        logger.debug(
+            "Expanded flow calls", context: "steps=\(expanded.steps.count) groups=\(state.groups.count)"
+        )
         return expanded
     }
 
-    // swiftlint:disable:next function_parameter_count
+    /// What expansion accumulates across nested calls.
+    private struct Expansion {
+        let root: URL
+        let platform: String
+        let callerNames: Set<String>
+        var extensions: [String]
+        var groups: [FlowCallGroup] = []
+    }
+
     private static func expandSteps(
         _ steps: [FlowStep],
         in fileURL: URL,
-        platform: String,
-        callerNames: Set<String>,
         chain: [URL],
-        groupPrefix: String?,
-        extensions: inout [String]
+        parent: Int?,
+        state: inout Expansion
     ) throws -> [FlowStep] {
         var result: [FlowStep] = []
         for (index, step) in steps.enumerated() {
@@ -106,39 +129,50 @@ enum FlowCall {
             guard !step.optional else {
                 throw FlowCallError(description: "\(at): a call cannot be optional; mark the steps inside it instead.")
             }
-            let (calledURL, called) = try load(step, from: fileURL, at: at, platform: platform, chain: chain)
+            let (calledURL, called) = try load(step, from: fileURL, at: at, platform: state.platform, chain: chain)
             guard let name = testName(forFlowAt: calledURL), !name.contains(".") else {
                 throw FlowCallError(
                     description: "\(at): the called file's name, without .amoo.json, must not contain a dot."
                 )
             }
-            let group = groupPrefix.map { "\($0)/\(name)" } ?? name
-            let parameters = try parameterValues(of: called, with: step.callWith ?? [:], at: at)
-            var inner = try called.steps.map { calledStep in
-                try substituting(calledStep, parameters: parameters, callerNames: callerNames, at: at)
+            let with = step.callWith ?? [:]
+            let parameters = try parameterValues(of: called, with: with, at: at)
+            for prefix in called.extensionPrefixes where !state.extensions.contains(prefix) {
+                state.extensions.append(prefix)
             }
-            inner = try expandSteps(
-                inner,
-                in: calledURL,
-                platform: platform,
-                callerNames: callerNames,
-                chain: chain + [calledURL],
-                groupPrefix: group,
-                extensions: &extensions
-            )
-            for prefix in called.extensionPrefixes where !extensions.contains(prefix) {
-                extensions.append(prefix)
-            }
+            // Each repetition is its own group, so a plan can place each one.
             for _ in 0 ..< max(1, step.repeatCount ?? 1) {
-                result += inner.map { innerStep in
-                    var innerStep = innerStep
-                    innerStep.onError = innerStep.onError ?? step.onError
-                    innerStep.group = innerStep.group ?? group
-                    return innerStep
+                let id = state.groups.count
+                state.groups.append(FlowCallGroup(
+                    name: name,
+                    path: parent.map { "\(state.groups[$0].path)/\(name)" } ?? name,
+                    flow: relativePath(of: calledURL, from: state.root),
+                    arguments: with,
+                    defaults: called.vars.filter { with[$0.key] == nil },
+                    parent: parent
+                ))
+                let inner = try called.steps.map { calledStep in
+                    try substituting(calledStep, parameters: parameters, callerNames: state.callerNames, at: at)
                 }
+                let path = state.groups[id].path
+                result += try expandSteps(inner, in: calledURL, chain: chain + [calledURL], parent: id, state: &state)
+                    .map { innerStep in
+                        var innerStep = innerStep
+                        innerStep.onError = innerStep.onError ?? step.onError
+                        innerStep.group = innerStep.group ?? path
+                        innerStep.groupInstances.insert(id, at: 0)
+                        return innerStep
+                    }
             }
         }
         return result
+    }
+
+    /// `url` relative to `root` when it lies below it, else its full path.
+    private static func relativePath(of url: URL, from root: URL) -> String {
+        let base = root.standardizedFileURL.path.hasSuffix("/") ? root.standardizedFileURL.path
+            : root.standardizedFileURL.path + "/"
+        return url.path.hasPrefix(base) ? String(url.path.dropFirst(base.count)) : url.path
     }
 
     /// The called flow file, refused when absolute, missing, invalid, for another platform, already

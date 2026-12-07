@@ -167,6 +167,13 @@ public struct StudioAuthoredTest: Codable, Sendable {
         return replacingCompiledPlan(plan)
     }
 
+    /// This test with its plan keeping the flows its flow called. No groups leave the test unchanged.
+    public func declaringGroups(_ groups: [StudioPlanGroup]) -> Self {
+        guard !groups.isEmpty, var plan = compiledPlan else { return self }
+        plan.groups = groups
+        return replacingCompiledPlan(plan)
+    }
+
     /// This test with its plan recording that the flow asked for system prompts to be answered.
     public func answeringSystemDialogs(_ answer: Bool) -> Self {
         guard answer, var plan = compiledPlan, plan.dismissSystemDialogs != true else { return self }
@@ -680,6 +687,9 @@ public struct StudioCompiledPlan: Codable, Equatable, Sendable {
     /// The flow asked amoo to answer a system prompt over the app (`dismiss_system_dialogs`), so the
     /// generated test answers one too. `nil` when it did not.
     public var dismissSystemDialogs: Bool?
+    /// The flows the test's flow called, each over the range of actions it produced. `nil` when the
+    /// flow called none.
+    public var groups: [StudioPlanGroup]?
 
     /// Every extension the test needs: declared ones, then the prefixes its operations use.
     public var extensionPrefixes: [String] {
@@ -705,6 +715,7 @@ public struct StudioCompiledPlan: Codable, Equatable, Sendable {
         plan.extensions = extensions
         plan.vars = vars
         plan.dismissSystemDialogs = dismissSystemDialogs
+        plan.groups = groups
         return plan
     }
 

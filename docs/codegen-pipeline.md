@@ -94,6 +94,16 @@ one. KotlinTestCommons' `waitUntilDisplayed` / `waitUntilGone` search one tree, 
 inline in that mode too. Steps without a tag stay in the merged tree. Waits stay on one line, because
 `KotlinSourceFinishing.withoutRepeatedWaits` reads them line by line.
 
+## Called flows in a plan
+
+A flow's `call` steps are expanded before compiling, so `toolOperations` stay flat. The plan keeps each
+call in `compiledPlan.groups`: its `id` (`group-1`, … in run order), the called file's `name` and
+`flow` path, the call's `with` as written (`arguments`), the called flow's unpassed `vars`
+(`defaults`), the inclusive `firstAction`/`lastAction` range of `step-<n>` operations it produced (a
+call that produced none has `lastAction == firstAction - 1`, before the next action), and `parent` for
+a nested call. A repeated call is one group per repetition. Emitters ignore groups today and emit the
+expanded steps, as an older amoo reading the plan does.
+
 ## System prompts in generated tests
 
 A flow that sets `dismiss_system_dialogs` (at the top, or on any step) records

@@ -182,6 +182,16 @@ final class FlowCallTests: XCTestCase {
         XCTAssertEqual(result.exitCode, 0, result.output)
         let test = try JSONDecoder().decode(StudioAuthoredTest.self, from: Data(result.output.utf8))
         XCTAssertEqual(test.compiledPlan?.toolOperations?.map(\.tool), ["set_text", "set_text", "tap_element"])
+        XCTAssertEqual(test.compiledPlan?.groups, [StudioPlanGroup(
+            id: "group-1",
+            name: "sign-in",
+            flow: "lib/sign-in.amoo.json",
+            arguments: ["email": "user@example.com"],
+            defaults: ["field": "email", "password": "default-pass"],
+            firstAction: 0,
+            lastAction: 2
+        )])
+        XCTAssertEqual(test.compiledPlan?.toolOperations?.map(\.id), ["step-0", "step-1", "step-2"])
 
         try write("lib/launches.amoo.json", """
         { "platform": "ios", "steps": [
@@ -195,6 +205,45 @@ final class FlowCallTests: XCTestCase {
         ))
         XCTAssertEqual(refused.exitCode, 65)
         XCTAssertTrue(refused.output.contains("move it out of the called flow"), refused.output)
+    }
+
+    /// Nested and repeated calls are separate groups with parents; one that produced no action sits
+    /// before the next action.
+    func testPlanGroupsForNestedRepeatedAndEmptyCalls() throws {
+        try write("lib/pause.amoo.json", """
+        { "platform": "ios", "steps": [ { "tool": "wait", "arguments": { "duration_ms": 10 } } ] }
+        """)
+        try write("lib/checkout.amoo.json", """
+        { "platform": "ios", "steps": [
+          { "tool": "call", "arguments": { "flow": "sign-in.amoo.json", "with": { "email": "${buyer}" } } },
+          { "tool": "tap_element", "arguments": { "id": "pay" } } ] }
+        """)
+        let url = try write("main.amoo.json", """
+        { "platform": "ios", "steps": [
+          { "tool": "device_launch_app", "arguments": { "app_id": "com.example.app" } },
+          { "tool": "call", "repeat": 2,
+            "arguments": { "flow": "lib/checkout.amoo.json", "with": { "buyer": "a@example.com" } } },
+          { "tool": "call", "arguments": { "flow": "lib/pause.amoo.json" } },
+          { "tool": "assert_visible", "arguments": { "id": "done" } } ] }
+        """)
+        let result = try runGeneratePlanCommand(options: GeneratePlanOptions(
+            flowPath: url.path, outputDirectory: nil, contextPath: nil, testName: nil, testDescription: nil
+        ))
+        XCTAssertEqual(result.exitCode, 0, result.output)
+        let test = try JSONDecoder().decode(StudioAuthoredTest.self, from: Data(result.output.utf8))
+        let groups = try XCTUnwrap(test.compiledPlan?.groups)
+        XCTAssertEqual(groups.map(\.name), ["checkout", "sign-in", "checkout", "sign-in", "pause"])
+        XCTAssertEqual(groups.map(\.parent), [nil, "group-1", nil, "group-3", nil])
+        XCTAssertEqual(groups.map(\.firstAction), [0, 0, 4, 4, 8])
+        XCTAssertEqual(groups.map(\.lastAction), [3, 2, 7, 6, 7])
+        XCTAssertEqual(groups[1].arguments, ["email": "a@example.com"])
+    }
+
+    func testAPlanWithoutGroupsEncodesWithoutTheKey() throws {
+        let plan = StudioCompiledPlan(compiler: "c", compilerVersion: "1", toolOperations: [])
+        let json = try XCTUnwrap(String(bytes: JSONEncoder().encode(plan), encoding: .utf8))
+        XCTAssertFalse(json.contains("groups"), json)
+        XCTAssertNil(try JSONDecoder().decode(StudioCompiledPlan.self, from: Data(json.utf8)).groups)
     }
 
     func testRunOutputNamesTheGroupAndTheReportCarriesIt() async throws {
