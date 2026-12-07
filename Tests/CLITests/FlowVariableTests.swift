@@ -14,6 +14,48 @@ final class FlowVariableTests: XCTestCase {
         }
     }
 
+    /// Echoes every argument back in its result, as a tool reporting what it was given would.
+    private struct EchoingExecutor: ToolExecutor {
+        func execute(toolName: String, arguments: [String: String]) async -> ToolResult {
+            let text = arguments.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " ")
+            return toolName == "assert_visible" ? .error("not found: \(text)") : .success("\(toolName) \(text)")
+        }
+    }
+
+    func testValuesFromVarEnvironmentOrSecretNamedVarsNeverReachTheOutput() async {
+        let flow = TestFlow(platform: "ios", vars: ["password": "file-secret-1", "greeting": "hello-there"], steps: [
+            .init(tool: "set_text", arguments: ["id": "password", "value": "${password}"]),
+            .init(tool: "set_text", arguments: ["id": "email", "value": "${account_email}"]),
+            .init(tool: "set_text", arguments: ["id": "token", "value": "${API_TOKEN}"]),
+            .init(tool: "assert_visible", arguments: ["label": "${greeting} ${account_email}"], onError: .continue)
+        ])
+        var overrides = FlowOverrides()
+        overrides.variables = ["account_email": "user@example.com"]
+        let environment = ["API_TOKEN": "env-token-123", "UNUSED_SECRET": "never-read-1"]
+        var context = FlowRunContext(
+            variables: flow.vars.merging(overrides.variables) { _, given in given },
+            environment: environment
+        )
+        context.sleep = { _ in }
+        context.screenshotCapture = .off
+        for value in flowSecretValues(flow, overrides: overrides.variables, environment: environment) {
+            context.secrets.register(value)
+        }
+
+        let result = await runFlowSteps(flow, executor: EchoingExecutor(), context: context)
+
+        let output = result.lines.joined(separator: "\n") + result.steps.map(\.message).joined(separator: "\n")
+        for secret in ["file-secret-1", "user@example.com", "env-token-123"] {
+            XCTAssertFalse(output.contains(secret), "\(secret) leaked:\n\(output)")
+        }
+        XCTAssertTrue(output.contains("hello-there"), "an ordinary flow var is not masked")
+        XCTAssertEqual(
+            Set(flowSecretValues(flow, overrides: overrides.variables, environment: environment)),
+            ["file-secret-1", "user@example.com", "env-token-123"],
+            "only environment values the flow reads are collected"
+        )
+    }
+
     private func flow(_ steps: [TestFlow.Step]) -> TestFlow {
         TestFlow(platform: "ios", steps: steps)
     }

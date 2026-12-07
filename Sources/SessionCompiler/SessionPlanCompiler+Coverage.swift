@@ -162,7 +162,7 @@ extension SessionPlanCompiler {
     }
 
     /// The names of the `${name}` references in `value`, where a name is an identifier.
-    static func unresolvedVariableNames(in value: String) -> [String] {
+    public static func unresolvedVariableNames(in value: String) -> [String] {
         var names: [String] = []
         var rest = Substring(value)
         while let open = rest.range(of: "${"), let close = rest[open.upperBound...].firstIndex(of: "}") {

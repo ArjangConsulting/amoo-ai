@@ -120,13 +120,17 @@ count them and keeps its keys as written in its own file, with the call's `with`
 A step from a called flow also has `"group"` (the call path, as `report.json` names it, such as
 `checkout/sign-in`) and `"groups"` (indexes into `"groups"`, outermost first). Each group has
 `"index"`, `"name"`, `"path"`, `"flow"` (relative to the top-level flow), `"with"`, `"defaults"` (the
-called flow's `vars` the call did not pass) and `"parent"`. `"vars"` is the flow's own `vars` under
-`--var` values; environment values are never included. `expanded` is missing when the file is not
+called flow's `vars` the call did not pass) and `"parent"`. `"vars"` is the flow's own `vars` and the
+`--var` names. Values are masked as `"<redacted>"` when they came from `--var`, or when their name reads
+as a secret (`password`, `token`, `secret`, `api_key`, `credential`, `authorization`); this applies to
+`"with"` and `"defaults"` too. Environment values are never included. `expanded` is missing when the file is not
 a flow or a call cannot be expanded. `amoo capabilities --tool wait|wait_for|screenshot|call` describes the flow-only steps.
 
 Each step names a normal device tool. `${name}` in an argument value (anywhere in the string)
 resolves from the flow's `"vars"`, then `--var name=value`, then the process environment, so
-credentials do not enter source control. `amoo generate plan --from-flow` resolves only `"vars"`;
+credentials do not enter source control. A run never prints those values: every `--var` value, every
+environment value a step reads, and every flow var whose name reads as a secret (`password`, `token`,
+`secret`, …) shows as `<redacted>` in the step results, `report.json` and anything the executor records. `amoo generate plan --from-flow` resolves only `"vars"`;
 any other `${name}` stays in the plan as written, and `amoo generate test` refuses that plan rather
 than type the placeholder. Argument values may be JSON strings, numbers or booleans.
 The runner stops at the first failed action or assertion and prints the verified result for every

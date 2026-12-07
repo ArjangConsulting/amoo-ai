@@ -187,7 +187,7 @@ final class FlowCallTests: XCTestCase {
         XCTAssertEqual(findings.compactMap { $0["step"] as? Int }, [5])
 
         let expanded = try XCTUnwrap(report["expanded"] as? [String: Any])
-        XCTAssertEqual(expanded["vars"] as? [String: String], ["account_email": "other@example.com"])
+        XCTAssertEqual(expanded["vars"] as? [String: String], ["account_email": "<redacted>"])
         XCTAssertEqual(expanded["extensions"] as? [String], ["example"])
         let steps = try XCTUnwrap(expanded["steps"] as? [[String: Any]])
         XCTAssertEqual(steps.compactMap { $0["step"] as? Int }, [1, 2, 3, 4, 5])
@@ -202,7 +202,9 @@ final class FlowCallTests: XCTestCase {
         XCTAssertEqual(groups.count, 1)
         XCTAssertEqual(groups.first?["flow"] as? String, "lib/sign-in.amoo.json")
         XCTAssertEqual(groups.first?["with"] as? [String: String], ["email": "${account_email}"])
-        XCTAssertEqual(groups.first?["defaults"] as? [String: String], ["password": "default-pass", "field": "email"])
+        XCTAssertEqual(groups.first?["defaults"] as? [String: String], ["password": "<redacted>", "field": "email"])
+        XCTAssertFalse(result.output.contains("other@example.com"), "a --var value is never printed")
+        XCTAssertFalse(result.output.contains("default-pass"), "a secret-named value is never printed")
         XCTAssertNil(groups.first?["parent"])
 
         let broken = try write("broken.amoo.json", """

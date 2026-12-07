@@ -2,6 +2,7 @@ import AmooCore
 import AmooTools
 import Foundation
 import StudioProtocol
+import TestSession
 
 // MARK: - Step execution
 
@@ -24,6 +25,9 @@ struct FlowRunContext: Sendable {
     var extensions: FlowExtensionSession?
     /// The apps this run launched, for `terminate_app_at_end`.
     var launchedApps = FlowLaunchedApps()
+    /// Values no step result may show: each `--var` value, each environment value the flow reads,
+    /// and each flow var whose name reads as a secret.
+    var secrets = ArtifactRedactor()
 
     init(
         variables: [String: String] = [:],
@@ -249,7 +253,7 @@ private func runFlowStepSequence(
                 await failingUnmetExpectation(
                     runFlowStep(step, number: index + 1, executor: executor, context: context)
                 )
-            }
+            }.redacted(using: context.secrets)
             let endedAt = Date().timeIntervalSince1970
             // The step's own time: the failure screenshot after it is not part of it.
             let elapsed = milliseconds(since: started)

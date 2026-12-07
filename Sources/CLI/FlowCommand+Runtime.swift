@@ -3,6 +3,8 @@ import AmooLogging
 import AmooTools
 import Foundation
 import ProcessRunner
+import SessionCompiler
+import TestSession
 
 private let logger = AmooLogger.forType(FlowOverrides.self)
 
@@ -181,7 +183,38 @@ extension FlowRunContext {
             outputDirectory: overrides.outputDirectory.map { URL(fileURLWithPath: $0) },
             continueOnError: overrides.continueOnError
         )
+        for value in flowSecretValues(flow, overrides: overrides.variables, environment: environment) {
+            secrets.register(value)
+        }
     }
+}
+
+/// Sets what the executor needs from the flow before step 1: its system-dialog default, and the values
+/// it must mask in what it returns and records.
+func prepareFlowExecutor(
+    _ executor: DriverToolExecutor,
+    flow: TestFlow,
+    overrides: FlowOverrides,
+    context: FlowRunContext
+) async {
+    await executor.setDismissSystemDialogsByDefault(flow.dismissSystemDialogs)
+    for secret in flowSecretValues(flow, overrides: overrides.variables, environment: context.environment) {
+        await executor.registerSecret(secret)
+    }
+}
+
+/// The values a run fills in that its output must never show: every `--var` value, every environment
+/// value a step reads through `${name}`, and every flow var whose name reads as a secret.
+func flowSecretValues(_ flow: TestFlow, overrides: [String: String], environment: [String: String]) -> [String] {
+    var values = Array(overrides.values)
+    values += flow.vars.filter { ArtifactRedactor.isSensitiveKey($0.key) }.map(\.value)
+    let written = flow.steps.flatMap { Array($0.arguments.values) + Array(($0.callWith ?? [:]).values) }
+        + Array(flow.vars.values)
+    for name in Set(written.flatMap(SessionPlanCompiler.unresolvedVariableNames))
+        where flow.vars[name] == nil && overrides[name] == nil {
+        values += environment[name].map { [$0] } ?? []
+    }
+    return values.filter { !$0.isEmpty }
 }
 
 // MARK: - --record-video

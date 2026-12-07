@@ -417,7 +417,7 @@ private func runFlowOnce(path: String, overrides: FlowOverrides) async -> FlowOu
             // The flow saves its own step screens; the executor only joins the runtime's run.
             run: RunCapture(runID: runtime?.runID)
         )
-        await executor.setDismissSystemDialogsByDefault(flow.dismissSystemDialogs)
+        await prepareFlowExecutor(executor, flow: flow, overrides: overrides, context: context)
         let started = ContinuousClock.now
         let recordingStart = await startFlowRecording(overrides: overrides, context: context, executor: executor)
         var result = await runFlowSteps(flow, executor: executor, context: context)

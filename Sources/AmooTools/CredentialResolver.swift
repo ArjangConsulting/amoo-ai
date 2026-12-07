@@ -188,7 +188,7 @@ enum CredentialDispatch {
     @TaskLocal static var fieldClass: CredentialField.Class?
 }
 
-extension ToolResult {
+public extension ToolResult {
     /// Replaces every registered secret in the text this result carries back to the caller or into
     /// a recording. Images are pixels and cannot be scrubbed; secrets only fill secure fields for that reason.
     func redacted(using redactor: ArtifactRedactor) -> ToolResult {
@@ -200,7 +200,8 @@ extension ToolResult {
     }
 }
 
-extension Value {
+public extension Value {
+    /// This value with every secret `redactor` knows replaced in each string it holds, at any depth.
     func redacted(using redactor: ArtifactRedactor) -> Value {
         switch self {
         case let .string(text):

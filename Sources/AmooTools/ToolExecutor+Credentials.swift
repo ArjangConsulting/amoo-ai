@@ -5,6 +5,12 @@ import StudioProtocol
 private let logger = AmooLogger.forType(CredentialResolver.self)
 
 extension DriverToolExecutor {
+    /// Masks `value` wherever this executor returns or records it, as a resolved credential is masked:
+    /// for a value filled in from outside the flow file, such as a `--var` or the environment.
+    public func registerSecret(_ value: String) {
+        credentialRedactor.register(value)
+    }
+
     /// The argument a credential's value replaces, or `nil` for a tool that does not take one.
     static func credentialValueKey(_ tool: String) -> String? {
         switch tool {
