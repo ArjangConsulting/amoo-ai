@@ -72,6 +72,8 @@ command still overrides it.
   // The Views Espresso emitter does not use it, since its ids resolve by resource entry name.
   // Optional lookup template for mapped ids. Default keeps the standalone XCUITest shape:
   //   "app.descendants(matching: .any)[{{id}}]"
+  // A selector with `first` (a tap's `expect_id` adds it) appends `.firstMatch` to the template's
+  // element; an `index` cannot be taken from an element, so it is refused for a mapped id.
   "idLookupTemplate": "app.element(id: {{id}})",
 
   // Launch configuration `start_session` applies when the caller passes no `launch_args` /

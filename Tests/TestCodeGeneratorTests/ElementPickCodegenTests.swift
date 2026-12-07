@@ -139,6 +139,20 @@ final class ElementPickCodegenTests: XCTestCase {
         )
     }
 
+    /// A tap's `expect_id` compiles to an assertion with `first`, so a mapped id behind a lookup
+    /// template takes the template's element and its `firstMatch`, which any `XCUIElement` has.
+    func testFirstThroughALookupTemplateTakesTheFirstMatch() throws {
+        let context = StudioTestContext(
+            selectorExpressions: ["tab.reports": "AppIDs.reports.tab"],
+            idLookupTemplate: "app.element(id: {{id}})"
+        )
+        let code = try source(
+            [.init(id: "op-1", tool: "assert_visible", arguments: ["id": "tab.reports", "first": "true"])],
+            context: context
+        )
+        XCTAssertTrue(code.contains("app.element(id: AppIDs.reports.tab).firstMatch"), code)
+    }
+
     func testCustomLookupTemplateCannotBeNarrowedSoItIsRejectedRatherThanIgnored() {
         let context = StudioTestContext(
             selectorExpressions: ["tab.reports": "AppIDs.reports.tab"],

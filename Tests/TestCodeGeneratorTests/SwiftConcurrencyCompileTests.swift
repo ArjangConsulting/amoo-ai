@@ -291,6 +291,19 @@ final class SwiftConcurrencyCompileTests: XCTestCase {
         }
         """
         try CompileVerification.verifySwiftCompiles(generate(context: context) + support, swiftVersion: 6)
+
+        let picked = StudioAuthoredTest(
+            formatVersion: 1, name: "Concurrency Flow", description: "", platform: .ios,
+            steps: [.init(id: "step-1", instruction: "Tap", expected: "Tapped")],
+            testContext: context,
+            compiledPlan: .init(compiler: "ai", compilerVersion: "1", toolOperations: [
+                .init(id: "op-1", tool: "tap_element", arguments: ["id": "form"]),
+                .init(id: "op-2", tool: "assert_visible", arguments: ["id": "day", "first": "true"])
+            ])
+        )
+        let source = try XCUITestEmitter().generate(picked).source
+        XCTAssertTrue(source.contains(".firstMatch"), source)
+        try CompileVerification.verifySwiftCompiles(source + support, swiftVersion: 6)
     }
 }
 
