@@ -42,7 +42,19 @@ struct FlowCheckContext {
     var environment: [String: String]
     /// The steps the extension with this prefix offers, from its `describe`; `nil` skips that check.
     var describe: (@Sendable (String) async throws -> [String])?
+    /// The flow's file, which `call` paths resolve against; `nil` when the flow has no file.
+    var fileURL: URL?
 }
+
+extension FlowCheckContext {
+    /// The names the run itself defines (`--var`), without the built-ins every flow may read.
+    var callerVariableNames: Set<String> {
+        Set(variables.keys).subtracting(flowBuiltInVariables)
+    }
+}
+
+/// Variables every flow, called ones included, may read: the run fills them in.
+let flowBuiltInVariables: Set = ["device", "output_dir"]
 
 private let deviceToolDefinitions = Dictionary(
     ToolCatalog().toolDefinitions().map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first }
@@ -64,12 +76,23 @@ func checkFlow(_ data: Data, context: FlowCheckContext) async -> [FlowCheckFindi
     }
     var findings: [FlowCheckFinding] = []
     let cleaned = withoutUnknownFlowKeys(top, findings: &findings)
-    let flow: TestFlow
+    var flow: TestFlow
     do {
         flow = try JSONDecoder().decode(TestFlow.self, from: JSONSerialization.data(withJSONObject: cleaned))
     } catch {
         findings.append(FlowCheckFinding(code: "invalid_flow", message: flowDecodingMessage(error)))
         return findings
+    }
+    if flow.steps.contains(where: { $0.tool == FlowPseudoTool.call }) {
+        do {
+            guard let fileURL = context.fileURL else {
+                throw FlowCallError(description: "call steps need the flow's file, to resolve the called paths.")
+            }
+            flow = try FlowCall.expand(flow, at: fileURL, callerVariables: context.callerVariableNames)
+        } catch {
+            findings.append(FlowCheckFinding(code: "invalid_call", message: "\(error)"))
+            return findings
+        }
     }
     if Platform(rawValue: flow.platform.lowercased()) == nil {
         findings.append(FlowCheckFinding(

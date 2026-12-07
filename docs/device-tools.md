@@ -111,7 +111,7 @@ extension the flow uses which steps it offers, as a run does; since an extension
 variables, an undefined `${name}` in a flow that uses one is only a warning. It exits 0 with no
 problem and 1 with any; `--json` prints `{"ok", "flow", "findings": [{"severity", "code", "step",
 "tool", "key", "message"}]}`. A run makes the same check before step 1 and runs nothing while it
-finds a problem. `amoo capabilities --tool wait|wait_for|screenshot` describes the flow-only steps.
+finds a problem. `amoo capabilities --tool wait|wait_for|screenshot|call` describes the flow-only steps.
 
 Each step names a normal device tool. `${name}` in an argument value (anywhere in the string)
 resolves from the flow's `"vars"`, then `--var name=value`, then the process environment, so
@@ -141,6 +141,26 @@ Flow-only steps cover what used to need a shell loop:
 | `wait_for` | `id`/`label`/`contains_text`, `timeout_ms` (default 10000) | Waits for the element (an `assert_visible` with a timeout). |
 | `wait_for` | `idle: true`, `stable_ms` (500), `timeout_ms` | Waits until the screen stops changing — first frame after a launch, end of a rotation, a dialog still animating in (the system can drop a tap made during that animation). |
 | `screenshot` | `name` (optional) | Saves `<--output-dir>/NN-<name>.png`, numbered by step. |
+| `call` | `flow` (path relative to this file), `with` (optional object) | Runs another flow file's steps here. |
+
+`call` reuses a flow, such as a sign-in, from other flows:
+
+```json
+{ "tool": "call", "arguments": { "flow": "lib/sign-in.amoo.json", "with": { "email": "${account_email}" } } }
+```
+
+The called file is an ordinary flow that also runs on its own. Inside it, `${name}` comes from `with`,
+then its own `vars` (its parameters' defaults), then the built-ins (`${device}`, `${output_dir}`),
+extension variables and the environment. It never reads the calling flow's `vars` or `--var`: a name
+only the caller defines is an error that says to pass it in `with`, and a `with` key the called flow
+does not use is an error listing the names it accepts. A `with` value may itself use the caller's
+`${name}`s. The call is expanded when the flow loads, so steps keep flat numbers; the output names the
+called flow (`✓ 4. sign-in › tap_element: …`) and `report.json` records it as the step's `group`
+(`checkout/sign-in` when nested). `on_error` on the call applies to the called steps that set none,
+`repeat` runs the whole called flow again, and `optional` is refused: mark the steps inside instead.
+Only the called flow's `vars`, `steps` and `extensions` are used; its platform must match. Calls nest
+eight deep, and a cycle is an error. For `generate plan --from-flow`, the app launch must stay at the
+top level of the flow, since the plan reads its launch configuration from that step.
 
 Every failed step (not an `optional` one) also saves the screen as it left it, as
 `<--output-dir>/NN-<step>-failure.png`, and `report.json` names it in the step's `failure_screenshot`.

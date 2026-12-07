@@ -5,19 +5,6 @@ import StudioProtocol
 
 // MARK: - Step execution
 
-/// Steps only `amoo flow` understands. Each lowers to a real MCP tool (or to local work) so a flow can
-/// wait and capture evidence without a shell loop around `amoo device`.
-enum FlowPseudoTool {
-    /// `wait` — sleep `duration_ms` (or `seconds`).
-    static let wait = "wait"
-    /// `wait_for` — an element (`id`/`label`/`contains_text`, up to `timeout_ms`) or `idle=true`.
-    static let waitFor = "wait_for"
-    /// `screenshot` — saved as `<output-dir>/NN-<name>.png`, numbered by step.
-    static let screenshot = "screenshot"
-
-    static let all: Set = [wait, waitFor, screenshot]
-}
-
 /// Where a flow run reads variables from and writes screenshots to.
 struct FlowRunContext: Sendable {
     /// Built-ins first, then the flow's `vars`, then `--var` overrides, then the environment.
@@ -72,9 +59,11 @@ struct FlowStepRecord: Encodable, Equatable {
     var failureScreenshot: String?
     /// With `--screenshots actions`: the screen the step started from.
     var beforeScreenshot: String?
+    /// The called flow the step came from (`sign-in`, or `checkout/sign-in` when nested).
+    var group: String?
 
     enum CodingKeys: String, CodingKey {
-        case number, name, tool, repetition, status, message, result
+        case number, name, tool, repetition, status, message, result, group
         case failureScreenshot = "failure_screenshot"
         case beforeScreenshot = "before_screenshot"
         case elapsedMilliseconds = "elapsed_ms"
@@ -246,6 +235,8 @@ private func runFlowStepSequence(
     for (index, original) in flow.steps.enumerated() {
         let step = withoutRedundantEffectCheck(original, next: flow.steps.dropFirst(index + 1).first)
         let label = step.name ?? step.tool
+        // Output names the called flow a step came from; file names keep the plain label.
+        let shown = (step.group.map { "\($0) › " } ?? "") + label
         let policy = context.continueOnError ? .continue : step.onError ?? flow.onError
         for repetition in 0 ..< max(1, step.repeatCount ?? 1) {
             let suffix = (step.repeatCount ?? 1) > 1 ? " [\(repetition + 1)/\(step.repeatCount ?? 1)]" : ""
@@ -280,15 +271,16 @@ private func runFlowStepSequence(
                 message: outcome.content,
                 result: outcome.structuredContent,
                 failureScreenshot: screenshot?.path,
-                beforeScreenshot: before
+                beforeScreenshot: before,
+                group: step.group
             ))
             if outcome.isError, step.optional {
                 result.optionalFailed += 1
                 let reason = optionalFailureLine(outcome.content, reported: context.outputDirectory != nil)
-                result.lines.append("– \(index + 1). \(label)\(suffix) (optional): \(reason)")
+                result.lines.append("– \(index + 1). \(shown)\(suffix) (optional): \(reason)")
             } else if outcome.isError {
                 result.failed += 1
-                result.lines.append("✗ \(index + 1). \(label)\(suffix): \(outcome.content)"
+                result.lines.append("✗ \(index + 1). \(shown)\(suffix): \(outcome.content)"
                     + (screenshot.map { "\n  " + $0.line } ?? ""))
                 if policy == .stop {
                     result.stopped = true
@@ -296,7 +288,7 @@ private func runFlowStepSequence(
                 }
             } else {
                 result.passed += 1
-                result.lines.append("✓ \(index + 1). \(label)\(suffix): \(outcome.content)")
+                result.lines.append("✓ \(index + 1). \(shown)\(suffix): \(outcome.content)")
             }
         }
     }
@@ -340,6 +332,8 @@ func withoutRedundantEffectCheck(_ step: TestFlow.Step, next: TestFlow.Step?) ->
     return lighter
 }
 
+// One branch per flow-only step, then the device tool path; splitting it would only scatter the dispatch.
+// swiftlint:disable:next cyclomatic_complexity
 private func runFlowStep(
     _ step: TestFlow.Step,
     number: Int,
@@ -381,6 +375,8 @@ private func runFlowStep(
         return await runFlowWait(arguments, context: context)
     case FlowPseudoTool.waitFor:
         return await runFlowWaitFor(arguments, executor: executor, context: context)
+    case FlowPseudoTool.call:
+        return .error("A call step runs only through a flow file, which expands it when the flow loads.")
     case FlowPseudoTool.screenshot:
         return await runFlowScreenshot(arguments, name: step.name, number: number, executor: executor, context: context)
     default:

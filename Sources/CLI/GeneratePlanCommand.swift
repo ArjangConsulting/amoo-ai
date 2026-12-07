@@ -254,17 +254,44 @@ func testName(forFlowAt url: URL) -> String? {
     return name.isEmpty ? nil : name
 }
 
+/// Why `generate plan` will not compile a flow, as the command's result.
+private struct PlanFlowRefusal: Error {
+    var result: CLIResult
+}
+
+/// The flow at `url` with its calls expanded, refused when it has no steps, an unknown platform, or
+/// a launch inside a called flow: the plan reads the app's launch configuration from a top-level step.
+private func planFlow(at url: URL) throws -> TestFlow {
+    let flow: TestFlow
+    do {
+        flow = try FlowCall.expand(JSONDecoder().decode(TestFlow.self, from: Data(contentsOf: url)), at: url)
+    } catch let error as FlowCallError {
+        throw PlanFlowRefusal(result: CLIResult(output: error.description, exitCode: 65))
+    }
+    guard !flow.steps.isEmpty else {
+        throw PlanFlowRefusal(result: CLIResult(output: "Flow has no steps: \(url.path)", exitCode: 64))
+    }
+    guard Platform(rawValue: flow.platform.lowercased()) != nil else {
+        throw PlanFlowRefusal(result: CLIResult(output: "Unknown flow platform '\(flow.platform)'.", exitCode: 64))
+    }
+    if let launch = flow.steps.first(where: { $0.group != nil && flowLaunchTools.contains($0.tool) }) {
+        let output = "The called flow \(launch.group ?? "") launches the app (\(launch.tool)); generate plan"
+            + " needs the launch at the top level of the flow, so move it out of the called flow."
+        throw PlanFlowRefusal(result: CLIResult(output: output, exitCode: 65))
+    }
+    return flow
+}
+
 func runGeneratePlanCommand(options: GeneratePlanOptions) throws -> CLIResult {
     let report: SessionReport
     var sourceFlow: TestFlow?
     if let flowPath = options.flowPath {
         let flowURL = URL(fileURLWithPath: (flowPath as NSString).expandingTildeInPath)
-        let flow = try JSONDecoder().decode(TestFlow.self, from: Data(contentsOf: flowURL))
-        guard !flow.steps.isEmpty else {
-            return CLIResult(output: "Flow has no steps: \(flowURL.path)", exitCode: 64)
-        }
-        guard Platform(rawValue: flow.platform.lowercased()) != nil else {
-            return CLIResult(output: "Unknown flow platform '\(flow.platform)'.", exitCode: 64)
+        let flow: TestFlow
+        do {
+            flow = try planFlow(at: flowURL)
+        } catch let refusal as PlanFlowRefusal {
+            return refusal.result
         }
         report = sessionReport(fromFlow: flow, name: flowURL.deletingPathExtension().lastPathComponent)
         sourceFlow = flow

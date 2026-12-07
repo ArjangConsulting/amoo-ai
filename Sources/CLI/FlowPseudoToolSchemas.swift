@@ -1,6 +1,22 @@
 import AmooCore
 import AmooTools
 
+/// Steps only `amoo flow` understands. Each lowers to a real MCP tool (or to local work) so a flow can
+/// wait and capture evidence without a shell loop around `amoo device`.
+enum FlowPseudoTool {
+    /// `wait` — sleep `duration_ms` (or `seconds`).
+    static let wait = "wait"
+    /// `wait_for` — an element (`id`/`label`/`contains_text`, up to `timeout_ms`) or `idle=true`.
+    static let waitFor = "wait_for"
+    /// `screenshot` — saved as `<output-dir>/NN-<name>.png`, numbered by step.
+    static let screenshot = "screenshot"
+    /// `call` — runs another flow file's steps here (`flow`, with parameters in `with`). It is
+    /// expanded when the flow loads, so a run never executes it as a step; see ``FlowCall``.
+    static let call = "call"
+
+    static let all: Set = [wait, waitFor, screenshot, call]
+}
+
 extension FlowPseudoTool {
     /// The arguments of each flow-only step, in the form `amoo capabilities --tool` reports for a
     /// device tool. `wait_for` without `idle` runs `assert_visible`, so it takes that tool's arguments.
@@ -36,6 +52,20 @@ extension FlowPseudoTool {
                 description: "Flow-only step: save the screen as <output-dir>/NN-<name>.png, numbered by step."
                     + " Without name, the step's own name.",
                 properties: ["name": ToolInputProperty(type: "string", description: "File name stem")]
+            ),
+            call: ToolDefinition(
+                name: call,
+                description: "Flow-only step: run another flow file's steps here. Its ${name}s come from with,"
+                    + " then its own vars; it never reads this flow's vars. Not optional; repeat and on_error apply"
+                    + " to every step it runs.",
+                properties: [
+                    "flow": ToolInputProperty(
+                        type: "string", description: "Path of the flow file, relative to this one"
+                    ),
+                    "with": ToolInputProperty(
+                        type: "object", description: "The called flow's parameters: name to string, number or boolean"
+                    )
+                ]
             )
         ]
     }()

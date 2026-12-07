@@ -110,6 +110,11 @@ struct FlowStep: Codable, Equatable {
     /// The arguments as written, for a step owned by a flow extension (`prefix.step`), whose
     /// arguments may be JSON objects and arrays. `arguments` then holds each value's text form.
     var extensionArguments: [String: Value]?
+    /// A `call` step's `with`: the called flow's parameters, as text.
+    var callWith: [String: String]?
+    /// The called flow this step came from when a `call` was expanded, `nil` at the top level:
+    /// `sign-in`, or `checkout/sign-in` when nested. Not part of the flow file.
+    var group: String?
 
     init(
         name: String? = nil,
@@ -147,6 +152,15 @@ struct FlowStep: Codable, Equatable {
             let values = try container.decodeIfPresent([String: Value].self, forKey: .arguments) ?? [:]
             extensionArguments = values
             arguments = values.mapValues { $0.stringValue ?? $0.jsonText }
+        } else if tool == FlowPseudoTool.call {
+            let values = try container.decodeIfPresent([String: Value].self, forKey: .arguments) ?? [:]
+            do {
+                (arguments, callWith) = try FlowCall.decodeArguments(values)
+            } catch let error as FlowCallError {
+                throw DecodingError.dataCorruptedError(
+                    forKey: .arguments, in: container, debugDescription: error.description
+                )
+            }
         } else {
             let scalars = try container.decodeIfPresent([String: FlowScalar].self, forKey: .arguments) ?? [:]
             arguments = scalars.mapValues(\.text)
@@ -163,6 +177,10 @@ struct FlowStep: Codable, Equatable {
         try container.encode(tool, forKey: .tool)
         if let extensionArguments {
             try container.encode(extensionArguments, forKey: .arguments)
+        } else if let callWith {
+            var values = arguments.mapValues(Value.string)
+            values["with"] = .object(callWith.mapValues(Value.string))
+            try container.encode(values, forKey: .arguments)
         } else {
             try container.encode(arguments, forKey: .arguments)
         }
@@ -171,34 +189,6 @@ struct FlowStep: Codable, Equatable {
         if optional {
             try container.encode(optional, forKey: .optional)
         }
-    }
-}
-
-/// A JSON string, number or boolean, read as the text a tool argument takes.
-struct FlowScalar: Codable, Equatable {
-    var text: String
-
-    init(from decoder: any Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        if let value = try? container.decode(String.self) {
-            text = value
-        } else if let value = try? container.decode(Bool.self) {
-            text = value ? "true" : "false"
-        } else if let value = try? container.decode(Int.self) {
-            text = String(value)
-        } else if let value = try? container.decode(Double.self) {
-            text = String(value)
-        } else {
-            throw DecodingError.typeMismatch(
-                Self.self,
-                .init(codingPath: decoder.codingPath, debugDescription: "Expected a string, number or boolean.")
-            )
-        }
-    }
-
-    func encode(to encoder: any Encoder) throws {
-        var container = encoder.singleValueContainer()
-        try container.encode(text)
     }
 }
 
@@ -225,6 +215,9 @@ func renderFlowHelp() -> String {
       {"tool": "wait_for", "arguments": {"id": "home.title", "timeout_ms": 10000}}
       {"tool": "wait_for", "arguments": {"idle": true, "stable_ms": 500}}   first frame / end of animation
       {"tool": "screenshot", "name": "home"}      saved as <output-dir>/NN-home.png
+      {"tool": "call", "arguments": {"flow": "lib/sign-in.amoo.json", "with": {"email": "${email}"}}}
+                                                 runs that flow's steps here; it reads only with and its
+                                                 own vars (docs/device-tools.md)
       {"tool": "start_recording", "arguments": {"output": "${output_dir}/tap.mp4"}} ... stop_recording
     A step may also set "repeat": N to run N times.
 
@@ -376,10 +369,14 @@ private func runFlowOnce(path: String, overrides: FlowOverrides) async -> FlowOu
     do {
         let fileURL = URL(fileURLWithPath: path).standardizedFileURL
         let data = try Data(contentsOf: fileURL)
-        if let refusal = await flowRunRefusal(data, overrides: overrides) {
+        if let refusal = await flowRunRefusal(data, at: fileURL, overrides: overrides) {
             return refusal
         }
-        var flow = try JSONDecoder().decode(TestFlow.self, from: data)
+        var flow = try FlowCall.expand(
+            JSONDecoder().decode(TestFlow.self, from: data),
+            at: fileURL,
+            callerVariables: Set(overrides.variables.keys).subtracting(flowBuiltInVariables)
+        )
         flow.deviceID = overrides.deviceID ?? flow.deviceID
         flow.port = overrides.port ?? flow.port
         let runtime = try adoptPresentedRuntime(&flow, overrides: overrides)
