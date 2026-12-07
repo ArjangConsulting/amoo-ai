@@ -78,6 +78,16 @@ final class GenerateContextCommandTests: XCTestCase {
         XCTAssertEqual(try runGenerateContextCommand(options: .init(strict: true), directory: root).exitCode, 1)
     }
 
+    func testAMalformedSelectorPatternIsAProblem() throws {
+        let root = try makeScratchDirectory().url
+        try FileManager.default.createDirectory(at: root.appending(path: ".git"), withIntermediateDirectories: true)
+        try fence(#"{"targetPlatform": "ios", "selectorExpressions": {"row.{{key}}": "Ids.row"}}"#)
+            .write(to: root.appending(path: "amoo.md"), atomically: true, encoding: .utf8)
+        let result = try runGenerateContextCommand(options: GenerateContextOptions(), directory: root)
+        XCTAssertTrue(result.output.contains("problem: The selectorExpressions pattern 'row.{{key}}'"), result.output)
+        XCTAssertEqual(try runGenerateContextCommand(options: .init(strict: true), directory: root).exitCode, 1)
+    }
+
     func testOptionsParse() throws {
         let options = try parseGenerateContextOptions(args: ["--platform", "android", "--json", "--strict"])
         XCTAssertEqual(options, GenerateContextOptions(platform: .android, json: true, strict: true))

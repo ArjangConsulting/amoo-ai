@@ -288,7 +288,9 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
     public let relaunchResetEnvironmentKeys: [String]
     public let helpers: [Helper]
     /// Raw recorded accessibility IDs mapped to a repository-owned Swift/Kotlin identifier
-    /// expression, e.g. `{"uuid": "AppUIAutomationID.task.chore"}`.
+    /// expression, e.g. `{"uuid": "AppUIAutomationID.task.chore"}`. A key with `{{name}}`
+    /// placeholders is a pattern matched against the whole id, its captures pasted into the
+    /// expression as string literals: `{"row.{{key}}": "Ids.row({{key}})"}`. An exact key wins.
     public let selectorExpressions: [String: String]
     /// Exact recorded labels mapped to a repository-owned lookup, e.g. `{"Settings": "app.tabButton(\"Settings\")"}`,
     /// for controls the repository finds by label through its own helper (tab-bar buttons whose
@@ -376,13 +378,22 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
 
     /// This context with `kotlinPackage` set to `package`, every other field unchanged.
     public func replacingKotlinPackage(_ package: String) -> Self {
+        copy(kotlinPackage: package)
+    }
+
+    /// This context with `selectorExpressions` replaced, every other field unchanged.
+    public func replacingSelectorExpressions(_ expressions: [String: String]) -> Self {
+        copy(selectorExpressions: expressions)
+    }
+
+    private func copy(kotlinPackage: String? = nil, selectorExpressions: [String: String]? = nil) -> Self {
         Self(
             imports: imports,
             baseClass: baseClass,
             appFactory: appFactory,
             harnessLaunchesApp: harnessLaunchesApp,
             helpers: helpers,
-            selectorExpressions: selectorExpressions,
+            selectorExpressions: selectorExpressions ?? self.selectorExpressions,
             labelExpressions: labelExpressions,
             idLookupTemplate: idLookupTemplate,
             requiredIdiom: requiredIdiom,
@@ -399,7 +410,7 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
             launchEnvironment: launchEnvironment,
             synchronousLifecycle: synchronousLifecycle,
             factoryOverrides: factoryOverrides,
-            kotlinPackage: package,
+            kotlinPackage: kotlinPackage ?? self.kotlinPackage,
             classAnnotations: classAnnotations,
             launchWrapper: launchWrapper
         )

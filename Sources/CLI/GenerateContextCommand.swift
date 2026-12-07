@@ -2,6 +2,7 @@ import AmooCore
 import AmooLogging
 import Foundation
 import StudioProtocol
+import TestCodeGenerator
 
 /// `amoo generate context` — shows the test context `generate test` would use, per platform: where
 /// it comes from (`--context`, the plan's embedded copy, or the `amoo.md` files found upward), which
@@ -74,15 +75,17 @@ struct ResolvedContextReport {
     var unsetBindings: [String]
     /// Keys where the plan's embedded context differs from the `amoo.md` files found now.
     var staleKeys: [String]
+    /// Problems with entries generation would refuse, such as a malformed `selectorExpressions` pattern.
+    var problems: [String] = []
 
     var needsAttention: Bool {
-        !unsetBindings.isEmpty || !staleKeys.isEmpty
+        !unsetBindings.isEmpty || !staleKeys.isEmpty || !problems.isEmpty
     }
 
     var json: [String: Any] {
         [
             "platform": platform.rawValue, "source": source, "context": context, "origins": origins,
-            "files": files, "unset_bindings": unsetBindings, "stale_plan_keys": staleKeys
+            "files": files, "unset_bindings": unsetBindings, "stale_plan_keys": staleKeys, "problems": problems
         ]
     }
 }
@@ -181,7 +184,8 @@ func resolvedContext(
         origins: origins,
         files: sources.map(\.file.path),
         unsetBindings: unset,
-        staleKeys: stale
+        staleKeys: stale,
+        problems: SelectorPatternCheck.problems(in: context?.selectorExpressions ?? [:])
     )
 }
 
@@ -226,6 +230,7 @@ func renderContextReports(_ reports: [ResolvedContextReport]) -> String {
         if !report.staleKeys.isEmpty {
             lines.append("  plan differs from amoo.md on: \(report.staleKeys.joined(separator: ", "))")
         }
+        lines += report.problems.map { "  problem: \($0)" }
         return lines.joined(separator: "\n")
     }.joined(separator: "\n\n")
 }

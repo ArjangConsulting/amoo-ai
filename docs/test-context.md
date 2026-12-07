@@ -28,8 +28,9 @@ key, and the bindings that are unset or empty (`selectorExpressions`, `waitBindi
 `assertionBindings`, `timeoutExpressions`, `helpers`). An empty binding is not an error, but
 generation then falls back to raw-string selectors and private wait helpers. With `--plan`, it also
 lists the keys where the plan's embedded context differs from the `amoo.md` files now, since a plan
-written before the context changed keeps its old values. `--json` prints JSON; `--strict` exits 1
-on an empty binding or a stale plan.
+written before the context changed keeps its old values. It also lists problems generation would
+refuse, such as a malformed `selectorExpressions` pattern. `--json` prints JSON; `--strict` exits 1
+on an empty binding, a stale plan or a problem.
 
 ```bash
 amoo generate context --platform ios --plan out/plan.json
@@ -79,7 +80,14 @@ amoo generate context --platform ios --plan out/plan.json
   // operation's selector id matches a key here, the generated lookup uses the expression
   // instead of a raw string literal.
   "selectorExpressions": {
-    "app.task_list.row.chore": "AppUIAutomationID.task.chore"
+    "app.task_list.row.chore": "AppUIAutomationID.task.chore",
+    // A key with {{name}} placeholders is a pattern for a family of ids. It must match the whole
+    // id; each placeholder captures one or more characters and is pasted into the expression as a
+    // string literal: "app.row.milk" -> AppUIAutomationID.row("milk"). An exact key always wins.
+    // When several patterns match, the one with the most literal text wins, and a tie stops
+    // generation (add an exact key). Two placeholders need literal text between them, and every
+    // placeholder in the key must appear in the expression, and the other way round.
+    "app.row.{{key}}": "AppUIAutomationID.row({{key}})"
   },
 
   // Compose exports apply the same map to test tags: a recorded tag listed here is emitted as

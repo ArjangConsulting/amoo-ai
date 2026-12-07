@@ -15,6 +15,10 @@ public enum TestCodeGeneratorError: Error, CustomStringConvertible, Equatable {
     /// Generation stops instead of dropping the step, which would leave a test that passes without
     /// doing what was recorded.
     case unsupportedOnTarget(tool: String, target: String, reason: String)
+    /// A pattern entry in `selectorExpressions` that cannot be used as written.
+    case invalidSelectorPattern(key: String, reason: String)
+    /// A recorded id that several equally specific `selectorExpressions` patterns match.
+    case ambiguousSelectorPattern(id: String, keys: [String])
 
     public var description: String {
         switch self {
@@ -26,6 +30,12 @@ public enum TestCodeGeneratorError: Error, CustomStringConvertible, Equatable {
             "Tool '\(tool)' is missing required argument '\(argument)'."
         case let .invalidArgument(tool, argument, value):
             "Tool '\(tool)' has invalid argument '\(argument)': '\(value)'."
+        case let .invalidSelectorPattern(key, reason):
+            "The selectorExpressions pattern '\(key)' is invalid: \(reason)."
+        case let .ambiguousSelectorPattern(id, keys):
+            "The recorded id '\(id)' matches equally specific selectorExpressions patterns"
+                + " \(keys.map { "'\($0)'" }.joined(separator: " and ")). Add an exact entry for it,"
+                + " or make one pattern more specific."
         case let .unknownTestHelper(name):
             "Generated operation requests test helper '\(name)', but it is absent from testContext.helpers."
         case let .invalidTestHelperTemplate(helper, placeholder):
