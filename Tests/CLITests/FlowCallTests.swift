@@ -168,6 +168,48 @@ final class FlowCallTests: XCTestCase {
         XCTAssertEqual(refused.map(\.code), ["invalid_call"])
     }
 
+    func testFlowCheckJSONCarriesTheExpandedFlowNumberedAsFindingsAre() async throws {
+        let url = try write("main.amoo.json", """
+        { "platform": "ios", "vars": { "account_email": "user@example.com" }, "steps": [
+          { "tool": "device_launch_app", "arguments": { "app_id": "com.example.app" } },
+          { "tool": "call", "arguments": { "flow": "lib/sign-in.amoo.json", "with": { "email": "${account_email}" } } },
+          { "tool": "tap_element", "arguments": { "id": "${undefined_name}" } } ] }
+        """)
+        let result = await runFlowCheckCommand([url.path, "--var", "account_email=other@example.com", "--json"])
+        let report = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(result.output.utf8)) as? [String: Any], result.output
+        )
+        let findings = try XCTUnwrap(report["findings"] as? [[String: Any]])
+        XCTAssertEqual(findings.compactMap { $0["step"] as? Int }, [5])
+
+        let expanded = try XCTUnwrap(report["expanded"] as? [String: Any])
+        XCTAssertEqual(expanded["vars"] as? [String: String], ["account_email": "other@example.com"])
+        let steps = try XCTUnwrap(expanded["steps"] as? [[String: Any]])
+        XCTAssertEqual(steps.compactMap { $0["step"] as? Int }, [1, 2, 3, 4, 5])
+        XCTAssertEqual(steps.map { $0["tool"] as? String }, [
+            "device_launch_app", "set_text", "set_text", "tap_element", "tap_element"
+        ])
+        XCTAssertEqual(steps.map { $0["group"] as? String }, [nil, "sign-in", "sign-in", "sign-in", nil])
+        XCTAssertEqual(steps[1]["arguments"] as? [String: String], ["id": "email", "value": "${account_email}"])
+        XCTAssertEqual(steps[1]["groups"] as? [Int], [0])
+        XCTAssertNil(steps[0]["groups"])
+        let groups = try XCTUnwrap(expanded["groups"] as? [[String: Any]])
+        XCTAssertEqual(groups.count, 1)
+        XCTAssertEqual(groups.first?["flow"] as? String, "lib/sign-in.amoo.json")
+        XCTAssertEqual(groups.first?["with"] as? [String: String], ["email": "${account_email}"])
+        XCTAssertEqual(groups.first?["defaults"] as? [String: String], ["password": "default-pass", "field": "email"])
+        XCTAssertNil(groups.first?["parent"])
+
+        let broken = try write("broken.amoo.json", """
+        { "platform": "ios", "steps": [ { "tool": "call", "arguments": { "flow": "lib/none.amoo.json" } } ] }
+        """)
+        let refused = await runFlowCheckCommand([broken.path, "--json"])
+        let refusedReport = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(refused.output.utf8)) as? [String: Any]
+        )
+        XCTAssertNil(refusedReport["expanded"])
+    }
+
     func testGeneratePlanCompilesTheExpandedStepsAndRefusesALaunchInsideACall() throws {
         let url = try write("main.amoo.json", """
         { "platform": "ios", "steps": [

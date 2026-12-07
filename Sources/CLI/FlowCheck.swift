@@ -65,14 +65,23 @@ private let deviceToolDefinitions = Dictionary(
 /// rejects, and `${name}` references nothing defines. A run stops at the first of these, some only
 /// when their step comes; this lists them all.
 func checkFlow(_ data: Data, context: FlowCheckContext) async -> [FlowCheckFinding] {
+    await checkFlowExpanding(data, context: context).findings
+}
+
+/// ``checkFlow(_:context:)``'s findings, with the flow it checked: `call` steps expanded, so the
+/// steps are numbered as the findings number them. `nil` when the file is not a flow or a call
+/// cannot be expanded.
+func checkFlowExpanding(
+    _ data: Data, context: FlowCheckContext
+) async -> (findings: [FlowCheckFinding], flow: TestFlow?) {
     let top: [String: Any]
     do {
         guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return [FlowCheckFinding(code: "invalid_flow", message: "A flow is a JSON object.")]
+            return ([FlowCheckFinding(code: "invalid_flow", message: "A flow is a JSON object.")], nil)
         }
         top = object
     } catch {
-        return [FlowCheckFinding(code: "invalid_flow", message: "Not valid JSON: \(error.localizedDescription)")]
+        return ([FlowCheckFinding(code: "invalid_flow", message: "Not valid JSON: \(error.localizedDescription)")], nil)
     }
     var findings: [FlowCheckFinding] = []
     let cleaned = withoutUnknownFlowKeys(top, findings: &findings)
@@ -81,7 +90,7 @@ func checkFlow(_ data: Data, context: FlowCheckContext) async -> [FlowCheckFindi
         flow = try JSONDecoder().decode(TestFlow.self, from: JSONSerialization.data(withJSONObject: cleaned))
     } catch {
         findings.append(FlowCheckFinding(code: "invalid_flow", message: flowDecodingMessage(error)))
-        return findings
+        return (findings, nil)
     }
     if flow.steps.contains(where: { $0.tool == FlowPseudoTool.call }) {
         do {
@@ -91,7 +100,7 @@ func checkFlow(_ data: Data, context: FlowCheckContext) async -> [FlowCheckFindi
             flow = try FlowCall.expand(flow, at: fileURL, callerVariables: context.callerVariableNames)
         } catch {
             findings.append(FlowCheckFinding(code: "invalid_call", message: "\(error)"))
-            return findings
+            return (findings, nil)
         }
     }
     if Platform(rawValue: flow.platform.lowercased()) == nil {
@@ -115,8 +124,10 @@ func checkFlow(_ data: Data, context: FlowCheckContext) async -> [FlowCheckFindi
         findings += checker.findings(for: step, number: index + 1)
     }
     // The flow's own problems first, then each step's in order; within a step, as found.
-    return findings.enumerated().sorted { ($0.element.step ?? 0, $0.offset) < ($1.element.step ?? 0, $1.offset) }
+    let ordered = findings.enumerated()
+        .sorted { ($0.element.step ?? 0, $0.offset) < ($1.element.step ?? 0, $1.offset) }
         .map(\.element)
+    return (ordered, flow)
 }
 
 /// `top` without the flow and step keys a flow does not have, each reported in `findings`.

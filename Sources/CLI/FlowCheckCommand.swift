@@ -17,7 +17,14 @@ func renderFlowCheckHelp() -> String {
     flow_start, so in a flow that uses one an undefined ${name} is a warning.
 
     Exit 0 when there is no problem (warnings allowed), 1 when there is.
-    --json prints {"ok", "flow", "findings": [{"severity", "code", "step", "tool", "key", "message"}]}.
+    --json prints {"ok", "flow", "findings": [{"severity", "code", "step", "tool", "key", "message"}],
+    "expanded"}. "expanded" is the flow with every call step replaced by the called flow's steps:
+    {"platform", "vars", "steps", "groups"}. Each step has its "step" number, as findings count them,
+    its keys as written in its file (with the call's parameters filled in), and when it came from a
+    call, "group" (the call path, as report.json names it) and "groups" (indexes into "groups",
+    outermost first). Each group has "index", "name", "path", "flow", "with", "defaults" and
+    "parent". "vars" is the flow's own vars under --var values; environment values are left out.
+    "expanded" is missing when the file is not a flow or a call cannot be expanded.
     `amoo flow` runs the same check before step 1 and runs nothing while it finds a problem.
     A flow file named "check" runs as `amoo flow ./check`.
     """
@@ -54,9 +61,10 @@ func runFlowCheckCommand(_ arguments: [String]) async -> CLIResult {
     let fileURL = URL(fileURLWithPath: path).standardizedFileURL
     logger.info("Checking a flow", context: "variables=\(variables.count)")
     let findings: [FlowCheckFinding]
+    var expanded: TestFlow?
     do {
         let data = try Data(contentsOf: fileURL)
-        findings = await checkFlow(data, context: FlowCheckContext(
+        (findings, expanded) = await checkFlowExpanding(data, context: FlowCheckContext(
             variables: ["device": "booted", "output_dir": "<output-dir>"].merging(variables) { _, given in given },
             environment: ProcessInfo.processInfo.environment,
             describe: extensionDescriber(flowPath: fileURL.path, data: data),
@@ -71,11 +79,11 @@ func runFlowCheckCommand(_ arguments: [String]) async -> CLIResult {
     }
     let errors = findings.filter { $0.severity == .error }.count
     logger.info("Checked a flow", context: "errors=\(errors) warnings=\(findings.count - errors)")
-    let output = json
-        ? renderJSON(Value.object([
-            "ok": .bool(errors == 0), "flow": .string(fileURL.path), "findings": .array(findings.map(\.value))
-        ]))
-        : renderFlowCheck(findings, path: fileURL.path)
+    var report: [String: Value] = [
+        "ok": .bool(errors == 0), "flow": .string(fileURL.path), "findings": .array(findings.map(\.value))
+    ]
+    report["expanded"] = expanded.map { FlowExpandedJSON.value($0, overrides: variables) }
+    let output = json ? renderJSON(Value.object(report)) : renderFlowCheck(findings, path: fileURL.path)
     return CLIResult(output: output, exitCode: errors == 0 ? 0 : 1)
 }
 

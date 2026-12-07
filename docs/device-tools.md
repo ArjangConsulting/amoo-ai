@@ -110,8 +110,18 @@ arguments a tool does not take or values it rejects, and `${name}` references th
 extension the flow uses which steps it offers, as a run does; since an extension may also set
 variables, an undefined `${name}` in a flow that uses one is only a warning. It exits 0 with no
 problem and 1 with any; `--json` prints `{"ok", "flow", "findings": [{"severity", "code", "step",
-"tool", "key", "message"}]}`. A run makes the same check before step 1 and runs nothing while it
-finds a problem. `amoo capabilities --tool wait|wait_for|screenshot|call` describes the flow-only steps.
+"tool", "key", "message"}], "expanded"}`. A run makes the same check before step 1 and runs nothing while it
+finds a problem.
+
+`expanded` is the flow a run sees, for tools that read flow files but should not expand `call` steps
+themselves: `{"platform", "vars", "steps", "groups"}`. Each step is numbered (`"step"`) as findings
+count them and keeps its keys as written in its own file, with the call's `with` values filled in.
+A step from a called flow also has `"group"` (the call path, as `report.json` names it, such as
+`checkout/sign-in`) and `"groups"` (indexes into `"groups"`, outermost first). Each group has
+`"index"`, `"name"`, `"path"`, `"flow"` (relative to the top-level flow), `"with"`, `"defaults"` (the
+called flow's `vars` the call did not pass) and `"parent"`. `"vars"` is the flow's own `vars` under
+`--var` values; environment values are never included. `expanded` is missing when the file is not
+a flow or a call cannot be expanded. `amoo capabilities --tool wait|wait_for|screenshot|call` describes the flow-only steps.
 
 Each step names a normal device tool. `${name}` in an argument value (anywhere in the string)
 resolves from the flow's `"vars"`, then `--var name=value`, then the process environment, so
