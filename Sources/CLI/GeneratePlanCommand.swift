@@ -34,8 +34,8 @@ func renderGeneratePlanHelp() -> String {
       --out               Directory to write plan.json and flow.json into.
       --context           App-owned JSON or Markdown profile with a fenced amoo-context JSON block
                           to fold into testContext. Prose-only Markdown is invalid.
-      --test-name         Descriptive test name. Falls back to the recorded name, then a
-                          semantic name inferred from the flow.
+      --test-name         Descriptive test name. Falls back to the flow's file name (sign-in.amoo.json
+                          names SignInTest), then the recorded name, then a generic name.
       --test-description  One-line description for the generated test.
 
     Example (author a plan with no recording, then emit the test):

@@ -135,6 +135,19 @@ public struct CLIApp {
     }
 
     private func handleGenerateCommand(remaining: [String]) -> CLIResult {
+        if remaining.first == "context" {
+            let commandArgs = Array(remaining.dropFirst())
+            if isHelpRequest(commandArgs) {
+                return CLIResult(output: renderGenerateContextHelp(), exitCode: 0)
+            }
+            do {
+                return try runGenerateContextCommand(options: parseGenerateContextOptions(args: commandArgs))
+            } catch let error as GeneratePlanParseError {
+                return CLIResult(output: "\(error)\n\n\(renderGenerateContextHelp())", exitCode: 64)
+            } catch {
+                return CLIResult(output: String(describing: error), exitCode: 65)
+            }
+        }
         if remaining.first == "plan" {
             let commandArgs = Array(remaining.dropFirst())
             if isHelpRequest(commandArgs) {
@@ -406,6 +419,7 @@ func renderCLIHelp() -> String {
       flow <path.amoo.json>        Run a reusable checked-in device flow
       generate plan ...            Recompile a recorded session report into plan.json
       generate test ...            Emit a standalone XCUITest/Espresso test from a plan
+      generate context ...         Show the test context generation would use, and empty bindings
       audit ...                    Run app audit rules
       chat                         Interactive AI chat (Ollama + amoo tools)
       studio serve                 Run the Studio JSON-RPC service over stdio

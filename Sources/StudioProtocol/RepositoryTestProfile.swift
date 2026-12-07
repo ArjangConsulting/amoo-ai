@@ -44,6 +44,15 @@ public enum RepositoryTestProfile {
         !path.isEmpty && !path.hasPrefix("/") && !path.hasPrefix("~") && !path.split(separator: "/").contains("..")
     }
 
+    /// The `amoo.md` files `discover` layers for `platform`, nearest first, each with the context keys
+    /// its block sets. A key is taken from the first file that sets it.
+    public static func discoveredSources(
+        from directory: URL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath),
+        platform: Platform? = nil
+    ) throws -> [(file: URL, keys: [String])] {
+        try layers(from: directory, platform: platform).map { ($0.file, $0.raw.keys.sorted()) }
+    }
+
     /// The `targetPlatform` of each fenced block in `file`; nil marks an unscoped block.
     public static func declaredPlatforms(in file: URL) throws -> [Platform?] {
         try blocks(in: file).map(\.context.targetPlatform)

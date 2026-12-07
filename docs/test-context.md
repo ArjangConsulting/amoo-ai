@@ -20,6 +20,21 @@ rewritten only when the recorded accessibility id is listed in `selectorExpressi
 The plan's embedded `testContext` is what `amoo generate test` reads; a `--context` flag on that
 command still overrides it.
 
+### Checking what generation will use
+
+`amoo generate context` prints, for each platform, the context `generate test` would use: its source
+(`--context`, the plan's embedded copy, or the `amoo.md` files found upward), the file that set each
+key, and the bindings that are unset or empty (`selectorExpressions`, `waitBindings`,
+`assertionBindings`, `timeoutExpressions`, `helpers`). An empty binding is not an error, but
+generation then falls back to raw-string selectors and private wait helpers. With `--plan`, it also
+lists the keys where the plan's embedded context differs from the `amoo.md` files now, since a plan
+written before the context changed keeps its old values. `--json` prints JSON; `--strict` exits 1
+on an empty binding or a stale plan.
+
+```bash
+amoo generate context --platform ios --plan out/plan.json
+```
+
 ## Schema
 
 ```jsonc
