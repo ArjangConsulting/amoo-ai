@@ -262,8 +262,10 @@ private func collectAccount(
                 identifierField: CredentialField(source: .literal(identifier), fieldClass: .identifier),
                 "password": CredentialField(source: .literal(password), fieldClass: .secret)
             ],
-            notes: ["Commit \(AmooProjectConfig.fileName); it holds these values in plain text, so use only a test "
-                + "account everyone who can read the repository may use."]
+            notes: [
+                "Commit \(AmooProjectConfig.fileName); it holds these values in plain text, so use only a test "
+                    + "account everyone who can read the repository may use."
+            ]
         ))
     }
     var fields: [String: CredentialField] = [:]
@@ -284,8 +286,10 @@ private func collectAccount(
     }
     return .success(CollectedAccount(
         fields: fields,
-        notes: ["Commit \(AmooProjectConfig.fileName); it holds only Keychain references. If macOS later asks to let "
-            + "amoo use these items, choose Always Allow, or run `amoo credentials check \(profile)` now."]
+        notes: [
+            "Commit \(AmooProjectConfig.fileName); it holds only Keychain references. If macOS later asks to let "
+                + "amoo use these items, choose Always Allow, or run `amoo credentials check \(profile)` now."
+        ]
     ))
 }
 

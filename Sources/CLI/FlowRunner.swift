@@ -280,8 +280,10 @@ private func runFlowStepSequence(
                 result.lines.append("– \(index + 1). \(shown)\(suffix) (optional): \(reason)")
             } else if outcome.isError {
                 result.failed += 1
-                result.lines.append("✗ \(index + 1). \(shown)\(suffix): \(outcome.content)"
-                    + (screenshot.map { "\n  " + $0.line } ?? ""))
+                result.lines.append(
+                    "✗ \(index + 1). \(shown)\(suffix): \(outcome.content)"
+                        + (screenshot.map { "\n  " + $0.line } ?? "")
+                )
                 if policy == .stop {
                     result.stopped = true
                     return result

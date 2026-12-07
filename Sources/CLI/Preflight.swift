@@ -240,8 +240,7 @@ public struct DefaultPreflightChecker: PreflightChecking {
             return PreflightCheck(
                 id: id,
                 status: failureStatus,
-                message:
-                "Exit \(result.exitCode): \(detail.trimmingCharacters(in: .whitespacesAndNewlines))",
+                message: "Exit \(result.exitCode): \(detail.trimmingCharacters(in: .whitespacesAndNewlines))",
                 remediation: remediation
             )
         } catch {

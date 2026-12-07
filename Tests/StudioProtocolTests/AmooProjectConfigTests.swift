@@ -86,7 +86,7 @@ struct AmooProjectConfigTests {
     }
 
     @Test("load reports the file and the problem")
-    func loadErrorNamesTheFile() throws {
+    func loadErrorNamesTheFile() {
         let error = #expect(throws: AmooProjectConfigError.self) {
             try load(#"{"version": 1, "profiles": {"p": {"apps": [], "fields": {}}}}"#)
         }

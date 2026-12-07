@@ -59,7 +59,9 @@ final class DeviceObservationTests: XCTestCase {
         XCTAssertEqual(assertion.structuredContent?.objectValue?["outcome_status"], .string("target_state_confirmed"))
         let missing = await executor.execute(toolName: "tap_element", arguments: ["id": "missing", "timeout_ms": "1"])
         XCTAssertEqual(missing.structuredContent?.objectValue?["outcome_status"], .string("inconclusive"))
-        XCTAssertNotNil(missing.structuredContent?.objectValue?["available_controls"]?.arrayValue?.first?
-            .objectValue?["role"])
+        XCTAssertNotNil(
+            missing.structuredContent?.objectValue?["available_controls"]?.arrayValue?.first?
+                .objectValue?["role"]
+        )
     }
 }

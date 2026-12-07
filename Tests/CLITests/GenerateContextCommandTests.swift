@@ -12,9 +12,11 @@ final class GenerateContextCommandTests: XCTestCase {
         let root = try makeScratchDirectory().url
         try FileManager.default.createDirectory(at: root.appending(path: ".git"), withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: root.appending(path: "ios"), withIntermediateDirectories: true)
-        try fence(#"{"targetPlatform": "ios", "baseClass": "AppUITestCase", "harnessOwnsApp": true,"#
-            + #" "selectorExpressions": {"home.title": "Ids.homeTitle"}}"#)
-            .write(to: root.appending(path: "amoo.md"), atomically: true, encoding: .utf8)
+        try fence(
+            #"{"targetPlatform": "ios", "baseClass": "AppUITestCase", "harnessOwnsApp": true,"#
+                + #" "selectorExpressions": {"home.title": "Ids.homeTitle"}}"#
+        )
+        .write(to: root.appending(path: "amoo.md"), atomically: true, encoding: .utf8)
         try fence(#"{"targetPlatform": "ios", "harnessLaunchesApp": true, "waitBindings": {}}"#)
             .write(to: root.appending(path: "ios/amoo.md"), atomically: true, encoding: .utf8)
         return root.appending(path: "ios")
@@ -47,8 +49,10 @@ final class GenerateContextCommandTests: XCTestCase {
     func testAPlanWhoseEmbeddedContextDiffersFromAmooMdIsReported() throws {
         let directory = try repository()
         let discovered = try XCTUnwrap(RepositoryTestProfile.discover(from: directory, platform: .ios))
-        var object = try XCTUnwrap(JSONSerialization
-            .jsonObject(with: JSONEncoder().encode(discovered)) as? [String: Any])
+        var object = try XCTUnwrap(
+            JSONSerialization
+                .jsonObject(with: JSONEncoder().encode(discovered)) as? [String: Any]
+        )
         object["harnessOwnsApp"] = false
         let stale = try JSONDecoder().decode(
             StudioTestContext.self,

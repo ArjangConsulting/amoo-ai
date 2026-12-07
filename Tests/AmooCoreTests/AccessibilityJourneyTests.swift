@@ -293,8 +293,10 @@ final class AccessibilityJourneyTests: XCTestCase {
             .init(id: "order", kind: .order, direction: "forward", speech: [.init(equals: "Next")])
         ])
         XCTAssertThrowsError(try tooMany.validate())
-        XCTAssertThrowsError(try AccessibilityJourney(id: "version", steps: journey().steps, schemaVersion: 2)
-            .validate())
+        XCTAssertThrowsError(
+            try AccessibilityJourney(id: "version", steps: journey().steps, schemaVersion: 2)
+                .validate()
+        )
         for timeout in [-1, 5001] {
             var invalid = journey()
             invalid.steps[3].recoveryTimeoutMS = timeout

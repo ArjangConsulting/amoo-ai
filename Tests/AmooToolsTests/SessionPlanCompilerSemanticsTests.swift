@@ -53,8 +53,10 @@ final class SessionPlanCompilerSemanticsTests: XCTestCase {
             )
             XCTAssertTrue(result.studioTest.compiledPlan?.excludedWarnings.isEmpty ?? false)
             XCTAssertEqual(operations(result).map(\.tool), ["tap_element"])
-            XCTAssertTrue(result.warnings.filter { DiagnosticEvidence.toolNames.contains($0.toolName) }
-                .allSatisfy { $0.kind == .notApplicable })
+            XCTAssertTrue(
+                result.warnings.filter { DiagnosticEvidence.toolNames.contains($0.toolName) }
+                    .allSatisfy { $0.kind == .notApplicable }
+            )
         }
     }
 

@@ -236,8 +236,10 @@ final class AndroidCompanionManager: @unchecked Sendable {
         if !force, !requiresReplacement,
            !isPortHeldByOtherDevice(config: config),
            await isCompanionReady(host: config.host, port: config.port) {
-            print("Android companion already running on port \(config.port) for"
-                + " \(config.serial ?? "default device").")
+            print(
+                "Android companion already running on port \(config.port) for"
+                    + " \(config.serial ?? "default device")."
+            )
             adopt(config: config)
             phases.record("runner", outcome: "reused", since: phaseStart)
             return

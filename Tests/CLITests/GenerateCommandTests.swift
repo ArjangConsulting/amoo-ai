@@ -127,8 +127,10 @@ final class GenerateCommandTests: XCTestCase {
         XCTAssertTrue(source.contains("class SignIn2Test"))
         let metadataURL = URL(fileURLWithPath: options.planPath).deletingLastPathComponent()
             .appendingPathComponent("provenance/SignIn2Test.swift.provenance.json")
-        let metadata = try XCTUnwrap(JSONSerialization
-            .jsonObject(with: Data(contentsOf: metadataURL)) as? [String: Any])
+        let metadata = try XCTUnwrap(
+            JSONSerialization
+                .jsonObject(with: Data(contentsOf: metadataURL)) as? [String: Any]
+        )
         XCTAssertEqual(metadata["sourcePlan"] as? String, options.planPath)
         let plan = try XCTUnwrap(metadata["effectivePlan"] as? [String: Any])
         XCTAssertEqual(plan["name"] as? String, "Sign In 2")

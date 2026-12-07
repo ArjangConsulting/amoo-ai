@@ -287,8 +287,10 @@ public struct StudioService: Sendable {
         return switch request.method {
         case "agent.start": try await encodeValue(agents.start(request.decodeParams(StudioAgentStartRequest.self)))
         case "agent.events": try await encodeValue(agents.events(request.decodeParams(StudioAgentEventsRequest.self)))
-        case "agent.approve": try await encodeValue(agents
-                .approve(request.decodeParams(StudioAgentApprovalRequest.self)))
+        case "agent.approve": try await encodeValue(
+                agents
+                    .approve(request.decodeParams(StudioAgentApprovalRequest.self))
+            )
         case "agent.continue": try await encodeValue(agents.steer(request.decodeParams(StudioAgentSteerRequest.self)))
         case "agent.cancel": try await encodeValue(agents.cancel(request.decodeParams(StudioAgentRunRequest.self)))
         default: nil

@@ -175,8 +175,10 @@ final class CredentialsCommandTests: InitTestCase {
         )
         XCTAssertEqual(result.exitCode, 64)
         XCTAssertTrue(result.output.contains("never accepts one as a flag or from an agent"))
-        XCTAssertFalse(FileManager.default
-            .fileExists(atPath: root.appendingPathComponent(AmooProjectConfig.fileName).path))
+        XCTAssertFalse(
+            FileManager.default
+                .fileExists(atPath: root.appendingPathComponent(AmooProjectConfig.fileName).path)
+        )
     }
 
     // MARK: - check

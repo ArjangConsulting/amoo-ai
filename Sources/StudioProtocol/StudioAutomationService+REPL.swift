@@ -82,11 +82,15 @@ extension LiveStudioAutomationService {
         case "tests run":
             return try await testRunResult(request)
         case "sessions list":
-            return .init(output: storedReports.isEmpty ? "No sessions found." : storedReports
-                .map { "Session report \($0.id) — \($0.testName)" }.joined(separator: "\n"))
+            return .init(
+                output: storedReports.isEmpty ? "No sessions found." : storedReports
+                    .map { "Session report \($0.id) — \($0.testName)" }.joined(separator: "\n")
+            )
         case "reports list":
-            return .init(output: storedReports.isEmpty ? "No reports found." : storedReports
-                .map { "[\($0.status.rawValue)] \($0.testName) — \($0.id)" }.joined(separator: "\n"))
+            return .init(
+                output: storedReports.isEmpty ? "No reports found." : storedReports
+                    .map { "[\($0.status.rawValue)] \($0.testName) — \($0.id)" }.joined(separator: "\n")
+            )
         default:
             return nil
         }

@@ -152,8 +152,10 @@ func formatScreenDescription(
 
     var lines: [String] = []
     lines
-        .append(context.screenTitle
-            .flatMap { $0.isEmpty ? nil : "Screen title: \($0)" } ?? "Screen summary: \(context.summary)")
+        .append(
+            context.screenTitle
+                .flatMap { $0.isEmpty ? nil : "Screen title: \($0)" } ?? "Screen summary: \(context.summary)"
+        )
 
     if context.screenTitle?.isEmpty != false, !context.summary.isEmpty {
         lines.append("Context: \(context.summary)")

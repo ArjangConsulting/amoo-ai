@@ -17,9 +17,11 @@ extension DriverToolExecutor {
                 "run_id": .string(runID), "metrics": .object(report.totals.mapValues(Value.int)),
                 "session_ids": .array(report.sessions.map(Value.string)),
                 "recording_health": .string(report.health), "model_token_usage": .null,
-                "scope": .string("All requests with this run_id; excludes this report request."
-                    + " Unfinished calls may still be running or may have been abandoned."
-                    + " Model token usage is unavailable from device tools.")
+                "scope": .string(
+                    "All requests with this run_id; excludes this report request."
+                        + " Unfinished calls may still be running or may have been abandoned."
+                        + " Model token usage is unavailable from device tools."
+                )
             ])
         )
     }

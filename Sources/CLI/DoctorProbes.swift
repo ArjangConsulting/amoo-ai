@@ -134,8 +134,10 @@ func parseUnavailableSimulatorProblems(runtimesJSON: String, devicesJSON: String
                 runtimeNames[id] = name
             }
             if runtime.isAvailable == false {
-                problems.append("Simulator runtime \(runtime.name ?? runtime.identifier ?? "?") is unavailable"
-                    + (runtime.availabilityError.map { ": \($0)" } ?? "") + ".")
+                problems.append(
+                    "Simulator runtime \(runtime.name ?? runtime.identifier ?? "?") is unavailable"
+                        + (runtime.availabilityError.map { ": \($0)" } ?? "") + "."
+                )
             }
         }
     }
@@ -144,10 +146,12 @@ func parseUnavailableSimulatorProblems(runtimesJSON: String, devicesJSON: String
             let broken = list.filter { $0.isAvailable == false }
             guard let first = broken.first else { continue }
             let name = runtimeNames[runtime] ?? runtime
-            problems.append("\(broken.count) simulator(s) on \(name) cannot boot"
-                + (first.availabilityError.map { " (\($0))" } ?? "")
-                + ", e.g. \(first.name) \(first.udid). Reinstall the runtime in Xcode > Settings > Components,"
-                + " or `xcrun simctl delete unavailable`.")
+            problems.append(
+                "\(broken.count) simulator(s) on \(name) cannot boot"
+                    + (first.availabilityError.map { " (\($0))" } ?? "")
+                    + ", e.g. \(first.name) \(first.udid). Reinstall the runtime in Xcode > Settings > Components,"
+                    + " or `xcrun simctl delete unavailable`."
+            )
         }
     }
     return problems

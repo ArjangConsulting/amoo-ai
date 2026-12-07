@@ -10,10 +10,6 @@ struct StageMarks {
     var dispatched: ContinuousClock.Instant?
     /// When the call's result was settled, before the failure diagnostics.
     var finished: ContinuousClock.Instant?
-
-    init(start: ContinuousClock.Instant) {
-        self.start = start
-    }
 }
 
 extension DriverToolExecutor {

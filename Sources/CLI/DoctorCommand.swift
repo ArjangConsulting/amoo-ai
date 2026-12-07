@@ -142,8 +142,10 @@ func applyDoctorDiagnostics(_ report: inout DoctorReport, simulatorRuntimeProble
 func doctorIssues(_ report: DoctorReport) -> [String] {
     var issues: [String] = []
     for runtime in report.runtimes where runtime.state == .stale || runtime.state == .unresponsive {
-        issues.append("Runtime on \(runtime.deviceName ?? runtime.deviceID) is \(runtime.state.rawValue); "
-            + "`amoo env down --runtime-id \(runtime.id)` to clean up.")
+        issues.append(
+            "Runtime on \(runtime.deviceName ?? runtime.deviceID) is \(runtime.state.rawValue); "
+                + "`amoo env down --runtime-id \(runtime.id)` to clean up."
+        )
     }
     return issues
 }

@@ -88,8 +88,8 @@ final class InitWizardTests: InitTestCase {
         )
         XCTAssertEqual(result.exitCode, 0, result.output)
         XCTAssertEqual(setups.compactMap(\.deviceID), ["phone", "tablet"])
-        XCTAssertTrue(setups
-            .allSatisfy { $0.appPath == app && $0.appID == "com.jot" && $0.launch && $0.owner == "amoo-init" })
+        XCTAssertTrue(setups.allSatisfy { $0.appPath == app && $0.appID == "com.jot" })
+        XCTAssertTrue(setups.allSatisfy { $0.launch && $0.owner == "amoo-init" })
         XCTAssertEqual(prompter.askDefaults["App bundle identifier"], .some("com.jot"))
         XCTAssertTrue(prompter.transcript.joined().contains("Busy"), "excluded devices explain their reservation")
         XCTAssertTrue(prompter.transcript.joined().contains("Equivalent command"))
@@ -280,8 +280,8 @@ final class InitWizardTests: InitTestCase {
             assetsRoot: pluginRoot
         )
         XCTAssertEqual(result.exitCode, 0, result.output)
-        XCTAssertTrue(FileManager.default
-            .fileExists(atPath: scratch.url.appendingPathComponent(".codex/agents/amoo.toml").path))
+        let codexAgent = scratch.url.appendingPathComponent(".codex/agents/amoo.toml").path
+        XCTAssertTrue(FileManager.default.fileExists(atPath: codexAgent))
         XCTAssertFalse(FileManager.default.fileExists(atPath: scratch.url.appendingPathComponent(".claude").path))
         XCTAssertFalse(prompter.transcript.joined().contains("Install for"), "--target already answered the scope")
 
@@ -308,8 +308,8 @@ final class InitWizardTests: InitTestCase {
         )
         XCTAssertEqual(scripted.exitCode, 0, scripted.output)
         XCTAssertTrue(silent.transcript.isEmpty)
-        XCTAssertTrue(FileManager.default
-            .fileExists(atPath: other.url.appendingPathComponent(".claude/agents/amoo.md").path))
+        let claudeAgent = other.url.appendingPathComponent(".claude/agents/amoo.md").path
+        XCTAssertTrue(FileManager.default.fileExists(atPath: claudeAgent))
     }
 
     func testAllDetectedSelectionCanIncludeAdditionalClientsWithoutDuplicates() throws {

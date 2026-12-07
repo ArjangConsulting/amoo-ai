@@ -13,15 +13,19 @@ extension DriverToolExecutor {
             if fields["dispatch_status"] == nil {
                 let rejected = ["invalid_argument", "element_not_found", "ambiguous_selector", "stale_screen"]
                     .contains(fields["code"]?.stringValue ?? "")
-                fields["dispatch_status"] = .string(original
-                    .isError ? rejected ? "not_dispatched" : "unknown" : "completed")
+                fields["dispatch_status"] = .string(
+                    original
+                        .isError ? rejected ? "not_dispatched" : "unknown" : "completed"
+                )
             }
             let fieldConfirmed = ["set_text", "fill_field"].contains(tool)
                 && fields["verification_mode"] == .string("exact")
             let confirmed = !original.isError && (fieldConfirmed || fields["postcondition_verified"] == .bool(true))
-            fields["outcome_status"] = .string(confirmed ? "target_state_confirmed"
-                : !original
-                .isError && fields["dispatch_status"] == .string("completed") ? "dispatched" : "inconclusive")
+            fields["outcome_status"] = .string(
+                confirmed ? "target_state_confirmed"
+                    : !original
+                    .isError && fields["dispatch_status"] == .string("completed") ? "dispatched" : "inconclusive"
+            )
             fields["postcondition_verified"] = .bool(confirmed)
         } else {
             return original

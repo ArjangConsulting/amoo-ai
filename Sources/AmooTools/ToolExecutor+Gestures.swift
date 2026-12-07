@@ -63,8 +63,10 @@ extension DriverToolExecutor {
             return .error("Missing required argument: scale (above 1 zooms in, below 1 zooms out)")
         }
         guard let scale = Double(rawScale), scale.isFinite, scale > 0, scale != 1 else {
-            return .error("pinch scale must be a positive number other than 1 (above 1 zooms in, below 1 zooms out);"
-                + " got '\(rawScale)'")
+            return .error(
+                "pinch scale must be a positive number other than 1 (above 1 zooms in, below 1 zooms out);"
+                    + " got '\(rawScale)'"
+            )
         }
         let velocity = try arguments["velocity"].map { raw -> Double in
             guard let value = Double(raw), value.isFinite, value >= 0 else {

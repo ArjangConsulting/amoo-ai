@@ -202,9 +202,11 @@ func runInit(
         if manifest.error != nil {
             break
         }
-        onProgress?(report.ok
-            ? "\(step) Ready: runtime \(report.runtimeID ?? "?"), port \(report.port.map(String.init) ?? "?")"
-            : "\(step) Failed: \(report.error ?? "unknown error")")
+        onProgress?(
+            report.ok
+                ? "\(step) Ready: runtime \(report.runtimeID ?? "?"), port \(report.port.map(String.init) ?? "?")"
+                : "\(step) Failed: \(report.error ?? "unknown error")"
+        )
     }
     manifest.ok = results.allSatisfy(\.ok) && manifest.error == nil
     let output = options.environment.json ? renderJSON(manifest)
@@ -231,14 +233,16 @@ func runInitDown(
             continue
         }
         let result = await cleanup(EnvDownOptions(runtimeID: runtime, shutdown: shutdown, json: true))
-        results.append((try? JSONDecoder().decode(EnvDownReport.self, from: Data(result.output.utf8)))
-            ?? EnvDownReport(
-                ok: false,
-                runtimeID: runtime,
-                companionStopped: false,
-                shutdown: false,
-                error: result.output
-            ))
+        results.append(
+            (try? JSONDecoder().decode(EnvDownReport.self, from: Data(result.output.utf8)))
+                ?? EnvDownReport(
+                    ok: false,
+                    runtimeID: runtime,
+                    companionStopped: false,
+                    shutdown: false,
+                    error: result.output
+                )
+        )
     }
     let ok = results.allSatisfy(\.ok)
     return CLIResult(output: renderJSON(InitDownReport(ok: ok, results: results)), exitCode: ok ? 0 : 1)

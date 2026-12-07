@@ -226,8 +226,10 @@ private func runShotsDiff(_ options: ShotsDiffOptions) -> CLIResult {
     }
     lines.append("")
     lines
-        .append(failures == 0 ? "All screenshots match the baseline." :
-            "\(failures) screenshot(s) differ from the baseline.")
+        .append(
+            failures == 0 ? "All screenshots match the baseline." :
+                "\(failures) screenshot(s) differ from the baseline."
+        )
     return CLIResult(output: lines.joined(separator: "\n"), exitCode: failures == 0 ? 0 : 1)
 }
 

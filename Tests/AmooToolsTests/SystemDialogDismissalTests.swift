@@ -261,7 +261,9 @@ final class SystemDialogDismissalTests: XCTestCase {
     func testOwnershipIgnoresGenericPackageSegments() {
         let dialog = BlockingSystemDialog(title: "Android System isn't responding", actions: [])
         XCTAssertFalse(dialog.belongs(to: "com.exampleapp.android.qa"))
-        XCTAssertTrue(BlockingSystemDialog(title: "Exampleapp isn't responding", actions: [])
-            .belongs(to: "com.exampleapp.android.qa"))
+        XCTAssertTrue(
+            BlockingSystemDialog(title: "Exampleapp isn't responding", actions: [])
+                .belongs(to: "com.exampleapp.android.qa")
+        )
     }
 }

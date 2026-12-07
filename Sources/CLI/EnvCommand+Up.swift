@@ -206,8 +206,10 @@ private func resolveEnvAndroidDevice(
             let booted = try await selector.bootVirtualDevice(name: avd, coldBoot: options.coldBoot)
             return EnvDeviceReport(id: booted.id, name: nil, os: nil, avd: avd, bootedByEnv: true)
         case .running, .unmatched:
-            throw await EnvError.noDevice("No AVD named '\(avd)'. Installed: "
-                + (selector.listAvailableVirtualDevices().map(\.name).joined(separator: ", ")))
+            throw await EnvError.noDevice(
+                "No AVD named '\(avd)'. Installed: "
+                    + (selector.listAvailableVirtualDevices().map(\.name).joined(separator: ", "))
+            )
         }
     }
     // Nothing named: the first running emulator nobody has controlled.
@@ -215,8 +217,10 @@ private func resolveEnvAndroidDevice(
         let avd = await selector.runningAVDName(serial: device.serial)
         return EnvDeviceReport(id: device.serial, name: nil, os: nil, avd: avd, bootedByEnv: false)
     }
-    throw await EnvError.noDevice("No available Android emulator is running. Pass --avd <name> to boot one: "
-        + (selector.listAvailableVirtualDevices().map(\.name).joined(separator: ", ")))
+    throw await EnvError.noDevice(
+        "No available Android emulator is running. Pass --avd <name> to boot one: "
+            + (selector.listAvailableVirtualDevices().map(\.name).joined(separator: ", "))
+    )
 }
 
 private func resolveEnvIOSDevice(_ options: EnvUpOptions, store: DeviceRuntimeStore) async throws -> EnvDeviceReport {
@@ -244,8 +248,10 @@ private func resolveEnvIOSDevice(_ options: EnvUpOptions, store: DeviceRuntimeSt
             bootedUDIDs: booted,
             isControlled: { store.runtime(forDevice: $0) != nil }
         ) else {
-            throw EnvError.noDevice("No available simulator matches runtime=\(options.runtime ?? "any")"
-                + " model=\(options.model ?? "any"). `xcrun simctl list devices available` shows the options.")
+            throw EnvError.noDevice(
+                "No available simulator matches runtime=\(options.runtime ?? "any")"
+                    + " model=\(options.model ?? "any"). `xcrun simctl list devices available` shows the options."
+            )
         }
         simulator = picked
     }

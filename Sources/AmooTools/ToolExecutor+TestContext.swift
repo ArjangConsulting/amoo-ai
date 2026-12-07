@@ -48,8 +48,10 @@ extension DriverToolExecutor {
         if let inline = arguments["context_json"], !inline.isEmpty {
             json = inline
         } else if let path = arguments["context_path"], !path.isEmpty {
-            json = try encodedContext(RepositoryTestProfile
-                .load(URL(fileURLWithPath: (path as NSString).expandingTildeInPath), platform: platform))
+            json = try encodedContext(
+                RepositoryTestProfile
+                    .load(URL(fileURLWithPath: (path as NSString).expandingTildeInPath), platform: platform)
+            )
         } else if discoverProfile,
                   let context = try RepositoryTestProfile.discover(from: discoveryDirectory, platform: platform) {
             json = try encodedContext(context)

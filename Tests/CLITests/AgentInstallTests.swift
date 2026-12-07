@@ -111,10 +111,14 @@ final class AgentInstallTests: XCTestCase {
                 let directory = "\(skills)/\(platform)-accessibility"
                 XCTAssertTrue(paths.contains("\(directory)/SKILL.md"))
                 let reference = "\(directory)/references/platform-checks.md"
-                let installed = try XCTUnwrap(files
-                    .first { $0.destination.path == target.appendingPathComponent(reference).path })
-                let expected = try Data(contentsOf: pluginRoot
-                    .appendingPathComponent("skills/\(platform)-accessibility/references/platform-checks.md"))
+                let installed = try XCTUnwrap(
+                    files
+                        .first { $0.destination.path == target.appendingPathComponent(reference).path }
+                )
+                let expected = try Data(
+                    contentsOf: pluginRoot
+                        .appendingPathComponent("skills/\(platform)-accessibility/references/platform-checks.md")
+                )
                 XCTAssertEqual(installed.contents, expected, "platform guidance must travel with the installed skill")
             }
         }

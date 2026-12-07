@@ -8,13 +8,17 @@ extension UsageReport {
         let saved = tools.reduce(0) { $0 + $1.savedImages }
         if inline > 0 {
             let share = Double(inline) / Double(max(1, inline + saved))
-            notes.append("\(inline) screenshots returned inline (\(Self.percent(share)) of captures); "
-                + "save them with return_image=false and read the file only when pixels are needed.")
+            notes.append(
+                "\(inline) screenshots returned inline (\(Self.percent(share)) of captures); "
+                    + "save them with return_image=false and read the file only when pixels are needed."
+            )
         }
         if let tokens, tokens.amooCarriedTokens > 0, let top = tokens.byTool.first {
             let total = Self.compact(tokens.amooCarriedTokens)
-            notes.append("\(top.tool) results were re-read as \(Self.compact(top.carriedTokens)) context tokens "
-                + "(of \(total) for all amoo results); smaller results there save the most.")
+            notes.append(
+                "\(top.tool) results were re-read as \(Self.compact(top.carriedTokens)) context tokens "
+                    + "(of \(total) for all amoo results); smaller results there save the most."
+            )
         }
         let calls = tools.reduce(0) { $0 + $1.calls }
         let compact = tools.reduce(0) { $0 + $1.compactCalls }
@@ -22,23 +26,29 @@ extension UsageReport {
             notes.append("Only \(compact) of \(calls) calls used response_mode=compact.")
         }
         if let retried = retries.failedThenInspected["tap_element"], retried >= 5 {
-            notes.append("\(retried) failed tap_element calls were followed by an inspection call; "
-                + "return near-match candidates in the failure so the agent can retry directly.")
+            notes.append(
+                "\(retried) failed tap_element calls were followed by an inspection call; "
+                    + "return near-match candidates in the failure so the agent can retry directly."
+            )
         }
         if let top = retries.identicalConsecutive.max(by: { $0.value < $1.value }), top.value >= 5 {
             notes.append("\(top.key) was repeated with identical arguments \(top.value) times back to back.")
         }
         if retries.transportFailures >= 3 {
-            notes.append("\(retries.transportFailures) calls failed on a transient companion connection; "
-                + "reconnect and retry idempotent reads in the client.")
+            notes.append(
+                "\(retries.transportFailures) calls failed on a transient companion connection; "
+                    + "reconnect and retry idempotent reads in the client."
+            )
         }
         if let slow = tools.filter({ $0.calls >= 5 }).max(by: { $0.p50Ms < $1.p50Ms }), slow.p50Ms >= 2000 {
             notes.append("\(slow.tool) has a p50 of \(slow.p50Ms) ms over \(slow.calls) calls.")
         }
         let locale = codegen.warnings["locale_dependent_selector", default: 0]
         if locale > 0 {
-            notes.append("\(locale) generated steps select by visible text; prefer accessibility ids for "
-                + "locale-independent tests.")
+            notes.append(
+                "\(locale) generated steps select by visible text; prefer accessibility ids for "
+                    + "locale-independent tests."
+            )
         }
         let unasserted = codegen.warnings["final_mutation_unasserted", default: 0]
         if unasserted > 0 {
@@ -53,8 +63,10 @@ extension UsageReport {
     // swiftlint:disable:next function_body_length
     func renderText(baseline: Self?) -> String {
         var lines: [String] = []
-        lines.append("amoo usage report — \(window.since.map { "since \($0)" } ?? "all recorded data")"
-            + (window.runID.map { ", run \($0)" } ?? ""))
+        lines.append(
+            "amoo usage report — \(window.since.map { "since \($0)" } ?? "all recorded data")"
+                + (window.runID.map { ", run \($0)" } ?? "")
+        )
         lines.append(
             "Sources: \(sources.sessions) sessions, \(sources.plans) plans, latency from \(sources.latencySource)"
                 + " (\(sources.spans) spans in \(sources.traceFiles) files, \(sources.ledgerCalls) ledger calls),"
@@ -62,8 +74,10 @@ extension UsageReport {
         )
         if let tokens {
             lines.append("")
-            lines.append("Tokens (\(tokens.transcripts) transcripts, \(tokens.subagentTranscripts) subagent, "
-                + "\(tokens.assistantTurns) turns)")
+            lines.append(
+                "Tokens (\(tokens.transcripts) transcripts, \(tokens.subagentTranscripts) subagent, "
+                    + "\(tokens.assistantTurns) turns)"
+            )
             lines.append(
                 "  input \(Self.compact(tokens.inputTokens))  cache read \(Self.compact(tokens.cacheReadTokens))"
                     + "  cache write \(Self.compact(tokens.cacheCreationTokens))"
@@ -146,9 +160,11 @@ extension UsageReport {
             ))
         }
         lines.append("")
-        lines.append("Retries (\(retries.sessions) sessions): selector misses \(retries.selectorMisses),"
-            + " transport failures \(retries.transportFailures), timeouts \(retries.timeouts),"
-            + " startups \(retries.startupAttempts) (\(retries.failedStartups) failed)")
+        lines.append(
+            "Retries (\(retries.sessions) sessions): selector misses \(retries.selectorMisses),"
+                + " transport failures \(retries.transportFailures), timeouts \(retries.timeouts),"
+                + " startups \(retries.startupAttempts) (\(retries.failedStartups) failed)"
+        )
         lines.append("  identical back-to-back: \(Self.top(retries.identicalConsecutive))")
         lines.append("  failure → inspection: \(Self.top(retries.failedThenInspected))")
         lines.append("  failure → same tool again: \(Self.top(retries.failedThenRetried))")

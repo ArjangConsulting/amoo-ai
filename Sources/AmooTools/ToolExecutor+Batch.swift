@@ -119,8 +119,10 @@ extension DriverToolExecutor {
             "byte_count", "width_pixels", "height_pixels", "scale", "semantic_readiness", "verified"
         ]
         if let fields = result.structuredContent?.objectValue {
-            row["structured"] = .object(full
-                ? fields : fields.filter { proofKeys.contains($0.key) })
+            row["structured"] = .object(
+                full
+                    ? fields : fields.filter { proofKeys.contains($0.key) }
+            )
         }
         if let check = arguments["check_id"] {
             row["check_id"] = .string(check)

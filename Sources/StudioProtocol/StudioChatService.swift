@@ -857,8 +857,10 @@ public struct LiveStudioChatService: StudioChatServing {
         let provider = input.provider
         guard var endpoint = URL(string: provider.baseUrl) else { throw StudioChatError.invalidEndpoint }
         endpoint
-            .append(path: provider.kind == .ollama ? "api/chat" : provider
-                .kind == .anthropic ? "v1/messages" : "chat/completions")
+            .append(
+                path: provider.kind == .ollama ? "api/chat" : provider
+                    .kind == .anthropic ? "v1/messages" : "chat/completions"
+            )
         var request = URLRequest(url: endpoint)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")

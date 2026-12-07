@@ -463,8 +463,9 @@ extension DriverToolExecutor {
             ]
             row["lease"] = try lease.map(Value.init)
             rows.append(.object(row))
-            lines.append("[\(device.platform.rawValue)] \(device.name) (\(device.id)) — \(device.state.rawValue)"
-                + (lease.map { " owner=\($0.owner) expires=\($0.expiresAt ?? "session end")" } ?? " free"))
+            let owner = lease.map { " owner=\($0.owner) expires=\($0.expiresAt ?? "session end")" } ?? " free"
+            let status = "\(device.name) (\(device.id)) — \(device.state.rawValue)"
+            lines.append("[\(device.platform.rawValue)] \(status)\(owner)")
         }
         let text = lines.isEmpty ? "No devices found." : lines.joined(separator: "\n")
         return .success(text, structuredContent: .object(["devices": .array(rows)]))

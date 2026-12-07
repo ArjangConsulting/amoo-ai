@@ -53,8 +53,10 @@ final class InitSignInTests: XCTestCase {
 
         try saveInitLocations(saved, agentsFile: agents)
         var text = try String(contentsOfFile: agents, encoding: .utf8)
-        XCTAssertTrue(text
-            .contains("- Sign-in: no `amoo.config.json`; signed-in flows report `blocked: no credentials`"))
+        XCTAssertTrue(
+            text
+                .contains("- Sign-in: no `amoo.config.json`; signed-in flows report `blocked: no credentials`")
+        )
 
         try writeConfig(validConfig, in: root)
         try saveInitLocations(saved, agentsFile: agents)
@@ -71,14 +73,18 @@ final class InitSignInTests: XCTestCase {
             InitSavedLocations(platform: .ios, appPath: nil, appID: nil, manifestDirectory: nil),
             agentsFile: root.appendingPathComponent("AGENTS.md").path
         )
-        XCTAssertFalse(FileManager.default
-            .fileExists(atPath: root.appendingPathComponent(AmooProjectConfig.fileName).path))
+        XCTAssertFalse(
+            FileManager.default
+                .fileExists(atPath: root.appendingPathComponent(AmooProjectConfig.fileName).path)
+        )
     }
 
     func testSummaryNamesProfilesOrExplainsHowToAddThem() {
         XCTAssertTrue(InitSignInStatus.missing.nextSteps.contains("amoo credentials add"))
-        XCTAssertTrue(InitSignInStatus.invalid(path: "/r/amoo.config.json", problem: "bad").nextSteps
-            .contains("amoo config validate"))
+        XCTAssertTrue(
+            InitSignInStatus.invalid(path: "/r/amoo.config.json", problem: "bad").nextSteps
+                .contains("amoo config validate")
+        )
         let configured = InitSignInStatus.configured(path: "/r/amoo.config.json", profiles: ["mock-user", "staging"])
         XCTAssertTrue(configured.nextSteps.contains("mock-user, staging"))
         XCTAssertTrue(configured.nextSteps.contains("credential=<profile>#<field>"))

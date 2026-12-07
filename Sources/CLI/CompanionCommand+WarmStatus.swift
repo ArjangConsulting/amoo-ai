@@ -26,8 +26,10 @@ func runIOSCompanionWarm(
         let phase: CompanionPhase = reachable ? .ready : .built
         let detail = reachable ? "companion API responding on port \(port)" : nil
         store.write(warmRecord(phase, platform: "ios", device: device, port: port, detail: detail))
-        print("companion warm: \(phase.rawValue) (ios, port \(port)). "
-            + (reachable ? "" : "Run 'amoo companion start' to bring it up."))
+        print(
+            "companion warm: \(phase.rawValue) (ios, port \(port)). "
+                + (reachable ? "" : "Run 'amoo companion start' to bring it up.")
+        )
         return CLIResult(output: "", exitCode: 0)
     } catch {
         let message = (error as? CompanionError)?.description ?? "Companion warm failed: \(error)"
@@ -60,8 +62,10 @@ func runAndroidCompanionWarm(
         let phase: CompanionPhase = reachable ? .ready : .built
         let detail = reachable ? "companion API responding on port \(port)" : nil
         store.write(warmRecord(phase, platform: "android", device: device, port: port, detail: detail))
-        print("companion warm: \(phase.rawValue) (android, port \(port)). "
-            + (reachable ? "" : "Run 'amoo companion start' to bring it up."))
+        print(
+            "companion warm: \(phase.rawValue) (android, port \(port)). "
+                + (reachable ? "" : "Run 'amoo companion start' to bring it up.")
+        )
         return CLIResult(output: "", exitCode: 0)
     } catch {
         let message = (error as? AndroidCompanionError)?.description ?? "Android companion warm failed: \(error)"

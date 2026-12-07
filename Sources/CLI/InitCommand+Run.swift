@@ -474,13 +474,17 @@ private func missingInputsMessage(
         if request.devices.isEmpty {
             let free = await discovery.devices(platform).filter { $0.controlledBy == nil }
             lines
-                .append("Available devices: " +
-                    (free.isEmpty ? "none" : "\n  " + free.map(\.label).joined(separator: "\n  ")))
+                .append(
+                    "Available devices: " +
+                        (free.isEmpty ? "none" : "\n  " + free.map(\.label).joined(separator: "\n  "))
+                )
         }
         let repos = discovery.repos(root, platform)
         if request.repo == nil, !repos.isEmpty {
-            lines.append("Detected \(platform.rawValue) repositories: "
-                + repos.map { "--repo \(shellQuoted($0))" }.joined(separator: " | "))
+            lines.append(
+                "Detected \(platform.rawValue) repositories: "
+                    + repos.map { "--repo \(shellQuoted($0))" }.joined(separator: " | ")
+            )
         }
     }
     lines.append("Run `amoo init` in a terminal for guided setup, or `amoo init --help`.")

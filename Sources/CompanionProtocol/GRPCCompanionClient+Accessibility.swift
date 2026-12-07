@@ -138,15 +138,19 @@ public extension GRPCCompanionClient {
                 status: "executionError",
                 provider: provider,
                 error: "Inspection transport failed: \(error)",
-                limitations: ["Client timeout/cancellation does not prove platform completion or restoration."
-                    + " Reconnect in the owning process; the companion recovers its durable marker at startup."],
+                limitations: [
+                    "Client timeout/cancellation does not prove platform completion or restoration."
+                        + " Reconnect in the owning process; the companion recovers its durable marker at startup."
+                ],
                 requestedChecks: checks,
                 notEvaluatedReasons: Dictionary(
                     checks.map { ($0, "Transport ended before completion evidence arrived") },
                     uniquingKeysWith: { first, _ in first }
                 ),
-                provenance: ["capabilities": capabilities.filter(\.supported).map(\.key).sorted()
-                    .joined(separator: ",")]
+                provenance: [
+                    "capabilities": capabilities.filter(\.supported).map(\.key).sorted()
+                        .joined(separator: ",")
+                ]
             )
         }
         if !request.speechExpectationsJson.isEmpty,

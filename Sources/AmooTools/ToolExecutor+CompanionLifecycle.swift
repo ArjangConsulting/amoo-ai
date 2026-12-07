@@ -42,8 +42,10 @@ extension DriverToolExecutor {
         do {
             let app = try await session.driver.currentApp()
             let elapsed = started.duration(to: .now)
-            let milliseconds = Int(elapsed.components.seconds * 1000 + elapsed.components
-                .attoseconds / 1_000_000_000_000_000)
+            let milliseconds = Int(
+                elapsed.components.seconds * 1000 + elapsed.components
+                    .attoseconds / 1_000_000_000_000_000
+            )
             let status = "ready (rpc \(milliseconds)ms, foreground \(app.bundleID))"
             return await .success(status, structuredContent: .object([
                 "status": .string("ready"),

@@ -68,8 +68,10 @@ public enum CapabilityDiscovery {
     static func providerSupport(_ capabilities: InspectionCapabilities) -> Value {
         var fields = capabilities.assertions.mapValues(Value.string)
         fields["provider"] = .string(capabilities.provider)
-        fields["conditional_reason"] = .string("Requires the applicable property on the matched element."
-            + " Unsupported properties never prove a check; use an explicit supported assertion.")
+        fields["conditional_reason"] = .string(
+            "Requires the applicable property on the matched element."
+                + " Unsupported properties never prove a check; use an explicit supported assertion."
+        )
         return .object(fields)
     }
 }

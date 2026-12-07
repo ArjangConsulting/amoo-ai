@@ -68,8 +68,10 @@ func runCapabilitiesCommand(_ arguments: [String], store: DeviceRuntimeStore = D
     } catch let unknown as UnknownCapabilityTool {
         return CLIResult(output: renderJSON(Value.object([
             "code": .string("unknown_tool"),
-            "message": .string("Unknown tool: \(unknown.name). `amoo capabilities` lists the device tools; a flow"
-                + " also takes wait, wait_for and screenshot.")
+            "message": .string(
+                "Unknown tool: \(unknown.name). `amoo capabilities` lists the device tools; a flow"
+                    + " also takes wait, wait_for and screenshot."
+            )
         ])), exitCode: 1)
     } catch {
         return CLIResult(output: renderJSON(["code": "invalid_argument", "message": "\(error)"]), exitCode: 1)

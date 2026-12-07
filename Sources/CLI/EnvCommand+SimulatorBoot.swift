@@ -35,7 +35,9 @@ func bootSimulator(udid: String, readyTimeoutSeconds: Int?) async throws {
             )
     } catch MobileKitError.timedOut {
         throw EnvError
-            .noDevice("Simulator \(udid) did not finish booting: no `simctl bootstatus` result within \(waitSeconds)s,"
-                + " also after a shutdown and a second boot")
+            .noDevice(
+                "Simulator \(udid) did not finish booting: no `simctl bootstatus` result within \(waitSeconds)s,"
+                    + " also after a shutdown and a second boot"
+            )
     }
 }

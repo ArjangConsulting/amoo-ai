@@ -17,8 +17,10 @@ final class AwaitInMutatingCallTests: XCTestCase {
             .filter { $0.pathExtension == "swift" }
         XCTAssertFalse(files.isEmpty, "found no sources under \(sources.path)")
 
-        let call = try NSRegularExpression(pattern: #"(?<![A-Za-z0-9_])[A-Za-z_][A-Za-z0-9_.]*\.("# + Self
-            .mutators + #")\("#)
+        let call = try NSRegularExpression(
+            pattern: #"(?<![A-Za-z0-9_])[A-Za-z_][A-Za-z0-9_.]*\.("# + Self
+                .mutators + #")\("#
+        )
         var offenders: [String] = []
         for file in files {
             let text = try String(contentsOf: file, encoding: .utf8)

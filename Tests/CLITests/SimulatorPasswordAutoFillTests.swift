@@ -112,7 +112,9 @@ final class SimulatorPasswordAutoFillTests: XCTestCase {
         device.passwordAutoFill = .leftOn
         let json = try XCTUnwrap(String(bytes: JSONEncoder().encode(device), encoding: .utf8))
         XCTAssertTrue(json.contains(#""password_autofill":"left_on""#), json)
-        XCTAssertTrue(SimulatorPasswordAutoFill.Outcome.leftOn.summary(udid: "0000-SIM")
-            .contains("xcrun simctl shutdown 0000-SIM"))
+        XCTAssertTrue(
+            SimulatorPasswordAutoFill.Outcome.leftOn.summary(udid: "0000-SIM")
+                .contains("xcrun simctl shutdown 0000-SIM")
+        )
     }
 }

@@ -239,8 +239,10 @@ extension DriverToolExecutor {
             )
             if let pick = try ElementPick.parse(arguments) {
                 guard let element else {
-                    return .error("swipe_in_direction failed: index/first pick one of several matches of"
-                        + " element_id or element_label; pass one of them.")
+                    return .error(
+                        "swipe_in_direction failed: index/first pick one of several matches of"
+                            + " element_id or element_label; pass one of them."
+                    )
                 }
                 return try await swipePickedElement(
                     element,

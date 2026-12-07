@@ -205,8 +205,10 @@ private func stringLiteral(_ element: String) -> String? {
 // MARK: - Concurrency and identifiers
 
 private func baseClassIsMainActor(_ name: String, in sources: [(path: String, text: String)]) -> Bool? {
-    let declaration = regex(#"((?:@\w+\s+)*)(?:(?:open|public|internal|final|private|fileprivate)\s+)*class\s+"#
-        + NSRegularExpression.escapedPattern(for: name) + #"\b"#)
+    let declaration = regex(
+        #"((?:@\w+\s+)*)(?:(?:open|public|internal|final|private|fileprivate)\s+)*class\s+"#
+            + NSRegularExpression.escapedPattern(for: name) + #"\b"#
+    )
     for (_, text) in sources {
         if let match = declaration.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
            let range = Range(match.range(at: 1), in: text) {
@@ -320,8 +322,10 @@ extension InitProjectFacts {
         }
         if !launchEnvironment.isEmpty {
             let pairs = launchEnvironment.sorted { $0.key < $1.key }.map { "`\($0.key)=\($0.value)`" }
-            launch.append("- Environment set by tests (never seeded; pass scenario switches at `start_session`): "
-                + pairs.joined(separator: ", "))
+            launch.append(
+                "- Environment set by tests (never seeded; pass scenario switches at `start_session`): "
+                    + pairs.joined(separator: ", ")
+            )
         }
         sections.append(launch.joined(separator: "\n"))
 
@@ -336,18 +340,22 @@ extension InitProjectFacts {
         case true?:
             concurrency.append("- The harness base class is `@MainActor`; the generated class is too.")
         case false?:
-            concurrency.append("- The harness base class is not main-actor isolated. The generated class is "
-                + "`@MainActor` and does its setup and teardown in the async `setUp()` / `tearDown()` hooks.")
+            concurrency.append(
+                "- The harness base class is not main-actor isolated. The generated class is "
+                    + "`@MainActor` and does its setup and teardown in the async `setUp()` / `tearDown()` hooks."
+            )
         case nil:
             concurrency.append("- Harness base class isolation: not determined; the generated class is `@MainActor`.")
         }
         sections.append(concurrency.joined(separator: "\n"))
 
         var identifiers = ["## App identifiers", ""]
-        identifiers.append(appIdentifiers.isEmpty
-            ? "No product bundle identifiers found; pass `app_id` to `start_session`."
-            : "Candidate `app_id` values from the project (test targets excluded): "
-            + appIdentifiers.map { "`\($0)`" }.joined(separator: ", "))
+        identifiers.append(
+            appIdentifiers.isEmpty
+                ? "No product bundle identifiers found; pass `app_id` to `start_session`."
+                : "Candidate `app_id` values from the project (test targets excluded): "
+                + appIdentifiers.map { "`\($0)`" }.joined(separator: ", ")
+        )
         sections.append(identifiers.joined(separator: "\n"))
 
         return sections.joined(separator: "\n\n")

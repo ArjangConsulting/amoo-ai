@@ -391,8 +391,10 @@ extension TestCodeGeneratorTests {
                 + #".onAllNodes(hasText("Most Loved", substring = true))"#
                 + #".fetchSemanticsNodes().isNotEmpty() }"#
         ))
-        XCTAssertTrue(source
-            .contains(#"composeTestRule.onNode(hasText("Most Loved", substring = true)).assertIsEnabled()"#))
+        XCTAssertTrue(
+            source
+                .contains(#"composeTestRule.onNode(hasText("Most Loved", substring = true)).assertIsEnabled()"#)
+        )
         // No timeout_ms on the second step falls back to the shared default.
         XCTAssertTrue(source.contains(
             #"composeTestRule.waitUntil(timeoutMillis = 5000L) { composeTestRule"#

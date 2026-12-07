@@ -16,8 +16,10 @@ public extension ToolCatalog {
 }
 
 extension ToolRequest {
-    private static let contracts = Dictionary(uniqueKeysWithValues: ToolCatalog().toolDefinitions()
-        .map { ($0.name, $0) })
+    private static let contracts = Dictionary(
+        uniqueKeysWithValues: ToolCatalog().toolDefinitions()
+            .map { ($0.name, $0) }
+    )
 
     static func validateSchema(name: String, arguments: [String: String]) throws {
         guard let definition = contracts[name] else {

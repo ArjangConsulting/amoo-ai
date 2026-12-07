@@ -59,8 +59,10 @@ public struct TelemetryConfiguration: Sendable {
                 ?? localDirectory
         }
 
-        let exporters = Set((environment["OTEL_TRACES_EXPORTER"] ?? "")
-            .split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() })
+        let exporters = Set(
+            (environment["OTEL_TRACES_EXPORTER"] ?? "")
+                .split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+        )
         config.console = exporters.contains("console")
         let signalEndpoint = environment["OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"].flatMap(nonEmptyURL)
         let genericEndpoint = environment["OTEL_EXPORTER_OTLP_ENDPOINT"].flatMap(nonEmptyURL)

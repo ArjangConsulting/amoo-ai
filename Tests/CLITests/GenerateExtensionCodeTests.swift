@@ -109,8 +109,10 @@ final class GenerateExtensionCodeTests: XCTestCase {
         let launch = try XCTUnwrap(source.range(of: "        app.launch()"))
         XCTAssertLessThan(setUp.lowerBound, launch.lowerBound, "setup runs before the launch")
         XCTAssertTrue(source.contains("        try mock.closeSession()"), source)
-        let variant = try XCTUnwrap(source
-            .range(of: #"try mock.select_variant({"endpoint":"GET /v1/me","variant":"error"})"#))
+        let variant = try XCTUnwrap(
+            source
+                .range(of: #"try mock.select_variant({"endpoint":"GET /v1/me","variant":"error"})"#)
+        )
         let tap = try XCTUnwrap(source.range(of: "profile.refresh"))
         XCTAssertLessThan(variant.lowerBound, tap.lowerBound, "step code keeps its place in the flow")
         XCTAssertTrue(source.contains(#"try mock.assert_request({"claims":{"sub":"uid-7"},"times":1})"#), source)

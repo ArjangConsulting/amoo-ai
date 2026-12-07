@@ -146,9 +146,11 @@ extension DriverToolExecutor {
             .array([.string("Naming/testability heuristics only; no accessibility conformance verdict.")])
         fields["coverage"] = .object([
             "requested": .array([.string("accessibility.semanticAssessment")]), "evaluated": .array([]),
-            "notEvaluated": .object(["accessibility.semanticAssessment": .string(unstable
+            "notEvaluated": .object(["accessibility.semanticAssessment": .string(
+                unstable
                     ? "Screen changed during screenshot capture; annotation withheld."
-                    : "Requires native semantics or authored screen-reader assertions.")]),
+                    : "Requires native semantics or authored screen-reader assertions."
+            )]),
             "truncated": .bool(false)
         ])
         return .object(fields)

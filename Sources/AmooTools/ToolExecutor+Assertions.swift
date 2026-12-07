@@ -333,8 +333,10 @@ extension DriverToolExecutor {
         if let exactID = try uniqueElement(all.filter { $0.id.caseInsensitiveCompare(description) == .orderedSame }) {
             return exactID
         }
-        if let exactLabel = try uniqueElement(all
-            .filter { $0.label.caseInsensitiveCompare(description) == .orderedSame }) {
+        if let exactLabel = try uniqueElement(
+            all
+                .filter { $0.label.caseInsensitiveCompare(description) == .orderedSame }
+        ) {
             return exactLabel
         }
         return try await findFirstNavigableElement(

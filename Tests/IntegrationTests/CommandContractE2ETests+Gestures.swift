@@ -361,8 +361,10 @@ extension CommandContractE2ETests {
         switch Self.platform {
         case .ios:
             let hierarchy = try await driver.getViewHierarchy()
-            XCTAssertTrue(hierarchy.label.contains("springboard") || hierarchy.id.contains("springboard") || !hierarchy
-                .children.isEmpty)
+            XCTAssertTrue(
+                hierarchy.label.contains("springboard") || hierarchy.id.contains("springboard") || !hierarchy
+                    .children.isEmpty
+            )
         case .android:
             _ = try await waitUntil(
                 timeout: .seconds(5),
