@@ -64,6 +64,28 @@ final class ComposeHarnessExportTests: XCTestCase {
         XCTAssertFalse(source.contains("ActivityScenario"))
     }
 
+    /// A wrapper with `{{extras}}` receives the launch environment; a plain name cannot, and the
+    /// keys it leaves out are reported instead of dropped without a word.
+    func testALaunchWrapperWithExtrasReceivesTheLaunchEnvironmentInBothEmitters() throws {
+        let requirements = StudioTestRequirements(launchEnvironment: ["UI_TEST_PROFILE": "clean-home", "A_FLAG": "1"])
+        let withExtras = makeTest(
+            requirements: requirements,
+            context: StudioTestContext(launchWrapper: "launchApp(extras = mapOf({{extras}}))")
+        )
+        let call = #"        launchApp(extras = mapOf("A_FLAG" to "1", "UI_TEST_PROFILE" to "clean-home")) {"#
+        for source in try [
+            ComposeEspressoEmitter().generate(withExtras).source, EspressoEmitter().generate(withExtras).source
+        ] {
+            XCTAssertTrue(source.contains(call + "\n"), source)
+            XCTAssertFalse(source.contains("launchIntent.putExtra"), source)
+        }
+        XCTAssertEqual(LaunchPlacement.unplacedEnvironmentKeys(in: withExtras), [])
+
+        let plain = makeTest(requirements: requirements, context: StudioTestContext(launchWrapper: "launchApp"))
+        XCTAssertTrue(try EspressoEmitter().generate(plain).source.contains("        launchApp {\n"))
+        XCTAssertEqual(LaunchPlacement.unplacedEnvironmentKeys(in: plain), ["A_FLAG", "UI_TEST_PROFILE"])
+    }
+
     func testTheViewsEmitterAlsoCarriesTheLaunchEnvironment() throws {
         let test = makeTest(requirements: StudioTestRequirements(launchEnvironment: ["UI_TEST_PROFILE": "clean-home"]))
         let source = try EspressoEmitter().generate(test).source

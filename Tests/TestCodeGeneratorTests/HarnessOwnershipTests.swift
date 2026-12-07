@@ -49,6 +49,25 @@ final class HarnessOwnershipTests: XCTestCase {
         try CompileVerification.verifySwiftCompiles(fixture, swiftVersion: 6)
     }
 
+    /// A harness that launches with no factory override leaves nowhere to configure the launch, so
+    /// the recorded environment keys are reported; a factory override, or amoo's own launch, places them.
+    func testLaunchEnvironmentWithNowhereToGoIsReported() {
+        func test(_ context: StudioTestContext) -> StudioAuthoredTest {
+            StudioAuthoredTest(
+                formatVersion: 1, name: "Launch", description: "", platform: .ios, steps: [],
+                requirements: StudioTestRequirements(launchEnvironment: ["MOCK": "1", "PROFILE": "clean"]),
+                testContext: context
+            )
+        }
+        XCTAssertEqual(
+            LaunchPlacement.unplacedEnvironmentKeys(in: test(StudioTestContext(harnessLaunchesApp: true))),
+            ["MOCK", "PROFILE"]
+        )
+        let factory = StudioTestContext(harnessLaunchesApp: true, factoryOverride: "super.makeApplication()")
+        XCTAssertEqual(LaunchPlacement.unplacedEnvironmentKeys(in: test(factory)), [])
+        XCTAssertEqual(LaunchPlacement.unplacedEnvironmentKeys(in: test(StudioTestContext())), [])
+    }
+
     func testRelaunchRequiresTheHarnessHelper() throws {
         let test = StudioAuthoredTest(
             formatVersion: 1, name: "Persistence", description: "", platform: .ios,

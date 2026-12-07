@@ -317,7 +317,10 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
     public let classAnnotations: [String]
     /// Android: a base-class function that launches the app and runs the test body as its trailing
     /// lambda, e.g. `launchApp`. The generated test calls `launchApp { … }` instead of building its own
-    /// launch intent, so the harness's launch configuration (mock server, onboarding) applies.
+    /// launch intent, so the harness's launch configuration (mock server, onboarding) applies. A call
+    /// template with `{{extras}}`, e.g. `launchApp(extras = mapOf({{extras}}))`, also receives the
+    /// flow's launch environment as `"KEY" to "value"` pairs; a plain name cannot, and generation
+    /// warns about the keys it leaves out.
     public let launchWrapper: String?
 
     public enum Idiom: String, Codable, Equatable, Sendable {

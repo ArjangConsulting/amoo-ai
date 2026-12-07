@@ -64,6 +64,27 @@ final class AndroidTestCommonsTests: XCTestCase {
         XCTAssertFalse(shared.contains("TreeIterables"))
     }
 
+    /// The library's `launchTargetApp()` takes no extras, so a recorded launch environment launches
+    /// through the standalone intent, with its imports and without the unused library import.
+    func testEspressoSharedModeKeepsTheLaunchEnvironment() throws {
+        let base = makeTest(operations: viewOperations)
+        let test = StudioAuthoredTest(
+            formatVersion: 1,
+            name: base.name,
+            description: "",
+            platform: .android,
+            steps: base.steps,
+            requirements: StudioTestRequirements(launchEnvironment: ["UI_TEST_PROFILE": "clean-home"]),
+            compiledPlan: base.compiledPlan
+        )
+        let shared = try EspressoEmitter(useTestCommons: true).generate(test).source
+        XCTAssertTrue(shared.contains(#"launchIntent.putExtra("UI_TEST_PROFILE", "clean-home")"#), shared)
+        XCTAssertFalse(shared.contains("launchTargetApp"), shared)
+        for needed in ["android.app.Activity", "android.content.Intent", "androidx.test.core.app.ActivityScenario"] {
+            XCTAssertTrue(shared.contains("import \(needed)\n"), shared)
+        }
+    }
+
     func testEspressoSharedImportsOnlyWhatTheBodyCalls() throws {
         let test = makeTest(operations: [.init(id: "1", tool: "wait_for_element", arguments: ["label": "Welcome"])])
 

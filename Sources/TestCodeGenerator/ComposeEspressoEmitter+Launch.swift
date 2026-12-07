@@ -4,7 +4,8 @@ extension ComposeEspressoEmitter {
     /// `device_launch_app` delivered it, so the test runs against the same configuration.
     static func launchBlock(body: String, wrapper: String?, environment: [String: String]) -> String {
         if let wrapper {
-            return "        \(wrapper) {\n\(body)\n        }"
+            let opening = LaunchPlacement.kotlinWrapperOpening(wrapper, environment: environment, literal: literal)
+            return "\(opening)\n\(body)\n        }"
         }
         let extras = environment.sorted { $0.key < $1.key }
             .map { "        launchIntent.putExtra(\(literal($0.key)), \(literal($0.value)))\n" }

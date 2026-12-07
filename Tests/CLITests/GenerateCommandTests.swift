@@ -349,6 +349,21 @@ final class GenerateCommandTests: XCTestCase {
         XCTAssertTrue(result.output.contains("createEmptyComposeRule"))
         XCTAssertFalse(result.output.contains("onView("))
     }
+
+    /// Launch environment the context leaves no place for is named, with the context key that places it.
+    func testUnplacedLaunchEnvironmentIsNamedWithTheFix() {
+        func test(_ platform: Platform, _ context: StudioTestContext) -> StudioAuthoredTest {
+            StudioAuthoredTest(
+                formatVersion: 1, name: "Launch", description: "", platform: platform, steps: [],
+                requirements: StudioTestRequirements(launchEnvironment: ["MOCK": "1"]), testContext: context
+            )
+        }
+        let ios = unplacedLaunchWarning(for: test(.ios, StudioTestContext(harnessLaunchesApp: true)))
+        XCTAssertTrue(ios?.contains("(MOCK)") == true && ios?.contains("factoryOverride") == true, ios ?? "")
+        let android = unplacedLaunchWarning(for: test(.android, StudioTestContext(launchWrapper: "launchApp")))
+        XCTAssertTrue(android?.contains("{{extras}}") == true, android ?? "")
+        XCTAssertNil(unplacedLaunchWarning(for: test(.ios, StudioTestContext())))
+    }
 }
 
 // swiftlint:enable multiline_arguments

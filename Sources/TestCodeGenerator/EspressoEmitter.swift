@@ -98,17 +98,17 @@ public struct EspressoEmitter: StudioCodeEmitting {
                 .joined(separator: "\n") : "",
             context: contextImports
         )
+        let launchBlock = Self.launchOpening(for: test, shared: shared)
         let importBlock = shared
             ? Self.sharedImports(
                 body: body,
                 nativeStateImports: nativeStateImports,
                 gestureImports: gestureImports,
                 systemDialogImports: answersSystemDialogs ? KotlinSystemDialog.imports : [],
-                contextImports: contextImports
+                contextImports: contextImports,
+                launch: launchBlock
             )
             : Self.standaloneImports(importFragments)
-        let launchBlock = shared ? Self.sharedLaunch
-            : Self.standaloneLaunch(environment: test.requirements?.launchEnvironment ?? [:])
 
         let source = """
         \(importBlock)

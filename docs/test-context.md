@@ -118,6 +118,11 @@ amoo generate context --platform ios --plan out/plan.json
   "kotlinPackage": "com.example.app.generated",
   "classAnnotations": ["@MockedUiTest"],
   "launchWrapper": "launchApp",
+  // To pass the flow's launch environment to the wrapper, make it a call template with {{extras}}:
+  // "launchApp(extras = mapOf({{extras}}))" becomes launchApp(extras = mapOf("KEY" to "value")) { … }.
+  // Both the Compose and the Views emitter honour it. A plain name receives nothing, and
+  // `generate test` warns with the keys it left out. (An XCUITest harness that launches the app needs
+  // factoryOverride for the same reason.)
 
   // iOS only: "phone" or "pad". The generated test skips itself on the other device class
   // (`import UIKit` plus an `XCTSkipUnless` on the user interface idiom, before the launch), so

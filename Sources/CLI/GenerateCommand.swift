@@ -231,8 +231,13 @@ func runGenerateTestCommand(
     }
     var exportedTest = test
     var generated = try emitter.generate(exportedTest)
+    let launchWarning = unplacedLaunchWarning(for: test)
 
     guard let outputDirectory = options.outputDirectory else {
+        // The source is the output, so the warning goes to standard error.
+        if let launchWarning {
+            FileHandle.standardError.write(Data("\(launchWarning)\n".utf8))
+        }
         return CLIResult(output: generated.source, exitCode: 0)
     }
 
@@ -248,5 +253,16 @@ func runGenerateTestCommand(
     }
     try generated.source.write(to: fileURL, atomically: true, encoding: .utf8)
     try writeGenerationProvenance(plan: exportedTest, sourcePath: options.planPath, generatedFile: fileURL)
-    return CLIResult(output: "Wrote \(fileURL.path)", exitCode: 0)
+    return CLIResult(output: "Wrote \(fileURL.path)\(launchWarning.map { "\n\($0)" } ?? "")", exitCode: 0)
+}
+
+/// A warning naming the recorded launch environment keys the context leaves no place for, or `nil`.
+func unplacedLaunchWarning(for test: StudioAuthoredTest) -> String? {
+    let keys = LaunchPlacement.unplacedEnvironmentKeys(in: test)
+    guard !keys.isEmpty else { return nil }
+    let hint = test.platform == .android
+        ? "give launchWrapper an {{extras}} placeholder, e.g. \"launchApp(extras = mapOf({{extras}}))\""
+        : "set factoryOverride so the generated makeApplication() override configures the app"
+    return "warning: the test context has no place for the flow's launch environment"
+        + " (\(keys.joined(separator: ", "))), so the generated test does not set it; \(hint)."
 }

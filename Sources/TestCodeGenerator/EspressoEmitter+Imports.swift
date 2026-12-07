@@ -1,3 +1,6 @@
+import StudioProtocol
+
+
 /// The import and launch fragments of a generated Espresso test, in standalone and shared modes.
 extension EspressoEmitter {
     /// The body-driven, truly optional import fragments, accumulated in `generate`.
@@ -56,7 +59,8 @@ extension EspressoEmitter {
         nativeStateImports: String,
         gestureImports: String,
         systemDialogImports: [String] = [],
-        contextImports: String
+        contextImports: String,
+        launch: String = sharedLaunch
     ) -> String {
         let sharedFunctions = ["waitUntilDisplayed", "waitUntilNotDisplayed", "hasResourceEntryName", "withIndex"]
             .filter { body.contains("\($0)(") }
@@ -87,7 +91,6 @@ extension EspressoEmitter {
             "import androidx.test.espresso.matcher.ViewMatchers.withContentDescription",
             "import androidx.test.espresso.matcher.ViewMatchers.withText",
             "import androidx.test.ext.junit.runners.AndroidJUnit4",
-            "import io.github.maniramezan.testcommons.device.launchTargetApp",
             "import org.hamcrest.Matchers.anyOf",
             "import org.hamcrest.Matchers.containsString",
             "import org.junit.Test",
@@ -111,8 +114,11 @@ extension EspressoEmitter {
             "import org.hamcrest.Matcher"
         ]
         let sorted =
-            Set(fixed + sharedFunctions + optional + helperImports + gestureHelperImports + systemDialogImports)
-                .sorted()
+            Set(
+                fixed + sharedFunctions + optional + helperImports + gestureHelperImports + systemDialogImports
+                    + launchImports(launch)
+            )
+            .sorted()
         return (sorted + (contextImports.isEmpty ? [] : [contextImports])).joined(separator: "\n")
     }
 
@@ -134,4 +140,30 @@ extension EspressoEmitter {
     }
 
     static let sharedLaunch = "        launchTargetApp().use {"
+
+    /// The line(s) that launch the app around the test body. The harness's wrapper launches when the
+    /// context names one. The shared library's `launchTargetApp()` takes no extras, so a recorded
+    /// environment needs the standalone intent.
+    static func launchOpening(for test: StudioAuthoredTest, shared: Bool) -> String {
+        let environment = test.requirements?.launchEnvironment ?? [:]
+        if let wrapper = test.testContext?.launchWrapper {
+            return LaunchPlacement.kotlinWrapperOpening(wrapper, environment: environment, literal: literal)
+        }
+        return shared && environment.isEmpty ? sharedLaunch : standaloneLaunch(environment: environment)
+    }
+
+    /// The imports shared mode needs for its launch: the library's, none for a wrapper, or the
+    /// standalone intent's.
+    private static func launchImports(_ launch: String) -> [String] {
+        if launch == sharedLaunch {
+            return ["import io.github.maniramezan.testcommons.device.launchTargetApp"]
+        }
+        guard launch.contains("launchIntent") else { return [] }
+        return [
+            "import android.app.Activity",
+            "import android.content.Intent",
+            "import androidx.test.core.app.ActivityScenario",
+            "import androidx.test.platform.app.InstrumentationRegistry"
+        ]
+    }
 }
