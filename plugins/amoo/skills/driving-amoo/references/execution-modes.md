@@ -50,6 +50,11 @@ step whose outcome does not matter, never to make a failing check pass on some d
 device IDs or ports. `--output-dir` gets `report.json` with every step's status, timing and last
 observed state.
 
+Reuse a sequence that several flows share, such as signing in, with a `call` step:
+`{"tool": "call", "arguments": {"flow": "lib/sign-in.amoo.json", "with": {"email": "${email}"}}}`. The
+called file is an ordinary flow; it reads only its `with` values and its own `vars`, so pass every input
+it needs in `with`. Keep the app launch in the top-level flow when a test will be generated from it.
+
 ## Iterate without rebuilding
 
 Each device call should answer in about a second; a slower one is worth reporting. Start from a
