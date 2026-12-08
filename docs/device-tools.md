@@ -231,7 +231,7 @@ not receive" the tap. If it is drawn on top, retry with `check_hittable=false` a
 intended outcome. An off-screen tap point is plain geometry and is refused without a hit test.
 `scroll`'s direction names where to scroll (`down` reveals content below; `swipe_in_direction`
 names the finger's direction instead). `scroll_to_element` scrolls until a target is on screen, and exports
-(a swipe-until-hittable loop in XCUITest, `scrollTo()` in Espresso, `performScrollTo()` in Compose);
+(a swipe-until-hittable loop in XCUITest, `scrollTo()` in Espresso, and in Compose `performScrollToNode` on the scroll container, which reaches an item a lazy list has not composed yet);
 `dismiss_keyboard` only taps an unambiguous, visible, enabled button labeled `Hide keyboard` or
 `Dismiss keyboard`, then verifies that the keyboard disappeared. Without a dedicated dismissal
 control it fails without acting. It never sends Return or Escape, taps a generic Done button, or

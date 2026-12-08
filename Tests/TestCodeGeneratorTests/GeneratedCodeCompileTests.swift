@@ -142,6 +142,21 @@ final class GeneratedCodeCompileTests: XCTestCase {
         try CompileVerification.verifyKotlinCompiles(result.source)
     }
 
+    /// A lazy list never composes an off-screen item, so `scroll_to_element` scrolls the container until
+    /// the node exists before it waits for it, rather than waiting first and calling `performScrollTo()`.
+    func testComposeScrollToElementScrollsTheContainerBeforeItWaits() throws {
+        let source = try ComposeEspressoEmitter().generate(makePickTest(platform: .android)).source
+
+        XCTAssertFalse(source.contains("performScrollTo()"), source)
+        XCTAssertTrue(source.contains("private fun scrollContainer(vertical: Boolean)"), source)
+        let scroll = try XCTUnwrap(source.range(of: "scrollContainer(vertical = true).performScrollToNode("), source)
+        let wait = try XCTUnwrap(
+            source.range(of: "fetchSemanticsNodes().isNotEmpty()", range: scroll.upperBound ..< source.endIndex),
+            source
+        )
+        XCTAssertLessThan(scroll.lowerBound, wait.lowerBound)
+    }
+
     func testGeneratedEspressoPicksWithSharedHelpersCompile() throws {
         let result = try EspressoEmitter(useTestCommons: true).generate(makePickTest(platform: .android))
         XCTAssertFalse(result.source.contains("private fun withIndex("))

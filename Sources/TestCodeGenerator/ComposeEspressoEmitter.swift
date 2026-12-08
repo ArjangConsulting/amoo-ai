@@ -31,7 +31,9 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
         let methodName = "test\(TestIdentifierNaming.pascalCase(test.name))"
         let shared = useTestCommons
             || TestHelperRendering.imports(for: test.testContext).contains(Self.sharedHelpersImport)
-        let needsScrollHelper = !shared && operations.contains { Self.isUnscopedScroll($0) }
+        let needsScrollHelper = !shared && operations.contains {
+            Self.isUnscopedScroll($0) || $0.tool == StudioTool.scrollToElement.rawValue
+        }
         let answers = test.compiledPlan?.dismissSystemDialogs == true
         let body = try Self.$answersSystemDialogs.withValue(answers) {
             try Self.$tagExpressions.withValue(test.testContext?.selectorExpressions ?? [:]) {
@@ -336,8 +338,16 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
             let assertion = exact == nil ? "assertTextContains" : "assertTextEquals"
             return "\(target.wait)\n\(indent)\(target.node).\(assertion)(\(literal(expected)))"
         case .scrollToElement:
-            let target = try guardedNode(operation)
-            return "\(target.wait)\n\(indent)\(target.node).performScrollTo().assertIsDisplayed()"
+            // A lazy list never composes an item that is off screen, so waiting for the node first
+            // times out before any scroll, and `performScrollTo()` only reaches composed nodes. Scroll
+            // the container until the node exists, as amoo pages the list, then wait for it.
+            let direction = operation.arguments["direction"]?.lowercased()
+            let vertical = direction != "left" && direction != "right"
+            let receiver = useTestCommons ? "composeTestRule." : ""
+            let target = try guardedNode(operation, shared: useTestCommons)
+            let matcher = try semanticsMatcher(operation)
+            return "\(indent)\(receiver)scrollContainer(vertical = \(vertical)).performScrollToNode(\(matcher))\n"
+                + "\(target.wait)\n\(indent)\(target.node).assertIsDisplayed()"
         case .assertSelected, .assertChecked, .assertStateDescription:
             let target = try guardedNode(operation)
             let state: String
