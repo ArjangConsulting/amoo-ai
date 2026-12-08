@@ -50,7 +50,10 @@ final class ExtensionCodeEmitterTests: XCTestCase {
         ).source
 
         XCTAssertTrue(source.contains("import Foundation"), source)
-        XCTAssertTrue(source.contains("    private var calls: [String] = []\n    private lazy var app"), source)
+        XCTAssertTrue(
+            source.contains("    @MainActor private var calls: [String] = []\n    @MainActor private lazy var app"),
+            source
+        )
         let setUp = try XCTUnwrap(source.range(of: #"        calls.append("setup")"#))
         let launch = try XCTUnwrap(source.range(of: "        app.launch()"))
         XCTAssertLessThan(setUp.lowerBound, launch.lowerBound)
@@ -85,6 +88,22 @@ final class ExtensionCodeEmitterTests: XCTestCase {
         let source = try XCUITestEmitter().generate(makeTest(platform: .ios, code: code, step: [])).source
 
         XCTAssertTrue(source.contains("override func setUp() async throws {"), source)
+        try CompileVerification.verifySwiftCompiles(source, swiftVersion: 6)
+    }
+
+    func testXCUITestMembersStayMainActorUnlessTheyStateTheirOwnIsolation() throws {
+        let code = StudioExtensionCode(members: [
+            "private func open() async throws {}",
+            "nonisolated private func label() -> String { \"x\" }",
+            "@concurrent\nprivate func fetch() async {}",
+            "private struct Box {\n    var value = 0\n}"
+        ])
+        let source = try XCUITestEmitter().generate(makeTest(platform: .ios, code: code, step: [])).source
+
+        XCTAssertTrue(source.contains("    @MainActor private func open() async throws {}"), source)
+        XCTAssertTrue(source.contains("    nonisolated private func label()"), source)
+        XCTAssertTrue(source.contains("    @concurrent\n    private func fetch()"), source)
+        XCTAssertTrue(source.contains("    private struct Box {\n        var value = 0"), source)
         try CompileVerification.verifySwiftCompiles(source, swiftVersion: 6)
     }
 

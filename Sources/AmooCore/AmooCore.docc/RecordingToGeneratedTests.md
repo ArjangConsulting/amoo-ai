@@ -46,7 +46,10 @@ StudioProtocol carries the plan and optional app-owned test context: base class,
 launch behavior, imports, helper bindings, and identifier expressions. Supply that context when
 your test target needs its own conventions. Generation does not infer arbitrary app helpers.
 
-Generated XCUITest classes are `@MainActor` and target Swift 6.4 (Xcode 27) or later. When the
+Generated XCUITest code targets Swift 6.4 (Xcode 27) or later. The members that touch the app (the
+`app` property, helpers, the test method, and the async `setUp()` / `tearDown()`) are each `@MainActor`;
+the class itself is not, so the file also compiles in a test target whose default actor isolation is
+`MainActor`. With no base class it is declared `nonisolated final class`. When the
 context names a `factoryOverride`, the generated `makeApplication()` override configures the app's
 launch arguments and environment inside `MainActor.assumeIsolated { }`, because a base class without
 `@MainActor` declares that hook nonisolated. Your base class must therefore call

@@ -129,7 +129,8 @@ Fidelity rules that span those stages (details in the pipeline doc): selector fi
 (host-side, from the view hierarchy) and `index` / `first` last; an observation (`find_elements`
 printing `selected`) never becomes an assertion — only `assert_selected` does; an explicit assertion
 is never rewritten into a weaker one (emitters throw, warnings carry a `category`); and generated
-XCUITest classes are `@MainActor`. `element_label` on a gesture is a constraint, so compiler-added
+XCUITest members are `@MainActor` one by one, not the class, which would break `MainActor`-default
+targets. `element_label` on a gesture is a constraint, so compiler-added
 naming hints go in `name_hint`.
 
 ## Distributable plugin (`plugins/amoo`)

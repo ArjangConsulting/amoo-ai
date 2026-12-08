@@ -21,7 +21,7 @@ final class HarnessOwnershipTests: XCTestCase {
             ])
         )
         let source = try XCUITestEmitter().generate(test).source
-        XCTAssertTrue(source.contains("@MainActor\nfinal class HabitCreationTest: JotUITestCase"))
+        XCTAssertTrue(source.contains("\nfinal class HabitCreationTest: JotUITestCase"), source)
         XCTAssertTrue(source.contains("override func makeApplication() -> XCUIApplication"))
         XCTAssertTrue(source.contains("super.makeApplication().usingLanguage(\"en\", locale: \"en_US\")"))
         XCTAssertTrue(source.contains("app.element(id: JotUIAutomationID.Tab.habits)"))

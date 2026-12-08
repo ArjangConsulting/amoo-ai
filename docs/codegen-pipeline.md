@@ -262,10 +262,26 @@ raw `swipe` (a mouse drag) into `swipe_in_direction` (a wheel scroll).
 
 ## Generated XCUITest isolation
 
-`XCUIApplication` and `XCUIElement` are main-actor isolated, so the generated class is
-`@MainActor` — otherwise a Swift 6 UI-test target rejects `private lazy var app = XCUIApplication()`
-("main actor-isolated default value in a nonisolated context") and the `\.isHittable` /
-`\.isSelected` key paths. XCTest's synchronous `setUpWithError` / `tearDownWithError` are
+`XCUIApplication` and `XCUIElement` are main-actor isolated, so everything in the generated class
+that touches them is `@MainActor`: `app`, `defaultTimeout`, every helper, the test method and the
+async `setUp` / `tearDown`. Otherwise a Swift 6 UI-test target rejects `private lazy var app =
+XCUIApplication()` ("main actor-isolated default value in a nonisolated context") and the
+`\.isHittable` / `\.isSelected` key paths.
+
+The annotation is on each member, not on the class. XCTest declares `XCTestCase`'s initializers
+nonisolated; in a test target whose default actor isolation is `MainActor`
+(`SWIFT_DEFAULT_ACTOR_ISOLATION`), a class-level `@MainActor` makes the inherited `init()`,
+`init(invocation:)` and `init(selector:)` main-actor isolated, and Swift rejects each as "has different
+actor isolation from nonisolated overridden declaration", with or without a base class. So the class
+carries no annotation, `nonisolated final class` when it subclasses `XCTestCase` directly (that
+setting would otherwise make it main-actor), and a custom base class's own isolation carries over.
+A `makeApplication()` override carries no annotation either, so it takes the isolation of the base's
+hook. Run-time isolation is the same as with a class-level annotation. One exception keeps the
+class-level `@MainActor`: a generated class that owns `app` under `synchronousLifecycle`, whose
+synchronous hooks touch `app`. Flow-extension `members` get `@MainActor` on each top-level
+declaration, as the class used to imply, unless they state their own isolation.
+
+XCTest's synchronous `setUpWithError` / `tearDownWithError` are
 nonisolated, and an override inherits the isolation of what it overrides, so a generated override
 that touches `app` draws "main actor-isolated property 'app' can not be referenced from a
 nonisolated context" under Swift 6; wrapping it in `MainActor.assumeIsolated` is rejected as
@@ -277,7 +293,8 @@ no `nonisolated(unsafe)`, no concurrency-checking opt-outs. `SwiftConcurrencyCom
 isolation is diagnosed there, so `-typecheck` is not enough) under `-swift-version 6` and
 `-strict-concurrency=complete` (set
 `AMOO_COMPILE_DEVELOPER_DIR` to repeat it with another Xcode) and proves the two original errors
-come back when the isolation is removed.
+come back when the isolation is removed. It also compiles the output with
+`-default-isolation MainActor` and proves a class-level `@MainActor` fails there.
 
 ## Assertion-quality review
 

@@ -112,7 +112,7 @@ The reply needs `protocol: 1` and may carry:
 | Field | Placement |
 | --- | --- |
 | `imports` | Module (Swift) or fully qualified (Kotlin) imports, deduplicated. |
-| `members` | Declarations on the test class. |
+| `members` | Declarations on the test class. XCUITest: the class is not main-actor isolated (its members are, one by one), so amoo writes `@MainActor` on each `func`, `var`, `let` or `subscript` at the member's top level, as the class used to imply, unless it already states an isolation (`@MainActor`, another global actor, `nonisolated`, `@concurrent`). Nested types are left as written. |
 | `lines` | The phase's statements. XCUITest: `setup` before `app.launch()` in `setUp`, `teardown` after the failure attachments in `tearDown`. Espresso and Compose: an `@Before` and an `@After` method. `step`: where the step was in the flow. |
 | `requires` | `"throws"` and/or `"async"`: what the test function needs. `async` makes an XCUITest method `async throws`; it is refused for setup or teardown in XCTest's synchronous lifecycle and for Kotlin, whose JUnit tests cannot suspend. |
 

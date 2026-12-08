@@ -213,8 +213,10 @@ pass those at `start_session`.
 
 ## Generated isolation
 
-The generated class is `@MainActor` (see
-[the pipeline notes](codegen-pipeline.md#generated-xcuitest-isolation)). The setup and teardown work
+The members that touch the app are each `@MainActor`: `app`, `defaultTimeout`, the helpers, the test
+method and the async hooks. The class itself is not, so a test target whose default actor isolation is
+`MainActor` compiles it too; with no base class it is `nonisolated final class`. See
+[the pipeline notes](codegen-pipeline.md#generated-xcuitest-isolation). The setup and teardown work
 lives in the main-actor `setUp() async throws` / `tearDown() async throws` hooks, so the class
 compiles without isolation warnings under Swift 6, and a custom base class's own `setUpWithError` /
 `tearDownWithError` run untouched. `amoo init --save` records the UI-test target's Swift
@@ -245,6 +247,14 @@ override func makeApplication() -> XCUIApplication {
 **Requirement:** the base class must call `makeApplication()` on the main thread. XCTest runs
 `setUpWithError()` there, so calling it from that hook is enough. Calling it from a background task, or
 from a nonisolated `setUp() async`, stops the test at `assumeIsolated`.
+
+### A `MainActor`-default test target
+
+With `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`, declare your own base class `nonisolated class`, as that
+setting already requires of any `XCTestCase` subclass. A base imported from another module that is not
+declared `nonisolated` is not supported there. A `nonisolated` base whose `makeApplication()` is marked
+`@MainActor` is not supported in either kind of target; drop the hook's `@MainActor` and configure the app
+inside `MainActor.assumeIsolated { }`, as the generated override does.
 
 ## Complete XCUITest example
 

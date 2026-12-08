@@ -49,9 +49,32 @@ final class SwiftConcurrencyCompileTests: XCTestCase {
     /// every use of `app` in them, which compiles today and is an error in a stricter target.
     func testDefaultScaffoldCompilesUnderSwift6() throws {
         let source = try generate()
-        XCTAssertTrue(source.contains("@MainActor\nfinal class ConcurrencyFlowTest: XCTestCase {"), source)
-        XCTAssertTrue(source.contains("override func setUp() async throws"), source)
+        XCTAssertTrue(source.contains("\nnonisolated final class ConcurrencyFlowTest: XCTestCase {"), source)
+        XCTAssertTrue(source.contains("@MainActor override func setUp() async throws"), source)
         try CompileVerification.verifySwiftCompiles(source, swiftVersion: 6, extraArguments: ["-warnings-as-errors"])
+    }
+
+    /// A test target whose default actor isolation is `MainActor`: a class-level `@MainActor` made
+    /// XCTestCase's inherited nonisolated initializers main-actor isolated, three errors, so the
+    /// isolation is written on each member instead.
+    func testDefaultScaffoldCompilesInAMainActorDefaultTarget() throws {
+        try CompileVerification.verifySwiftCompiles(
+            generate(), swiftVersion: 6, extraArguments: ["-default-isolation", "MainActor", "-warnings-as-errors"]
+        )
+    }
+
+    func testAClassLevelMainActorFailsInAMainActorDefaultTarget() throws {
+        let classLevel = try generate()
+            .replacingOccurrences(of: "@MainActor ", with: "")
+            .replacingOccurrences(of: "nonisolated final class", with: "@MainActor\nfinal class")
+        let result = try CompileVerification.swiftTypecheck(
+            classLevel, swiftVersion: 6, extraArguments: ["-default-isolation", "MainActor"]
+        )
+        XCTAssertNotEqual(result.exitCode, 0, result.output)
+        XCTAssertTrue(
+            result.output.contains("has different actor isolation from nonisolated overridden"),
+            result.output
+        )
     }
 
     func testDefaultScaffoldCompilesUnderCompleteStrictConcurrencyInSwift5Mode() throws {
@@ -63,7 +86,7 @@ final class SwiftConcurrencyCompileTests: XCTestCase {
     /// The negative control: the same source without its isolation reproduces both reported errors,
     /// so the passing tests above are evidence of the fix and not of a lenient compiler.
     func testWithoutMainActorTheReportedSwift6ErrorsReproduce() throws {
-        let stripped = try generate().replacingOccurrences(of: "@MainActor\n", with: "")
+        let stripped = try generate().replacingOccurrences(of: "@MainActor ", with: "")
         let result = try CompileVerification.swiftTypecheck(stripped, swiftVersion: 6)
         XCTAssertNotEqual(result.exitCode, 0, "an unisolated generated class must not compile under Swift 6")
         XCTAssertTrue(result.output.contains("main actor-isolated default value"), result.output)
@@ -112,7 +135,8 @@ final class SwiftConcurrencyCompileTests: XCTestCase {
             baseClass: "AppUITestCase", appFactory: "makeTestApplication()", harnessLaunchesApp: true
         )
         let source = try generate(context: context)
-        XCTAssertTrue(source.contains("@MainActor\nfinal class ConcurrencyFlowTest: AppUITestCase {"), source)
+        XCTAssertTrue(source.contains("\nfinal class ConcurrencyFlowTest: AppUITestCase {"), source)
+        XCTAssertFalse(source.contains("@MainActor\nfinal class"), source)
         try CompileVerification.verifySwiftCompiles(source + Self.nonisolatedBase, swiftVersion: 6)
         try CompileVerification.verifySwiftCompiles(
             source + Self.nonisolatedBase, swiftVersion: 5, extraArguments: ["-strict-concurrency=complete"]
@@ -145,8 +169,43 @@ final class SwiftConcurrencyCompileTests: XCTestCase {
             factoryOverride: "super.makeApplication()"
         )
         let source = try generate(context: context)
-        XCTAssertEqual(source.components(separatedBy: "@MainActor").count - 1, 1, "isolated once, not twice")
+        XCTAssertFalse(source.contains("@MainActor\nfinal class"), source)
+        XCTAssertFalse(source.contains("@MainActor override func makeApplication"), "inherits the hook's isolation")
         try CompileVerification.verifySwiftCompiles(source + Self.isolatedOwningBase, swiftVersion: 6)
+    }
+
+    /// A base declared `nonisolated`, as a `MainActor`-default target needs its own bases to be,
+    /// whose plain `makeApplication()` hook the generated class overrides.
+    private static let nonisolatedOwningBase = """
+
+    nonisolated class PlainOwningUITestCase: XCTestCase {
+        var app: XCUIApplication!
+
+        func makeApplication() -> XCUIApplication {
+            MainActor.assumeIsolated { XCUIApplication() }
+        }
+
+        override func setUpWithError() throws {
+            try super.setUpWithError()
+            let application = makeApplication()
+            app = application
+            MainActor.assumeIsolated { application.launch() }
+        }
+    }
+    """
+
+    func testAHarnessOwnedAppOnANonisolatedBaseCompilesInAMainActorDefaultTarget() throws {
+        let context = StudioTestContext(
+            baseClass: "PlainOwningUITestCase",
+            harnessLaunchesApp: true,
+            harnessOwnsApp: true,
+            factoryOverride: "super.makeApplication()"
+        )
+        let source = try generate(context: context) + Self.nonisolatedOwningBase
+        try CompileVerification.verifySwiftCompiles(
+            source, swiftVersion: 6, extraArguments: ["-default-isolation", "MainActor"]
+        )
+        try CompileVerification.verifySwiftCompiles(source, swiftVersion: 6)
     }
 
     /// A harness whose async UI-test teardown traps declares `synchronousLifecycle`; the recorded

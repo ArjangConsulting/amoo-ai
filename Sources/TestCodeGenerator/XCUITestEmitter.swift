@@ -59,7 +59,7 @@ public struct XCUITestEmitter: StudioCodeEmitting {
 
         let (idiomImport, idiomGuard) = Self.idiomGuard(for: test.testContext)
         // XCTest's synchronous `setUpWithError` / `tearDownWithError` are nonisolated, and an override
-        // inherits the isolation of the method it overrides, not of this `@MainActor` class: it would
+        // inherits the isolation of the method it overrides, not of the main-actor members: it would
         // touch `app` from a nonisolated context (a warning in Swift 6 mode), and wrapping the body
         // in `MainActor.assumeIsolated` is rejected as "sending 'self'". XCTest's async `setUp()` /
         // `tearDown()` are main-actor isolated, so the setup and teardown work lives there, and a
@@ -203,6 +203,7 @@ public struct XCUITestEmitter: StudioCodeEmitting {
         }
         source = Self.answeringSystemPrompts(source, test: test)
         source = Self.applyingHarness(to: source, context: test.testContext, requirements: test.requirements)
+        source = Self.applyingIsolation(to: source, context: test.testContext, members: members)
         return StudioTestExportResult(fileName: "\(className).swift", source: source + "\n")
     }
 

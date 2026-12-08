@@ -104,7 +104,7 @@ final class GenerateExtensionCodeTests: XCTestCase {
         XCTAssertEqual(emitter.requests[4].request["step"]?.objectValue?["tool"], .string("select_variant"))
         let source = result.output
         XCTAssertTrue(source.contains("import MockKit"), source)
-        XCTAssertTrue(source.contains("    private let mock = MockClient()"), source)
+        XCTAssertTrue(source.contains("    @MainActor private let mock = MockClient()"), source)
         let setUp = try XCTUnwrap(source.range(of: "        try mock.openSession()"))
         let launch = try XCTUnwrap(source.range(of: "        app.launch()"))
         XCTAssertLessThan(setUp.lowerBound, launch.lowerBound, "setup runs before the launch")
