@@ -17,7 +17,7 @@ public struct XCUITestEmitter: StudioCodeEmitting {
     }
 
     public func generate(_ test: StudioAuthoredTest) throws -> StudioTestExportResult {
-        try VarExpressions.withScope(of: test) { try generateInScope(test) }
+        try VarExpressions.withScope(of: test) { try Self.withPromptScope(of: test) { try generateInScope(test) } }
     }
 
     // SwiftLint measures the generated XCTest helper template as Swift function body lines.

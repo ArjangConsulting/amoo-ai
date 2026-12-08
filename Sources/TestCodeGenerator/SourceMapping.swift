@@ -6,7 +6,8 @@ import StudioProtocol
 
 public extension XCUITestEmitter {
     func generateMapped(_ test: StudioAuthoredTest) throws -> StudioGeneratedSource {
-        try VarExpressions.withScope(of: test) { try generateMappedInScope(test) }
+        try VarExpressions
+            .withScope(of: test) { try Self.withPromptScope(of: test) { try generateMappedInScope(test) } }
     }
 
     private func generateMappedInScope(_ test: StudioAuthoredTest) throws -> StudioGeneratedSource {

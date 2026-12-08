@@ -55,6 +55,89 @@ final class SystemPromptCodegenTests: XCTestCase {
         try CompileVerification.verifySwiftCompiles(source, swiftVersion: 6, extraArguments: ["-warnings-as-errors"])
     }
 
+    /// The harness functions the binding tests call, as a team's base class would provide them.
+    private static let harness = """
+
+    extension XCTestCase {
+        @MainActor
+        func waitAnsweringPrompts(timeout: TimeInterval, lookFirst: Bool, _ condition: (TimeInterval) -> Bool) -> Bool {
+            condition(timeout)
+        }
+
+        @MainActor
+        func dismissSystemPrompt(onlyWhileItsServiceRuns: Bool, in app: XCUIApplication) -> Bool {
+            false
+        }
+    }
+    """
+
+    func testABoundWaitAnsweringHelperLeavesNothingPastedAndEachWaitCallsTheHarness() throws {
+        let context = StudioTestContext(systemDialogBindings: .init(
+            waitAnsweringSystemPrompt: "waitAnsweringPrompts(timeout: {{timeout}}, lookFirst: {{lookFirst}})"
+                + " {{condition}}"
+        ))
+        let source = try XCUITestEmitter().generate(makeTest(answering: true, context: context)).source
+
+        XCTAssertFalse(source.contains("private func waitAnsweringSystemPrompt("), source)
+        XCTAssertFalse(source.contains("private func answerSystemPasswordPrompt("), source)
+        XCTAssertTrue(source.contains(
+            "waitAnsweringPrompts(timeout: timeout ?? defaultTimeout, lookFirst: false)"
+                + " { element.waitForExistence(timeout: $0) }"
+        ), source)
+        XCTAssertTrue(source.contains("lookFirst: true) { element.wait(for: \\.isHittable"), source)
+        try CompileVerification.verifySwiftCompiles(source + Self.harness, swiftVersion: 6)
+    }
+
+    func testABoundAnswerHelperKeepsTheWaitHelperCallingTheHarness() throws {
+        let context = StudioTestContext(systemDialogBindings: .init(
+            answerSystemPasswordPrompt: "dismissSystemPrompt(onlyWhileItsServiceRuns: {{onlyWhileItsServiceRuns}},"
+                + " in: {{app}})"
+        ))
+        let source = try XCUITestEmitter().generate(makeTest(answering: true, context: context)).source
+
+        XCTAssertTrue(source.contains("private func waitAnsweringSystemPrompt("), source)
+        XCTAssertFalse(source.contains("private func answerSystemPasswordPrompt("), source)
+        XCTAssertFalse(source.contains("SafariViewService"), source)
+        XCTAssertTrue(
+            source.contains("lookFirst && dismissSystemPrompt(onlyWhileItsServiceRuns: true, in: app)"),
+            source
+        )
+        XCTAssertTrue(source.contains("if dismissSystemPrompt(onlyWhileItsServiceRuns: false, in: app) {"), source)
+        XCTAssertFalse(source.contains("\n\n\n"), "no run of blank lines")
+        try CompileVerification.verifySwiftCompiles(source + Self.harness, swiftVersion: 6)
+    }
+
+    func testABoundWaitReceivesWhetherTheFlowAsked() throws {
+        let template = "waitFor({{element}}, timeout: {{timeout}}, answeringPrompts: {{answersSystemPrompts}})"
+        let context = StudioTestContext(waitBindings: ["waitForHittability": template])
+        let asked = try XCUITestEmitter().generate(makeTest(answering: true, context: context)).source
+        let quiet = try XCUITestEmitter().generate(makeTest(answering: false, context: context)).source
+
+        XCTAssertTrue(asked.contains("answeringPrompts: true)"), asked)
+        XCTAssertTrue(quiet.contains("answeringPrompts: false)"), quiet)
+    }
+
+    func testAnUnknownBindingKeyIsAnError() {
+        let json = #"{"systemDialogBindings": {"answerSystemPrompt": "x()"}}"#
+        XCTAssertThrowsError(try JSONDecoder().decode(StudioTestContext.self, from: Data(json.utf8))) { error in
+            XCTAssertTrue("\(error)".contains("answerSystemPrompt"), "\(error)")
+        }
+    }
+
+    func testAWaitBindingThatDropsTheConditionStopsAFlowThatAsked() throws {
+        let context = StudioTestContext(systemDialogBindings: .init(waitAnsweringSystemPrompt: "waitAnswering()"))
+        let pipeline = StudioTestGenerationPipeline(emitters: StudioCodeEmitters(ios: XCUITestEmitter()))
+        let directory = FileManager.default.temporaryDirectory
+        XCTAssertThrowsError(try pipeline.prepare(
+            makeTest(answering: true, context: context), contextPath: nil, discoveryDirectory: directory, testName: nil
+        )) { error in
+            XCTAssertTrue(error.localizedDescription.contains("{{condition}}"), error.localizedDescription)
+        }
+        XCTAssertNoThrow(try pipeline.prepare(
+            makeTest(answering: false, context: context), contextPath: nil, discoveryDirectory: directory, testName: nil
+        ))
+    }
+
     /// With every wait bound to the harness, nothing in the file calls the prompt helpers, so they are
     /// not pasted.
     func testPromptHelpersNothingCallsAreLeftOut() throws {

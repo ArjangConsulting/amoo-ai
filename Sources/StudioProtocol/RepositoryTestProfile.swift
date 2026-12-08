@@ -201,13 +201,14 @@ public enum RepositoryTestProfile {
         }
     }
 
-    private struct ProfileError: Error, LocalizedError {
-        let message: String
-        init(_ message: String) {
+    /// A test context that cannot be used as written.
+    public struct ProfileError: Error, LocalizedError {
+        public let message: String
+        public init(_ message: String) {
             self.message = message
         }
 
-        var errorDescription: String? {
+        public var errorDescription: String? {
             message
         }
     }

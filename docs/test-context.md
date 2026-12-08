@@ -194,6 +194,45 @@ written form in `references`
 ([`codegen-pipeline.md`](codegen-pipeline.md#flow-variable-references-in-a-plan)), so a plan
 generated before a variable was mapped still renders it.
 
+## System prompts and dialogs
+
+A flow that asked amoo to answer system prompts (`dismiss_system_dialogs`) generates a test that answers
+them too: on iOS a wait helper that answers an Apple password prompt ("Save Password?") around each
+wait, on Android a wrapper that presses Wait on another app's "isn't responding" dialog around each
+Espresso call (only `pressBack()` in a Compose test). A harness that already answers them binds its own
+code in `systemDialogBindings`, and amoo pastes only what is left unbound:
+
+```jsonc
+{
+  "systemDialogBindings": {
+    // iOS. A Bool expression that runs a wait and answers a prompt around it. {{timeout}} and
+    // {{condition}} are required; {{condition}} is a whole closure, `{ element.waitForExistence(timeout: $0) }`.
+    // Optional: {{lookFirst}}, {{app}}. Bound, nothing is pasted.
+    "waitAnsweringSystemPrompt": "waitAnsweringPrompts(timeout: {{timeout}}, lookFirst: {{lookFirst}}) {{condition}}",
+
+    // iOS. A Bool expression: answer a prompt covering the app, return whether one was answered.
+    // Optional: {{onlyWhileItsServiceRuns}}, {{app}}. Bound alone, the pasted wait helper calls it.
+    "answerSystemPasswordPrompt": "dismissSystemPrompt(onlyWhileItsServiceRuns: {{onlyWhileItsServiceRuns}})",
+
+    // Android. The harness's wrapper around one Espresso call, with the call in a trailing lambda.
+    // Bound, nothing is pasted and the test needs no UiAutomator import.
+    "answeringSystemDialog": "dialogs.answering { {{step}} }",
+
+    // Android. A Boolean expression that presses Wait. Bound alone, the pasted wrapper calls it.
+    "answerSystemDialog": "dialogs.pressWait()"
+  }
+}
+```
+
+A key amoo does not know is an error, so a misspelt binding is not silently ignored. A template that
+drops the wait (`{{condition}}` or `{{timeout}}`), an Android wrapper without `{ {{step}} }` at the end,
+and an empty template are reported by `amoo generate context` and stop `generate test` for a flow that
+asked. A flow that did not ask generates the same test with or without these bindings.
+
+A harness whose own waits answer prompts can instead take `{{answersSystemPrompts}}` in its
+`waitBindings`, `assertionBindings` and `scrollToElement` templates: `true` when the flow asked, `false`
+otherwise.
+
 ## Launch configuration
 
 Label-based selectors and selected-state labels depend on the app's language, locale and text

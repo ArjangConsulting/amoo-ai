@@ -41,7 +41,7 @@ extension XCUITestEmitter {
         let (_, variable, declaration) = try lookup(
             operation, context: context, localNames: &localNames, lookups: &lookups
         )
-        let call = try template.replacingOccurrences(of: "{{element}}", with: variable)
+        let call = try fillingPromptFlag(template).replacingOccurrences(of: "{{element}}", with: variable)
             .replacingOccurrences(of: "{{timeout}}", with: timeoutExpression(operation, context: context))
             .replacingOccurrences(of: "{{value}}", with: literal(value ?? ""))
             .replacingOccurrences(of: "{{contains}}", with: literal(contains ?? ""))
@@ -59,7 +59,7 @@ extension XCUITestEmitter {
     ) throws -> String {
         let timeout = try timeoutExpression(operation, context: context)
         if let template = context?.waitBindings[helper] {
-            return template.replacingOccurrences(of: "{{element}}", with: variable)
+            return fillingPromptFlag(template).replacingOccurrences(of: "{{element}}", with: variable)
                 .replacingOccurrences(of: "{{timeout}}", with: timeout)
         }
         return

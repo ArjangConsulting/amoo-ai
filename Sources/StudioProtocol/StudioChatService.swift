@@ -354,6 +354,8 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
     /// generated language, e.g. `{"account_email": "account.email"}`. Where a flow argument holds
     /// `${account_email}`, the generated test uses the expression instead of the plan's literal value.
     public let varExpressions: [String: String]
+    /// The harness's own code for answering system prompts and dialogs; see ``SystemDialogBindings``.
+    public let systemDialogBindings: SystemDialogBindings?
 
     public enum Idiom: String, Codable, Equatable, Sendable {
         case phone
@@ -386,9 +388,11 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
         kotlinPackage: String? = nil,
         classAnnotations: [String] = [],
         launchWrapper: String? = nil,
-        varExpressions: [String: String] = [:]
+        varExpressions: [String: String] = [:],
+        systemDialogBindings: SystemDialogBindings? = nil
     ) {
         self.varExpressions = varExpressions
+        self.systemDialogBindings = systemDialogBindings
         self.kotlinPackage = kotlinPackage
         self.classAnnotations = classAnnotations
         self.launchWrapper = launchWrapper
@@ -445,7 +449,8 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
             kotlinPackage: kotlinPackage ?? self.kotlinPackage,
             classAnnotations: classAnnotations,
             launchWrapper: launchWrapper,
-            varExpressions: varExpressions
+            varExpressions: varExpressions,
+            systemDialogBindings: systemDialogBindings
         )
     }
 
@@ -454,7 +459,7 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
         case requiredIdiom, harnessOwnsApp, factoryOverride, waitBindings, timeoutExpressions
         case assertionBindings, relaunchHelper, targetPlatform, repo, launchArguments, launchEnvironment
         case relaunchResetEnvironmentKeys, labelExpressions, synchronousLifecycle, factoryOverrides
-        case kotlinPackage, classAnnotations, launchWrapper, varExpressions
+        case kotlinPackage, classAnnotations, launchWrapper, varExpressions, systemDialogBindings
     }
 
     /// `harnessLaunchesApp` was added after context files were already checked in. Absence decodes
@@ -489,6 +494,7 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
         classAnnotations = try container.decodeIfPresent([String].self, forKey: .classAnnotations) ?? []
         launchWrapper = try container.decodeIfPresent(String.self, forKey: .launchWrapper)
         varExpressions = try container.decodeIfPresent([String: String].self, forKey: .varExpressions) ?? [:]
+        systemDialogBindings = try container.decodeIfPresent(SystemDialogBindings.self, forKey: .systemDialogBindings)
     }
 
     /// Omits the launch fields and the reset keys while they are empty, so contexts written before they existed
@@ -537,6 +543,7 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
         if !varExpressions.isEmpty {
             try container.encode(varExpressions, forKey: .varExpressions)
         }
+        try container.encodeIfPresent(systemDialogBindings, forKey: .systemDialogBindings)
     }
 
     public func helper(named name: String) -> Helper? {

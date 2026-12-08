@@ -127,6 +127,65 @@ final class AndroidSystemDialogCodegenTests: XCTestCase {
         XCTAssertEqual(compose.sourceMap.map(\.operationId), composeOperations.map(\.id))
     }
 
+    /// The harness functions the binding tests call, as a team's test library would provide them.
+    private static let harness = """
+
+    fun <T> answeringDialogs(step: () -> T): T = step()
+
+    fun pressDialogWait(): Boolean = false
+    """
+
+    private func makeTest(
+        _ operations: [StudioToolOperation],
+        bindings: StudioTestContext.SystemDialogBindings
+    ) -> StudioAuthoredTest {
+        makeTest(operations, answering: true)
+            .replacingTestContext(StudioTestContext(systemDialogBindings: bindings))
+    }
+
+    func testABoundWrapperReplacesEachWrappedCallAndNothingIsPasted() throws {
+        let bindings = StudioTestContext.SystemDialogBindings(answeringSystemDialog: "answeringDialogs { {{step}} }")
+        let views = try EspressoEmitter().generate(makeTest(viewsOperations, bindings: bindings)).source
+        let compose = try ComposeEspressoEmitter().generate(makeTest(composeOperations, bindings: bindings)).source
+
+        for source in [views, compose] {
+            XCTAssertFalse(source.contains("answeringSystemDialog"), source)
+            XCTAssertFalse(source.contains("fun answerSystemDialog"), source)
+            XCTAssertFalse(source.contains("androidx.test.uiautomator"), source)
+            XCTAssertTrue(source.contains("answeringDialogs { pressBack() }"), source)
+            try CompileVerification.verifyKotlinCompiles(source + Self.harness)
+        }
+        XCTAssertEqual(unwrappedEspressoCalls(in: views.replacingOccurrences(
+            of: "answeringDialogs {", with: KotlinSystemDialog.wrapperCall
+        )), [])
+    }
+
+    func testABoundAnswerLeavesOnlyTheWrapperPastedAndNoUiAutomatorImport() throws {
+        let bindings = StudioTestContext.SystemDialogBindings(answerSystemDialog: "pressDialogWait()")
+        let views = try EspressoEmitter().generate(makeTest(viewsOperations, bindings: bindings)).source
+        let compose = try ComposeEspressoEmitter().generate(makeTest(composeOperations, bindings: bindings)).source
+
+        for source in [views, compose] {
+            XCTAssertTrue(source.contains("private fun <T> answeringSystemDialog(step: () -> T): T {"), source)
+            XCTAssertTrue(source.contains("            pressDialogWait()\n"), source)
+            XCTAssertFalse(source.contains("fun answerSystemDialog"), source)
+            XCTAssertFalse(source.contains("androidx.test.uiautomator"), source)
+            try CompileVerification.verifyKotlinCompiles(source + Self.harness)
+        }
+    }
+
+    func testBindingsChangeNothingForAFlowThatDidNotAsk() throws {
+        let bindings = StudioTestContext.SystemDialogBindings(
+            answeringSystemDialog: "answeringDialogs { {{step}} }",
+            answerSystemDialog: "pressDialogWait()"
+        )
+        let bound = makeTest(viewsOperations, answering: false)
+            .replacingTestContext(StudioTestContext(systemDialogBindings: bindings))
+        let plain = makeTest(viewsOperations, answering: false)
+            .replacingTestContext(StudioTestContext())
+        XCTAssertEqual(try EspressoEmitter().generate(bound).source, try EspressoEmitter().generate(plain).source)
+    }
+
     func testEveryFormCompiles() throws {
         for shared in [false, true] {
             try CompileVerification.verifyKotlinCompiles(

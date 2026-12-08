@@ -186,6 +186,7 @@ func resolvedContext(
         unsetBindings: unset,
         staleKeys: stale,
         problems: SelectorPatternCheck.problems(in: context?.selectorExpressions ?? [:])
+            + (context?.systemDialogBindings?.problems ?? [])
     )
 }
 

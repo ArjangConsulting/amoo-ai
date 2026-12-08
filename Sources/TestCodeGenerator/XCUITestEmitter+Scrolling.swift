@@ -24,7 +24,7 @@ extension XCUITestEmitter {
         let distance = operation.arguments["distance"].flatMap(Double.init)
         let scroll: String
         if let template = context?.waitBindings["scrollToElement"] {
-            scroll = template.replacingOccurrences(of: "{{element}}", with: variable)
+            scroll = fillingPromptFlag(template).replacingOccurrences(of: "{{element}}", with: variable)
                 .replacingOccurrences(of: "{{direction}}", with: literal(direction))
                 .replacingOccurrences(of: "{{attempts}}", with: String(attempts))
                 .replacingOccurrences(of: "{{distance}}", with: distance.map { String($0) } ?? "nil")

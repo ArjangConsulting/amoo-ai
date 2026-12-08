@@ -1,3 +1,6 @@
+import Foundation
+import StudioProtocol
+
 /// Generated Android tests answering another app's "isn't responding" dialog, for a test whose flow
 /// asked amoo to answer system dialogs (`dismiss_system_dialogs`).
 ///
@@ -86,59 +89,91 @@ enum KotlinSystemDialog {
         "import androidx.test.uiautomator.Until"
     ]
 
-    /// The pasted helper, indented for the class body. It needs
+    /// The pasted helpers, indented for the class body. They need
     /// `androidTestImplementation("androidx.test.uiautomator:uiautomator:<version>")`.
-    static let helpers: String = {
-        let raw = """
-        // Runs `step` once more when it failed for want of window focus behind another app's "isn't
-        // responding" dialog, after pressing the dialog's Wait. Espresso sends nothing before it has
-        // focus, so the retry never repeats an action; any other failure is rethrown as it is.
-        // Needs androidx.test.uiautomator. KotlinTestCommons' `device` module has the same helper.
-        private fun <T> answeringSystemDialog(step: () -> T): T {
-            try {
-                return step()
-            } catch (failure: Throwable) {
-                val focusLost = generateSequence(failure) { it.cause }.take(16)
-                    .any { it.javaClass.simpleName == "RootViewWithoutFocusException" }
-                if (!focusLost) throw failure
-                val answered = try {
-                    answerSystemDialog()
-                } catch (lookFailure: Exception) {
-                    failure.addSuppressed(lookFailure)
-                    false
-                }
-                if (!answered) throw failure
-                try {
-                    return step()
-                } catch (retryFailure: Throwable) {
-                    retryFailure.addSuppressed(failure)
-                    throw retryFailure
-                }
-            }
-        }
+    static let helpers = indented(wrapperSource + "\n\n" + answerSource)
 
-        // Presses Wait, never Close app, on another app's "isn't responding" dialog. A crash dialog
-        // has no Wait, and the app under test's own dialog, named by its label or package, is left
-        // alone: that hang is the app's own.
-        private fun answerSystemDialog(): Boolean {
-            val instrumentation = InstrumentationRegistry.getInstrumentation()
-            val device = UiDevice.getInstance(instrumentation)
-            val context = instrumentation.targetContext
-            val label = context.applicationInfo.loadLabel(context.packageManager).toString().lowercase()
-            val generic = setOf("com", "org", "net", "android", "app", "apps", "ios", "qa", "debug", "dev", "staging")
-            val parts = context.packageName.lowercase().split('.').filter { it.length > 3 && it !in generic }
-            repeat(2) { press ->
-                val wait = device.findObject(By.res("android", "aerr_wait")) ?: return press > 0
-                val title = device.findObject(By.res("android", "alertTitle"))?.text?.lowercase() ?: return false
-                if ((label.isNotBlank() && title.contains(label)) || parts.any { title.contains(it) }) return false
-                wait.click()
-                if (device.wait(Until.gone(By.res("android", "aerr_wait")), 2_000L) == true) return true
-            }
-            return false
+    /// The test body, helpers and imports once the context's `systemDialogBindings` apply. A bound
+    /// `answeringSystemDialog` replaces each wrapper call and nothing is pasted; a bound
+    /// `answerSystemDialog` leaves only the wrapper pasted, calling it, with no UiAutomator import.
+    static func finishing(_ body: String, bindings: StudioTestContext.SystemDialogBindings?) -> Finished {
+        guard body.contains(wrapperCall) else { return Finished(body: body, helpers: nil, imports: []) }
+        if let wrapper = bindings?.answeringSystemDialog,
+           let step = wrapper.range(of: #"\{\s*\{\{step\}\}\s*\}\s*$"#, options: .regularExpression) {
+            let opening = wrapper[..<step.lowerBound].trimmingCharacters(in: .whitespaces) + " {"
+            return Finished(body: body.replacingOccurrences(of: wrapperCall, with: opening), helpers: nil, imports: [])
         }
-        """
-        return raw.split(separator: "\n", omittingEmptySubsequences: false)
+        if let answer = bindings?.answerSystemDialog {
+            let wrapper = wrapperSource
+                .replacingOccurrences(of: "Needs androidx.test.uiautomator. ", with: "")
+                .replacingOccurrences(of: "answerSystemDialog()", with: answer)
+            return Finished(body: body, helpers: indented(wrapper), imports: [])
+        }
+        return Finished(body: body, helpers: helpers, imports: imports)
+    }
+
+    /// A test body once system dialog bindings apply, with the helpers to paste (nil for none) and
+    /// the imports they need.
+    struct Finished {
+        let body: String
+        let helpers: String?
+        let imports: [String]
+    }
+
+    private static func indented(_ raw: String) -> String {
+        raw.split(separator: "\n", omittingEmptySubsequences: false)
             .map { $0.isEmpty ? "" : "    \($0)" }
             .joined(separator: "\n")
-    }()
+    }
+
+    private static let wrapperSource = """
+    // Runs `step` once more when it failed for want of window focus behind another app's "isn't
+    // responding" dialog, after pressing the dialog's Wait. Espresso sends nothing before it has
+    // focus, so the retry never repeats an action; any other failure is rethrown as it is.
+    // Needs androidx.test.uiautomator. KotlinTestCommons' `device` module has the same helper.
+    private fun <T> answeringSystemDialog(step: () -> T): T {
+        try {
+            return step()
+        } catch (failure: Throwable) {
+            val focusLost = generateSequence(failure) { it.cause }.take(16)
+                .any { it.javaClass.simpleName == "RootViewWithoutFocusException" }
+            if (!focusLost) throw failure
+            val answered = try {
+                answerSystemDialog()
+            } catch (lookFailure: Exception) {
+                failure.addSuppressed(lookFailure)
+                false
+            }
+            if (!answered) throw failure
+            try {
+                return step()
+            } catch (retryFailure: Throwable) {
+                retryFailure.addSuppressed(failure)
+                throw retryFailure
+            }
+        }
+    }
+    """
+
+    private static let answerSource = """
+    // Presses Wait, never Close app, on another app's "isn't responding" dialog. A crash dialog
+    // has no Wait, and the app under test's own dialog, named by its label or package, is left
+    // alone: that hang is the app's own.
+    private fun answerSystemDialog(): Boolean {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val device = UiDevice.getInstance(instrumentation)
+        val context = instrumentation.targetContext
+        val label = context.applicationInfo.loadLabel(context.packageManager).toString().lowercase()
+        val generic = setOf("com", "org", "net", "android", "app", "apps", "ios", "qa", "debug", "dev", "staging")
+        val parts = context.packageName.lowercase().split('.').filter { it.length > 3 && it !in generic }
+        repeat(2) { press ->
+            val wait = device.findObject(By.res("android", "aerr_wait")) ?: return press > 0
+            val title = device.findObject(By.res("android", "alertTitle"))?.text?.lowercase() ?: return false
+            if ((label.isNotBlank() && title.contains(label)) || parts.any { title.contains(it) }) return false
+            wait.click()
+            if (device.wait(Until.gone(By.res("android", "aerr_wait")), 2_000L) == true) return true
+        }
+        return false
+    }
+    """
 }

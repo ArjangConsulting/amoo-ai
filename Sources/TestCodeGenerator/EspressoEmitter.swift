@@ -40,8 +40,11 @@ public struct EspressoEmitter: StudioCodeEmitting {
             operations: operations,
             plan: test.compiledPlan
         ) { "        org.junit.Assert.fail(\(Self.literal($0)))" }
-        let body = statements.joined(separator: "\n")
-        let answersSystemDialogs = body.contains(KotlinSystemDialog.wrapperCall)
+        let dialogs = KotlinSystemDialog.finishing(
+            statements.joined(separator: "\n"),
+            bindings: test.testContext?.systemDialogBindings
+        )
+        let body = dialogs.body
         let launchedBody = body.split(separator: "\n", omittingEmptySubsequences: false)
             .map { "    \($0)" }
             .joined(separator: "\n")
@@ -84,7 +87,7 @@ public struct EspressoEmitter: StudioCodeEmitting {
         ].compactMap(\.self).map { $0 + "\n" }.joined(separator: "\n")
         let waitHelpers = shared ? "" : Self.waitHelpers
         let stateDescriptionBlock = stateDescriptionHelper.isEmpty ? "" : "\n" + stateDescriptionHelper
-        let systemDialogBlock = answersSystemDialogs ? "\n\n" + KotlinSystemDialog.helpers : ""
+        let systemDialogBlock = dialogs.helpers.map { "\n\n" + $0 } ?? ""
         let helperBlock = "\n\(matcherHelpers)\n\(waitHelpers)\(stateDescriptionBlock)\(systemDialogBlock)\n"
         let gestureImports = needsGestureHelpers ? Self.gestureImports : ""
         let contextImports = TestHelperRendering.imports(for: test.testContext)
@@ -97,9 +100,9 @@ public struct EspressoEmitter: StudioCodeEmitting {
             nativeState: nativeStateImports,
             allOf: allOfImport,
             gesture: gestureImports,
-            systemDialog: answersSystemDialogs
-                ? "\n" + KotlinSystemDialog.imports.filter { !$0.contains("InstrumentationRegistry") }
-                .joined(separator: "\n") : "",
+            systemDialog: dialogs.imports.isEmpty ? "" : "\n" + dialogs.imports
+                .filter { !$0.contains("InstrumentationRegistry") }
+                .joined(separator: "\n"),
             context: contextImports
         )
         let launchBlock = Self.launchOpening(for: test, shared: shared)
@@ -108,7 +111,7 @@ public struct EspressoEmitter: StudioCodeEmitting {
                 body: body,
                 nativeStateImports: nativeStateImports,
                 gestureImports: gestureImports,
-                systemDialogImports: answersSystemDialogs ? KotlinSystemDialog.imports : [],
+                systemDialogImports: dialogs.imports,
                 contextImports: contextImports,
                 launch: launchBlock
             )

@@ -11,27 +11,70 @@ extension XCUITestEmitter {
     /// looks for a prompt once more if that fails. iOS draws "Save Password?" in Safari's view
     /// service, over the app, so the helper looks there as well as in the app. Each answer is an
     /// activity in the test's results, with a screenshot of the prompt, so a pass shows it met one.
+    ///
+    /// A harness that answers prompts itself binds the helpers in `systemDialogBindings`: a bound
+    /// `waitAnsweringSystemPrompt` leaves nothing pasted and each wait calls the harness; a bound
+    /// `answerSystemPasswordPrompt` keeps the in-file wait helper, which calls the harness to answer.
     static func answeringSystemPrompts(_ source: String, test: StudioAuthoredTest) -> String {
         guard test.platform == .ios, test.compiledPlan?.dismissSystemDialogs == true,
               let helpers = source.range(of: "    private func replaceText(") else { return source }
+        let bindings = test.testContext?.systemDialogBindings
         var source = source
-        source.insert(contentsOf: systemPromptHelpers, at: helpers.lowerBound)
+        if bindings?.waitAnsweringSystemPrompt == nil {
+            source.insert(
+                contentsOf: promptHelpers(answering: bindings?.answerSystemPasswordPrompt),
+                at: helpers.lowerBound
+            )
+        }
+        let wait = bindings?.waitAnsweringSystemPrompt
         for condition in waitConditions {
             // The plain helpers assert the condition, so it is wrapped and a timeout only waits again
             // after a prompt was answered.
             source = source.replacingOccurrences(
                 of: "            \(condition),\n",
-                with: "            \(answering(condition)),\n"
+                with: "            \(answering(condition, binding: wait)),\n"
             )
         }
         for (call, condition) in zip(testCommonsCalls, waitConditions) {
             // TestCommons asserts inside, so its wait is preceded by one that answers a prompt.
             source = source.replacingOccurrences(
                 of: "        \(call)(\n",
-                with: "        _ = \(answering(condition))\n        \(call)(\n"
+                with: "        _ = \(answering(condition, binding: wait))\n        \(call)(\n"
             )
         }
         return source
+    }
+
+    /// The pasted prompt helpers; with `answer` bound, only the wait helper, calling the harness.
+    private static func promptHelpers(answering answer: String?) -> String {
+        guard let answer else { return systemPromptHelpers }
+        func call(onlyWhileItsServiceRuns: Bool) -> String {
+            answer.replacingOccurrences(of: "{{onlyWhileItsServiceRuns}}", with: String(onlyWhileItsServiceRuns))
+                .replacingOccurrences(of: "{{app}}", with: "app")
+        }
+        return removingMember(named: "answerSystemPasswordPrompt", from: "\n" + systemPromptHelpers)
+            .dropFirst()
+            .replacingOccurrences(
+                of: "answerSystemPasswordPrompt(onlyWhileItsServiceRuns: true)",
+                with: call(onlyWhileItsServiceRuns: true)
+            )
+            .replacingOccurrences(of: "answerSystemPasswordPrompt()", with: call(onlyWhileItsServiceRuns: false))
+    }
+
+    /// Whether the test being emitted answers system prompts: an iOS test whose flow asked. Bound
+    /// templates receive it as `{{answersSystemPrompts}}`.
+    @TaskLocal static var answersSystemPrompts = false
+
+    /// Runs `body` with `answersSystemPrompts` set for `test`.
+    static func withPromptScope<T>(of test: StudioAuthoredTest, _ body: () throws -> T) rethrows -> T {
+        try $answersSystemPrompts.withValue(
+            test.platform == .ios && test.compiledPlan?.dismissSystemDialogs == true, operation: body
+        )
+    }
+
+    /// `template` with `{{answersSystemPrompts}}` filled in.
+    static func fillingPromptFlag(_ template: String) -> String {
+        template.replacingOccurrences(of: "{{answersSystemPrompts}}", with: String(answersSystemPrompts))
     }
 
     /// `condition`, a wait for `timeout ?? defaultTimeout`, as a call to the helper that runs it for
@@ -40,9 +83,16 @@ extension XCUITestEmitter {
     /// A hittability wait looks for a prompt first: XCTest raises "Failed to determine hittability"
     /// rather than timing out on an element under the sheet, so a look after the wait would come too
     /// late.
-    static func answering(_ condition: String) -> String {
+    static func answering(_ condition: String, binding: String? = nil) -> String {
         let timed = condition.replacingOccurrences(of: "timeout: timeout ?? defaultTimeout", with: "timeout: $0")
-        let lookFirst = condition.contains("\\.isHittable") ? ", lookFirst: true" : ""
+        let looksFirst = condition.contains("\\.isHittable")
+        if let binding {
+            return binding.replacingOccurrences(of: "{{timeout}}", with: "timeout ?? defaultTimeout")
+                .replacingOccurrences(of: "{{lookFirst}}", with: String(looksFirst))
+                .replacingOccurrences(of: "{{condition}}", with: "{ \(timed) }")
+                .replacingOccurrences(of: "{{app}}", with: "app")
+        }
+        let lookFirst = looksFirst ? ", lookFirst: true" : ""
         return "waitAnsweringSystemPrompt(timeout: timeout ?? defaultTimeout\(lookFirst)) { \(timed) }"
     }
 

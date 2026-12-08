@@ -35,7 +35,7 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
             Self.isUnscopedScroll($0) || $0.tool == StudioTool.scrollToElement.rawValue
         }
         let answers = test.compiledPlan?.dismissSystemDialogs == true
-        let body = try Self.$answersSystemDialogs.withValue(answers) {
+        let unboundBody = try Self.$answersSystemDialogs.withValue(answers) {
             try Self.$tagExpressions.withValue(test.testContext?.selectorExpressions ?? [:]) {
                 let statements = try operations.indices.map { index -> String in
                     let next = index + 1 < operations.count ? operations[index + 1] : nil
@@ -54,10 +54,10 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
                 return failing.joined(separator: "\n")
             }
         }
-        let answersSystemDialogs = body.contains(KotlinSystemDialog.wrapperCall)
-        let systemDialogImports = answersSystemDialogs
-            ? KotlinSystemDialog.imports.filter { !$0.contains("InstrumentationRegistry") }.map { "\n\($0)" }.joined()
-            : ""
+        let dialogs = KotlinSystemDialog.finishing(unboundBody, bindings: test.testContext?.systemDialogBindings)
+        let body = dialogs.body
+        let systemDialogImports = dialogs.imports.filter { !$0.contains("InstrumentationRegistry") }
+            .map { "\n\($0)" }.joined()
         // Statements sit inside `ActivityScenario.launch { }`, one level deeper than they are
         // emitted. Mirrors EspressoEmitter's launchedBody.
         let launchedBody = KotlinSourceFinishing.withoutRepeatedWaits(
@@ -155,7 +155,7 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
          */
         \(annotations)class \(className)\(baseClass) {
         \(ruleDeclaration)\(needsScrollHelper ? Self.scrollHelper + "\n" : "")\(
-            answersSystemDialogs ? KotlinSystemDialog.helpers + "\n" : ""
+            dialogs.helpers.map { $0 + "\n" } ?? ""
         )
             @Test
             fun \(methodName)() {

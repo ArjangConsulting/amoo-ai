@@ -70,6 +70,11 @@ public struct StudioTestGenerationPipeline: Sendable {
         }
         if let context = prepared.testContext {
             try RepositoryTestProfile.validate(context, platform: prepared.platform)
+            // A binding only runs for a flow that asked amoo to answer prompts, so only that flow stops on it.
+            let problems = context.systemDialogBindings?.problems ?? []
+            if prepared.compiledPlan?.dismissSystemDialogs == true, !problems.isEmpty {
+                throw RepositoryTestProfile.ProfileError(problems.joined(separator: " "))
+            }
         }
         if let testName {
             prepared = prepared.replacingName(testName)
