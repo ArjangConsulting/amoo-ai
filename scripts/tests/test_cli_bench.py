@@ -11,9 +11,9 @@ bench = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bench)
 
 FLOW_OUTPUT = """2026-11-17T19:03:01-0500 info Amoo.Flow: starting
-✓ 1. Launch Jot from a clean store: App launched: com.example.app (verified=true)
+✓ 1. Launch the app from a clean store: App launched: com.example.app (verified=true)
 ✓ 2. Open settings: Tap dispatched to element [] Settings; target state unconfirmed.
-✗ 3. Find the Health access button: scroll_to_element failed: reached both ends without finding the element.
+✗ 3. Find the Notifications button: scroll_to_element failed: reached both ends without finding the element.
 """
 
 
@@ -42,7 +42,7 @@ class FlowOutputTests(unittest.TestCase):
         self.assertEqual(step['detail'], 'no keyboard')
 
     def test_step_without_detail(self):
-        self.assertEqual(bench.parse_flow_output('✓ 4. health-access-dark')[0]['detail'], '')
+        self.assertEqual(bench.parse_flow_output('✓ 4. settings-dark')[0]['detail'], '')
 
     def test_nonzero_exit_fails_even_when_every_printed_step_passed(self):
         completed = subprocess.CompletedProcess(['amoo'], 1, '✓ 1. Login: ready', 'Report write failed')
@@ -60,7 +60,7 @@ class VarTests(unittest.TestCase):
         self.assertEqual(bench.resolve_var('@date+31', today), '2026-2-1')
 
     def test_other_values_pass_through(self):
-        self.assertEqual(bench.resolve_var('Jungle'), 'Jungle')
+        self.assertEqual(bench.resolve_var('Dark'), 'Dark')
         self.assertEqual(bench.resolve_var('x@date-1'), 'x@date-1')
 
 

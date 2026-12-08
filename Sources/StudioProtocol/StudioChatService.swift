@@ -308,7 +308,7 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
     public let assertionBindings: [String: String]
     /// Repository-owned call that relaunches without resetting stored state.
     public let relaunchHelper: String?
-    /// Launch-environment keys that reset stored state on launch, such as `JOT_UI_TEST_RESET_STATE`.
+    /// Launch-environment keys that reset stored state on launch, such as `APP_UI_TEST_RESET_STATE`.
     /// A recorded later launch whose environment drops only these keys is a relaunch that keeps state,
     /// and becomes a call to `relaunchHelper`; one that drops any other key stays excluded.
     public let relaunchResetEnvironmentKeys: [String]

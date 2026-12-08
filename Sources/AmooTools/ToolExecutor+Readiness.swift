@@ -7,9 +7,9 @@ extension DriverToolExecutor {
     /// The deadline for a read: `deadline`, or the launch budget when it is the first read since a
     /// verified launch.
     ///
-    /// XCUITest's first snapshot of a freshly launched app waits for it to go idle, which took 3 to
-    /// 5 seconds on Jot. That wait landed inside the next step's own timeout, and about one run in
-    /// ten crossed it and failed on a screen that was already there. Probing at launch paid the same
+    /// XCUITest's first snapshot of a freshly launched app waits for it to go idle, which can take
+    /// several seconds. That wait landed inside the next step's own timeout, so a step could fail on a
+    /// screen that was already there. Probing at launch paid the same
     /// wait plus a second query; giving the step that needs the first read room for it pays it once.
     func firstReadDeadline(_ deadline: ContinuousClock.Instant) -> ContinuousClock.Instant {
         guard awaitingFirstReadAfterLaunch else { return deadline }
@@ -27,8 +27,8 @@ extension DriverToolExecutor {
 
     /// The element `tap_element` should tap: polled until it is visible and enabled, for the call's
     /// `timeout_ms` or a two-second grace, within the call's deadline (`timeout_ms`, else 5 seconds).
-    /// A screen marker can appear a moment before the controls inside it (Jot's day-detail habit
-    /// picker), so the first miss is not proof the control is absent. An ambiguous selector still
+    /// A screen marker can appear a moment before the controls inside it (a picker that renders
+    /// after its sheet), so the first miss is not proof the control is absent. An ambiguous selector still
     /// fails at once. Returns the last match, which may be hidden or disabled, or `nil` when nothing
     /// ever matched.
     func resolveTapTarget(

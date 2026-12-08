@@ -405,8 +405,8 @@ For a harness that owns and launches its application, add these bindings:
 
 ```amoo-context
 {
-  "imports": ["JotUIIdentifiers"],
-  "baseClass": "JotUITestCase",
+  "imports": ["AppUIIdentifiers"],
+  "baseClass": "AppUITestCase",
   "harnessOwnsApp": true,
   "harnessLaunchesApp": true,
   "factoryOverride": "super.makeApplication().usingLanguage(\"en\", locale: \"en_US\")",
@@ -418,8 +418,8 @@ For a harness that owns and launches its application, add these bindings:
   "timeoutExpressions": {"default": "UITestConstants.timeout"},
   "assertionBindings": {},
   "relaunchHelper": "relaunchApplication()",
-  "relaunchResetEnvironmentKeys": ["JOT_UI_TEST_RESET_STATE"],
-  "selectorExpressions": {"app.tab.habits": "JotUIAutomationID.Tab.habits"},
+  "relaunchResetEnvironmentKeys": ["APP_UI_TEST_RESET_STATE"],
+  "selectorExpressions": {"app.tab.tasks": "AppUIAutomationID.Tab.tasks"},
   "idLookupTemplate": "app.element(id: {{id}})"
 }
 ```

@@ -25,7 +25,7 @@ final class InitSignInPromptTests: InitTestCase {
         var initRuntime = runtime(
             prompter: prompter,
             interactive: true,
-            discovery: discovery(devices: [candidate("phone")], bundleID: "com.jot")
+            discovery: discovery(devices: [candidate("phone")], bundleID: "com.example.app")
         ) { _ in
             CLIResult(
                 output: renderJSON(EnvUpReport(ok: true, runtimeID: "L", platform: "ios", port: 22000)),
@@ -45,7 +45,7 @@ final class InitSignInPromptTests: InitTestCase {
             return CLIResult(output: "Saved profile", exitCode: 0)
         }
         XCTAssertEqual(run.result.exitCode, 0, run.result.output)
-        XCTAssertEqual(offered, CredentialsAddDefaults(appID: "com.jot"))
+        XCTAssertEqual(offered, CredentialsAddDefaults(appID: "com.example.app"))
         XCTAssertTrue(run.prompter.transcript.contains { $0.hasPrefix("Will agents need to sign in") })
     }
 

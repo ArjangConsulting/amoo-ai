@@ -65,7 +65,7 @@ final class ForeignBuildDetectorTests: XCTestCase {
     /// A build for another simulator cannot race an install here, so it must not trigger the advisory.
     func testAdvisoryIsScopedToTheTargetDevice() async {
         let runner = StubRunner(stdout: """
-        4242 /usr/bin/xcodebuild test -scheme Jot -destination id=AAAAAAAA-0000-0000-0000-000000000001
+        4242 /usr/bin/xcodebuild test -scheme ExampleApp -destination id=AAAAAAAA-0000-0000-0000-000000000001
         4343 /usr/bin/xcodebuild build-for-testing -scheme Other -destination generic/platform=iOS Simulator
         """)
         let detector = ForeignBuildDetector(processRunner: runner, ownProcessIDs: [])

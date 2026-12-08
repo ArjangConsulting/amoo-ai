@@ -6,37 +6,37 @@ import XCTest
 final class HarnessOwnershipTests: XCTestCase {
     func testHarnessOwnedAppUsesFactoryAndInheritedWaitWithoutShadowing() throws {
         let context = StudioTestContext(
-            imports: ["JotUIIdentifiers"], baseClass: "JotUITestCase", harnessLaunchesApp: true,
-            selectorExpressions: ["habits": "JotUIAutomationID.Tab.habits"],
+            imports: ["AppUIIdentifiers"], baseClass: "AppUITestCase", harnessLaunchesApp: true,
+            selectorExpressions: ["tasks": "AppUIAutomationID.Tab.tasks"],
             idLookupTemplate: "app.element(id: {{id}})", harnessOwnsApp: true,
             factoryOverride: "super.makeApplication().usingLanguage(\"en\", locale: \"en_US\")",
             waitBindings: ["waitForHittability": "waitForExistence({{element}})"],
             timeoutExpressions: ["default": "UITestConstants.timeout"]
         )
         let test = StudioAuthoredTest(
-            formatVersion: 1, name: "Habit Creation", description: "", platform: .ios,
+            formatVersion: 1, name: "Task Creation", description: "", platform: .ios,
             steps: [], testContext: context,
             compiledPlan: .init(compiler: "test", compilerVersion: "1", toolOperations: [
-                .init(id: "1", tool: "tap_element", arguments: ["id": "habits"])
+                .init(id: "1", tool: "tap_element", arguments: ["id": "tasks"])
             ])
         )
         let source = try XCUITestEmitter().generate(test).source
-        XCTAssertTrue(source.contains("\nfinal class HabitCreationTest: JotUITestCase"), source)
+        XCTAssertTrue(source.contains("\nfinal class TaskCreationTest: AppUITestCase"), source)
         XCTAssertTrue(source.contains("override func makeApplication() -> XCUIApplication"))
         XCTAssertTrue(source.contains("super.makeApplication().usingLanguage(\"en\", locale: \"en_US\")"))
-        XCTAssertTrue(source.contains("app.element(id: JotUIAutomationID.Tab.habits)"))
+        XCTAssertTrue(source.contains("app.element(id: AppUIAutomationID.Tab.tasks)"))
         XCTAssertFalse(source.contains("var app"))
         XCTAssertFalse(source.contains("app.launch()"))
         XCTAssertFalse(source.contains("private func waitForHittability"))
-        XCTAssertTrue(source.contains("waitForExistence(habitsTab)"), source)
-        let fixture = source.replacingOccurrences(of: "import JotUIIdentifiers\n", with: "") + """
+        XCTAssertTrue(source.contains("waitForExistence(tasksTab)"), source)
+        let fixture = source.replacingOccurrences(of: "import AppUIIdentifiers\n", with: "") + """
 
         enum UITestConstants { static let timeout: TimeInterval = 5 }
-        enum JotUIAutomationID {
-            enum Tab { static let habits = "habits" }
+        enum AppUIAutomationID {
+            enum Tab { static let tasks = "tasks" }
         }
         @MainActor
-        class JotUITestCase: XCTestCase {
+        class AppUITestCase: XCTestCase {
             var app = XCUIApplication()
             func makeApplication() -> XCUIApplication { app }
             func waitForExistence(_ element: XCUIElement) {}
@@ -102,7 +102,7 @@ final class HarnessOwnershipTests: XCTestCase {
         let test = StudioAuthoredTest(
             formatVersion: 1, name: "Assertions", description: "", platform: .ios,
             steps: [], compiledPlan: .init(compiler: "test", compilerVersion: "1", toolOperations: [
-                .init(id: "1", tool: "assert_text", arguments: ["id": "title", "value": "A \"habit\""])
+                .init(id: "1", tool: "assert_text", arguments: ["id": "title", "value": "A \"task\""])
             ])
         )
         let context = StudioTestContext(
@@ -111,7 +111,7 @@ final class HarnessOwnershipTests: XCTestCase {
         )
         let source = try XCUITestEmitter().generate(test.replacingTestContext(context)).source
         XCTAssertTrue(source.contains("timeout: UITestConstants.timeout"))
-        XCTAssertTrue(source.contains(#"equals: "A \"habit\"""#), source)
+        XCTAssertTrue(source.contains(#"equals: "A \"task\"""#), source)
         let invalid = StudioTestContext(assertionBindings: ["assert_text": "assertVisible({{element}})"])
         XCTAssertThrowsError(try XCUITestEmitter().generate(test.replacingTestContext(invalid)))
     }

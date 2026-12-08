@@ -88,7 +88,7 @@ final class ScrollAndKeyboardToolTests: XCTestCase {
 
     /// An iOS list that rubber-bands: the first read after any scroll catches the content mid-flight,
     /// including a scroll pushed against an end that leaves the content where it was. A control can
-    /// animate its own press state on every read, as Jot's calendar-layout option did under the finger.
+    /// animate its own press state on every read, such as a segmented option still under the finger.
     private actor BouncingListDriver: PlatformDriver {
         private let rowVisibleAt: Int
         private let lastOffset: Int

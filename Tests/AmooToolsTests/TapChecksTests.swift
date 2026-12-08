@@ -218,13 +218,16 @@ final class TapChecksTests: XCTestCase {
         let driver = TapCheckDriver(
             target: Self.addButton,
             hierarchy: screen(),
-            foregrounds: ["com.jot", "com.apple.siri"]
+            foregrounds: ["com.example.app", "com.apple.siri"]
         )
         let result = await DriverToolExecutor(driver: driver).execute(
             toolName: "tap_element", arguments: ["id": "add"]
         )
         XCTAssertFalse(result.isError)
-        XCTAssertTrue(result.content.contains("Foreground app changed from com.jot to com.apple.siri"), result.content)
+        XCTAssertTrue(
+            result.content.contains("Foreground app changed from com.example.app to com.apple.siri"),
+            result.content
+        )
         XCTAssertEqual(result.structuredContent?.objectValue?["foreground_changed"]?.boolValue, true)
     }
 
@@ -240,7 +243,7 @@ final class TapChecksTests: XCTestCase {
 
     func testAChangedScreenIsConfirmed() async {
         let changed = ViewNode(id: "root", type: .other, frame: Self.window, children: [
-            ViewNode(id: "detail", label: "Day detail", type: .other, frame: Self.window)
+            ViewNode(id: "detail", label: "Task detail", type: .other, frame: Self.window)
         ])
         let driver = TapCheckDriver(target: Self.addButton, hierarchy: screen(), hierarchyAfterTap: changed)
         let result = await DriverToolExecutor(driver: driver).execute(
@@ -252,7 +255,7 @@ final class TapChecksTests: XCTestCase {
 
     func testAChangeThatLandsAfterTheTapStillCounts() async {
         let changed = ViewNode(id: "root", type: .other, frame: Self.window, children: [
-            ViewNode(id: "detail", label: "Day detail", type: .other, frame: Self.window)
+            ViewNode(id: "detail", label: "Task detail", type: .other, frame: Self.window)
         ])
         // The first post-tap read still shows the old screen (a transition under way).
         let driver = TapCheckDriver(
@@ -266,7 +269,7 @@ final class TapChecksTests: XCTestCase {
 
     func testADigestingCompanionComparesDigestsOfTheHierarchyReads() async {
         let changed = ViewNode(id: "root", type: .other, frame: Self.window, children: [
-            ViewNode(id: "detail", label: "Day detail", type: .other, frame: Self.window)
+            ViewNode(id: "detail", label: "Task detail", type: .other, frame: Self.window)
         ])
         let driver = TapCheckDriver(
             target: Self.addButton, hierarchy: screen(), hierarchyAfterTap: changed, staleReadsAfterTap: 1,
@@ -376,7 +379,7 @@ actor TapCheckDriver: PlatformDriver {
         target: ElementInfo,
         hierarchy: ViewNode,
         keyboardVisible: Bool = false,
-        foregrounds: [String] = ["com.jot", "com.jot"],
+        foregrounds: [String] = ["com.example.app", "com.example.app"],
         summaries: [String] = ["Home", "Home"],
         hierarchyDelay: Swift.Duration? = nil,
         hierarchyAfterTap: ViewNode? = nil,
@@ -484,8 +487,8 @@ actor TapCheckDriver: PlatformDriver {
 
     func currentApp() async throws -> CurrentApp {
         currentAppReads += 1
-        let bundleID = foregrounds.count > 1 ? foregrounds.removeFirst() : (foregrounds.first ?? "com.jot")
-        return CurrentApp(bundleID: bundleID, targetBundleID: "com.jot")
+        let bundleID = foregrounds.count > 1 ? foregrounds.removeFirst() : (foregrounds.first ?? "com.example.app")
+        return CurrentApp(bundleID: bundleID, targetBundleID: "com.example.app")
     }
 
     func getScreenContext() async throws -> ScreenContext {

@@ -289,7 +289,7 @@ final class FlowRunnerTests: XCTestCase {
         let scratch = try makeScratchDirectory()
         let executor = RecordingExecutor()
         let result = await runFlowSteps(
-            flow([.init(tool: "press_back"), .init(name: "Day Detail: sheet", tool: "screenshot")]),
+            flow([.init(tool: "press_back"), .init(name: "Task Detail: sheet", tool: "screenshot")]),
             executor: executor, context: context(output: scratch.url.appending(path: "shots"))
         )
 
@@ -298,7 +298,7 @@ final class FlowRunnerTests: XCTestCase {
         let shot = try XCTUnwrap(calls.last)
         XCTAssertEqual(shot.tool, "take_screenshot")
         XCTAssertEqual(shot.arguments["return_image"], "false")
-        XCTAssertTrue(shot.arguments["output"]?.hasSuffix("/shots/02-day-detail-sheet.png") == true, "\(shot)")
+        XCTAssertTrue(shot.arguments["output"]?.hasSuffix("/shots/02-task-detail-sheet.png") == true, "\(shot)")
     }
 
     /// Flow captures kept native pixels even when the project asked for smaller ones, so an agent

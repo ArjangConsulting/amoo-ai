@@ -14,7 +14,7 @@ final class CompanionOrphanTests: XCTestCase {
           501     1 /Applications/Xcode.app/usr/bin/xcodebuild -xctestrun /x/AmooCompanion.xctestrun -destination id=\(udid) test-without-building
           502   900 /Applications/Xcode.app/usr/bin/xcodebuild -xctestrun /x/AmooCompanion.xctestrun -destination id=\(udid) test-without-building
           503     1 /Applications/Xcode.app/usr/bin/xcodebuild -xctestrun /x/AmooCompanion.xctestrun -destination id=AAAAAAAA-0000-0000-0000-000000000001 test
-          504     1 /Applications/Xcode.app/usr/bin/xcodebuild test -scheme Jot -destination id=\(udid)
+          504     1 /Applications/Xcode.app/usr/bin/xcodebuild test -scheme ExampleApp -destination id=\(udid)
           505     1 /usr/bin/python3 AmooCompanion \(udid)
         """
         XCTAssertEqual(

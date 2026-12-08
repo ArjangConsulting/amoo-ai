@@ -90,7 +90,7 @@ final class SessionRelaunchCompilerTests: XCTestCase {
                 arguments: arguments,
                 result: "ok", isError: false
             ),
-            .init(timestamp: now, toolName: "assert_visible", arguments: ["id": "habit"], result: "ok", isError: false)
+            .init(timestamp: now, toolName: "assert_visible", arguments: ["id": "task"], result: "ok", isError: false)
         ]
         let report = SessionReport(
             sessionID: "session", appID: "com.example.app", deviceID: "device", platform: platform,
@@ -126,7 +126,7 @@ final class SessionRelaunchCompilerTests: XCTestCase {
                 result: "ok",
                 isError: false
             ),
-            .init(timestamp: now, toolName: "assert_visible", arguments: ["id": "habit"], result: "ok", isError: false)
+            .init(timestamp: now, toolName: "assert_visible", arguments: ["id": "task"], result: "ok", isError: false)
         ]
         let report = SessionReport(
             sessionID: "session", appID: "com.example.app", deviceID: "device", platform: platform,

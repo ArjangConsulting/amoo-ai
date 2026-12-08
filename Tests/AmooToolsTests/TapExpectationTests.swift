@@ -7,7 +7,7 @@ import XCTest
 extension TapChecksTests {
     func testPressBackThatLeavesTheAppSaysSo() async {
         let driver = TapCheckDriver(
-            target: Self.addButton, hierarchy: screen(), foregrounds: ["com.jot", "com.android.launcher"]
+            target: Self.addButton, hierarchy: screen(), foregrounds: ["com.example.app", "com.android.launcher"]
         )
         let result = await DriverToolExecutor(driver: driver).execute(toolName: "press_back", arguments: [:])
         XCTAssertFalse(result.isError, result.content)

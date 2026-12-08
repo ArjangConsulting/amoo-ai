@@ -61,7 +61,7 @@ final class ScreenshotCropTests: XCTestCase {
         }
 
         func currentApp() async throws -> CurrentApp {
-            CurrentApp(bundleID: "com.example.jot", targetBundleID: "com.example.jot")
+            CurrentApp(bundleID: "com.example.app", targetBundleID: "com.example.app")
         }
 
         static func png(width: Int, height: Int) throws -> [UInt8] {

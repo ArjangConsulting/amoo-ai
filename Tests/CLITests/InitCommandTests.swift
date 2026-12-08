@@ -92,7 +92,7 @@ class InitTestCase: XCTestCase {
     }
 
     func makeApp(in scratch: TemporaryDirectory) throws -> String {
-        let app = scratch.url.appendingPathComponent("Jot.app")
+        let app = scratch.url.appendingPathComponent("ExampleApp.app")
         try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
         try Data("one-build".utf8).write(to: app.appendingPathComponent("binary"))
         return app.path
@@ -100,7 +100,7 @@ class InitTestCase: XCTestCase {
 
     func flags(app: String, extra: [String] = []) -> [String] {
         [
-            "--platform", "ios", "--app", app, "--app-id", "com.jot",
+            "--platform", "ios", "--app", app, "--app-id", "com.example.app",
             "--device", "phone", "--device", "tablet", "--launch", "--owner", "agent", "--json"
         ] + extra
     }
@@ -180,9 +180,9 @@ final class InitCommandTests: InitTestCase {
     }
 
     func testRepeatedDeviceParsingAndInvalidOptions() throws {
-        let request = try parseInitRequest(flags(app: "/tmp/Jot.app"))
+        let request = try parseInitRequest(flags(app: "/tmp/ExampleApp.app"))
         XCTAssertEqual(request.devices, ["phone", "tablet"])
-        XCTAssertEqual(request.appPath, "/tmp/Jot.app")
+        XCTAssertEqual(request.appPath, "/tmp/ExampleApp.app")
         XCTAssertEqual(request.owner, "agent")
         XCTAssertEqual(request.launch, true)
         XCTAssertTrue(request.missing.isEmpty)
@@ -225,7 +225,7 @@ final class InitCommandTests: InitTestCase {
 
     func testAppIdentifierIsRequiredOnlyForAnExplicitAppOrLaunch() async {
         let found = discovery(devices: [candidate("phone")])
-        for extra in [["--app", "/tmp/Jot.app"], ["--launch"]] {
+        for extra in [["--app", "/tmp/ExampleApp.app"], ["--launch"]] {
             let result = await runInitCommand(
                 ["--platform", "ios", "--device", "phone", "--non-interactive"] + extra,
                 runtime: runtime(discovery: found, setup: forbidden("must not set up"))
@@ -363,7 +363,7 @@ final class InitCommandTests: InitTestCase {
             runtime: never
         )
         XCTAssertTrue(missing.output.contains("explicitly supplied --app path"), missing.output)
-        let relative = await runInitCommand(flags(app: "Jot.app"), runtime: never)
+        let relative = await runInitCommand(flags(app: "ExampleApp.app"), runtime: never)
         XCTAssertTrue(relative.output.contains("absolute"), relative.output)
         let allRuntime = discovery(devices: [
             candidate("phone", controlledBy: "a"),

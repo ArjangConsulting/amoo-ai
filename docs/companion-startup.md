@@ -46,7 +46,7 @@ For example:
 
 ```json
 {
-  "app_id": "com.arjangconsulting.jot",
+  "app_id": "com.example.app",
   "platform": "ios",
   "device_hint": "<simulator UDID>",
   "build_mode": "reuse"

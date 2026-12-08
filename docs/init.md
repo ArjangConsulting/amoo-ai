@@ -59,14 +59,14 @@ missing input is reported at once, along with available devices:
 ```sh
 amoo init --platform ios --device PHONE_UDID --device TABLET_UDID --json
 # Optionally install an explicitly supplied artifact during setup:
-amoo init --platform ios --app /absolute/path/Jot.app --app-id com.example.jot \
+amoo init --platform ios --app /absolute/path/ExampleApp.app --app-id com.example.app \
   --device PHONE_UDID --device TABLET_UDID --launch --owner agent \
-  --out /tmp/jot-environments.json --json
+  --out /tmp/example-environments.json --json
 amoo init --platform ios --app ... --app-id ... --device ... --dry-run --json   # validate only
-amoo init device --manifest /tmp/jot-environments.json --device PHONE_UDID --json current_app
-amoo init device --manifest /tmp/jot-environments.json --device TABLET_UDID \
-  device_launch_app app_id=com.example.jot --arg -UITest --arg fast
-amoo init down --manifest /tmp/jot-environments.json --json
+amoo init device --manifest /tmp/example-environments.json --device PHONE_UDID --json current_app
+amoo init device --manifest /tmp/example-environments.json --device TABLET_UDID \
+  device_launch_app app_id=com.example.app --arg -UITest --arg fast
+amoo init down --manifest /tmp/example-environments.json --json
 ```
 
 Android uses the same interface with running emulator serials and an optional absolute APK path.

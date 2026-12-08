@@ -246,20 +246,20 @@ final class XCUITestSwipeLookupTests: XCTestCase {
 
     func testASwipeOnAnAlreadyBoundElementReusesItsVariable() throws {
         let code = try source([
-            .init(id: "1", tool: "assert_visible", arguments: ["id": "day.screen"]),
-            .init(id: "2", tool: "swipe_in_direction", arguments: ["element_id": "day.screen", "direction": "up"])
+            .init(id: "1", tool: "assert_visible", arguments: ["id": "detail.screen"]),
+            .init(id: "2", tool: "swipe_in_direction", arguments: ["element_id": "detail.screen", "direction": "up"])
         ])
-        XCTAssertEqual(code.components(separatedBy: #"["day.screen"]"#).count - 1, 1, "looked up once:\n\(code)")
+        XCTAssertEqual(code.components(separatedBy: #"["detail.screen"]"#).count - 1, 1, "looked up once:\n\(code)")
         XCTAssertTrue(code.contains(".swipeUp()"), code)
     }
 
     func testASwipeTargetUsesTheContextSelectorExpression() throws {
-        let context = StudioTestContext(selectorExpressions: ["day.screen": "JotUIAutomationID.DayDetail.screen"])
+        let context = StudioTestContext(selectorExpressions: ["detail.screen": "AppUIAutomationID.TaskDetail.screen"])
         let code = try source([
-            .init(id: "1", tool: "swipe_in_direction", arguments: ["element_id": "day.screen", "direction": "up"])
+            .init(id: "1", tool: "swipe_in_direction", arguments: ["element_id": "detail.screen", "direction": "up"])
         ], context: context)
-        XCTAssertTrue(code.contains("JotUIAutomationID.DayDetail.screen"), code)
-        XCTAssertFalse(code.contains(#"["day.screen"]"#), "no raw id lookup:\n\(code)")
+        XCTAssertTrue(code.contains("AppUIAutomationID.TaskDetail.screen"), code)
+        XCTAssertFalse(code.contains(#"["detail.screen"]"#), "no raw id lookup:\n\(code)")
     }
 }
 

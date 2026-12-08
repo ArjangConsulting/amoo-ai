@@ -17,7 +17,7 @@ extension AmooToolsTests {
         try """
         # Repository integration
         ```amoo-context
-        {"baseClass":"JotUITestCase","harnessOwnsApp":true,"harnessLaunchesApp":true,
+        {"baseClass":"AppUITestCase","harnessOwnsApp":true,"harnessLaunchesApp":true,
          "factoryOverride":"super.makeApplication()"}
         ```
         """.write(to: file, atomically: true, encoding: .utf8)

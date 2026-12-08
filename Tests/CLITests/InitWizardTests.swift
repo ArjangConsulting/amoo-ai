@@ -5,6 +5,8 @@ import SwiftyTerminal
 import TestCommons
 import XCTest
 
+private let appID = "com.example.app"
+
 final class InitWizardTests: InitTestCase {
     func testDefaultManifestIsProjectLocalAndIgnored() throws {
         let scratch = try makeScratchDirectory()
@@ -69,7 +71,7 @@ final class InitWizardTests: InitTestCase {
         var setups: [EnvUpOptions] = []
         let found = discovery(
             devices: [candidate("phone"), candidate("tablet"), candidate("busy", controlledBy: "x")],
-            bundleID: "com.jot"
+            bundleID: "com.example.app"
         )
         let result = await runInitCommand(
             ["--agents-file", agents, "--no-skills", "--app", app],
@@ -88,9 +90,9 @@ final class InitWizardTests: InitTestCase {
         )
         XCTAssertEqual(result.exitCode, 0, result.output)
         XCTAssertEqual(setups.compactMap(\.deviceID), ["phone", "tablet"])
-        XCTAssertTrue(setups.allSatisfy { $0.appPath == app && $0.appID == "com.jot" })
+        XCTAssertTrue(setups.allSatisfy { $0.appPath == app && $0.appID == "com.example.app" })
         XCTAssertTrue(setups.allSatisfy { $0.launch && $0.owner == "amoo-init" })
-        XCTAssertEqual(prompter.askDefaults["App bundle identifier"], .some("com.jot"))
+        XCTAssertEqual(prompter.askDefaults["App bundle identifier"], .some("com.example.app"))
         XCTAssertTrue(prompter.transcript.joined().contains("Busy"), "excluded devices explain their reservation")
         XCTAssertTrue(prompter.transcript.joined().contains("Equivalent command"))
         XCTAssertTrue(result.output.contains("amoo companion warm --platform ios --device phone"))
@@ -101,7 +103,7 @@ final class InitWizardTests: InitTestCase {
         XCTAssertFalse(saved.contains("phone"), "device ids are never written to AGENTS.md")
         let locations = try XCTUnwrap(readInitLocations(agentsFile: agents))
         XCTAssertEqual(locations.appPath, URL(fileURLWithPath: app).standardizedFileURL.path)
-        XCTAssertEqual(locations.appID, "com.jot")
+        XCTAssertEqual(locations.appID, "com.example.app")
         XCTAssertEqual(locations.manifestDirectory, URL(fileURLWithPath: out).deletingLastPathComponent().path)
     }
 
@@ -182,12 +184,12 @@ final class InitWizardTests: InitTestCase {
         let base = "/repo"
         let saved = InitSavedLocations(
             platform: .ios,
-            appPath: "/repo/build/Jot.app",
-            appID: "com.jot",
+            appPath: "/repo/build/ExampleApp.app",
+            appID: "com.example.app",
             manifestDirectory: NSHomeDirectory() + "/.amoo/init"
         )
         let block = renderInitLocationsBlock(saved, relativeTo: base)
-        XCTAssertTrue(block.contains("`build/Jot.app`"))
+        XCTAssertTrue(block.contains("`build/ExampleApp.app`"))
         XCTAssertTrue(block.contains("`~/.amoo/init`"))
         XCTAssertEqual(parseInitLocations(from: "intro\n" + block + "\ntail", relativeTo: base), saved)
         let once = upsertInitBlock(into: "# A\n", block: block)
@@ -221,7 +223,7 @@ final class InitWizardTests: InitTestCase {
         prompter.confirms = [true, true, true, true, true]
         prompter.asks = ["", scratch.url.appendingPathComponent("m.json").path]
         var installed: [AgentInstallOptions] = []
-        let found = discovery(devices: [candidate("phone")], bundleID: "com.jot")
+        let found = discovery(devices: [candidate("phone")], bundleID: "com.example.app")
         let result = await runInitCommand(
             ["--agents-file", scratch.url.appendingPathComponent("AGENTS.md").path, "--app", app],
             runtime: runtime(
@@ -248,7 +250,7 @@ final class InitWizardTests: InitTestCase {
         let app = try makeApp(in: scratch)
         let found = discovery(devices: [candidate("phone")])
         let ok = succeedingSetup
-        let base = ["--platform", "ios", "--app", app, "--app-id", "com.jot", "--device", "phone", "--non-interactive"]
+        let base = ["--platform", "ios", "--app", app, "--app-id", appID, "--device", "phone", "--non-interactive"]
         var installed: [AgentInstallOptions] = []
         _ = await runInitCommand(base + ["--client", "claude,codex"], runtime: runtime(
             discovery: found,

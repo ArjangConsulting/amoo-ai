@@ -5,7 +5,7 @@ import XCTest
 /// Readiness at the two moments a step used to race the app: a control that renders a moment after
 /// its screen, and the first query of a freshly launched process.
 final class TapAppearanceTests: XCTestCase {
-    /// The habit picker is missing for the first `missingReads` queries, then present.
+    /// The picker is missing for the first `missingReads` queries, then present.
     private actor LateControlDriver: PlatformDriver {
         private let missingReads: Int
         private var reads = 0
@@ -24,8 +24,8 @@ final class TapAppearanceTests: XCTestCase {
             reads += 1
             guard reads > missingReads else { return [] }
             let picker = ElementInfo(
-                id: "habit_picker",
-                label: "Habit",
+                id: "task_picker",
+                label: "Task",
                 type: .button,
                 frame: Rect(x: 0, y: 100, width: 200, height: 44)
             )
@@ -41,18 +41,18 @@ final class TapAppearanceTests: XCTestCase {
         }
 
         func currentApp() async throws -> CurrentApp {
-            CurrentApp(bundleID: "com.example.jot", targetBundleID: "com.example.jot")
+            CurrentApp(bundleID: "com.example.app", targetBundleID: "com.example.app")
         }
 
         func getScreenContext() async throws -> ScreenContext {
-            ScreenContext(summary: "day detail")
+            ScreenContext(summary: "task detail")
         }
     }
 
     func testATapWaitsBrieflyForAControlThatRendersAfterItsScreen() async {
         let driver = LateControlDriver(missingReads: 2)
         let result = await DriverToolExecutor(driver: driver).execute(
-            toolName: "tap_element", arguments: ["id": "habit_picker", "check_effect": "false"]
+            toolName: "tap_element", arguments: ["id": "task_picker", "check_effect": "false"]
         )
         XCTAssertFalse(result.isError, result.content)
         let taps = await driver.taps
@@ -62,7 +62,7 @@ final class TapAppearanceTests: XCTestCase {
     func testATapStillFailsWhenTheControlNeverAppears() async {
         let driver = LateControlDriver(missingReads: .max)
         let result = await DriverToolExecutor(driver: driver).execute(
-            toolName: "tap_element", arguments: ["id": "habit_picker", "timeout_ms": "300"]
+            toolName: "tap_element", arguments: ["id": "task_picker", "timeout_ms": "300"]
         )
         XCTAssertTrue(result.isError)
         let taps = await driver.taps
@@ -99,7 +99,7 @@ final class TapAppearanceTests: XCTestCase {
         }
 
         func currentApp() async throws -> CurrentApp {
-            CurrentApp(bundleID: "com.example.jot", targetBundleID: "com.example.jot")
+            CurrentApp(bundleID: "com.example.app", targetBundleID: "com.example.app")
         }
 
         func getScreenContext() async throws -> ScreenContext {
@@ -109,7 +109,7 @@ final class TapAppearanceTests: XCTestCase {
 
     func testTheFirstReadAfterALaunchMayOutlastAShortAssertionTimeout() async {
         let executor = DriverToolExecutor(driver: SlowAfterLaunchDriver())
-        let launch = await executor.execute(toolName: "device_launch_app", arguments: ["app_id": "com.example.jot"])
+        let launch = await executor.execute(toolName: "device_launch_app", arguments: ["app_id": "com.example.app"])
         XCTAssertFalse(launch.isError, launch.content)
         let first = await executor.execute(
             toolName: "assert_visible", arguments: ["id": "home", "timeout_ms": "300"]
@@ -120,7 +120,7 @@ final class TapAppearanceTests: XCTestCase {
     func testOnlyTheFirstReadAfterALaunchGetsTheAllowance() async {
         let driver = SlowAfterLaunchDriver()
         let executor = DriverToolExecutor(driver: driver)
-        _ = await executor.execute(toolName: "device_launch_app", arguments: ["app_id": "com.example.jot"])
+        _ = await executor.execute(toolName: "device_launch_app", arguments: ["app_id": "com.example.app"])
         _ = await executor.execute(toolName: "assert_visible", arguments: ["id": "home", "timeout_ms": "300"])
         await driver.slowDownNextRead()
         let later = await executor.execute(

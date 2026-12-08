@@ -71,7 +71,7 @@ final class GeneratePlanFromFlowTests: XCTestCase {
         let test = try plan(from: """
         {
           "platform": "ios",
-          "vars": { "app_id": "com.example.jot", "theme": "Jungle" },
+          "vars": { "app_id": "com.example.app", "theme": "Dark" },
           "steps": [
             { "tool": "device_launch_app", "arguments": { "app_id": "${app_id}" } },
             { "tool": "tap_element", "arguments": { "label": "${theme}", "first": "true" } },
@@ -81,8 +81,8 @@ final class GeneratePlanFromFlowTests: XCTestCase {
         }
         """)
         let operations = try XCTUnwrap(test.compiledPlan?.toolOperations)
-        XCTAssertEqual(test.requirements?.appId, "com.example.jot")
-        XCTAssertEqual(operations.first?.arguments["label"], "Jungle")
+        XCTAssertEqual(test.requirements?.appId, "com.example.app")
+        XCTAssertEqual(operations.first?.arguments["label"], "Dark")
         XCTAssertEqual(operations.filter { $0.tool == "scroll" }.count, 2)
         XCTAssertEqual(operations.last?.arguments["value"], "${AMOO_TEST_PASSWORD}")
         let unresolved = test.compiledPlan?.warnings?.filter { $0.kind == .redacted } ?? []
@@ -232,17 +232,17 @@ final class GeneratePlanFromFlowTests: XCTestCase {
     }
 
     /// The first launch configures the test; a later one that only drops the reset key is a
-    /// relaunch that keeps state, as `calendar-layout-persists` needs.
+    /// relaunch that keeps state, as a flow that checks a setting survives a relaunch needs.
     func testASecondLaunchWithoutTheResetKeyCompilesToARelaunch() throws {
         let test = try plan(from: """
         {
           "platform": "ios",
           "steps": [
             { "tool": "device_launch_app",
-              "arguments": { "app_id": "com.example.jot", "environment": "AUTOMATED=1,RESET_STATE=1" } },
+              "arguments": { "app_id": "com.example.app", "environment": "AUTOMATED=1,RESET_STATE=1" } },
             { "tool": "tap_element", "arguments": { "id": "layout.horizontal" } },
             { "tool": "device_launch_app",
-              "arguments": { "app_id": "com.example.jot", "environment": "AUTOMATED=1" } },
+              "arguments": { "app_id": "com.example.app", "environment": "AUTOMATED=1" } },
             { "tool": "assert_selected", "arguments": { "id": "layout.horizontal", "expected": "true" } }
           ]
         }

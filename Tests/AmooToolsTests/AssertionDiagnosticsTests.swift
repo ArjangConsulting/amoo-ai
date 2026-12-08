@@ -68,7 +68,7 @@ final class AssertionDiagnosticsTests: XCTestCase {
 
     func testATimeoutDuringALaterPollIsAMismatchNotADeviceProblem() async {
         let result = await DriverToolExecutor(driver: SlowingDriver(fastReads: 1)).execute(
-            toolName: "assert_visible", arguments: ["id": "jot.settings.data.import", "timeout_ms": "300"]
+            toolName: "assert_visible", arguments: ["id": "app.settings.data.import", "timeout_ms": "300"]
         )
         let fields = result.structuredContent?.objectValue
         XCTAssertTrue(result.isError)
@@ -78,7 +78,7 @@ final class AssertionDiagnosticsTests: XCTestCase {
 
     func testAFirstPollThatNeverAnswersIsStillAnObservationFailure() async {
         let result = await DriverToolExecutor(driver: SlowingDriver(fastReads: 0)).execute(
-            toolName: "assert_visible", arguments: ["id": "jot.settings.data.import", "timeout_ms": "300"]
+            toolName: "assert_visible", arguments: ["id": "app.settings.data.import", "timeout_ms": "300"]
         )
         XCTAssertEqual(result.structuredContent?.objectValue?["failure_kind"], .string("observation_failed"))
     }

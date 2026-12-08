@@ -17,7 +17,7 @@ final class NativeAuditAssertionTests: XCTestCase {
                     category: "hitRegion",
                     description: "Hit area is too small",
                     details: "The size of this element is too small.",
-                    elementID: "jot.settings.close",
+                    elementID: "app.settings.close",
                     label: "Close",
                     frame: Rect(x: 12, y: 40, width: 20, height: 20)
                 ),
@@ -72,7 +72,7 @@ final class NativeAuditAssertionTests: XCTestCase {
     func testTheReplyNamesEachElementAtFault() async throws {
         let (result, _) = try await audit([:])
         XCTAssertTrue(
-            result.content.contains(#"- hitRegion: label "Close" id jot.settings.close at (12, 40, 20x20): Hit area"#),
+            result.content.contains(#"- hitRegion: label "Close" id app.settings.close at (12, 40, 20x20): Hit area"#),
             result.content
         )
         XCTAssertTrue(

@@ -72,11 +72,11 @@ final class ElementPickCodegenTests: XCTestCase {
             .init(
                 id: "op-1",
                 tool: "swipe_in_direction",
-                arguments: ["element_id": "day.screen", "first": "true", "direction": "up"]
+                arguments: ["element_id": "detail.screen", "first": "true", "direction": "up"]
             )
         ])
         XCTAssertTrue(
-            code.contains(#"app.descendants(matching: .any).matching(identifier: "day.screen").firstMatch"#), code
+            code.contains(#"app.descendants(matching: .any).matching(identifier: "detail.screen").firstMatch"#), code
         )
         XCTAssertTrue(code.contains(".swipeUp()"), code)
     }

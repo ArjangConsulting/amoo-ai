@@ -7,20 +7,20 @@ import XCTest
 final class InitTestProfileTests: XCTestCase {
     func testDiscoversHarnessAndWritesOnlyMarkdownWithoutReplacingReviewedProfile() throws {
         let scratch = try makeScratchDirectory()
-        let source = scratch.url.appendingPathComponent("JotUITests.swift")
+        let source = scratch.url.appendingPathComponent("AppUITests.swift")
         try """
         import XCTest
-        import JotUIIdentifiers
-        class JotUITestCase: XCTestCase {
+        import AppUIIdentifiers
+        class AppUITestCase: XCTestCase {
             var app: XCUIApplication!
             func setUp() { app.launch() }
             func makeApplication() -> XCUIApplication { XCUIApplication() }
             func waitForExistence(_ element: XCUIElement, timeout: TimeInterval = UITestConstants.timeout) {}
         }
-        class HabitTests: JotUITestCase {}
-        enum JotUIAutomationID {
+        class TaskTests: AppUITestCase {}
+        enum AppUIAutomationID {
             enum Tab {
-                static let habits = "habits"
+                static let tasks = "tasks"
             }
         }
 
@@ -30,16 +30,16 @@ final class InitTestProfileTests: XCTestCase {
         let context = try RepositoryTestProfile.load(profile)
         XCTAssertEqual(context.targetPlatform, .ios)
         XCTAssertNil(try RepositoryTestProfile.discover(from: scratch.url, platform: .android))
-        XCTAssertEqual(context.baseClass, "JotUITestCase")
+        XCTAssertEqual(context.baseClass, "AppUITestCase")
         XCTAssertTrue(context.harnessOwnsApp)
         XCTAssertTrue(context.harnessLaunchesApp)
-        XCTAssertEqual(context.imports, ["JotUIIdentifiers"])
+        XCTAssertEqual(context.imports, ["AppUIIdentifiers"])
         XCTAssertEqual(context.timeoutExpressions["default"], "UITestConstants.timeout")
         XCTAssertEqual(context.waitBindings["waitForExistence"], "waitForExistence({{element}})")
-        XCTAssertEqual(context.selectorExpressions["habits"], "JotUIAutomationID.Tab.habits")
+        XCTAssertEqual(context.selectorExpressions["tasks"], "AppUIAutomationID.Tab.tasks")
         XCTAssertEqual(
             try Set(FileManager.default.contentsOfDirectory(atPath: scratch.url.path)),
-            ["JotUITests.swift", "amoo.md"]
+            ["AppUITests.swift", "amoo.md"]
         )
         try "Reviewed profile".write(to: profile, atomically: true, encoding: .utf8)
         try saveInitTestProfile(at: scratch.url)
@@ -54,10 +54,10 @@ final class InitTestProfileTests: XCTestCase {
         try """
         # Integration
         ```amoo-context
-        {"baseClass":"JotUITestCase","harnessOwnsApp":true}
+        {"baseClass":"AppUITestCase","harnessOwnsApp":true}
         ```
         """.write(to: profile, atomically: true, encoding: .utf8)
-        XCTAssertEqual(try RepositoryTestProfile.discover(from: child)?.baseClass, "JotUITestCase")
+        XCTAssertEqual(try RepositoryTestProfile.discover(from: child)?.baseClass, "AppUITestCase")
         // Prose-only guidance is a valid amoo.md: it contributes no context, and naming it still fails.
         try "No bindings".write(to: profile, atomically: true, encoding: .utf8)
         XCTAssertNil(try RepositoryTestProfile.discover(from: child))
