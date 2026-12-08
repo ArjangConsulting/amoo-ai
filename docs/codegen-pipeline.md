@@ -277,8 +277,9 @@ nonisolated; in a test target whose default actor isolation is `MainActor`
 actor isolation from nonisolated overridden declaration", with or without a base class. So the class
 carries no annotation, `nonisolated final class` when it subclasses `XCTestCase` directly (that
 setting would otherwise make it main-actor), and a custom base class's own isolation carries over.
-A `makeApplication()` override carries no annotation either, so it takes the isolation of the base's
-hook. Run-time isolation is the same as with a class-level annotation. One exception keeps the
+A `makeApplication()` override is `@MainActor` too: under a `nonisolated` base, an unannotated
+override of a `@MainActor` hook would be nonisolated, and `super.makeApplication()` is then an error. So
+the base's hook must be main-actor isolated. Run-time isolation is the same as with a class-level annotation. One exception keeps the
 class-level `@MainActor`: a generated class that owns `app` under `synchronousLifecycle`, whose
 synchronous hooks touch `app`. Flow-extension `members` get `@MainActor` on each top-level
 declaration, as the class used to imply, unless they state their own isolation.

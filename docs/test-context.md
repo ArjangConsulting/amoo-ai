@@ -255,13 +255,13 @@ pass those at `start_session`.
 ## Generated isolation
 
 The members that touch the app are each `@MainActor`: `app`, `defaultTimeout`, the helpers, the test
-method and the async hooks. The class itself is not, so a test target whose default actor isolation is
+method, the async hooks and a `makeApplication()` override. The class itself is not, so a test target whose default actor isolation is
 `MainActor` compiles it too; with no base class it is `nonisolated final class`. See
 [the pipeline notes](codegen-pipeline.md#generated-xcuitest-isolation). The setup and teardown work
 lives in the main-actor `setUp() async throws` / `tearDown() async throws` hooks, so the class
 compiles without isolation warnings under Swift 6, and a custom base class's own `setUpWithError` /
 `tearDownWithError` run untouched. `amoo init --save` records the UI-test target's Swift
-language mode and whether the discovered base class is isolated, so a reviewer can see which case
+language mode, whether the discovered base class is isolated and whether its `makeApplication()` is, so a reviewer can see which case
 applies.
 
 ### A base class with synchronous hooks
@@ -270,32 +270,29 @@ Build generated tests with Swift 6.4 (Xcode 27) or later. Its XCTest SDK lets a 
 override `setUpWithError()` / `tearDownWithError()` and set `continueAfterFailure` or add attachments
 there without isolation diagnostics.
 
-A base class without `@MainActor` declares its own hooks, such as `makeApplication()`, nonisolated,
-and the generated override inherits that. The override sets the flow's launch arguments and
-environment on an `XCUIApplication`, which is main-actor isolated, so it does that inside
-`MainActor.assumeIsolated { }`:
+The generated `makeApplication()` override is `@MainActor`, like every member that touches the app:
 
 ```swift
-override func makeApplication() -> XCUIApplication {
+@MainActor override func makeApplication() -> XCUIApplication {
     let app = super.makeApplication()
-    MainActor.assumeIsolated {
-        app.launchEnvironment["UI_TEST_PROFILE"] = "clean-home"
-    }
+    app.launchEnvironment["UI_TEST_PROFILE"] = "clean-home"
     return app
 }
 ```
 
-**Requirement:** the base class must call `makeApplication()` on the main thread. XCTest runs
-`setUpWithError()` there, so calling it from that hook is enough. Calling it from a background task, or
-from a nonisolated `setUp() async`, stops the test at `assumeIsolated`.
+**Requirement:** the base class's `makeApplication()` must be main-actor isolated. Mark the hook, or the
+class, `@MainActor`. Against a nonisolated hook the override fails to compile with "main actor-isolated
+instance method 'makeApplication()' has different actor isolation from nonisolated overridden
+declaration". A base that launches from `setUpWithError()` reaches the hook from
+`MainActor.assumeIsolated { }` there, or launches from `@MainActor override func setUp() async throws`
+instead.
 
 ### A `MainActor`-default test target
 
 With `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`, declare your own base class `nonisolated class`, as that
 setting already requires of any `XCTestCase` subclass. A base imported from another module that is not
-declared `nonisolated` is not supported there. A `nonisolated` base whose `makeApplication()` is marked
-`@MainActor` is not supported in either kind of target; drop the hook's `@MainActor` and configure the app
-inside `MainActor.assumeIsolated { }`, as the generated override does.
+declared `nonisolated` is not supported there. In a `nonisolated` base, mark `makeApplication()` and the `app`
+it fills `@MainActor`; `nonisolated class` would otherwise make them nonisolated.
 
 ## Complete XCUITest example
 
@@ -358,7 +355,7 @@ The complete, byte-exact output is the checked-in golden
 
 Points the emitter guarantees for this context:
 
-- the class is `@MainActor`, and the setup and teardown use the async `setUp()` / `tearDown()` hooks.
+- the members that touch the app are `@MainActor`, and the setup and teardown use the async `setUp()` / `tearDown()` hooks.
 - `import MyUITestSupport` is added (helper-level `imports` would be merged in too).
 - the class subclasses `MyAppUITestCase`, not `XCTestCase`.
 - `harnessLaunchesApp: true` suppresses the emitter's own `app.launch()` — exactly once; omit the
@@ -464,8 +461,8 @@ For a harness that owns and launches its application, add these bindings:
 ```
 
 Use the actual catalog IDs, helper signatures, and timeout constants from the receiving repository.
-`harnessOwnsApp` suppresses the property and isolates the subclass to `@MainActor`.
-`factoryOverride` supplies the expression returned by `override func makeApplication()`;
+`harnessOwnsApp` suppresses the property; the base class provides `app`.
+`factoryOverride` supplies the expression returned by `@MainActor override func makeApplication()`;
 customization runs before the base class launches during setup. Wait bindings replace generated
 wait calls and remove their equivalent private implementations. Templates receive Swift expressions
 for `{{element}}` and `{{timeout}}`. Timeout keys are recorded milliseconds or `default`.

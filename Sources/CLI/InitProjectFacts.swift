@@ -36,6 +36,16 @@ struct InitProjectFacts: Equatable {
     var concurrencySettings: [String] = []
     /// Whether the harness base class is declared `@MainActor`; `nil` when it was not found.
     var baseClassMainActor: Bool?
+    /// The base classes' `makeApplication()` hook, as `path:line`, and whether it is main-actor isolated
+    /// (on the method, or on its class); `nil` when no hook was found.
+    var applicationHook: ApplicationHook?
+
+    /// Where the base classes declare `makeApplication()`, and whether it is main-actor isolated.
+    struct ApplicationHook: Equatable {
+        let location: String
+        let mainActor: Bool
+    }
+
     /// Non-test product bundle identifiers.
     var appIdentifiers: [String] = []
 }
@@ -67,6 +77,7 @@ func discoverInitProjectFacts(root: URL, testFiles: [String], baseClass: String?
     if let baseClass {
         facts.baseClassMainActor = baseClassIsMainActor(baseClass, in: sources)
     }
+    facts.applicationHook = applicationHookIsolation(in: sources)
     scanProjectFiles(under: root, into: &facts)
     return facts
 }
@@ -218,6 +229,54 @@ private func baseClassIsMainActor(_ name: String, in sources: [(path: String, te
     return nil
 }
 
+/// The first non-override `func makeApplication(` in `sources`, and whether it is main-actor isolated:
+/// `@MainActor` among its own attributes, or, with no `nonisolated` there, on the class declared above it.
+private func applicationHookIsolation(in sources: [(path: String, text: String)]) -> InitProjectFacts.ApplicationHook? {
+    let hook =
+        regex(
+            #"^\s*((?:@\w+\s+|(?:open|public|internal|final|private|fileprivate|nonisolated)\s+)*)"#
+                + #"func makeApplication\("#
+        )
+    let type =
+        regex(#"^\s*((?:@\w+\s+|(?:open|public|internal|final|private|fileprivate|nonisolated)\s+)*)class\s+\w+"#)
+    for (path, text) in sources {
+        let lines = text.components(separatedBy: "\n")
+        for index in lines.indices {
+            guard let match = hook.firstMatch(
+                      in: lines[index],
+                      range: NSRange(lines[index].startIndex..., in: lines[index])
+                  ),
+                  let range = Range(match.range(at: 1), in: lines[index]) else { continue }
+            let own = attributes(above: index, in: lines) + lines[index][range]
+            let location = "\(path):\(index + 1)"
+            if own.contains("@MainActor") {
+                return .init(location: location, mainActor: true)
+            }
+            if own.contains("nonisolated") {
+                return .init(location: location, mainActor: false)
+            }
+            let declaring = lines[..<index].indices.reversed().first {
+                type.firstMatch(in: lines[$0], range: NSRange(lines[$0].startIndex..., in: lines[$0])) != nil
+            }
+            let classAttributes = declaring.map { attributes(above: $0, in: lines) + lines[$0] } ?? ""
+            let classPrefix = classAttributes.components(separatedBy: "class ").first ?? ""
+            return .init(location: location, mainActor: classPrefix.contains("@MainActor"))
+        }
+    }
+    return nil
+}
+
+/// The attribute-only lines directly above `index` (`@MainActor` on a line of its own), joined.
+private func attributes(above index: Int, in lines: [String]) -> String {
+    var collected: [String] = []
+    var line = index - 1
+    while line >= 0, lines[line].trimmingCharacters(in: .whitespaces).hasPrefix("@") {
+        collected.append(lines[line])
+        line -= 1
+    }
+    return collected.joined(separator: " ") + " "
+}
+
 // One walk that reads three kinds of project file; the per-file branches share its accumulators.
 // swiftlint:disable:next cyclomatic_complexity
 private func scanProjectFiles(under root: URL, into facts: inout InitProjectFacts) {
@@ -300,6 +359,20 @@ private func regex(_ pattern: String) -> NSRegularExpression {
 // MARK: - Rendering
 
 extension InitProjectFacts {
+    /// The `makeApplication()` line under "## Concurrency": the generated override is `@MainActor`, so a
+    /// hook that is not main-actor isolated is a review item.
+    var applicationHookLine: String {
+        guard let hook = applicationHook else {
+            return "- `makeApplication()` isolation not determined; it must be main-actor isolated."
+        }
+        if hook.mainActor {
+            return "- `makeApplication()` is main-actor isolated; the generated override is `@MainActor`."
+        }
+        return "- Review: `makeApplication()` (`\(hook.location)`) is not main-actor isolated. "
+            + "Generated tests override it as `@MainActor override func makeApplication()` and will not compile "
+            + "until the hook, or its class, is marked `@MainActor`."
+    }
+
     /// The `amoo.md` evidence sections: observed launch flags, concurrency, and app identifiers.
     func markdown() -> String {
         var sections: [String] = []
@@ -338,15 +411,21 @@ extension InitProjectFacts {
         }
         switch baseClassMainActor {
         case true?:
-            concurrency.append("- The harness base class is `@MainActor`; the generated class is too.")
+            concurrency.append(
+                "- The harness base class is `@MainActor`; the generated test's members that touch the app are too."
+            )
         case false?:
             concurrency.append(
-                "- The harness base class is not main-actor isolated. The generated class is "
-                    + "`@MainActor` and does its setup and teardown in the async `setUp()` / `tearDown()` hooks."
+                "- The harness base class is not main-actor isolated. The generated test's members that touch the "
+                    + "app are `@MainActor`, with setup and teardown in the async `setUp()` / `tearDown()` hooks."
             )
         case nil:
-            concurrency.append("- Harness base class isolation: not determined; the generated class is `@MainActor`.")
+            concurrency.append(
+                "- Harness base class isolation: not determined; the generated test's members that touch the app "
+                    + "are `@MainActor`."
+            )
         }
+        concurrency.append(applicationHookLine)
         sections.append(concurrency.joined(separator: "\n"))
 
         var identifiers = ["## App identifiers", ""]

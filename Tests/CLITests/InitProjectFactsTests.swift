@@ -152,6 +152,40 @@ final class InitProjectFactsTests: XCTestCase {
         XCTAssertEqual(found.baseClassMainActor, true)
     }
 
+    func testTheApplicationHooksIsolationIsRecordedForReview() throws {
+        let onTheMethod = """
+        import XCTest
+        nonisolated class SampleUITestCase: XCTestCase {
+            @MainActor
+            func makeApplication() -> XCUIApplication { XCUIApplication() }
+        }
+
+        """
+        let onTheClass = """
+        import XCTest
+        @MainActor
+        class SampleUITestCase: XCTestCase {
+            func makeApplication() -> XCUIApplication { XCUIApplication() }
+        }
+
+        """
+        let plain = """
+        import XCTest
+        class SampleUITestCase: XCTestCase {
+            func makeApplication() -> XCUIApplication { XCUIApplication() }
+        }
+
+        """
+        let isolated = try facts(["UITests/SampleUITestCase.swift": onTheMethod])
+        XCTAssertEqual(isolated.applicationHook, .init(location: "UITests/SampleUITestCase.swift:4", mainActor: true))
+        XCTAssertTrue(isolated.markdown().contains("`makeApplication()` is main-actor isolated"))
+        XCTAssertEqual(try facts(["UITests/SampleUITestCase.swift": onTheClass]).applicationHook?.mainActor, true)
+        let review = try facts(["UITests/SampleUITestCase.swift": plain])
+        XCTAssertEqual(review.applicationHook, .init(location: "UITests/SampleUITestCase.swift:3", mainActor: false))
+        XCTAssertTrue(review.markdown().contains("- Review: `makeApplication()` (`UITests/SampleUITestCase.swift:3`)"))
+        XCTAssertTrue(try facts([:]).markdown().contains("`makeApplication()` isolation not determined"))
+    }
+
     func testPackageManifestEvidenceAndBuildDirectoriesAreHandled() throws {
         let found = try facts([
             "Package.swift": "// swift-tools-version: 6.2\nlet package = Package(swiftLanguageModes: [.v6])",

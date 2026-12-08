@@ -170,26 +170,25 @@ final class SwiftConcurrencyCompileTests: XCTestCase {
         )
         let source = try generate(context: context)
         XCTAssertFalse(source.contains("@MainActor\nfinal class"), source)
-        XCTAssertFalse(source.contains("@MainActor override func makeApplication"), "inherits the hook's isolation")
+        XCTAssertTrue(source.contains("@MainActor override func makeApplication"), source)
         try CompileVerification.verifySwiftCompiles(source + Self.isolatedOwningBase, swiftVersion: 6)
     }
 
-    /// A base declared `nonisolated`, as a `MainActor`-default target needs its own bases to be,
-    /// whose plain `makeApplication()` hook the generated class overrides.
+    /// A base declared `nonisolated`, as a `MainActor`-default target needs its own bases to be, whose
+    /// main-actor `makeApplication()` hook the generated class overrides.
     private static let nonisolatedOwningBase = """
 
     nonisolated class PlainOwningUITestCase: XCTestCase {
-        var app: XCUIApplication!
+        @MainActor var app: XCUIApplication!
 
-        func makeApplication() -> XCUIApplication {
-            MainActor.assumeIsolated { XCUIApplication() }
+        @MainActor func makeApplication() -> XCUIApplication {
+            XCUIApplication()
         }
 
-        override func setUpWithError() throws {
-            try super.setUpWithError()
-            let application = makeApplication()
-            app = application
-            MainActor.assumeIsolated { application.launch() }
+        @MainActor override func setUp() async throws {
+            try await super.setUp()
+            app = makeApplication()
+            app.launch()
         }
     }
     """
@@ -254,55 +253,6 @@ final class SwiftConcurrencyCompileTests: XCTestCase {
         XCTAssertFalse(source.contains("tearDown"), source)
         XCTAssertFalse(source.contains("attachDiagnostics"), source)
     }
-
-    /// A base class with no isolation, the common shape of a harness with a synchronous lifecycle,
-    /// declares `makeApplication()` nonisolated. The generated override configures the app, which is
-    /// main-actor isolated, so the configuration must not leave a single isolation warning behind:
-    /// XCTest's UI isolation diagnostics stay warnings even under `-warnings-as-errors`.
-    func testTheFactoryOverrideConfiguresTheAppWithoutWarningsOnANonisolatedBase() throws {
-        let context = StudioTestContext(
-            baseClass: "PlainUITestCase",
-            harnessLaunchesApp: true,
-            harnessOwnsApp: true,
-            factoryOverride: "super.makeApplication()",
-            synchronousLifecycle: true
-        )
-        let test = StudioAuthoredTest(
-            formatVersion: 1, name: "Concurrency Flow", description: "", platform: .ios,
-            steps: [.init(id: "step-1", instruction: "Tap", expected: "Tapped")],
-            requirements: StudioTestRequirements(
-                launchArguments: ["-UITest"],
-                launchEnvironment: ["UI_TEST_PROFILE": "clean-home"]
-            ),
-            testContext: context,
-            compiledPlan: .init(compiler: "ai", compilerVersion: "1", toolOperations: Self.operations)
-        )
-        let source = try XCUITestEmitter().generate(test).source
-        XCTAssertTrue(source.contains("MainActor.assumeIsolated {"), source)
-        let result = try CompileVerification.swiftTypecheck(source + Self.plainOwningBase, swiftVersion: 6)
-        XCTAssertEqual(result.exitCode, 0, result.output)
-        let warnings = result.output.split(separator: "\n").filter { $0.contains(": warning:") }
-        XCTAssertTrue(warnings.isEmpty, warnings.joined(separator: "\n"))
-    }
-
-    /// A harness base class with no isolation: a synchronous lifecycle that owns `app`.
-    private static let plainOwningBase = """
-
-    class PlainUITestCase: XCTestCase {
-        var app: XCUIApplication!
-
-        func makeApplication() -> XCUIApplication {
-            MainActor.assumeIsolated { XCUIApplication() }
-        }
-
-        override func setUpWithError() throws {
-            try super.setUpWithError()
-            let application = makeApplication()
-            app = application
-            MainActor.assumeIsolated { application.launch() }
-        }
-    }
-    """
 
     /// A main-actor base class whose lifecycle methods are `nonisolated`, so it can run its own
     /// setup synchronously, the shape of a harness whose async UI-test teardown traps.

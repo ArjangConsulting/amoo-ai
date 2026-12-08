@@ -47,13 +47,12 @@ launch behavior, imports, helper bindings, and identifier expressions. Supply th
 your test target needs its own conventions. Generation does not infer arbitrary app helpers.
 
 Generated XCUITest code targets Swift 6.4 (Xcode 27) or later. The members that touch the app (the
-`app` property, helpers, the test method, and the async `setUp()` / `tearDown()`) are each `@MainActor`;
+`app` property, helpers, the test method, the async `setUp()` / `tearDown()`, and a `makeApplication()`
+override) are each `@MainActor`;
 the class itself is not, so the file also compiles in a test target whose default actor isolation is
 `MainActor`. With no base class it is declared `nonisolated final class`. When the
-context names a `factoryOverride`, the generated `makeApplication()` override configures the app's
-launch arguments and environment inside `MainActor.assumeIsolated { }`, because a base class without
-`@MainActor` declares that hook nonisolated. Your base class must therefore call
-`makeApplication()` on the main thread, for example from `setUpWithError()`, which XCTest runs there.
+context names a `factoryOverride`, your base class's `makeApplication()` must be main-actor isolated:
+mark it, or the class, `@MainActor`.
 
 TestCodeGenerator emits XCUITest, Espresso, or Compose Espresso source. AmooTools does not depend
 on TestCodeGenerator; the CLI composes the offline generation workflow. Review plan warnings and

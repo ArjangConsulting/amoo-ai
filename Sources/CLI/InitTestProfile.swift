@@ -62,7 +62,11 @@ func saveInitTestProfile(at root: URL, platform: Platform? = nil) throws {
     guard let json = try String(bytes: encoder.encode(context), encoding: .utf8) else {
         throw CocoaError(.fileWriteInapplicableStringEncoding)
     }
-    let evidence = (tests.map { "- `\($0)`" } + facts.diagnostics.map { "- Review: \($0)" }).joined(separator: "\n")
+    // A hook that is not main-actor isolated breaks every generated override, so it is a review item here too.
+    let hookReview = project.applicationHook?.mainActor == false && facts.applicationFactory != nil
+        ? [project.applicationHookLine] : []
+    let evidence = (tests.map { "- `\($0)`" } + facts.diagnostics.map { "- Review: \($0)" } + hookReview)
+        .joined(separator: "\n")
     let document = """
     # Amoo repository integration
 

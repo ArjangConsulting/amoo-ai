@@ -293,7 +293,8 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
     public let harnessLaunchesApp: Bool
     /// Whether the base class provides `app`; suppresses the generated property.
     public let harnessOwnsApp: Bool
-    /// Expression returned by an override of `makeApplication()` before harness setup launches it.
+    /// Expression returned by an override of `makeApplication()` before harness setup launches it. The
+    /// override is `@MainActor`, so the base class's hook must be main-actor isolated.
     public let factoryOverride: String?
     /// Recorded launch-environment key → the `makeApplication()` expression that sets it up, used
     /// instead of `factoryOverride` when the flow launched with that key, e.g.

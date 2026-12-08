@@ -9,8 +9,9 @@ extension XCUITestEmitter {
     /// isolated too, and Swift refuses an override whose isolation differs from the original. So the
     /// class carries no annotation (`nonisolated` with no base class, which that setting would otherwise
     /// make main-actor), and `app`, `defaultTimeout`, the helpers, the test method and the async hooks
-    /// say `@MainActor` themselves. A `makeApplication()` override keeps no annotation, inheriting the
-    /// isolation of the base's hook. Isolation at run time is unchanged.
+    /// say `@MainActor` themselves, as does a `makeApplication()` override: the base class's hook must be
+    /// main-actor isolated, since under a `nonisolated` base an unannotated override of a `@MainActor` hook
+    /// would be nonisolated and could not call `super.makeApplication()`. Isolation at run time is unchanged.
     ///
     /// Flow-extension `members` were written for a main-actor class, so each of their declarations
     /// becomes `@MainActor` too, unless it states its own isolation.
@@ -33,6 +34,7 @@ extension XCUITestEmitter {
             "private let defaultTimeout",
             "private func ",
             "func test",
+            "override func makeApplication()",
             "override func setUp() async throws",
             "override func tearDown() async throws"
         ] {
