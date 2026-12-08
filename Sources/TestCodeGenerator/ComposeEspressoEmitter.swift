@@ -106,7 +106,7 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
             ? (nativeStateImports.isEmpty
                 ? ""
                 : "\nimport androidx.compose.ui.semantics.SemanticsProperties"
-                + "\nimport androidx.compose.ui.semantics.SemanticsMatcher"
+                + "\nimport androidx.compose.ui.test.SemanticsMatcher"
                 + nativeStateImports
                 + "\n")
             : "import androidx.compose.ui.semantics.SemanticsActions"

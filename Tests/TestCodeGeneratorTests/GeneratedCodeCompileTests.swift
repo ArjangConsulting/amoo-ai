@@ -142,6 +142,23 @@ final class GeneratedCodeCompileTests: XCTestCase {
         try CompileVerification.verifyKotlinCompiles(result.source)
     }
 
+    /// Native state assertions build a `SemanticsMatcher` inline in shared mode too, so its import must be
+    /// the test package's, not the semantics package's.
+    func testComposeStateAssertionsWithSharedHelpersCompile() throws {
+        let test = StudioAuthoredTest(
+            formatVersion: 1, name: "State Flow", description: "", platform: .android,
+            steps: [.init(id: "step-1", instruction: "Check", expected: "Checked")],
+            compiledPlan: .init(compiler: "ai", compilerVersion: "1", toolOperations: [
+                .init(id: "s1", tool: "assert_selected", arguments: ["id": "tab.home", "expected": "true"]),
+                .init(id: "s2", tool: "assert_checked", arguments: ["id": "remember", "expected": "false"]),
+                .init(id: "s3", tool: "assert_state_description", arguments: ["id": "volume", "value": "Loud"])
+            ])
+        )
+        let source = try ComposeEspressoEmitter(useTestCommons: true).generate(test).source
+        XCTAssertFalse(source.contains("import androidx.compose.ui.semantics.SemanticsMatcher"), source)
+        try CompileVerification.verifyKotlinCompiles(source)
+    }
+
     /// A lazy list never composes an off-screen item, so `scroll_to_element` scrolls the container until
     /// the node exists before it waits for it, rather than waiting first and calling `performScrollTo()`.
     func testComposeScrollToElementScrollsTheContainerBeforeItWaits() throws {
