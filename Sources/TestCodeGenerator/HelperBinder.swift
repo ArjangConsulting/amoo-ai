@@ -58,6 +58,20 @@ public enum HelperBinder {
         "text", "value", "expected", "contains", "direction"
     ]
 
+    /// The checks. A helper that reads as an action (`fillField(id:, text:)`) never implements one, and a
+    /// helper that reads as a check never implements an action, whatever nouns the two share: binding a
+    /// check to an action turns the step into one that changes the app instead of checking it.
+    private static let assertionTools: Set<StudioTool> = [
+        .assertVisible, .assertNotVisible, .assertText, .assertValue, .assertEnabled
+    ]
+
+    /// The words that make a helper read as an action, and those that make it read as a check.
+    private static let actionWords: Set<String> = [
+        "tap", "press", "click", "select", "choose", "set", "fill", "type", "enter", "input", "scroll", "swipe",
+        "drag", "back", "pop", "clear", "replace"
+    ]
+    private static let assertionWords: Set<String> = ["assert", "expect", "verify", "check"]
+
     private static func keywords(for tool: String) -> [[String]] {
         StudioTool(rawValue: tool).flatMap { toolKeywords[$0] } ?? []
     }
@@ -85,6 +99,8 @@ public enum HelperBinder {
                   semantic.isSubset(of: placeholders)
             else { return false }
             let tokens = words(helper.name) + words(templateLiteralText(helper.callTemplate))
+            let checks = StudioTool(rawValue: operation.tool).map(assertionTools.contains) ?? false
+            guard !tokens.contains(where: (checks ? actionWords : assertionWords).contains) else { return false }
             return verbs.contains { contains(tokens, run: $0) }
         }
         return candidates.count == 1 ? candidates[0].name : nil

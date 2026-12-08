@@ -44,6 +44,31 @@ final class HelperBinderTests: XCTestCase {
         XCTAssertEqual(boundHelpers(test), [nil])
     }
 
+    /// `text` is both a check's noun and an action's argument label: a check must not become typing.
+    func testACheckIsNeverBoundToAnActionHelper() {
+        let fill = StudioTestContext.Helper(name: "fillField", callTemplate: "fillField(id: {{id}}, text: {{value}})")
+        let check = makeTest(
+            helpers: [fill],
+            operations: [.init(id: "step-0", tool: "assert_text", arguments: ["id": "name", "value": "Ada"])]
+        )
+        let type = makeTest(
+            helpers: [fill],
+            operations: [.init(id: "step-0", tool: "set_text", arguments: ["id": "name", "value": "Ada"])]
+        )
+
+        XCTAssertEqual(boundHelpers(check), [nil])
+        XCTAssertEqual(boundHelpers(type), ["fillField"])
+    }
+
+    func testAnActionIsNeverBoundToACheckHelper() {
+        let test = makeTest(
+            helpers: [.init(name: "checkInput", callTemplate: "checkInput(id: {{id}}, value: {{value}})")],
+            operations: [.init(id: "step-0", tool: "set_text", arguments: ["id": "name", "value": "Ada"])]
+        )
+
+        XCTAssertEqual(boundHelpers(test), [nil])
+    }
+
     func testDoesNotBindOnASubstringOfAVerb() {
         // "tapCenter" contains the letters of set_text's "enter", but is not a set_text helper.
         let test = makeTest(
