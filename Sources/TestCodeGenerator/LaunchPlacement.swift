@@ -7,6 +7,40 @@ public enum LaunchPlacement {
     /// The placeholder in a Kotlin `launchWrapper` call template that receives the launch environment.
     static let extrasPlaceholder = "{{extras}}"
 
+    /// The launch environment a generated test sets: the flow's recorded entries, then each flow
+    /// extension's `launch_environment` key the flow does not set. An extension's value is code, so it
+    /// is carried as a reference to an ``extensionScope(for:)`` entry, and every launch site renders it
+    /// through the same `literal` as a recorded value.
+    static func environment(for test: StudioAuthoredTest) -> [String: String] {
+        let recorded = test.requirements?.launchEnvironment ?? [:]
+        let fromExtensions = (test.extensionCode?.launchEnvironment ?? [:])
+            .filter { recorded[$0.key] == nil }
+            .reduce(into: [String: String]()) { $0[$1.key] = "${\(scopeName($1.key))}" }
+        return recorded.merging(fromExtensions) { recorded, _ in recorded }
+    }
+
+    /// Scope entries for the extensions' launch environment code that ``environment(for:)`` refers to.
+    static func extensionScope(for test: StudioAuthoredTest) -> [String: String] {
+        (test.extensionCode?.launchEnvironment ?? [:]).reduce(into: [:]) { $0[scopeName($1.key)] = $1.value }
+    }
+
+    private static func scopeName(_ key: String) -> String {
+        "\u{0}launch:\(key)"
+    }
+
+    /// Whether the context leaves no launch site that runs after the extensions' setup lines, where an
+    /// extension's `launch_environment` code can go: an XCUITest harness that launches the app (it
+    /// builds the app before the generated setup runs), or a Kotlin `launchWrapper` without `{{extras}}`.
+    public static func hasNoSiteForExtensionKeys(in test: StudioAuthoredTest) -> Bool {
+        guard let context = test.testContext else { return false }
+        switch test.platform {
+        case .ios, .macos:
+            return context.harnessLaunchesApp
+        case .android:
+            return context.launchWrapper.map { !$0.contains(extrasPlaceholder) } ?? false
+        }
+    }
+
     /// The opening of a Kotlin `launchWrapper` call around the test body. A wrapper with `{{extras}}`
     /// receives the environment as `"KEY" to "value"` pairs, sorted by key; a plain function name is
     /// called as it is.

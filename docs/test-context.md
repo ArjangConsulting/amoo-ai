@@ -188,7 +188,9 @@ Each expression must be a `String` in the generated language; amoo does not chec
 wrong one is a compile error in the generated file. Expressions stand only in text arguments
 (`text`, `value`, `expected`, `contains`, `id`, `label`, `contains_text` and their `element_`,
 `parent_` and `to_` forms); a mapped variable in `timeout_ms`, `index` or another non-text argument
-stops generation. The plan keeps each argument's written form in `references`
+stops generation. A flow extension's step gets the expression as code through `emit` protocol 2
+([`flow-extensions.md`](flow-extensions.md#variables-as-code-protocol-2)). The plan keeps each argument's
+written form in `references`
 ([`codegen-pipeline.md`](codegen-pipeline.md#flow-variable-references-in-a-plan)), so a plan
 generated before a variable was mapped still renders it.
 

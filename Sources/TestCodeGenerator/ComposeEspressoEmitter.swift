@@ -75,7 +75,7 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
         let launch = Self.launchBlock(
             body: launchedBody,
             wrapper: context?.launchWrapper,
-            environment: test.requirements?.launchEnvironment ?? [:]
+            environment: LaunchPlacement.environment(for: test)
         )
         let contextImports = TestHelperRendering.imports(for: test.testContext)
             .map { "import \($0)" }

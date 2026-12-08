@@ -25,6 +25,10 @@ public struct StudioExtensionCode: Codable, Equatable, Sendable {
     public var requiresThrows: Bool
     /// The test function has to be `async` (Swift) or able to suspend (Kotlin).
     public var requiresAsync: Bool
+    /// Launch environment key to the code that yields its value, from the extensions' `setup` replies.
+    /// Set where the test configures its launch, after every extension's setup lines; a key the flow's
+    /// own launch sets wins. `nil` when no extension asked for one.
+    public var launchEnvironment: [String: String]?
 
     public init(
         imports: [String] = [],

@@ -3,6 +3,7 @@ import AmooLogging
 import AmooTools
 import Foundation
 import StudioProtocol
+import TestCodeGenerator
 
 private let logger = AmooLogger.forType(ExtensionCodeError.self)
 
@@ -60,7 +61,7 @@ struct ProcessFlowExtensionEmitter: FlowExtensionEmitting {
         } catch {
             throw FlowExtensionError.malformedReply(executable: name, verb: "emit", detail: "\(error)")
         }
-        guard let version = reply.objectValue?["protocol"]?.intValue, flowExtensionSupportedProtocols.contains(version)
+        guard let version = reply.objectValue?["protocol"]?.intValue, flowExtensionEmitProtocols.contains(version)
         else {
             throw FlowExtensionError.unsupportedProtocol(
                 executable: name,
@@ -71,9 +72,17 @@ struct ProcessFlowExtensionEmitter: FlowExtensionEmitting {
     }
 }
 
-/// Steps an extension said it cannot express in the target framework.
+/// Steps an extension said it cannot express in the target framework, or extension code amoo has
+/// nowhere to put.
 enum ExtensionCodeError: Error, CustomStringConvertible, Equatable {
     case cannotExpress([String])
+    /// A `${name}` that `varExpressions` maps, inside an object key of an extension step's arguments.
+    case referenceInKey(tool: String, key: String)
+    /// Two extensions asked for the same launch environment key.
+    case duplicateLaunchKey(key: String, prefixes: [String])
+    /// Extensions asked for launch environment keys, and the harness launches the app where their
+    /// code cannot run after the extensions' setup.
+    case noLaunchSite(keys: [String: [String]], platform: Platform)
 
     var description: String {
         switch self {
@@ -81,6 +90,20 @@ enum ExtensionCodeError: Error, CustomStringConvertible, Equatable {
             "A flow extension cannot write code for \(refusals.count) part(s) of this test, so it would be"
                 + " incomplete:\n" + refusals.map { "  - \($0)" }.joined(separator: "\n")
                 + "\nPass --allow-incomplete to generate it with a failing statement in their place."
+        case let .referenceInKey(tool, key):
+            "\(tool) has a varExpressions variable in the argument key '\(key)'; an expression can only stand"
+                + " for a value."
+        case let .duplicateLaunchKey(key, prefixes):
+            "Flow extensions \(prefixes.joined(separator: " and ")) both set the launch environment key \(key)."
+        case let .noLaunchSite(keys, platform):
+            "The test context leaves no place for flow extensions' launch environment ("
+                + keys.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value.joined(separator: ", "))" }
+                .joined(separator: "; ")
+                + "): "
+                + (platform == .android
+                    ? "give launchWrapper an {{extras}} placeholder, e.g. \"launchApp(extras = mapOf({{extras}}))\"."
+                    : "the harness launches the app before the generated setUp runs, so let the generated test"
+                    + " launch it (drop harnessLaunchesApp).")
         }
     }
 }
@@ -112,25 +135,36 @@ func attachingExtensionCode(
 ) throws -> StudioAuthoredTest {
     guard let plan = test.compiledPlan, !plan.extensionPrefixes.isEmpty else { return test }
     let context = try test.testContext.map { try Value($0) } ?? .null
-    let vars = Value.object((plan.vars ?? [:]).merging(variables) { _, override in override }.mapValues(Value.string))
+    let expressions = test.testContext?.varExpressions ?? [:]
+    let allVars = (plan.vars ?? [:]).merging(variables) { _, override in override }
+    // A mapped variable has no literal value in the generated test, so it is only in `var_expressions`.
+    let vars = Value.object(allVars.filter { expressions[$0.key] == nil }.mapValues(Value.string))
     var code = StudioExtensionCode()
     var teardowns: [[String]] = []
     var refusals: [String] = []
+    var launchKeys: [String: [String]] = [:]
 
     func ask(_ prefix: String, phase: String, step: Value? = nil) throws -> [String]? {
         var request: [String: Value] = [
             "protocol": .int(flowExtensionProtocolVersion),
-            "protocols": .array(flowExtensionSupportedProtocols.map(Value.int)),
+            "protocols": .array(flowExtensionEmitProtocols.map(Value.int)),
             "verb": .string("emit"), "framework": .string(framework),
             "platform": .string(test.platform.rawValue), "phase": .string(phase), "test_context": context,
-            "vars": vars
+            "vars": vars, "var_expressions": .object(expressions.mapValues(Value.string))
         ]
         request["step"] = step
         let reply = try emitter.emit(prefix: prefix, request: .object(request)).objectValue ?? [:]
+        let tool = step?.objectValue?["tool"]?.stringValue.map { "\(prefix).\($0)" } ?? "\(prefix) \(phase)"
         if reply["ok"]?.boolValue == false {
-            let tool = step?.objectValue?["tool"]?.stringValue.map { "\(prefix).\($0)" } ?? "\(prefix) \(phase)"
             refusals.append("\(tool): \(reply["message"]?.stringValue ?? "no reason given")")
             return nil
+        }
+        if let refusal = versionOneRefusal(reply, step: step, tool: tool) {
+            refusals.append(refusal)
+            return nil
+        }
+        if phase == "setup" {
+            collectLaunchEnvironment(reply, prefix: prefix, into: &code, keys: &launchKeys)
         }
         for item in strings(reply["imports"]) where !code.imports.contains(item) {
             code.imports.append(item)
@@ -151,15 +185,34 @@ func attachingExtensionCode(
         try teardowns.append(ask(prefix, phase: "teardown") ?? refused("teardown"))
     }
     code.tearDown = teardowns.reversed().flatMap(\.self)
+    try checkLaunchKeys(launchKeys, test: test)
 
-    let operations = try (plan.toolOperations ?? []).map { operation -> StudioToolOperation in
+    let operations = try codeOperations(
+        plan.toolOperations ?? [], vars: allVars, expressions: expressions, framework: framework
+    ) { try ask($0, phase: "step", step: $1) }
+    if !refusals.isEmpty, !allowIncomplete {
+        throw ExtensionCodeError.cannotExpress(refusals)
+    }
+    logger.info("Attached extension code: prefixes=\(plan.extensionPrefixes.count) refusals=\(refusals.count)")
+    return test.attachingExtensionCode(code, operations: operations)
+}
+
+/// `operations` with each extension step replaced by one carrying the lines its extension wrote for
+/// it, or a failing statement where it could not.
+private func codeOperations(
+    _ operations: [StudioToolOperation],
+    vars: [String: String],
+    expressions: [String: String],
+    framework: String,
+    ask: (String, Value) throws -> [String]?
+) throws -> [StudioToolOperation] {
+    try operations.map { operation -> StudioToolOperation in
         guard StudioExtensionCode.isExtensionTool(operation.tool) else { return operation }
         let parts = operation.tool.split(separator: ".").map(String.init)
-        let arguments = operation.arguments[StudioExtensionCode.argumentsJSONArgument]
-            .flatMap { try? JSONDecoder().decode(Value.self, from: Data($0.utf8)) }
-            ?? .object(operation.arguments.mapValues(Value.string))
-        let step: Value = .object(["tool": .string(parts[1]), "arguments": arguments])
-        let lines = try ask(parts[0], phase: "step", step: step)
+        let step = try ExtensionStepArguments(
+            operation: operation, vars: vars, expressions: expressions, framework: framework
+        ).request(tool: parts[1])
+        let lines = try ask(parts[0], step)
             ?? [failingStatement(framework: framework, message: "\(operation.tool) has no \(framework) equivalent")]
         return StudioToolOperation(
             id: operation.id,
@@ -167,11 +220,43 @@ func attachingExtensionCode(
             arguments: [StudioExtensionCode.codeArgument: lines.joined(separator: "\n")]
         )
     }
-    if !refusals.isEmpty, !allowIncomplete {
-        throw ExtensionCodeError.cannotExpress(refusals)
+}
+
+/// A version-1 extension does not know `expressions`, so it would have written `${name}` as text: its
+/// reply to a step that carried them counts as a refusal.
+private func versionOneRefusal(_ reply: [String: Value], step: Value?, tool: String) -> String? {
+    guard reply["protocol"]?.intValue == 1, step?.objectValue?["expressions"]?.objectValue?.isEmpty == false else {
+        return nil
     }
-    logger.info("Attached extension code: prefixes=\(plan.extensionPrefixes.count) refusals=\(refusals.count)")
-    return test.attachingExtensionCode(code, operations: operations)
+    return "\(tool): answered protocol 1 to a step whose arguments hold expressions; it needs 2"
+}
+
+/// A setup reply's `launch_environment`, added to `code`, with each key's extensions in `keys`.
+private func collectLaunchEnvironment(
+    _ reply: [String: Value],
+    prefix: String,
+    into code: inout StudioExtensionCode,
+    keys: inout [String: [String]]
+) {
+    for (key, value) in reply["launch_environment"]?.objectValue ?? [:] {
+        guard let expression = value.stringValue else { continue }
+        code.launchEnvironment = (code.launchEnvironment ?? [:]).merging([key: expression]) { $1 }
+        keys[key, default: []].append(prefix)
+    }
+}
+
+/// Refuses launch keys two extensions both set, or that the context leaves no place for. A key the
+/// flow's own launch sets wins, as at run time, so it is not a clash.
+private func checkLaunchKeys(_ keys: [String: [String]], test: StudioAuthoredTest) throws {
+    let recorded = test.requirements?.launchEnvironment ?? [:]
+    let placed = keys.filter { recorded[$0.key] == nil }
+    if let clash = placed.first(where: { $0.value.count > 1 }) {
+        throw ExtensionCodeError.duplicateLaunchKey(key: clash.key, prefixes: clash.value)
+    }
+    if !placed.isEmpty, LaunchPlacement.hasNoSiteForExtensionKeys(in: test) {
+        let byPrefix = placed.reduce(into: [String: [String]]()) { $0[$1.value[0], default: []].append($1.key) }
+        throw ExtensionCodeError.noLaunchSite(keys: byPrefix.mapValues { $0.sorted() }, platform: test.platform)
+    }
 }
 
 private func strings(_ value: Value?) -> [String] {

@@ -39,6 +39,11 @@ let flowExtensionProtocolVersion = 1
 /// extension that speaks several can answer in one amoo knows; a reply in any other is rejected.
 let flowExtensionSupportedProtocols = [1]
 
+/// The protocol versions `emit` reads a reply in. Version 2 adds `var_expressions`, a step's
+/// `expressions` and `expression_forms`, and a setup reply's `launch_environment`; the run-time verbs
+/// are unchanged by it.
+let flowExtensionEmitProtocols = [1, 2]
+
 /// Runs one request against an extension program and returns its decoded reply.
 protocol FlowExtensionInvoking: Sendable {
     func invoke(prefix: String, verb: String, request: Value, timeout: Swift.Duration) async throws -> Value

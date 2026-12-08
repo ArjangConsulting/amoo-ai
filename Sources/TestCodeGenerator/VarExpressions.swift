@@ -20,9 +20,29 @@ public enum VarExpressions {
     /// forms count as their base key.
     static let textArguments: Set = ["text", "value", "expected", "contains", "id", "label", "contains_text"]
 
-    /// Runs `body` with `test`'s `varExpressions` in scope for `literal`.
+    /// Runs `body` with `test`'s `varExpressions`, and its extensions' launch environment, in scope for
+    /// `literal`.
     static func withScope<T>(of test: StudioAuthoredTest, _ body: () throws -> T) rethrows -> T {
-        try $scope.withValue(test.testContext?.varExpressions ?? [:], operation: body)
+        let scope = (test.testContext?.varExpressions ?? [:])
+            .merging(LaunchPlacement.extensionScope(for: test)) { mapped, _ in mapped }
+        return try $scope.withValue(scope, operation: body)
+    }
+
+    /// The code for `value` in `framework` (`xcuitest`, `espresso` or `compose`) with `expressions`
+    /// in scope, and whether it is one expression (`whole`) or a string around them (`interpolated`).
+    /// `nil` when `value` refers to no name `expressions` maps.
+    public static func code(
+        for value: String,
+        expressions: [String: String],
+        framework: String
+    ) -> (code: String, form: String)? {
+        guard let parts = parts(of: value, expressions: expressions) else { return nil }
+        let form = parts.count == 1 && parts.first.map { if case .expression = $0 { true } else { false } } == true
+            ? "whole" : "interpolated"
+        let code = $scope.withValue(expressions) {
+            framework == "xcuitest" ? XCUITestEmitter.literal(value) : EspressoEmitter.literal(value)
+        }
+        return (code, form)
     }
 
     /// `value` split at each `${name}` that `expressions` maps, or `nil` when it holds none.
@@ -80,7 +100,13 @@ public enum VarExpressions {
         let vars = plan.vars ?? [:]
         var settled: Set<String> = []
         let rewritten = try operations.map { operation -> StudioToolOperation in
-            guard !StudioExtensionCode.isExtensionTool(operation.tool) else { return operation }
+            guard !StudioExtensionCode.isExtensionTool(operation.tool) else {
+                let names = (operation.references ?? operation.arguments).values.flatMap(referencedNames)
+                if !names.isEmpty, names.allSatisfy({ expressions[$0] != nil }) {
+                    settled.insert(operation.id)
+                }
+                return operation
+            }
             var arguments = operation.arguments
             for (key, current) in operation.arguments {
                 let written = operation.references?[key] ?? current
@@ -139,7 +165,7 @@ public enum VarExpressions {
 
     /// `value` with each `${name}` that `vars` defines and `keeping` does not map filled in, as
     /// `generate plan` fills it; a mapped name stays a reference for `literal` to render.
-    private static func filling(
+    public static func filling(
         _ value: String,
         from vars: [String: String],
         keeping: [String: String],

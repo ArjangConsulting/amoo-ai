@@ -144,7 +144,7 @@ extension EspressoEmitter {
     /// context names one. The shared library's `launchTargetApp()` takes no extras, so a recorded
     /// environment needs the standalone intent.
     static func launchOpening(for test: StudioAuthoredTest, shared: Bool) -> String {
-        let environment = test.requirements?.launchEnvironment ?? [:]
+        let environment = LaunchPlacement.environment(for: test)
         if let wrapper = test.testContext?.launchWrapper {
             return LaunchPlacement.kotlinWrapperOpening(wrapper, environment: environment, literal: literal)
         }

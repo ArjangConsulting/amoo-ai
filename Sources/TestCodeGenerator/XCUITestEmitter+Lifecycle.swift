@@ -75,13 +75,12 @@ extension XCUITestEmitter {
     }
 
     static func launchConfiguration(for test: StudioAuthoredTest) -> String {
-        guard let requirements = test.requirements else { return "" }
         var lines: [String] = []
-        if requirements.launchArguments.isEmpty == false {
-            let joined = requirements.launchArguments.map(literal).joined(separator: ", ")
+        if let arguments = test.requirements?.launchArguments, !arguments.isEmpty {
+            let joined = arguments.map(literal).joined(separator: ", ")
             lines.append("        app.launchArguments = [\(joined)]")
         }
-        for (key, value) in requirements.launchEnvironment.sorted(by: { $0.key < $1.key }) {
+        for (key, value) in LaunchPlacement.environment(for: test).sorted(by: { $0.key < $1.key }) {
             lines.append("        app.launchEnvironment[\(literal(key))] = \(literal(value))")
         }
         return lines.isEmpty ? "" : lines.joined(separator: "\n") + "\n"

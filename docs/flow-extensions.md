@@ -99,13 +99,14 @@ places and indents:
 
 | Request field | Value |
 | --- | --- |
-| `protocol`, `verb` | `1`, `"emit"` |
+| `protocol`, `verb` | `1`, `"emit"`; `protocols` lists `[1, 2]`, the versions `emit` reads a reply in |
 | `framework` | `xcuitest`, `espresso` or `compose` |
 | `platform` | `ios`, `macos` or `android` |
 | `phase` | `setup` and `teardown` once per extension, then `step` for each of its steps in order |
 | `test_context` | the app's [test context](test-context.md), or `null`; an app whose base class already opens what the extension would (a mock session in `appFactory`) can emit nothing for setup |
 | `vars` | the flow's `vars` as written, then `amoo generate test --var name=value` overrides: what `flow_start` got from `amoo flow`, so an extension finds its config the same way at both. `{}` for a plan compiled from a report |
-| `step` | for `step` only: `{tool, arguments}`, `tool` without the prefix |
+| `step` | for `step` only: `{tool, arguments}`, `tool` without the prefix; see [Variables as code](#variables-as-code-protocol-2) |
+| `var_expressions` | the test context's [`varExpressions`](test-context.md#flow-variables-as-expressions): flow variable name to the code that holds it. `{}` when none. A mapped name is absent from `vars` |
 
 The reply needs `protocol: 1` and may carry:
 
@@ -116,8 +117,43 @@ The reply needs `protocol: 1` and may carry:
 | `lines` | The phase's statements. XCUITest: `setup` before `app.launch()` in `setUp`, `teardown` after the failure attachments in `tearDown`. Espresso and Compose: an `@Before` and an `@After` method. `step`: where the step was in the flow. |
 | `requires` | `"throws"` and/or `"async"`: what the test function needs. `async` makes an XCUITest method `async throws`; it is refused for setup or teardown in XCTest's synchronous lifecycle and for Kotlin, whose JUnit tests cannot suspend. |
 
+| `launch_environment` | Protocol 2, `setup` only: launch environment key to the code for its value. See below. |
+
 A reply with nothing but `protocol` emits nothing. `ok: false` with a `message` means the extension
 cannot express that part in this framework: generation stops and names it, as it does for a step
 with no equivalent, unless `--allow-incomplete` is passed, which puts a failing statement there (for a refused
 `setup` or `teardown`, in that method).
 A missing extension, a non-zero exit or a reply that is not JSON stops generation.
+
+### Variables as code (protocol 2)
+
+When the test context maps a flow variable in `varExpressions`, the generated test reads it from code
+the app's harness provides, so the extension must not quote its literal. A `step` request then differs
+in three ways:
+
+- `step.arguments` keeps each string that refers to a mapped variable as written (`"${account_email}"`),
+  with other variables filled in; strings that refer to none are as before.
+- `step.expressions` maps a [JSON Pointer](https://www.rfc-editor.org/rfc/rfc6901) into `arguments`
+  (`/claims/sub`) to the code for that whole value in the request's `framework`. Paste it unquoted in
+  place of the value; never parse `${…}` yourself.
+- `step.expression_forms` maps the same pointers to `whole` (the value is one reference: the code is the
+  bare expression, `account.email`) or `interpolated` (text around references: the code is a complete
+  string literal, Swift `"Bearer \(account.email)"`, Kotlin `"Bearer ${account.email}"`, its text
+  already escaped).
+
+Every expression is a `String` in the generated language; a slot that needs another type (a count, a
+typed JSON value) is the extension's to wrap or refuse with `ok: false`. A mapped variable in an object
+key stops generation. A step whose request carried `expressions` and whose reply says `protocol: 1` is
+counted as a refusal, since a version-1 extension would have written the reference as text. Without
+`varExpressions`, requests carry no `expressions` and a version-1 reply works as before.
+
+### Launch environment from setup (protocol 2)
+
+A `setup` reply may carry `launch_environment`, `{KEY: code}`, for a key whose value only exists once
+its setup ran (a mock session's URL). amoo sets it where the test configures its launch, after every
+extension's setup lines: in XCUITest inside `setUp`, before `app.launch()`, where setup's locals are in
+scope; in Espresso and Compose as an extra of the launch in the test body, after the `@Before` setup,
+where only members are. A key the flow's own launch sets wins, as at run time. The same key from two
+extensions stops generation, and so does a context that leaves no place for it: an XCUITest harness
+that launches the app (`harnessLaunchesApp`), which builds it before the generated `setUp` runs, or a
+Kotlin `launchWrapper` without `{{extras}}`.
