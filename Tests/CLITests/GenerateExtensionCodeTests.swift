@@ -222,16 +222,20 @@ final class GenerateExtensionCodeTests: XCTestCase {
         }
     }
 
-    func testAPlanKeepsVarsOnlyWhenAnExtensionWouldReadThem() throws {
+    func testAPlanKeepsVarsOnlyWhenAnExtensionOrAReferenceWouldReadThem() throws {
         func vars(_ json: String) throws -> [String: String]? {
             let path = try plan(fromFlow: json)
             let data = try Data(contentsOf: URL(fileURLWithPath: path))
             return try JSONDecoder().decode(StudioAuthoredTest.self, from: data).compiledPlan?.vars
         }
         XCTAssertEqual(try vars(flow), ["user": "uid-7"])
-        XCTAssertNil(try vars("""
-        { "platform": "ios", "vars": { "password": "${PASSWORD}" },
+        XCTAssertEqual(try vars("""
+        { "platform": "ios", "vars": { "password": "${PASSWORD}", "unused": "x" },
           "steps": [ { "tool": "set_text", "arguments": { "id": "a", "value": "${password}" } } ] }
+        """), ["password": "${PASSWORD}"])
+        XCTAssertNil(try vars("""
+        { "platform": "ios", "vars": { "unused": "x" },
+          "steps": [ { "tool": "set_text", "arguments": { "id": "a", "value": "typed" } } ] }
         """))
     }
 

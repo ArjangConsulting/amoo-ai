@@ -74,6 +74,8 @@ public struct StudioTestGenerationPipeline: Sendable {
         if let testName {
             prepared = prepared.replacingName(testName)
         }
+        // A flow variable the context maps to an expression replaces its literal before anything binds.
+        prepared = try VarExpressions.applying(to: prepared)
         // The session compiler never sets `helper`, so without this a context file's helpers would
         // only ever apply to hand-authored plans.
         return HelperBinder.bindingContextHelpers(prepared)

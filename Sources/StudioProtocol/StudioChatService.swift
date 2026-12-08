@@ -173,6 +173,19 @@ public struct StudioAuthoredTest: Codable, Sendable {
         return replacingCompiledPlan(plan.replacingToolOperations(operations))
     }
 
+    /// This test with `plan` as its compiled plan.
+    public func replacingPlan(_ plan: StudioCompiledPlan) -> Self {
+        replacingCompiledPlan(plan)
+    }
+
+    /// This test with its plan keeping the flow's `vars`, which `generate test` reads to fill in
+    /// `references`. Unchanged when the plan already keeps them or `vars` is empty.
+    public func declaringVars(_ vars: [String: String]) -> Self {
+        guard !vars.isEmpty, var plan = compiledPlan, plan.vars == nil else { return self }
+        plan.vars = vars
+        return replacingCompiledPlan(plan)
+    }
+
     /// This test with its plan keeping the flows its flow called. No groups leave the test unchanged.
     public func declaringGroups(_ groups: [StudioPlanGroup]) -> Self {
         guard !groups.isEmpty, var plan = compiledPlan else { return self }
@@ -337,6 +350,10 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
     /// flow's launch environment as `"KEY" to "value"` pairs; a plain name cannot, and generation
     /// warns about the keys it leaves out.
     public let launchWrapper: String?
+    /// Flow variable name to a repository-owned expression that yields that value as a `String` in the
+    /// generated language, e.g. `{"account_email": "account.email"}`. Where a flow argument holds
+    /// `${account_email}`, the generated test uses the expression instead of the plan's literal value.
+    public let varExpressions: [String: String]
 
     public enum Idiom: String, Codable, Equatable, Sendable {
         case phone
@@ -368,8 +385,10 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
         factoryOverrides: [String: String] = [:],
         kotlinPackage: String? = nil,
         classAnnotations: [String] = [],
-        launchWrapper: String? = nil
+        launchWrapper: String? = nil,
+        varExpressions: [String: String] = [:]
     ) {
+        self.varExpressions = varExpressions
         self.kotlinPackage = kotlinPackage
         self.classAnnotations = classAnnotations
         self.launchWrapper = launchWrapper
@@ -425,7 +444,8 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
             factoryOverrides: factoryOverrides,
             kotlinPackage: kotlinPackage ?? self.kotlinPackage,
             classAnnotations: classAnnotations,
-            launchWrapper: launchWrapper
+            launchWrapper: launchWrapper,
+            varExpressions: varExpressions
         )
     }
 
@@ -434,7 +454,7 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
         case requiredIdiom, harnessOwnsApp, factoryOverride, waitBindings, timeoutExpressions
         case assertionBindings, relaunchHelper, targetPlatform, repo, launchArguments, launchEnvironment
         case relaunchResetEnvironmentKeys, labelExpressions, synchronousLifecycle, factoryOverrides
-        case kotlinPackage, classAnnotations, launchWrapper
+        case kotlinPackage, classAnnotations, launchWrapper, varExpressions
     }
 
     /// `harnessLaunchesApp` was added after context files were already checked in. Absence decodes
@@ -468,6 +488,7 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
         kotlinPackage = try container.decodeIfPresent(String.self, forKey: .kotlinPackage)
         classAnnotations = try container.decodeIfPresent([String].self, forKey: .classAnnotations) ?? []
         launchWrapper = try container.decodeIfPresent(String.self, forKey: .launchWrapper)
+        varExpressions = try container.decodeIfPresent([String: String].self, forKey: .varExpressions) ?? [:]
     }
 
     /// Omits the launch fields and the reset keys while they are empty, so contexts written before they existed
@@ -513,6 +534,9 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
             try container.encode(classAnnotations, forKey: .classAnnotations)
         }
         try container.encodeIfPresent(launchWrapper, forKey: .launchWrapper)
+        if !varExpressions.isEmpty {
+            try container.encode(varExpressions, forKey: .varExpressions)
+        }
     }
 
     public func helper(named name: String) -> Helper? {
@@ -705,7 +729,8 @@ public struct StudioCompiledPlan: Codable, Equatable, Sendable {
     /// using a step of theirs. `nil` on plans without any.
     public var extensions: [String]?
     /// The flow's `vars` as the flow file writes them (a `${name}` reference stays one), which flow
-    /// extensions get at `emit` as they did at `flow_start`. `nil` on plans that use no extension.
+    /// extensions get at `emit` as they did at `flow_start`, and which `generate test` reads to fill
+    /// in `references`. `nil` on plans that use no extension and keep no reference.
     public var vars: [String: String]?
     /// The flow asked amoo to answer a system prompt over the app (`dismiss_system_dialogs`), so the
     /// generated test answers one too. `nil` when it did not.
@@ -726,8 +751,17 @@ public struct StudioCompiledPlan: Codable, Equatable, Sendable {
         return prefixes
     }
 
+    /// The same plan with `warnings` in place of its warnings.
+    public func replacingWarnings(_ warnings: [StudioPlanWarning]) -> Self {
+        replacingToolOperations(toolOperations ?? [], warnings: warnings)
+    }
+
     /// The same plan with `operations` in place of its tool operations.
     public func replacingToolOperations(_ operations: [StudioToolOperation]) -> Self {
+        replacingToolOperations(operations, warnings: warnings)
+    }
+
+    private func replacingToolOperations(_ operations: [StudioToolOperation], warnings: [StudioPlanWarning]?) -> Self {
         var plan = Self(
             compiler: compiler,
             compilerVersion: compilerVersion,

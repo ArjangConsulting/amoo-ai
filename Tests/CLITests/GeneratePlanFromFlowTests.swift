@@ -125,6 +125,64 @@ final class GeneratePlanFromFlowTests: XCTestCase {
         XCTAssertFalse(encoded.contains("references"), "a plan without references keeps today's shape")
     }
 
+    func testAVarMappedToAnExpressionIsWrittenAsThatExpressionInBothLanguages() throws {
+        let flow = """
+        {
+          "platform": "%@",
+          "vars": { "account_email": "", "greeting": "Hello" },
+          "steps": [
+            { "tool": "device_launch_app", "arguments": { "app_id": "com.example.app" } },
+            { "tool": "set_text", "arguments": { "id": "email", "value": "${account_email}" } },
+            { "tool": "assert_visible", "arguments": { "label": "${greeting}, ${account_email}! 100$" } },
+            { "tool": "set_text", "arguments": { "id": "password", "value": "${ACCOUNT_PASSWORD}" } }
+          ]
+        }
+        """
+        let context = StudioTestContext(varExpressions: [
+            "account_email": "account.email", "ACCOUNT_PASSWORD": "account.password"
+        ])
+
+        let ios = try plan(from: flow.replacingOccurrences(of: "%@", with: "ios"))
+        XCTAssertEqual(ios.compiledPlan?.vars?["account_email"], "")
+        XCTAssertTrue(ios.compiledPlan?.warnings?.contains { $0.kind == .redacted } ?? false)
+        let swift = try XCUITestEmitter().generate(VarExpressions.applying(to: ios.replacingTestContext(context)))
+            .source
+        XCTAssertTrue(swift.contains("replaceText(in: email, with: account.email)"), swift)
+        XCTAssertTrue(swift.contains(#""Hello, \(account.email)! 100$""#), swift)
+        XCTAssertTrue(swift.contains("replaceText(in: password, with: account.password)"), swift)
+        XCTAssertFalse(swift.contains("${"), swift)
+
+        let android = try plan(from: flow.replacingOccurrences(of: "%@", with: "android"))
+        let kotlin = try EspressoEmitter().generate(
+            VarExpressions.applying(to: android.replacingTestContext(context))
+        ).source
+        XCTAssertTrue(kotlin.contains("account.email"), kotlin)
+        XCTAssertTrue(kotlin.contains(#""Hello, ${account.email}! 100\$""#), kotlin)
+
+        let lifted = try VarExpressions.applying(to: ios.replacingTestContext(context))
+        XCTAssertEqual(lifted.compiledPlan?.warnings?.filter { $0.kind == .redacted }, [], "every reference is mapped")
+        let unmapped = try VarExpressions.applying(to: ios.replacingTestContext(
+            StudioTestContext(varExpressions: ["account_email": "account.email"])
+        ))
+        XCTAssertEqual(unmapped.compiledPlan?.warnings?.filter { $0.kind == .redacted }.count, 1)
+    }
+
+    func testAMappedVarInANonTextArgumentStopsGeneration() throws {
+        let test = try plan(from: """
+        { "platform": "ios", "vars": { "wait": "500" }, "steps": [
+          { "tool": "device_launch_app", "arguments": { "app_id": "com.example.app" } },
+          { "tool": "assert_visible", "arguments": { "id": "home", "timeout_ms": "${wait}" } } ] }
+        """)
+        XCTAssertThrowsError(try VarExpressions.applying(to: test.replacingTestContext(
+            StudioTestContext(varExpressions: ["wait": "timeouts.short"])
+        ))) { error in
+            XCTAssertEqual(
+                error as? TestCodeGeneratorError,
+                .varExpressionInNonTextArgument(tool: "assert_visible", argument: "timeout_ms", name: "wait")
+            )
+        }
+    }
+
     /// Without `--test-name`, a flow names its test by its file, so generated classes are told apart.
     func testAFlowNamesItsTestByItsFile() throws {
         let directory = try makeScratchDirectory().url

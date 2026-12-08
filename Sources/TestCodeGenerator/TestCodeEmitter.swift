@@ -19,6 +19,8 @@ public enum TestCodeGeneratorError: Error, CustomStringConvertible, Equatable {
     case invalidSelectorPattern(key: String, reason: String)
     /// A recorded id that several equally specific `selectorExpressions` patterns match.
     case ambiguousSelectorPattern(id: String, keys: [String])
+    /// A `varExpressions` variable in an argument that is not text, such as `timeout_ms`.
+    case varExpressionInNonTextArgument(tool: String, argument: String, name: String)
 
     public var description: String {
         switch self {
@@ -36,6 +38,9 @@ public enum TestCodeGeneratorError: Error, CustomStringConvertible, Equatable {
             "The recorded id '\(id)' matches equally specific selectorExpressions patterns"
                 + " \(keys.map { "'\($0)'" }.joined(separator: " and ")). Add an exact entry for it,"
                 + " or make one pattern more specific."
+        case let .varExpressionInNonTextArgument(tool, argument, name):
+            "'\(tool)' uses ${\(name)} in '\(argument)', which is not text, but varExpressions maps"
+                + " \(name) to a String expression. Use a literal there, or remove \(name) from varExpressions."
         case let .unknownTestHelper(name):
             "Generated operation requests test helper '\(name)', but it is absent from testContext.helpers."
         case let .invalidTestHelperTemplate(helper, placeholder):

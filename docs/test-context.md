@@ -167,6 +167,31 @@ Generated `setUp` then constructs the app through the factory and does **not** a
 the create-button tap resolves through `AppUIAutomationID.taskList.createButton`; and any
 operation the planner bound to `assertRowVisible` emits that call rather than an inline predicate.
 
+## Flow variables as expressions
+
+A flow can type a value the test only knows when it runs: a per-run account created by the base
+class or by an extension, declared `""` in the flow's `vars` so `amoo flow check` stays quiet.
+`varExpressions` maps such a variable to the harness code that holds it:
+
+```json
+{ "varExpressions": { "account_email": "account.email", "account_password": "account.password" } }
+```
+
+Where a flow argument wrote `${account_email}`, the generated test uses `account.email` instead of the
+plan's literal. An argument that is exactly one reference becomes the bare expression; text around a
+reference becomes an interpolated string (Swift `"Hello, \(account.email)"`, Kotlin
+`"Hello, ${account.email}"`), with the text escaped for the language. Other variables are filled in
+from the flow's `vars`, as `generate plan` fills them. A mapped name a flow never defined (one meant to
+come from the environment) is allowed too: its "undefined variable" warning no longer stops generation.
+
+Each expression must be a `String` in the generated language; amoo does not check its type, so a
+wrong one is a compile error in the generated file. Expressions stand only in text arguments
+(`text`, `value`, `expected`, `contains`, `id`, `label`, `contains_text` and their `element_`,
+`parent_` and `to_` forms); a mapped variable in `timeout_ms`, `index` or another non-text argument
+stops generation. The plan keeps each argument's written form in `references`
+([`codegen-pipeline.md`](codegen-pipeline.md#flow-variable-references-in-a-plan)), so a plan
+generated before a variable was mapped still renders it.
+
 ## Launch configuration
 
 Label-based selectors and selected-state labels depend on the app's language, locale and text

@@ -16,9 +16,13 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
         self.useTestCommons = useTestCommons
     }
 
+    public func generate(_ test: StudioAuthoredTest) throws -> StudioTestExportResult {
+        try VarExpressions.withScope(of: test) { try generateInScope(test) }
+    }
+
     // SwiftLint measures the generated Kotlin template as Swift function body lines.
     // swiftlint:disable:next function_body_length
-    public func generate(_ test: StudioAuthoredTest) throws -> StudioTestExportResult {
+    private func generateInScope(_ test: StudioAuthoredTest) throws -> StudioTestExportResult {
         let test = try SelectorPatterns.resolving(test, literal: Self.literal)
         guard let operations = test.compiledPlan?.toolOperations, operations.isEmpty == false else {
             throw TestCodeGeneratorError.missingCompiledPlan

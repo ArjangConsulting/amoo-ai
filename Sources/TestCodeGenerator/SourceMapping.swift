@@ -6,6 +6,10 @@ import StudioProtocol
 
 public extension XCUITestEmitter {
     func generateMapped(_ test: StudioAuthoredTest) throws -> StudioGeneratedSource {
+        try VarExpressions.withScope(of: test) { try generateMappedInScope(test) }
+    }
+
+    private func generateMappedInScope(_ test: StudioAuthoredTest) throws -> StudioGeneratedSource {
         let result = try generate(test)
         let operations = test.compiledPlan?.toolOperations ?? []
         var localNames = LocalNameAllocator()
@@ -21,6 +25,10 @@ public extension XCUITestEmitter {
 
 public extension EspressoEmitter {
     func generateMapped(_ test: StudioAuthoredTest) throws -> StudioGeneratedSource {
+        try VarExpressions.withScope(of: test) { try generateMappedInScope(test) }
+    }
+
+    private func generateMappedInScope(_ test: StudioAuthoredTest) throws -> StudioGeneratedSource {
         let result = try generate(test)
         let operations = test.compiledPlan?.toolOperations ?? []
         return try mapped(result, statements: bodyStatements(test), operations: operations)
@@ -29,6 +37,10 @@ public extension EspressoEmitter {
 
 public extension ComposeEspressoEmitter {
     func generateMapped(_ test: StudioAuthoredTest) throws -> StudioGeneratedSource {
+        try VarExpressions.withScope(of: test) { try generateMappedInScope(test) }
+    }
+
+    private func generateMappedInScope(_ test: StudioAuthoredTest) throws -> StudioGeneratedSource {
         let result = try generate(test)
         let operations = test.compiledPlan?.toolOperations ?? []
         let statements = try Self.$answersSystemDialogs.withValue(test.compiledPlan?.dismissSystemDialogs == true) {

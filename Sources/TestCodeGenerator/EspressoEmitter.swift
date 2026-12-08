@@ -21,9 +21,13 @@ public struct EspressoEmitter: StudioCodeEmitting {
         self.useTestCommons = useTestCommons
     }
 
+    public func generate(_ test: StudioAuthoredTest) throws -> StudioTestExportResult {
+        try VarExpressions.withScope(of: test) { try generateInScope(test) }
+    }
+
     // SwiftLint measures the generated Kotlin template as Swift function body lines.
     // swiftlint:disable:next function_body_length
-    public func generate(_ test: StudioAuthoredTest) throws -> StudioTestExportResult {
+    private func generateInScope(_ test: StudioAuthoredTest) throws -> StudioTestExportResult {
         guard let operations = test.compiledPlan?.toolOperations, operations.isEmpty == false else {
             throw TestCodeGeneratorError.missingCompiledPlan
         }
@@ -479,22 +483,5 @@ public struct EspressoEmitter: StudioCodeEmitting {
             throw TestCodeGeneratorError.invalidArgument(tool: operation.tool, argument: "timeout_ms", value: rawValue)
         }
         return milliseconds
-    }
-
-    /// A Kotlin string literal of `value`. `$` is escaped too, since Kotlin reads `"$name"` as a template.
-    static func literal(_ value: String) -> String {
-        var escaped = value
-            .replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "\"", with: "\\\"")
-            .replacingOccurrences(of: "$", with: "\\$")
-            .replacingOccurrences(of: "\n", with: "\\n")
-            .replacingOccurrences(of: "\r", with: "\\r")
-            .replacingOccurrences(of: "\t", with: "\\t")
-        escaped = String(escaped.unicodeScalars.map { scalar -> String in
-            guard scalar.value < 0x20 else { return String(scalar) }
-            let hex = String(scalar.value, radix: 16)
-            return "\\u\(String(repeating: "0", count: 4 - hex.count))\(hex)"
-        }.joined())
-        return "\"\(escaped)\""
     }
 }

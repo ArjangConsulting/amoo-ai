@@ -16,9 +16,13 @@ public struct XCUITestEmitter: StudioCodeEmitting {
         self.target = target
     }
 
+    public func generate(_ test: StudioAuthoredTest) throws -> StudioTestExportResult {
+        try VarExpressions.withScope(of: test) { try generateInScope(test) }
+    }
+
     // SwiftLint measures the generated XCTest helper template as Swift function body lines.
     // swiftlint:disable:next function_body_length
-    public func generate(_ test: StudioAuthoredTest) throws -> StudioTestExportResult {
+    private func generateInScope(_ test: StudioAuthoredTest) throws -> StudioTestExportResult {
         let test = try SelectorPatterns.resolving(test, literal: Self.literal)
         guard let operations = test.compiledPlan?.toolOperations, operations.isEmpty == false else {
             throw TestCodeGeneratorError.missingCompiledPlan
@@ -474,23 +478,6 @@ public struct XCUITestEmitter: StudioCodeEmitting {
     }
 
     // swiftlint:enable large_tuple
-
-    static func literal(_ value: String) -> String {
-        var escaped =
-            value
-                .replacingOccurrences(of: "\\", with: "\\\\")
-                .replacingOccurrences(of: "\"", with: "\\\"")
-                .replacingOccurrences(of: "\n", with: "\\n")
-                .replacingOccurrences(of: "\r", with: "\\r")
-                .replacingOccurrences(of: "\t", with: "\\t")
-        escaped = String(
-            escaped.unicodeScalars.map { scalar -> String in
-                guard scalar.value < 0x20 else { return String(scalar) }
-                return "\\u{\(String(scalar.value, radix: 16))}"
-            }.joined()
-        )
-        return "\"\(escaped)\""
-    }
 }
 
 // swiftlint:enable multiline_arguments

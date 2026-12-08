@@ -3,6 +3,7 @@ import AmooTools
 import Foundation
 import SessionCompiler
 import StudioProtocol
+import TestCodeGenerator
 import TestSession
 
 /// `amoo generate plan` — recompile a recorded session's `report.json`, or compile a hand-authored
@@ -295,6 +296,21 @@ private func declaringFlowOptions(
     return test.declaringExtensions(flow?.extensions ?? [], vars: flow?.vars ?? [:]).answeringSystemDialogs(answers)
 }
 
+/// The flow `vars` the plan's `references` use, following one variable's reference to another, so
+/// `generate test` can fill the ones a test context does not map.
+private func referencedVars(of test: StudioAuthoredTest, in vars: [String: String]) -> [String: String] {
+    var pending = (test.compiledPlan?.toolOperations ?? []).flatMap { ($0.references ?? [:]).values }
+    var kept: [String: String] = [:]
+    while let value = pending.popLast() {
+        for name in VarExpressions.referencedNames(in: value) where kept[name] == nil {
+            guard let variable = vars[name] else { continue }
+            kept[name] = variable
+            pending.append(variable)
+        }
+    }
+    return kept
+}
+
 /// The test a flow names by its file: `sign-out.amoo.json` is `sign-out`, which generates
 /// `SignOutTest`. `--test-name` overrides it.
 func testName(forFlowAt url: URL) -> String? {
@@ -388,6 +404,7 @@ func runGeneratePlanCommand(options: GeneratePlanOptions) throws -> CLIResult {
     studioTest = SessionPlanCompiler.attachingReferences(
         to: studioTest, actions: report.actions, writtenArguments: input.writtenArguments
     )
+    studioTest = studioTest.declaringVars(referencedVars(of: studioTest, in: input.flow?.vars ?? [:]))
     result = CompileSessionToPlanResult(
         testFlow: result.testFlow,
         studioTest: studioTest,
