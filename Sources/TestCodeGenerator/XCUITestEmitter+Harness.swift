@@ -110,13 +110,41 @@ extension XCUITestEmitter {
                 at: insertion.lowerBound
             )
         }
-        for helper in context.waitBindings.keys {
-            if let start = source.range(of: "    private func \(helper)("),
-               let end = source.range(of: "\n    private func ", range: start.upperBound ..< source.endIndex) {
-                source.removeSubrange(start.lowerBound ..< end.lowerBound)
-            }
+        for helper in context.waitBindings.keys.sorted() {
+            source = removingMember(named: helper, from: source)
+        }
+        // With every wait bound, nothing is left to call the prompt helpers.
+        if !callsMember(named: "waitAnsweringSystemPrompt", in: source) {
+            source = removingMember(named: "waitAnsweringSystemPrompt", from: source)
+            source = removingMember(named: "answerSystemPasswordPrompt", from: source)
         }
         return source
+    }
+
+    /// `source` without the class-level `private func name(…)`: its doc comment, its body and the
+    /// blank line after it, so the next member keeps its own doc comment and no blank lines pile up.
+    static func removingMember(named name: String, from source: String) -> String {
+        guard let declaration = source.range(of: "\n    private func \(name)("),
+              let close = source.range(of: "\n    }\n", range: declaration.upperBound ..< source.endIndex)
+        else { return source }
+        var start = source.index(after: declaration.lowerBound)
+        while let previous = source[..<source.index(before: start)].lastIndex(of: "\n"),
+              source[source.index(after: previous) ..< start].hasPrefix("    ///") {
+            start = source.index(after: previous)
+        }
+        var end = close.upperBound
+        if source[end...].hasPrefix("\n") {
+            end = source.index(after: end)
+        }
+        var result = source
+        result.removeSubrange(start ..< end)
+        return result
+    }
+
+    /// Whether `source` calls `name` anywhere other than in its own declaration.
+    static func callsMember(named name: String, in source: String) -> Bool {
+        source.components(separatedBy: "\(name)(").count - 1
+            > source.components(separatedBy: "func \(name)(").count - 1
     }
 
     /// The `makeApplication()` override, configuring the recorded launch when the harness launches.

@@ -130,7 +130,9 @@ A hittability wait first looks for a prompt while Safari's view service runs, si
 "Failed to determine hittability" for an element under the sheet instead of timing out. With
 TestCommonsXCUI helpers, a wait that answers comes first. Titles are matched in English, as amoo
 matches them, so a simulator in another language never answers the prompt. A test whose flow did not ask is unchanged, and waits bound to the app's own helpers
-(`waitBindings`) are the app's to handle.
+(`waitBindings`) are the app's to handle; when every wait is bound, nothing calls the prompt helpers,
+so they are not pasted. A bound helper is removed with its own doc comment and the blank line after
+it, nothing else.
 
 On Android, amoo answers only another app's "isn't responding" dialog, pressing Wait, and the
 generated test does the same. That dialog takes window focus from the app, so every Espresso call

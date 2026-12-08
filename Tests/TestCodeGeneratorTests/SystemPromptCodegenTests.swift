@@ -55,6 +55,34 @@ final class SystemPromptCodegenTests: XCTestCase {
         try CompileVerification.verifySwiftCompiles(source, swiftVersion: 6, extraArguments: ["-warnings-as-errors"])
     }
 
+    /// With every wait bound to the harness, nothing in the file calls the prompt helpers, so they are
+    /// not pasted.
+    func testPromptHelpersNothingCallsAreLeftOut() throws {
+        let context = StudioTestContext(waitBindings: [
+            "waitForExistence": "waitFor({{element}}, timeout: {{timeout}})",
+            "waitForHittability": "waitForTap({{element}}, timeout: {{timeout}})",
+            "waitForAbsence": "waitForGone({{element}}, timeout: {{timeout}})"
+        ])
+        let source = try XCUITestEmitter().generate(makeTest(answering: true, context: context)).source
+
+        XCTAssertFalse(source.contains("SystemPrompt"), source)
+        XCTAssertFalse(source.contains("SystemPasswordPrompt"), source)
+        XCTAssertFalse(source.contains("\n\n\n"), "no run of blank lines")
+    }
+
+    /// Removing a bound helper keeps the next helper's doc comment and leaves no run of blank lines.
+    func testABoundHelperIsRemovedWithoutItsNeighboursDocComment() throws {
+        let context =
+            StudioTestContext(waitBindings: ["waitForAbsence": "waitForGone({{element}}, timeout: {{timeout}})"])
+        let source = try XCUITestEmitter().generate(makeTest(answering: true, context: context)).source
+
+        XCTAssertFalse(source.contains("private func waitForAbsence("), source)
+        XCTAssertTrue(source.contains("""
+            /// Whether `condition` holds within `timeout`, answering an Apple password prompt that covers
+        """), source)
+        XCTAssertFalse(source.contains("\n\n\n"), "no run of blank lines")
+    }
+
     /// A harness that owns `app` usually declares it `XCUIApplication!`. The answer helper's list of
     /// hosts is typed, so that `app` is unwrapped instead of making the list optional.
     func testTheAnswerCompilesAgainstAHarnessThatOwnsAnImplicitlyUnwrappedApp() throws {
