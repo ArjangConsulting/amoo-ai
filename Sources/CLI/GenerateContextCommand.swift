@@ -77,6 +77,8 @@ struct ResolvedContextReport {
     var staleKeys: [String]
     /// Problems with entries generation would refuse, such as a malformed `selectorExpressions` pattern.
     var problems: [String] = []
+    /// Suggestions that need no change to generate, such as a migration to a newer key.
+    var notes: [String] = []
 
     var needsAttention: Bool {
         !unsetBindings.isEmpty || !staleKeys.isEmpty || !problems.isEmpty
@@ -85,7 +87,8 @@ struct ResolvedContextReport {
     var json: [String: Any] {
         [
             "platform": platform.rawValue, "source": source, "context": context, "origins": origins,
-            "files": files, "unset_bindings": unsetBindings, "stale_plan_keys": staleKeys, "problems": problems
+            "files": files, "unset_bindings": unsetBindings, "stale_plan_keys": staleKeys, "problems": problems,
+            "notes": notes
         ]
     }
 }
@@ -186,7 +189,8 @@ func resolvedContext(
         unsetBindings: unset,
         staleKeys: stale,
         problems: SelectorPatternCheck.problems(in: context?.selectorExpressions ?? [:])
-            + (context?.systemDialogBindings?.problems ?? [])
+            + (context?.systemDialogBindings?.problems ?? []),
+        notes: sharedHelperNotes(context)
     )
 }
 
@@ -232,6 +236,19 @@ func renderContextReports(_ reports: [ResolvedContextReport]) -> String {
             lines.append("  plan differs from amoo.md on: \(report.staleKeys.joined(separator: ", "))")
         }
         lines += report.problems.map { "  problem: \($0)" }
+        lines += report.notes.map { "  note: \($0)" }
         return lines.joined(separator: "\n")
     }.joined(separator: "\n\n")
+}
+
+/// The shared helper library opted into by its import line, which `useTestCommons` replaces.
+private func sharedHelperNotes(_ context: StudioTestContext?) -> [String] {
+    let markers = [
+        "TestCommonsXCUI", "io.github.maniramezan.testcommons.compose.*", "io.github.maniramezan.testcommons.device.*"
+    ]
+    guard let context, let marker = context.imports.first(where: markers.contains) else { return [] }
+    return [
+        "imports lists \(marker) only to opt in to the shared helpers; \"useTestCommons\": true does the same "
+            + "and the generated test imports each helper by name, so the line can be removed."
+    ]
 }

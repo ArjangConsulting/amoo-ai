@@ -92,6 +92,20 @@ final class GenerateContextCommandTests: XCTestCase {
         XCTAssertEqual(try runGenerateContextCommand(options: .init(strict: true), directory: root).exitCode, 1)
     }
 
+    func testAStarImportOptInIsANoteNotAProblem() throws {
+        let root = try makeScratchDirectory().url
+        try FileManager.default.createDirectory(at: root.appending(path: ".git"), withIntermediateDirectories: true)
+        try fence(#"{"targetPlatform": "android", "imports": ["io.github.maniramezan.testcommons.compose.*"]}"#)
+            .write(to: root.appending(path: "amoo.md"), atomically: true, encoding: .utf8)
+        let result = try runGenerateContextCommand(options: .init(strict: true), directory: root)
+        XCTAssertTrue(
+            result.output.contains("note: imports lists io.github.maniramezan.testcommons.compose.*"),
+            result.output
+        )
+        XCTAssertTrue(result.output.contains("\"useTestCommons\": true"), result.output)
+        XCTAssertFalse(result.output.contains("problem:"), result.output)
+    }
+
     func testOptionsParse() throws {
         let options = try parseGenerateContextOptions(args: ["--platform", "android", "--json", "--strict"])
         XCTAssertEqual(options, GenerateContextOptions(platform: .android, json: true, strict: true))

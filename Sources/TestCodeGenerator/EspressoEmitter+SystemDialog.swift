@@ -4,9 +4,11 @@ import StudioProtocol
 /// `KotlinSystemDialog`): every Espresso call in a step is wrapped, since each one fails behind the
 /// dialog. Extension code and context helper calls belong to the app and are left as they are.
 extension EspressoEmitter {
-    /// Whether the test uses the KotlinTestCommons helpers, by the emitter's setting or the context's imports.
+    /// Whether the test uses the KotlinTestCommons helpers, by the emitter's setting, the context's
+    /// `useTestCommons` or its imports.
     func usesSharedHelpers(_ test: StudioAuthoredTest) -> Bool {
-        useTestCommons || TestHelperRendering.imports(for: test.testContext).contains(Self.sharedHelpersImport)
+        useTestCommons || test.testContext?.useTestCommons == true
+            || TestHelperRendering.imports(for: test.testContext).contains(Self.sharedHelpersImport)
     }
 
     /// The body statement for each operation, exactly as `generate` splices it in.

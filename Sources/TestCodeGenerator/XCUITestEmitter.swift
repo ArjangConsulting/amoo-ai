@@ -148,7 +148,7 @@ public struct XCUITestEmitter: StudioCodeEmitting {
             }
         }
         """
-        if useTestCommons
+        if useTestCommons || test.testContext?.useTestCommons == true
             || TestHelperRendering.imports(for: test.testContext).contains("TestCommonsXCUI") {
             if !source.contains("import TestCommonsXCUI") {
                 source = "import TestCommonsXCUI\n" + source

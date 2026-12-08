@@ -340,6 +340,10 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
     /// traps declares this instead. A harness that owns the app attaches its own
     /// failure diagnostics, so no teardown override is emitted and its lifecycle may be nonisolated.
     public let synchronousLifecycle: Bool
+    /// Generated tests use the shared helper library: TestCommonsXCUI on iOS, KotlinTestCommons on Android,
+    /// imported by name. Listing the library in `imports` (`TestCommonsXCUI`, or the Kotlin `.*` import)
+    /// turns it on too, and keeps that import line.
+    public let useTestCommons: Bool
     /// Android: the `package` a generated Kotlin test declares, e.g. `com.example.app.generated`.
     public let kotlinPackage: String?
     /// Android: annotations placed on the generated test class, e.g. `@MockedUiTest`.
@@ -385,6 +389,7 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
         launchArguments: [String] = [],
         launchEnvironment: [String: String] = [:],
         synchronousLifecycle: Bool = false,
+        useTestCommons: Bool = false,
         factoryOverrides: [String: String] = [:],
         kotlinPackage: String? = nil,
         classAnnotations: [String] = [],
@@ -401,6 +406,7 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
         self.repo = repo
         self.launchArguments = launchArguments; self.launchEnvironment = launchEnvironment
         self.synchronousLifecycle = synchronousLifecycle
+        self.useTestCommons = useTestCommons
         self.factoryOverrides = factoryOverrides
         self.imports = imports; self.baseClass = baseClass; self.appFactory = appFactory
         self.harnessLaunchesApp = harnessLaunchesApp; self.helpers = helpers
@@ -446,6 +452,7 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
             launchArguments: launchArguments,
             launchEnvironment: launchEnvironment,
             synchronousLifecycle: synchronousLifecycle,
+            useTestCommons: useTestCommons,
             factoryOverrides: factoryOverrides,
             kotlinPackage: kotlinPackage ?? self.kotlinPackage,
             classAnnotations: classAnnotations,
@@ -459,7 +466,7 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
         case imports, baseClass, appFactory, harnessLaunchesApp, helpers, selectorExpressions, idLookupTemplate
         case requiredIdiom, harnessOwnsApp, factoryOverride, waitBindings, timeoutExpressions
         case assertionBindings, relaunchHelper, targetPlatform, repo, launchArguments, launchEnvironment
-        case relaunchResetEnvironmentKeys, labelExpressions, synchronousLifecycle, factoryOverrides
+        case relaunchResetEnvironmentKeys, labelExpressions, synchronousLifecycle, useTestCommons, factoryOverrides
         case kotlinPackage, classAnnotations, launchWrapper, varExpressions, systemDialogBindings
     }
 
@@ -490,6 +497,7 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
         launchArguments = try container.decodeIfPresent([String].self, forKey: .launchArguments) ?? []
         launchEnvironment = try container.decodeIfPresent([String: String].self, forKey: .launchEnvironment) ?? [:]
         synchronousLifecycle = try container.decodeIfPresent(Bool.self, forKey: .synchronousLifecycle) ?? false
+        useTestCommons = try container.decodeIfPresent(Bool.self, forKey: .useTestCommons) ?? false
         factoryOverrides = try container.decodeIfPresent([String: String].self, forKey: .factoryOverrides) ?? [:]
         kotlinPackage = try container.decodeIfPresent(String.self, forKey: .kotlinPackage)
         classAnnotations = try container.decodeIfPresent([String].self, forKey: .classAnnotations) ?? []
@@ -532,6 +540,9 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
         }
         if synchronousLifecycle {
             try container.encode(synchronousLifecycle, forKey: .synchronousLifecycle)
+        }
+        if useTestCommons {
+            try container.encode(useTestCommons, forKey: .useTestCommons)
         }
         if !factoryOverrides.isEmpty {
             try container.encode(factoryOverrides, forKey: .factoryOverrides)

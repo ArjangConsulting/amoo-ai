@@ -135,10 +135,15 @@ public struct EspressoEmitter: StudioCodeEmitting {
         }
         """
         let packageLine = test.testContext?.kotlinPackage.map { "package \($0)\n\n" } ?? ""
-        return try StudioTestExportResult(
-            fileName: "\(className).kt",
-            source: packageLine + KotlinSourceFinishing.applyingExtensionCode(test.extensionCode, to: source)
-        )
+        var finished = try KotlinSourceFinishing.applyingExtensionCode(test.extensionCode, to: source)
+        // A context that opts in with `useTestCommons` gets the import and spacing finish the Compose emitter
+        // has: only the imports the file uses, sorted, and no blank lines opening the class. Contexts that
+        // opt in through `imports` keep today's output.
+        if test.testContext?.useTestCommons == true {
+            finished = KotlinSourceFinishing.sortedImports(KotlinSourceFinishing.prunedImports(finished))
+                .replacingOccurrences(of: #" \{\n(\n)+    @Test"#, with: " {\n    @Test", options: .regularExpression)
+        }
+        return StudioTestExportResult(fileName: "\(className).kt", source: packageLine + finished)
     }
 
     static let indent = "        "

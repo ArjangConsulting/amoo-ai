@@ -29,7 +29,7 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
         }
         let className = "\(TestIdentifierNaming.pascalCase(test.name))Test"
         let methodName = "test\(TestIdentifierNaming.pascalCase(test.name))"
-        let shared = useTestCommons
+        let shared = useTestCommons || test.testContext?.useTestCommons == true
             || TestHelperRendering.imports(for: test.testContext).contains(Self.sharedHelpersImport)
         let needsScrollHelper = !shared && operations.contains {
             Self.isUnscopedScroll($0) || $0.tool == StudioTool.scrollToElement.rawValue

@@ -371,12 +371,15 @@ example to the implementation.
 
 ## Shared TestCommons helpers
 
-Projects that link `TestCommonsXCUI` to their UI test target can opt in by adding
-`"TestCommonsXCUI"` to the context's `imports`. Direct emitter callers can instead
-use `XCUITestEmitter(useTestCommons: true)`. Generated Swift 6 tests then use the
-shared existence, value, and absence waits and screenshot/hierarchy diagnostics.
-The generated test class is isolated to `@MainActor`. Existing generation stays
-standalone unless explicitly opted in.
+Projects that link the shared helper library opt in with `"useTestCommons": true`. On iOS the
+generated test imports `TestCommonsXCUI` and uses its existence, value and absence waits and its
+screenshot/hierarchy diagnostics; on Android it imports each KotlinTestCommons helper it calls by name,
+with only the imports it uses, sorted, so it passes wildcard-import lint rules (ktlint
+`no-wildcard-imports`, detekt `WildcardImport`). Listing the library in `imports` (`"TestCommonsXCUI"`,
+or the Kotlin `io.github.maniramezan.testcommons.compose.*` / `...device.*`) still opts in and keeps that
+line and today's output; `amoo generate context` notes that `useTestCommons` can replace it. Direct
+emitter callers can use `XCUITestEmitter(useTestCommons: true)`. Generation stays standalone unless a
+project opts in.
 
 Set `TESTCOMMONS_XCUI_MODULE_PATH` to an iOS Simulator build's module directory
 when running the generator's shared-helper compilation test. That test checks the
