@@ -169,7 +169,7 @@ final class PhysicalDeviceHostBackendTests: XCTestCase {
             "devices": [
               {
                 "identifier": "ABC-123",
-                "deviceProperties": { "name": "Mani's iPhone", "osVersionNumber": "18.2" },
+                "deviceProperties": { "name": "Example User's iPhone", "osVersionNumber": "18.2" },
                 "hardwareProperties": { "udid": "00008030-001234567890ABCD" },
                 "connectionProperties": { "tunnelState": "connected" }
               }
@@ -183,7 +183,7 @@ final class PhysicalDeviceHostBackendTests: XCTestCase {
         )
 
         XCTAssertEqual(info.id, "00008030-001234567890ABCD")
-        XCTAssertEqual(info.name, "Mani's iPhone")
+        XCTAssertEqual(info.name, "Example User's iPhone")
         XCTAssertEqual(info.osVersion, "18.2")
         XCTAssertEqual(info.platform, .ios)
         XCTAssertEqual(info.state, .booted)

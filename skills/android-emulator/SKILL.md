@@ -620,7 +620,7 @@ import Foundation
 
 func adb(_ args: String...) async throws -> String {
     let process = Process()
-    process.executableURL = URL(filePath: "/Users/maniramezan/Library/Android/sdk/platform-tools/adb")
+    process.executableURL = URL(filePath: "/Users/you/Library/Android/sdk/platform-tools/adb")
     process.arguments = Array(args)
     let pipe = Pipe()
     process.standardOutput = pipe

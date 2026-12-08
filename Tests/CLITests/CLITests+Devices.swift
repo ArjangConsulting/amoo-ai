@@ -40,7 +40,7 @@ extension CLITests {
             "devices": [
               {
                 "identifier": "ID-1",
-                "deviceProperties": { "name": "Mani's iPhone", "osVersionNumber": "18.2" },
+                "deviceProperties": { "name": "Example User's iPhone", "osVersionNumber": "18.2" },
                 "hardwareProperties": { "udid": "UDID-1", "platform": "iOS" },
                 "connectionProperties": { "tunnelState": "connected" }
               },
@@ -52,7 +52,7 @@ extension CLITests {
               },
               {
                 "identifier": "ID-3",
-                "deviceProperties": { "name": "Mani's Watch", "osVersionNumber": "11.0" },
+                "deviceProperties": { "name": "Example User's Watch", "osVersionNumber": "11.0" },
                 "hardwareProperties": { "udid": "UDID-3", "platform": "watchOS" },
                 "connectionProperties": { "tunnelState": "connected" }
               }
@@ -65,7 +65,7 @@ extension CLITests {
         // and Apple TVs — offering either would only fail later.
         XCTAssertEqual(devices.count, 1)
         XCTAssertEqual(devices.first?.udid, "UDID-1")
-        XCTAssertEqual(devices.first?.name, "Mani's iPhone")
+        XCTAssertEqual(devices.first?.name, "Example User's iPhone")
         XCTAssertEqual(devices.first?.osVersion, "18.2")
         XCTAssertTrue(devices.first?.isPhysicalDevice ?? false)
     }

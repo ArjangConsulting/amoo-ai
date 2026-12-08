@@ -370,7 +370,7 @@ public actor DriverToolExecutor: ToolExecutor {
 
 /// Counts through `ScreenObservation`, so this agrees with `describe_screen`. It used to count any
 /// visible, enabled node with an id — and iOS gives every node one — so every node read as
-/// interactable (110 of 110 on a calendar screen with a dozen controls).
+/// interactable.
 func hierarchySummary(_ root: ViewNode) -> (nodes: Int, interactable: Int) {
     let observation = ScreenObservation(hierarchy: root)
     return (observation.elements.count, observation.context.interactableCount)
