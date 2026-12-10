@@ -30,19 +30,21 @@ final class ComposeMergedTreeCodegenTests: XCTestCase {
         let source = try generate(operations)
         let done = #"hasTestTag("tasks.row.task-024.done")"#
 
+        XCTAssertTrue(source.contains("{ anyTaggedNode(\(done)) }"), source)
         XCTAssertTrue(source.contains(
-            "composeTestRule.onAllNodes(\(done)).fetchSemanticsNodes().isNotEmpty() || "
-                + "composeTestRule.onAllNodes(\(done), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()"
+            "composeTestRule.onAllNodes(matcher, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()"
         ), source)
+        XCTAssertTrue(source.contains("taggedNode(\(done)).assertIsDisplayed()"), source)
         XCTAssertTrue(source.contains(
-            "composeTestRule.onNode(\(done), useUnmergedTree = "
-                + "composeTestRule.onAllNodes(\(done)).fetchSemanticsNodes().isEmpty()).assertIsDisplayed()"
+            "composeTestRule.onNode(matcher, useUnmergedTree = inUnmergedTreeOnly(matcher))"
         ), source)
+        XCTAssertTrue(source.contains("composeTestRule.onAllNodes(matcher).fetchSemanticsNodes().isEmpty()"), source)
         let spinner = #"hasTestTag("tasks.spinner")"#
-        XCTAssertTrue(source.contains(
-            "composeTestRule.onAllNodes(\(spinner)).fetchSemanticsNodes().isEmpty() && "
-                + "composeTestRule.onAllNodes(\(spinner), useUnmergedTree = true).fetchSemanticsNodes().isEmpty()"
-        ), source)
+        XCTAssertTrue(source.contains("{ noTaggedNode(\(spinner)) }"), source)
+        XCTAssertTrue(
+            source
+                .contains("private fun noTaggedNode(matcher: SemanticsMatcher): Boolean = !anyTaggedNode(matcher)")
+        )
     }
 
     /// A row's text is merged in from its children, so a text check on a tagged merging parent reads
@@ -51,10 +53,7 @@ final class ComposeMergedTreeCodegenTests: XCTestCase {
         let source = try generate(operations)
         let row = #"hasTestTag("tasks.row.task-024")"#
 
-        XCTAssertTrue(source.contains(
-            "composeTestRule.onNode(\(row), useUnmergedTree = "
-                + "composeTestRule.onAllNodes(\(row)).fetchSemanticsNodes().isEmpty()).assertTextEquals(\"Buy milk\")"
-        ), source)
+        XCTAssertTrue(source.contains("taggedNode(\(row)).assertTextEquals(\"Buy milk\")"), source)
     }
 
     func testAStepWithoutATagStaysInTheMergedTree() throws {

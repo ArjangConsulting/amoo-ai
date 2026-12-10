@@ -155,7 +155,7 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
          */
         \(annotations)class \(className)\(baseClass) {
         \(ruleDeclaration)\(needsScrollHelper ? Self.scrollHelper + "\n" : "")\(
-            (dialogs.helpers.map { $0 + "\n" } ?? "") + KotlinTextInput.composeHelper(body: body)
+            (dialogs.helpers.map { $0 + "\n" } ?? "") + ComposeNodeHelpers.source(body: body)
         )
             @Test
             fun \(methodName)() {
@@ -261,7 +261,7 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
             guard let value = operation.arguments["value"] else {
                 throw TestCodeGeneratorError.missingArgument(tool: operation.tool, argument: "value")
             }
-            let target = try KotlinTextInput.composeTarget(guardedNode(operation, shared: useTestCommons), operation)
+            let target = try ComposeNodeHelpers.textInput(guardedNode(operation, shared: useTestCommons), operation)
             return "\(target.wait)\n\(indent)\(target.node)"
                 + ".assertIsDisplayed().performTextReplacement(\(literal(value)))"
         case .typeText:

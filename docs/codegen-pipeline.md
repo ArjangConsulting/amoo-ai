@@ -97,10 +97,11 @@ a `Button`), so a tag on such a child exists only in the unmerged tree, where UI
 flow, finds it. The merged tree still holds what the parent shows, such as its children's text, which
 a text check or a tag-plus-label matcher on a tagged parent needs. `ComposeEspressoEmitter` therefore
 looks for a node named by a tag (`id` or `parent_id`) in both trees: it waits until either has a
-match, then acts on the merged node when there is one and on the unmerged one otherwise
-(`onNode(M, useUnmergedTree = <merged tree has none>)`); `assert_not_visible` waits until neither has
-one. KotlinTestCommons' `waitUntilDisplayed` / `waitUntilGone` search one tree, so tagged steps wait
-inline in that mode too. Steps without a tag stay in the merged tree. Waits stay on one line, because
+match (`anyTaggedNode(M)`), then acts on the merged node when there is one and on the unmerged one
+otherwise (`taggedNode(M)`, `taggedNodes(M)[i]` for a pick); `assert_not_visible` waits until neither has
+one (`noTaggedNode(M)`). Those are generated helpers (`ComposeNodeHelpers`), pasted only when used, so
+each step passes its matcher once. KotlinTestCommons' `waitUntilDisplayed` / `waitUntilGone` search one
+tree, so tagged steps use the same helpers in that mode too. Steps without a tag stay in the merged tree. Waits stay on one line, because
 `KotlinSourceFinishing.withoutRepeatedWaits` reads them line by line.
 
 ## Called flows in a plan

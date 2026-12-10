@@ -153,8 +153,10 @@ final class AndroidTestCommonsTests: XCTestCase {
             shared
         )
         // The helpers search one tree; a tagged node is waited for inline across both.
-        XCTAssertTrue(shared.contains(#"onAllNodes(hasTestTag("footer"), useUnmergedTree = true)"#), shared)
-        XCTAssertFalse(shared.contains("private fun "))
+        XCTAssertTrue(shared.contains(#"{ anyTaggedNode(hasTestTag("footer")) }"#), shared)
+        // Only the generated node lookups are pasted; the library's helpers are imported.
+        XCTAssertFalse(shared.contains("private fun scroll"), shared)
+        XCTAssertFalse(shared.contains("private fun waitUntil"), shared)
         XCTAssertFalse(shared.contains("SemanticsActions"))
     }
 
@@ -166,7 +168,7 @@ final class AndroidTestCommonsTests: XCTestCase {
 
         XCTAssertTrue(shared.contains("import \(composeImport)"))
         XCTAssertTrue(shared.contains("composeTestRule.scrollByViewport("))
-        XCTAssertFalse(shared.contains("private fun "))
+        XCTAssertFalse(shared.contains("private fun scroll"), shared)
     }
 
     func testComposeSelectorsUseTheRepositoryTagCatalogAndKeepUnmappedTagsLiteral() throws {

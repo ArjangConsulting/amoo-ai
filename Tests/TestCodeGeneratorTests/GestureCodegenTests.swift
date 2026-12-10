@@ -53,8 +53,7 @@ final class GestureCodegenTests: XCTestCase {
             .generate(makeTest([drag, pinchIn, pinchOutApp], platform: .android)).source
 
         XCTAssertTrue(source.contains(
-            #"onAllNodes(hasTestTag("done-column")).fetchSemanticsNodes().isEmpty())"#
-                + ".fetchSemanticsNode().boundsInRoot.center"
+            #"taggedNode(hasTestTag("done-column")).fetchSemanticsNode().boundsInRoot.center"#
         ), source)
         XCTAssertTrue(source.contains("advanceEventTime(600L)"), source)
         XCTAssertTrue(source.contains("val from = maxOf(minimum, outer / 2.0f)"), source)

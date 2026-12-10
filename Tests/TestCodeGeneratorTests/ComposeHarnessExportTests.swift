@@ -37,8 +37,7 @@ final class ComposeHarnessExportTests: XCTestCase {
         XCTAssertFalse(source.contains("import androidx.compose.ui.test.swipeUp"))
         XCTAssertTrue(source.contains(#"launchIntent.putExtra("UI_TEST_PROFILE", "clean-home")"#), source)
         XCTAssertTrue(source.contains(#"(hasText("Practice") or hasContentDescription("Practice"))"#), source)
-        let waits = source.components(separatedBy: #"onAllNodes(hasTestTag("home.search"), useUnmergedTree = true)"#)
-            .count - 1
+        let waits = source.components(separatedBy: #"{ anyTaggedNode(hasTestTag("home.search")) }"#).count - 1
         XCTAssertEqual(waits, 1, "the tap right after the assertion needs no second wait")
     }
 
@@ -58,7 +57,8 @@ final class ComposeHarnessExportTests: XCTestCase {
         let imports = source.split(separator: "\n").filter { $0.hasPrefix("import ") }
         XCTAssertEqual(imports, imports.sorted(), "context imports sort into the block")
         XCTAssertTrue(source.contains("import com.example.support.AppUiTest\nimport org.junit."), source)
-        XCTAssertTrue(source.contains(": AppUiTest() {\n    @Test"), source)
+        XCTAssertTrue(source.contains(": AppUiTest() {\n"), source)
+        XCTAssertFalse(source.contains("val composeTestRule"), source)
         XCTAssertFalse(source.contains("createEmptyComposeRule"), "the base class owns the rule")
         XCTAssertTrue(source.contains("        launchApp {\n"), source)
         XCTAssertFalse(source.contains("ActivityScenario"))

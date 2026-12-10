@@ -214,11 +214,10 @@ final class AndroidElementPickCodegenTests: XCTestCase {
             .init(id: "2", tool: "tap_element", arguments: ["id": "tab.reports", "first": "true"]),
             .init(id: "3", tool: "tap_element", arguments: ["id": "plain"])
         ])).source
-        let reports = #"hasTestTag("tab.reports"), useUnmergedTree = "#
-            + #"composeTestRule.onAllNodes(hasTestTag("tab.reports")).fetchSemanticsNodes().isEmpty()"#
-        XCTAssertTrue(code.contains("composeTestRule.onAllNodes(\(reports))[1]"), code)
-        XCTAssertTrue(code.contains("composeTestRule.onAllNodes(\(reports))[0]"), code)
-        XCTAssertTrue(code.contains(#"composeTestRule.onNode(hasTestTag("plain"), useUnmergedTree = "#), code)
+        XCTAssertTrue(code.contains(#"taggedNodes(hasTestTag("tab.reports"))[1]"#), code)
+        XCTAssertTrue(code.contains(#"taggedNodes(hasTestTag("tab.reports"))[0]"#), code)
+        XCTAssertTrue(code.contains(#"taggedNode(hasTestTag("plain"))"#), code)
+        XCTAssertTrue(code.contains("private fun taggedNodes(matcher: SemanticsMatcher)"), code)
     }
 }
 

@@ -121,9 +121,13 @@ enum KotlinSourceFinishing {
         return result
     }
 
-    /// The matcher of `composeTestRule.waitUntil(…) { composeTestRule.onAllNodes(M)….isNotEmpty() }`, also
-    /// when the wait looks in both trees (`… || composeTestRule.onAllNodes(M, useUnmergedTree = true)…`).
+    /// The matcher of `composeTestRule.waitUntil(…) { composeTestRule.onAllNodes(M)….isNotEmpty() }`, or of
+    /// `composeTestRule.waitUntil(…) { anyTaggedNode(M) }` when the wait looks in both trees.
     private static func waitMatcher(_ line: String) -> String? {
+        if line.hasPrefix("composeTestRule.waitUntil("), line.hasSuffix(")) }"),
+           let start = line.range(of: "{ anyTaggedNode(") {
+            return String(line[start.upperBound...].dropLast(") }".count))
+        }
         guard line.hasPrefix("composeTestRule.waitUntil("), line.hasSuffix(".fetchSemanticsNodes().isNotEmpty() }"),
               let start = line.range(of: "composeTestRule.onAllNodes("),
               let end = line.range(of: ").fetchSemanticsNodes().isNotEmpty()")
@@ -131,14 +135,12 @@ enum KotlinSourceFinishing {
         return String(line[start.upperBound ..< end.lowerBound])
     }
 
-    /// The matcher of `composeTestRule.onNode(M).…`, which leaves the node found, also when the node is
-    /// taken from either tree (`onNode(M, useUnmergedTree = …)`).
+    /// The matcher of `composeTestRule.onNode(M).…`, `taggedNode(M).…` or `textInputNode(M).…`, which
+    /// leaves the node found.
     private static func nodeMatcher(_ line: String) -> String? {
-        guard line.hasPrefix("composeTestRule.onNode("),
+        guard let call = ComposeNodeHelpers.singleNodeCalls.first(where: line.hasPrefix),
               let end = line.range(of: ").assertIsDisplayed()") ?? line.range(of: ").assertExists()")
         else { return nil }
-        let node = line[line.index(line.startIndex, offsetBy: "composeTestRule.onNode(".count) ..< end.lowerBound]
-        guard let tree = node.range(of: ", useUnmergedTree = composeTestRule.onAllNodes(") else { return String(node) }
-        return String(node[..<tree.lowerBound])
+        return String(line[line.index(line.startIndex, offsetBy: call.count) ..< end.lowerBound])
     }
 }

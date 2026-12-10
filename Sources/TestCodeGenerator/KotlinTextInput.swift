@@ -4,7 +4,8 @@ import StudioProtocol
 /// resolves it (`DriverToolExecutor.resolveTextInput`): when a selector with no recorded pick matches
 /// several elements of which exactly one is a text input, the input is the target; any other multiple
 /// match stays strict. A text input is an `EditText` view, or a Compose node that takes text
-/// (`hasSetTextAction()`). The wait before it still waits for the plain selector, so the count is taken
+/// (`hasSetTextAction()`, in `ComposeNodeHelpers`). The wait before it still waits for the plain selector, so the count
+/// is taken
 /// on the screen the step acts on.
 enum KotlinTextInput {
     /// `textInput(<matcher>)` for an unpicked selector, else the matcher unchanged.
@@ -51,45 +52,6 @@ enum KotlinTextInput {
             return if (matches > 1 && inputs == 1) allOf(matcher, isAssignableFrom(EditText::class.java)) else matcher
         }
     """
-
-    /// `target` with its `onNode` replaced by `textInputNode` for an unpicked selector.
-    static func composeTarget(
-        _ target: (wait: String, node: String),
-        _ operation: StudioToolOperation
-    ) throws -> (wait: String, node: String) {
-        let prefix = "composeTestRule.onNode("
-        guard try XCUITestEmitter.elementPick(operation) == nil, target.node.hasPrefix(prefix) else { return target }
-        return (target.wait, "textInputNode(" + target.node.dropFirst(prefix.count))
-    }
-
-    /// The Compose helper at member indentation, for a body that calls it.
-    static func composeHelper(body: String) -> String {
-        guard body.contains("textInputNode(") else { return "" }
-        return """
-            // The node set_text writes to: the matcher's one node, or among several the one that takes text.
-            private fun textInputNode(
-                matcher: SemanticsMatcher,
-                useUnmergedTree: Boolean = false
-            ): SemanticsNodeInteraction {
-                val inputs = matcher and hasSetTextAction()
-                fun count(of: SemanticsMatcher) =
-                    composeTestRule.onAllNodes(of, useUnmergedTree).fetchSemanticsNodes().size
-                val oneInput = count(matcher) > 1 && count(inputs) == 1
-                return composeTestRule.onNode(if (oneInput) inputs else matcher, useUnmergedTree)
-            }
-
-        """
-    }
-
-    /// The imports `textInputNode` needs that `existing` does not already hold.
-    static func composeImports(body: String, existing: String) -> [String] {
-        guard body.contains("textInputNode(") else { return [] }
-        return [
-            "import androidx.compose.ui.test.SemanticsMatcher",
-            "import androidx.compose.ui.test.SemanticsNodeInteraction",
-            "import androidx.compose.ui.test.hasSetTextAction"
-        ].filter { !existing.contains($0 + "\n") }
-    }
 }
 
 extension EspressoEmitter {
