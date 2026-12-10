@@ -104,9 +104,11 @@ enum KeyboardDismissal {
 }
 
 extension ComposeEspressoEmitter {
-    /// The body-driven imports: the shared library's when `shared`, and the keyboard calls'.
-    static func bodyImports(_ body: String, shared: Bool) -> String {
-        ((shared ? sharedImports(body: body) : []) + KeyboardDismissal.kotlinImports(body: body))
+    /// The body-driven imports: the shared library's when `shared`, and the keyboard and text-input
+    /// calls', leaving out any `existing` already holds.
+    static func bodyImports(_ body: String, shared: Bool, existing: String) -> String {
+        ((shared ? sharedImports(body: body) : []) + KeyboardDismissal.kotlinImports(body: body)
+            + KotlinTextInput.composeImports(body: body, existing: existing))
             .map { "\n\($0)" }
             .joined()
     }

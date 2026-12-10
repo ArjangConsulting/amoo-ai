@@ -73,7 +73,10 @@ extension EspressoEmitter {
             (".milliseconds", "import kotlin.time.Duration.Companion.milliseconds")
         ]
         .filter { body.contains($0.0) }
-        .map(\.1) + KeyboardDismissal.kotlinImports(body: body)
+        .map(\.1) + KeyboardDismissal.kotlinImports(body: body) + KotlinTextInput.espressoImports(
+            body: body,
+            shared: true
+        )
         let fixed = [
             "import androidx.test.espresso.Espresso.onView",
             "import androidx.test.espresso.Espresso.pressBack",

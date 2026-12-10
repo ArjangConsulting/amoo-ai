@@ -5,6 +5,9 @@ import android.view.View
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.Espresso.pressBack
+import android.widget.EditText
+import androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom
+import org.hamcrest.Matchers.allOf
 import androidx.test.espresso.PerformException
 import androidx.test.espresso.UiController
 import androidx.test.espresso.ViewAction
@@ -60,6 +63,27 @@ class _2FALoginTest {
         }
     }
 
+    // The view set_text writes to: the matcher's one view, or among several the one EditText.
+    private fun textInput(matcher: Matcher<View>): Matcher<View> {
+        var matches = 0
+        var inputs = 0
+        onView(isRoot()).perform(object : ViewAction {
+            override fun getConstraints(): Matcher<View> = isRoot()
+
+            override fun getDescription(): String = "count the views matching $matcher"
+
+            override fun perform(uiController: UiController, root: View) {
+                for (view in TreeIterables.breadthFirstViewTraversal(root)) {
+                    if (matcher.matches(view)) {
+                        matches++
+                        if (view is EditText) inputs++
+                    }
+                }
+            }
+        })
+        return if (matches > 1 && inputs == 1) allOf(matcher, isAssignableFrom(EditText::class.java)) else matcher
+    }
+
     private fun waitUntilDisplayed(matcher: Matcher<View>, timeoutMillis: Long): ViewAction =
         waitUntil(matcher, timeoutMillis, shouldBeDisplayed = true)
 
@@ -112,7 +136,7 @@ class _2FALoginTest {
             onView(isRoot()).perform(waitUntilDisplayed(anyOf(hasResourceEntryName("email-field"), withContentDescription("email-field")), 5000L))
             onView(anyOf(hasResourceEntryName("email-field"), withContentDescription("email-field"))).perform(click())
             onView(isRoot()).perform(waitUntilDisplayed(anyOf(hasResourceEntryName("email-field"), withContentDescription("email-field")), 5000L))
-            onView(anyOf(hasResourceEntryName("email-field"), withContentDescription("email-field"))).perform(replaceText("user@example.com"))
+            onView(textInput(anyOf(hasResourceEntryName("email-field"), withContentDescription("email-field")))).perform(replaceText("user@example.com"))
             onView(isRoot()).perform(waitUntilDisplayed(hasFocus(), 5000L))
             onView(hasFocus()).perform(replaceText("line one\nline two\ttabbed"))
             onView(isRoot()).perform(waitUntilDisplayed(anyOf(hasResourceEntryName("list"), withContentDescription("list")), 5000L))

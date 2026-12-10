@@ -36,9 +36,11 @@ final class AndroidSystemDialogCodegenTests: XCTestCase {
         ).answeringSystemDialogs(answering)
     }
 
-    /// The lines that start an Espresso call, outside the wrapper's own line.
+    /// The test method's lines that start an Espresso call, outside the wrapper's own line. A pasted
+    /// helper the step calls runs inside the step's wrapper, so only the method body is checked.
     private func unwrappedEspressoCalls(in source: String) -> [String] {
-        let lines = source.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+        let all = source.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+        let lines = Array(all.drop { $0 != "@Test" })
         return lines.indices.compactMap { index in
             let line = lines[index]
             let call = KotlinSystemDialog.espressoCalls.contains { line.hasPrefix($0) }

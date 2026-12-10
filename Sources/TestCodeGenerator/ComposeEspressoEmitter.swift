@@ -114,7 +114,7 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
             + "\nimport androidx.compose.ui.test.SemanticsMatcher"
             + "\nimport androidx.compose.ui.test.SemanticsNodeInteraction\n"
         let semanticsActionImport = shared ? "" : "import androidx.compose.ui.test.performSemanticsAction\n"
-        let sharedImports = Self.bodyImports(body, shared: shared)
+        let sharedImports = Self.bodyImports(body, shared: shared, existing: semanticsImports)
 
         let source = """
         import android.app.Activity
@@ -155,7 +155,7 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
          */
         \(annotations)class \(className)\(baseClass) {
         \(ruleDeclaration)\(needsScrollHelper ? Self.scrollHelper + "\n" : "")\(
-            dialogs.helpers.map { $0 + "\n" } ?? ""
+            (dialogs.helpers.map { $0 + "\n" } ?? "") + KotlinTextInput.composeHelper(body: body)
         )
             @Test
             fun \(methodName)() {
@@ -261,7 +261,7 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
             guard let value = operation.arguments["value"] else {
                 throw TestCodeGeneratorError.missingArgument(tool: operation.tool, argument: "value")
             }
-            let target = try guardedNode(operation, shared: useTestCommons)
+            let target = try KotlinTextInput.composeTarget(guardedNode(operation, shared: useTestCommons), operation)
             return "\(target.wait)\n\(indent)\(target.node)"
                 + ".assertIsDisplayed().performTextReplacement(\(literal(value)))"
         case .typeText:

@@ -83,7 +83,8 @@ public struct EspressoEmitter: StudioCodeEmitting {
         let matcherHelpers = [
             shared ? nil : (needsResourceNameMatcher ? Self.resourceNameMatcherHelper : nil),
             shared ? nil : (needsIndexMatcher ? Self.indexMatcherHelper : nil),
-            needsGestureHelpers ? Self.gestureHelpers : nil
+            needsGestureHelpers ? Self.gestureHelpers : nil,
+            body.contains("onView(textInput(") ? KotlinTextInput.espressoHelper : nil
         ].compactMap(\.self).map { $0 + "\n" }.joined(separator: "\n")
         let waitHelpers = shared ? "" : Self.waitHelpers
         let stateDescriptionBlock = stateDescriptionHelper.isEmpty ? "" : "\n" + stateDescriptionHelper
@@ -104,7 +105,7 @@ public struct EspressoEmitter: StudioCodeEmitting {
                 .filter { !$0.contains("InstrumentationRegistry") }
                 .joined(separator: "\n"),
             context: contextImports,
-            keyboard: KeyboardDismissal.kotlinImports(body: body).map { "\n" + $0 }.joined()
+            keyboard: Self.optionalStandaloneImports(body)
         )
         let launchBlock = Self.launchOpening(for: test, shared: shared)
         let importBlock = shared
@@ -280,7 +281,7 @@ public struct EspressoEmitter: StudioCodeEmitting {
             let target = try matcher(operation)
             return try """
             \(indent)\(displayedWait(target, for: operation, shared: useTestCommons))
-            \(indent)onView(\(target)).perform(replaceText(\(literal(value))))
+            \(indent)onView(\(KotlinTextInput.espresso(target, operation))).perform(replaceText(\(literal(value))))
             """
 
         case .typeText:

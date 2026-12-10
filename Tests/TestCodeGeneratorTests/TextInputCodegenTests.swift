@@ -3,8 +3,9 @@ import StudioProtocol
 @testable import TestCodeGenerator
 import XCTest
 
-/// `set_text` resolves its field the way the live tool does: among several matches with no recorded
-/// pick, the one text input is the target. A SwiftUI search bar's magnifier image carries the field's id.
+/// `set_text` resolves its field the way the live tool does, in every emitter: among several matches
+/// with no recorded pick, the one text input is the target. A SwiftUI search bar's magnifier image
+/// carries the field's id.
 final class TextInputCodegenTests: XCTestCase {
     private func source(_ arguments: [String: String], context: StudioTestContext? = nil) throws -> String {
         var values = arguments
@@ -84,6 +85,54 @@ final class TextInputCodegenTests: XCTestCase {
         let source = try XCUITestEmitter().generate(test).source
         XCTAssertTrue(source.contains(#"replaceText(in: email, with: "a@example.com")"#), source)
         XCTAssertFalse(source.contains("textInput("), source)
+    }
+
+    private func android(_ arguments: [String: String], compose: Bool, shared: Bool = false) throws -> String {
+        var values = arguments
+        values["value"] = "milk"
+        let test = StudioAuthoredTest(
+            formatVersion: 1,
+            name: "Search",
+            description: "",
+            platform: .android,
+            steps: [],
+            compiledPlan: .init(
+                compiler: "test",
+                compilerVersion: "1",
+                toolOperations: [.init(id: "op-1", tool: "set_text", arguments: values)]
+            )
+        )
+        return compose
+            ? try ComposeEspressoEmitter(useTestCommons: shared).generate(test).source
+            : try EspressoEmitter(useTestCommons: shared).generate(test).source
+    }
+
+    func testEspressoTypesIntoTheOneEditTextAmongSeveralMatches() throws {
+        for shared in [false, true] {
+            let source = try android(["id": "search"], compose: false, shared: shared)
+            XCTAssertTrue(source.contains("onView(textInput("), source)
+            XCTAssertTrue(source.contains("private fun textInput(matcher: Matcher<View>): Matcher<View>"), source)
+            XCTAssertTrue(source.contains("import android.widget.EditText"), source)
+            XCTAssertTrue(source.contains("import org.hamcrest.Matchers.allOf"), source)
+            try CompileVerification.verifyKotlinCompiles(source)
+        }
+        let picked = try android(["id": "search", "index": "1"], compose: false)
+        XCTAssertFalse(picked.contains("textInput("), picked)
+    }
+
+    func testComposeTypesIntoTheOneNodeThatTakesText() throws {
+        for shared in [false, true] {
+            let source = try android(["id": "search"], compose: true, shared: shared)
+            XCTAssertTrue(source.contains(#"textInputNode(hasTestTag("search")"#), source)
+            XCTAssertTrue(source.contains("val inputs = matcher and hasSetTextAction()"), source)
+            XCTAssertEqual(
+                source.components(separatedBy: "import androidx.compose.ui.test.SemanticsMatcher\n").count,
+                2
+            )
+            try CompileVerification.verifyKotlinCompiles(source)
+        }
+        let picked = try android(["id": "search", "first": "true"], compose: true)
+        XCTAssertFalse(picked.contains("textInputNode("), picked)
     }
 
     func testTheHelperCompilesUnderSwift6() throws {

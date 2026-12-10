@@ -86,7 +86,9 @@ no "final mutation has no following semantic assertion" warning.
 Live, `set_text` / `fill_field` take the one text input among several matches when no pick was recorded
 (`resolveTextInput`): a SwiftUI search bar's magnifier image carries the field's id. A generated XCUITest
 does the same through its `textInput(_:timeout:)` helper (text, secure, search and text-view fields), and
-stays strict otherwise. A selector an earlier step already resolved reuses that step's variable.
+stays strict otherwise. A selector an earlier step already resolved reuses that step's variable. Espresso's
+`textInput(matcher)` takes the one `EditText`, and Compose's `textInputNode(...)` the one node with
+`hasSetTextAction()`; both count after the step's wait, so they see the screen the step acts on.
 
 ## Compose test tags and the merged tree
 

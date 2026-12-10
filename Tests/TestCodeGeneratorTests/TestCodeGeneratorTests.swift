@@ -221,7 +221,10 @@ extension TestCodeGeneratorTests {
 
         let matcher = #"anyOf(hasResourceEntryName("email"), withContentDescription("email"))"#
         XCTAssertTrue(result.source.contains("waitUntilDisplayed(\(matcher), 5000L)"))
-        XCTAssertTrue(result.source.contains("onView(\(matcher)).perform(replaceText(\"user@example.com\"))"))
+        XCTAssertTrue(
+            result.source
+                .contains("onView(textInput(\(matcher))).perform(replaceText(\"user@example.com\"))")
+        )
     }
 
     func testEspressoEmitterThrowsForUnknownTool() {
