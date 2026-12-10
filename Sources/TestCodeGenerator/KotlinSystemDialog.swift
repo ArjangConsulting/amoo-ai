@@ -39,7 +39,9 @@ enum KotlinSystemDialog {
     }
 
     /// The Espresso calls the Views emitter emits, including the KotlinTestCommons waits.
-    static let espressoCalls = ["onView(", "pressBack()", "waitUntilDisplayed(", "waitUntilNotDisplayed("]
+    static let espressoCalls = [
+        "onView(", "pressBack()", "closeSoftKeyboard()", "waitUntilDisplayed(", "waitUntilNotDisplayed("
+    ]
 
     private static func wrapped(_ lines: [Substring], calls: [String]) -> String {
         guard let first = lines.first else { return "" }

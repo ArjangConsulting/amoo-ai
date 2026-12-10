@@ -46,6 +46,9 @@ public enum StudioTool: String, CaseIterable, Codable, Sendable, Hashable {
     case assertStateDescription = "assert_state_description"
     case takeScreenshot = "take_screenshot"
     case pressBack = "press_back"
+    /// Hides the software keyboard. `method=return` presses the keyboard's return key instead, where
+    /// the flow accepted submitting (a search field); the default never submits anything.
+    case dismissKeyboard = "dismiss_keyboard"
     /// Relaunches through a repository harness without resetting persisted state.
     case relaunchApplication = "relaunch_application"
     /// Stops the app where a flow stopped it, before steps that must run while it is down (a

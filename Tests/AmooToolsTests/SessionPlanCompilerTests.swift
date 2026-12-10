@@ -445,6 +445,23 @@ final class SessionPlanCompilerTests: XCTestCase {
         XCTAssertEqual(result.studioTest.compiledPlan?.excludedWarnings, [])
     }
 
+    /// A recorded `dismiss_keyboard` compiles, keeping `method`, instead of stopping generation.
+    func testDismissKeyboardCompilesWithItsMethod() throws {
+        let result = try SessionPlanCompiler.compile(
+            report: makeReport(actions: [
+                makeAction(tool: "dismiss_keyboard"),
+                makeAction(tool: "dismiss_keyboard", arguments: ["method": "return"])
+            ]),
+            testName: nil,
+            testDescription: nil
+        )
+        let operations = try XCTUnwrap(result.studioTest.compiledPlan?.toolOperations)
+        XCTAssertEqual(operations.map(\.tool), ["dismiss_keyboard", "dismiss_keyboard"])
+        XCTAssertEqual(operations.last?.arguments["method"], "return")
+        XCTAssertEqual(result.studioTest.compiledPlan?.excludedWarnings, [])
+        XCTAssertEqual(result.studioTest.steps.last?.instruction, "Press the keyboard's return key.")
+    }
+
     func testFlowEncodesRecordedDeviceUsingCLIFieldName() throws {
         let result = try SessionPlanCompiler.compile(
             report: makeReport(actions: [makeAction(tool: "press_back")]),

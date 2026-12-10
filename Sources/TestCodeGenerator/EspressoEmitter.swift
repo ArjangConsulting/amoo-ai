@@ -103,7 +103,8 @@ public struct EspressoEmitter: StudioCodeEmitting {
             systemDialog: dialogs.imports.isEmpty ? "" : "\n" + dialogs.imports
                 .filter { !$0.contains("InstrumentationRegistry") }
                 .joined(separator: "\n"),
-            context: contextImports
+            context: contextImports,
+            keyboard: KeyboardDismissal.kotlinImports(body: body).map { "\n" + $0 }.joined()
         )
         let launchBlock = Self.launchOpening(for: test, shared: shared)
         let importBlock = shared
@@ -428,6 +429,9 @@ public struct EspressoEmitter: StudioCodeEmitting {
 
         case .pressBack:
             return "\(indent)pressBack()"
+
+        case .dismissKeyboard:
+            return KeyboardDismissal.espressoStatement(operation, indent: indent)
         }
     }
 

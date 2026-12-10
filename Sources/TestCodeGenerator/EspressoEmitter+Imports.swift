@@ -11,6 +11,7 @@ extension EspressoEmitter {
         var gesture: String
         var systemDialog: String
         var context: String
+        var keyboard: String
     }
 
     static func standaloneImports(_ fragments: ImportFragments) -> String {
@@ -21,7 +22,7 @@ extension EspressoEmitter {
         import android.view.View\(fragments.gesture)
         import androidx.test.core.app.ActivityScenario
         import androidx.test.espresso.Espresso.onView
-        import androidx.test.espresso.Espresso.pressBack
+        import androidx.test.espresso.Espresso.pressBack\(fragments.keyboard)
         import androidx.test.espresso.PerformException
         import androidx.test.espresso.UiController
         import androidx.test.espresso.ViewAction
@@ -72,7 +73,7 @@ extension EspressoEmitter {
             (".milliseconds", "import kotlin.time.Duration.Companion.milliseconds")
         ]
         .filter { body.contains($0.0) }
-        .map(\.1)
+        .map(\.1) + KeyboardDismissal.kotlinImports(body: body)
         let fixed = [
             "import androidx.test.espresso.Espresso.onView",
             "import androidx.test.espresso.Espresso.pressBack",

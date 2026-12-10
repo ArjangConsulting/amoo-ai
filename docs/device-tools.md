@@ -236,7 +236,9 @@ names the finger's direction instead). `scroll_to_element` scrolls until a targe
 `Dismiss keyboard`, then verifies that the keyboard disappeared. Without a dedicated dismissal
 control it fails without acting. It never sends Return or Escape, taps a generic Done button, or
 swipes, since those can submit a form or close a sheet. Use `tap_element` with an explicit app
-control when you intend that action. Deadlines are 12s per call; set `AMOO_RPC_TIMEOUT_SECONDS` (1–600) when a very
+control when you intend that action. A generated test does the same: XCUITest emits a `dismissKeyboard()`
+helper, and Espresso and Compose call `closeSoftKeyboard()`; with `method=return` it presses the keyboard's
+return key on iOS and sends the focused field's IME action on Android. Deadlines are 12s per call; set `AMOO_RPC_TIMEOUT_SECONDS` (1–600) when a very
 large accessibility tree needs longer.
 
 ### Drag and drop, and pinch

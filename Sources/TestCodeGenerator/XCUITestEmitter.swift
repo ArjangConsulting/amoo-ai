@@ -81,9 +81,7 @@ public struct XCUITestEmitter: StudioCodeEmitting {
             .map { $0.joined(separator: "\n") + "\n" }
             .joined()
         let testEffects = extensionCode.requiresAsync ? "async throws" : "throws"
-        // Only a test that asserts selection carries the wait for it.
-        let selectionHelper = (body.contains("waitForSelection(") ? Self.selectionHelper : "")
-            + (body.contains("requireSingleMatch(") ? Self.singleMatchHelper : "")
+        let selectionHelper = Self.bodyDrivenHelpers(body)
 
         var source = """
         import XCTest\(idiomImport)\(contextImports.isEmpty ? "" : "\n\(contextImports)")
@@ -395,6 +393,9 @@ public struct XCUITestEmitter: StudioCodeEmitting {
 
         case .pressBack:
             return "\(indent)pressBack()"
+
+        case .dismissKeyboard:
+            return KeyboardDismissal.xcuiTestStatement(operation, indent: indent)
 
         case .relaunchApplication:
             let call = try TestCodeGeneratorRelaunch.call(for: operation, context: context)

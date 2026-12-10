@@ -23,7 +23,8 @@ final class SwiftConcurrencyCompileTests: XCTestCase {
         .init(id: "op-6", tool: "assert_enabled", arguments: ["id": "submit", "parent_id": "form"]),
         .init(id: "op-7", tool: "assert_not_visible", arguments: ["id": "spinner"]),
         .init(id: "op-8", tool: "take_screenshot", arguments: [:]),
-        .init(id: "op-9", tool: "press_back", arguments: [:])
+        .init(id: "op-9", tool: "press_back", arguments: [:]),
+        .init(id: "op-10", tool: "dismiss_keyboard", arguments: ["method": "return"])
     ]
 
     private func makeTest(context: StudioTestContext? = nil) -> StudioAuthoredTest {

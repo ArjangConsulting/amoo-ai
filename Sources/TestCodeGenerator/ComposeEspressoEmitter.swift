@@ -114,7 +114,7 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
             + "\nimport androidx.compose.ui.test.SemanticsMatcher"
             + "\nimport androidx.compose.ui.test.SemanticsNodeInteraction\n"
         let semanticsActionImport = shared ? "" : "import androidx.compose.ui.test.performSemanticsAction\n"
-        let sharedImports = shared ? Self.sharedImports(body: body).map { "\n\($0)" }.joined() : ""
+        let sharedImports = Self.bodyImports(body, shared: shared)
 
         let source = """
         import android.app.Activity
@@ -176,7 +176,7 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
     static let indent = "        "
 
     /// The shared-library imports for the helpers the generated body actually calls.
-    private static func sharedImports(body: String) -> [String] {
+    static func sharedImports(body: String) -> [String] {
         ["scrollByViewport", "scrollContainer", "waitUntilDisplayed", "waitUntilGone"]
             .filter { body.contains("\($0)(") }
             .map { "import io.github.maniramezan.testcommons.compose.\($0)" }
@@ -395,6 +395,8 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
         case .pressBack:
             // The one Espresso call here, and the only one another app's "isn't responding" dialog stops.
             return answersSystemDialogs ? "\(indent)answeringSystemDialog { pressBack() }" : "\(indent)pressBack()"
+        case .dismissKeyboard:
+            return KeyboardDismissal.composeStatement(operation, indent: indent, dialogs: answersSystemDialogs)
         }
     }
 

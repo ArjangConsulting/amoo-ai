@@ -29,7 +29,7 @@ extension SessionPlanCompiler {
     /// Collapsing them into one tool would silently reverse every recorded scroll.
     static let directTranslations: Set<StudioTool> = [
         .tapElement, .setText, .typeText, .swipeInDirection, .scroll, .scrollToElement, .takeScreenshot, .pressBack,
-        .relaunchApplication, .terminateApplication
+        .relaunchApplication, .terminateApplication, .dismissKeyboard
     ]
 
     /// A drag compiles only when both ends were recorded as elements. Coordinates alone cannot be
@@ -193,7 +193,8 @@ extension SessionPlanCompiler {
         )
     }
 
-    // swiftlint:disable cyclomatic_complexity
+    // One case per tool, by design: see the doc comment below.
+    // swiftlint:disable cyclomatic_complexity function_body_length
 
     /// Human-readable step text for the Studio test, one case per tool.
     ///
@@ -261,6 +262,10 @@ extension SessionPlanCompiler {
             return ("Terminate the application.", "The application is not running.")
         case .pressBack:
             return ("Press back.", "Previous screen is shown.")
+        case .dismissKeyboard:
+            return arguments["method"] == "return"
+                ? ("Press the keyboard's return key.", "The keyboard is hidden.")
+                : ("Dismiss the keyboard.", "The keyboard is hidden.")
         case .scrollToElement:
             return ("Scroll to element\(selector.map { " '\($0)'" } ?? "").", "Element is on screen.")
         case .waitForElement:
@@ -268,5 +273,5 @@ extension SessionPlanCompiler {
         }
     }
 
-    // swiftlint:enable cyclomatic_complexity
+    // swiftlint:enable cyclomatic_complexity function_body_length
 }

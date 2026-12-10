@@ -23,7 +23,8 @@ extension SessionPlanCompiler {
     static let stateChangingTools: Set<String> = [
         "tap_element", "tap", "double_tap", "long_press",
         "set_text", "type_text", "fill_field",
-        "swipe", "swipe_in_direction", "scroll", "scroll_to_element", "drag", "pinch", "press_back"
+        "swipe", "swipe_in_direction", "scroll", "scroll_to_element", "drag", "pinch", "press_back",
+        "dismiss_keyboard"
     ]
 
     static func isTransition(_ action: SessionAction) -> Bool {

@@ -28,7 +28,7 @@ final class StudioToolCoverageTests: XCTestCase {
             ["id": "greeting", "value": "hi"]
         case .assertSelected, .assertChecked:
             ["id": "day", "expected": "true"]
-        case .takeScreenshot, .pressBack, .relaunchApplication, .terminateApplication:
+        case .takeScreenshot, .pressBack, .relaunchApplication, .terminateApplication, .dismissKeyboard:
             [:]
         }
     }

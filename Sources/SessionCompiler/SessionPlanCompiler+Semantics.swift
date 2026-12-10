@@ -286,6 +286,7 @@ extension SessionPlanCompiler {
             "set_text",
             "fill_field",
             "press_back",
+            "dismiss_keyboard",
             "device_launch_app",
             "set_orientation",
             "set_posture",

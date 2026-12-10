@@ -120,6 +120,10 @@ extension XCUITestEmitter {
                 tool: operation.tool, target: "macOS", reason: "a Mac has no system back action."
             )
 
+        case .dismissKeyboard:
+            // Live, the tool finds no software keyboard on a Mac and does nothing.
+            return "\(indent)// dismiss_keyboard: a Mac has no software keyboard to hide."
+
         default:
             return nil
         }

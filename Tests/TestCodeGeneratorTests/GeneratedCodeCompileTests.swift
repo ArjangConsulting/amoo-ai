@@ -35,6 +35,8 @@ final class GeneratedCodeCompileTests: XCTestCase {
         .init(id: "op-9f", tool: "pinch", arguments: ["scale": "0.5", "velocity": "2"]),
         .init(id: "op-10", tool: "take_screenshot", arguments: [:]),
         .init(id: "op-11", tool: "press_back", arguments: [:]),
+        .init(id: "op-11b", tool: "dismiss_keyboard", arguments: [:]),
+        .init(id: "op-11c", tool: "dismiss_keyboard", arguments: ["method": "return"]),
         .init(id: "op-12", tool: "assert_enabled", arguments: ["id": "submit-button"]),
         .init(id: "op-12b", tool: "assert_enabled", arguments: ["id": "submit-button", "expected": "false"]),
         // trailing scroll with no following target -> scrollByViewport fallback path.
