@@ -485,9 +485,9 @@ public struct XCUITestEmitter: StudioCodeEmitting {
             return try (element, variable, checked(variable))
         }
         let mappedID = operation.arguments[idKey].flatMap { context?.selectorExpressions[$0] }
-        let base =
-            mappedID.map { TestIdentifierNaming.elementVariableBase(id: $0) }
-                ?? elementVariableName(for: operation, idKey: idKey, labelKey: labelKey)
+        // A mapped id is named from the repository's accessor, never from the recorded id it replaced.
+        let base = mappedID.flatMap { mappedVariableName($0, for: operation, element: element) }
+            ?? elementVariableName(for: operation, idKey: idKey, labelKey: labelKey)
         let variable = localNames.next(base)
         lookups[element] = variable
         return try (element, variable, "\(indent)let \(variable) = \(element)" + checked(variable))

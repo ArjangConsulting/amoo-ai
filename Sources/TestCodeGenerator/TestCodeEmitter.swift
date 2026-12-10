@@ -375,7 +375,7 @@ enum TestIdentifierNaming {
         }
     }
 
-    private static func words(from raw: String?) -> [String] {
+    static func words(from raw: String?) -> [String] {
         guard let raw, !raw.isEmpty else { return [] }
         // Drop apostrophes so "Don't" reads as one word ("dont"), not "Don" + "t".
         return raw
@@ -400,7 +400,7 @@ enum TestIdentifierNaming {
         "view", "section", "stack", "group", "scroll", "page", "table", "carousel"
     ]
 
-    private static func roleWord(from segment: String) -> String {
+    static func roleWord(from segment: String) -> String {
         let normalized = segment.filter { $0.isLetter || $0.isNumber }.lowercased()
         if let known = knownRoles.first(where: { normalized == $0 || normalized.hasSuffix($0) }) {
             // Preserve the segment's own casing when it is exactly the role (e.g. `sectionTitle`).
@@ -409,7 +409,7 @@ enum TestIdentifierNaming {
         return segment
     }
 
-    private static func roleWord(forElementType type: String) -> String? {
+    static func roleWord(forElementType type: String) -> String? {
         elementTypeRoles[type.lowercased().filter(\.isLetter)]
     }
 
@@ -430,7 +430,7 @@ enum TestIdentifierNaming {
         "menu", "picker", "slider", "stepper", "checkbox", "chip", "card", "item"
     ]
 
-    private static func isElementRole(_ value: String) -> Bool {
+    static func isElementRole(_ value: String) -> Bool {
         let normalized = value.filter { $0.isLetter || $0.isNumber }.lowercased()
         if knownRoles.contains(normalized) {
             return true

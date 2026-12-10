@@ -125,7 +125,7 @@ final class TestCodeGeneratorTests: XCTestCase {
         ))
 
         let result = try XCUITestEmitter().generate(test)
-        XCTAssertTrue(result.source.contains("let chore = app.element(id: AppUIAutomationID.task.chore)"))
+        XCTAssertTrue(result.source.contains("let choreView = app.element(id: AppUIAutomationID.task.chore)"))
         XCTAssertFalse(result.source.contains("chore-uuid"))
     }
 

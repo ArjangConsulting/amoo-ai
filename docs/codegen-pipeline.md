@@ -186,7 +186,10 @@ Three cooperating layers — a change in the wrong one is silently overridden:
 2. **Emitter, name derivation** (`TestCodeEmitter.swift` — `TestIdentifierNaming.elementVariableBase`):
    label / role / container tokens from the label and the accessibility-id path; opaque tokens
    (UUIDs, hashes, numeric ids) are dropped, never used in an identifier. `name_hint` wins over the
-   raw label.
+   raw label. An id mapped through `selectorExpressions` is named from its expression instead
+   (`MappedSelectorNaming.swift`): the accessor's last member, each argument value without its label,
+   then a type suffix from the recorded `element_type`, a role-named namespace (`AppID.Tab.tasks` →
+   `tasksTab`), the lookup's typed query, or `View`. `AppID.card("featured.1440")` → `cardFeatured1440View`.
 3. **Emitter, collision resolution** (`LocalNameAllocator`) — appends a deterministic numeric
    suffix only when two genuinely distinct selectors still derive the same base.
 
