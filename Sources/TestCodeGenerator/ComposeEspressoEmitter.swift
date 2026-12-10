@@ -294,8 +294,10 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
                 let forward = gesture == "swipeUp" || gesture == "swipeLeft"
                 if let next, let target = try? Self.lookAheadMatcher(for: next) {
                     // A recorded scroll almost always exists to bring the next step's target on
-                    // screen — scroll exactly until it is, which needs no distance guess.
-                    return "\(indent)\(receiver)scrollContainer(vertical = \(vertical)).performScrollToNode(\(target))"
+                    // screen — scroll exactly until it is, which needs no distance guess. The wait is
+                    // for the next step's target, so its budget applies unless the scroll has its own.
+                    let budget = operation.arguments["timeout_ms"] == nil ? next : operation
+                    return try retriedScrollToNode(target, receiver: receiver, vertical: vertical, budget: budget)
                 }
                 return "\(indent)\(receiver)scrollByViewport(vertical = \(vertical), forward = \(forward))"
             }
@@ -346,8 +348,8 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
             let receiver = useTestCommons ? "composeTestRule." : ""
             let target = try guardedNode(operation, shared: useTestCommons)
             let matcher = try semanticsMatcher(operation)
-            return "\(indent)\(receiver)scrollContainer(vertical = \(vertical)).performScrollToNode(\(matcher))\n"
-                + "\(target.wait)\n\(indent)\(target.node).assertIsDisplayed()"
+            let scroll = try retriedScrollToNode(matcher, receiver: receiver, vertical: vertical, budget: operation)
+            return "\(scroll)\n\(target.wait)\n\(indent)\(target.node).assertIsDisplayed()"
         case .assertSelected, .assertChecked, .assertStateDescription:
             let target = try guardedNode(operation)
             let state: String

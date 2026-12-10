@@ -75,4 +75,23 @@ extension ComposeEspressoEmitter {
         return "\(indent)composeTestRule.waitUntil(timeoutMillis = \(timeout)L) { "
             + "composeTestRule.onAllNodes(\(matcher)).fetchSemanticsNodes().isEmpty() }"
     }
+
+    /// Scrolls the axis container to the node `matcher` names, retrying until `budget`'s timeout.
+    /// `performScrollToNode` scans the list once and throws when no item matches, and
+    /// `scrollContainer` throws while the screen has no scroll node yet, so an item a lazy list
+    /// composes only after an async state change (a dialog closing, a list rebuilding) fails a single
+    /// attempt. The runtime's `scroll_to_element` retries for the same budget.
+    static func retriedScrollToNode(
+        _ matcher: String,
+        receiver: String,
+        vertical: Bool,
+        budget: StudioToolOperation
+    ) throws -> String {
+        let scroll = "\(receiver)scrollContainer(vertical = \(vertical)).performScrollToNode(\(matcher))"
+        return try """
+        \(indent)composeTestRule.waitUntil(timeoutMillis = \(timeoutMilliseconds(for: budget))L) {
+        \(indent)    runCatching { \(scroll) }.isSuccess
+        \(indent)}
+        """
+    }
 }
