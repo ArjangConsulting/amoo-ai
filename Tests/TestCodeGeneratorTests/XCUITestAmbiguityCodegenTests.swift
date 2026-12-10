@@ -24,7 +24,7 @@ final class XCUITestAmbiguityCodegenTests: XCTestCase {
     func testAnIdentifierWithoutAPickNeverTakesTheFirstOfSeveralMatches() throws {
         let source = try xcui([
             operation("tap_element", ["id": "item.milk", "parent_id": "section.carousel"]),
-            operation("set_text", ["id": "item.milk", "label": "Milk", "value": "2"]),
+            operation("assert_value", ["id": "item.milk", "label": "Milk", "value": "2"]),
             operation("assert_visible", ["id": "item.milk", "parent_id": "section.carousel"]),
             operation("wait_for_element", ["id": "item.milk", "contains_text": "Milk"]),
             operation("assert_text", ["id": "item.milk", "contains_text": "Milk", "value": "Milk"])

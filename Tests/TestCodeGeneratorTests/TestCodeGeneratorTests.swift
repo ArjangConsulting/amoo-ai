@@ -41,7 +41,9 @@ final class TestCodeGeneratorTests: XCTestCase {
         )])
         let result = try XCUITestEmitter().generate(test)
 
-        XCTAssertTrue(result.source.contains(#"let email = app.descendants(matching: .any)["email"]"#))
+        XCTAssertTrue(result.source.contains(
+            #"let email = textInput(app.descendants(matching: .any).matching(identifier: "email"), timeout: 5.0)"#
+        ))
         XCTAssertTrue(result.source.contains(#"waitForHittability(email, named: "email", timeout: 5.0)"#))
         XCTAssertTrue(result.source.contains(#"replaceText(in: email, with: "user@example.com")"#))
         XCTAssertTrue(result.source.contains("XCUIKeyboardKey.delete.rawValue"))

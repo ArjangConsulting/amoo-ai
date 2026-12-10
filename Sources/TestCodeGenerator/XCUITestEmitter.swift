@@ -254,7 +254,8 @@ public struct XCUITestEmitter: StudioCodeEmitting {
                 throw TestCodeGeneratorError.missingArgument(tool: operation.tool, argument: "value")
             }
             let (_, variable, declaration) = try lookup(
-                operation, context: context, localNames: &localNames, lookups: &lookups
+                operation, context: context, localNames: &localNames, lookups: &lookups,
+                element: textInputElement(operation, context: context, lookups: lookups)
             )
             return try """
             \(declaration)
@@ -436,24 +437,6 @@ public struct XCUITestEmitter: StudioCodeEmitting {
         """
     }
 
-    private static func elementVariableName(
-        for operation: StudioToolOperation,
-        idKey: String = "id",
-        labelKey: String = "label",
-        containsTextKey: String = "contains_text"
-    ) -> String {
-        // `name_hint` is a naming-only key the session compiler attaches — from a `find_elements`
-        // observation, or from a role it inferred from the flow (a picker's `…PresetOption`). It
-        // never affects the selector, so the id/label the query actually uses stays the contract;
-        // it wins over the raw label precisely because it is the compiler's more specific answer.
-        TestIdentifierNaming.elementVariableBase(
-            id: operation.arguments[idKey],
-            label: operation.arguments["name_hint"] ?? operation.arguments[labelKey],
-            containsText: operation.arguments[containsTextKey],
-            elementType: operation.arguments["element_type"] ?? operation.arguments["type"]
-        )
-    }
-
     /// XCUITest's gesture method name for this operation's direction.
     private static func gesture(for operation: StudioToolOperation) throws -> String {
         guard let raw = operation.arguments["direction"] else {
@@ -471,12 +454,14 @@ public struct XCUITestEmitter: StudioCodeEmitting {
         lookups: inout [String: String],
         idKey: String = "id",
         labelKey: String = "label",
-        checksSingleMatch: Bool = true
+        checksSingleMatch: Bool = true,
+        element given: String? = nil
     ) throws -> (element: String, variable: String, declaration: String) {
-        let element = try query(operation, context: context, idKey: idKey, labelKey: labelKey)
+        let element = try given ?? query(operation, context: context, idKey: idKey, labelKey: labelKey)
         // Every use checks again: the screen may hold a duplicate it did not hold at the first use.
+        // A given element resolves its own matches.
         func checked(_ variable: String) throws -> String {
-            guard checksSingleMatch else { return "" }
+            guard checksSingleMatch, given == nil else { return "" }
             let check = try singleMatchCheck(
                 operation, variable: variable, context: context, idKey: idKey, labelKey: labelKey
             )

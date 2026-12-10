@@ -43,16 +43,17 @@ extension XCUITestEmitter {
         return String(element.dropLast(suffix.count))
     }
 
-    /// Emitted only into a test that checks a label or text selector. It waits for a match first, so
-    /// it counts the screen the step acts on, then drops what the live resolver drops: static text
-    /// with no id inside a control with the same label, and scroll bars.
     /// The helpers only a body that calls them carries.
     static func bodyDrivenHelpers(_ body: String) -> String {
         (body.contains("waitForSelection(") ? selectionHelper : "")
             + (body.contains("requireSingleMatch(") ? singleMatchHelper : "")
+            + (body.contains("textInput(") ? textInputHelper : "")
             + KeyboardDismissal.xcuiTestHelper(body: body)
     }
 
+    /// Emitted only into a test that checks a label or text selector. It waits for a match first, so
+    /// it counts the screen the step acts on, then drops what the live resolver drops: static text
+    /// with no id inside a control with the same label, and scroll bars.
     static let singleMatchHelper = """
         private func requireSingleMatch(
             _ query: XCUIElementQuery,
