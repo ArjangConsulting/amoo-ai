@@ -4,7 +4,8 @@ import StudioProtocol
 ///
 /// The mapped expression is the repository's own name for the element, so the variable comes from
 /// it rather than from the recorded id: the accessor's last member, then each argument's value
-/// (a pattern's captures render as string literals there), then a type suffix.
+/// (a pattern's captures render as string literals there), then any label or text the query also
+/// matches on, then a type suffix.
 /// `AppID.shopCatalogItemCard("featured.1440")` looked up with `app.element(id:)` names
 /// `shopCatalogItemCardFeatured1440View`; `AppID.Shop.itemCard(section: "featured", id: "1440")`
 /// names `itemCardFeatured1440View`, since argument labels never reach the name.
@@ -12,16 +13,22 @@ extension TestIdentifierNaming {
     /// The local name for a mapped `expression`, or `nil` when the expression does not start with
     /// an accessor (`Type.member` or `Type.member(arguments)`), so the caller names it another way.
     ///
+    /// `label` is the label or text the query also matches on, so the same mapped id narrowed to
+    /// "Play" and to "Pause" names two elements, not one numbered twice.
+    ///
     /// The suffix comes from `elementType` (the recorded type) when it names a role, else from a
     /// role-named namespace (`AppID.Tab.tasks` → `tasksTab`), else from `queriedElementType` (the type
     /// the lookup itself queries, such as `buttons`), else `View`.
     static func mappedElementVariableBase(
         expression: String,
+        label: String? = nil,
         elementType: String?,
         queriedElementType: String?
     ) -> String? {
         guard let accessor = accessorCall(expression) else { return nil }
-        let tokens = words(from: accessor.member) + accessor.arguments.flatMap(argumentWords)
+        // A combined SwiftUI label arrives comma-joined; only its first clause names the element.
+        let labelWords = words(from: label?.split(separator: ",").first.map(String.init))
+        let tokens = words(from: accessor.member) + accessor.arguments.flatMap(argumentWords) + labelWords
         let role = elementType.flatMap(roleWord(forElementType:))
             ?? accessor.namespaces.last(where: isElementRole).map { roleWord(from: $0) }
             ?? queriedElementType.flatMap(roleWord(forElementType:))
@@ -150,10 +157,17 @@ extension TestIdentifierNaming {
 
 extension XCUITestEmitter {
     /// The local name for an element whose id the context maps to `mapped`, looked up by `element`.
-    static func mappedVariableName(_ mapped: String, for operation: StudioToolOperation, element: String) -> String? {
-        TestIdentifierNaming.mappedElementVariableBase(
+    static func mappedVariableName(
+        _ mapped: String,
+        for operation: StudioToolOperation,
+        element: String,
+        labelKey: String = "label"
+    ) -> String? {
+        let arguments = operation.arguments
+        return TestIdentifierNaming.mappedElementVariableBase(
             expression: mapped,
-            elementType: operation.arguments["element_type"] ?? operation.arguments["type"],
+            label: arguments["name_hint"] ?? arguments[labelKey] ?? arguments["contains_text"],
+            elementType: arguments["element_type"] ?? arguments["type"],
             queriedElementType: TestIdentifierNaming.queriedElementType(
                 in: element.replacingOccurrences(of: mapped, with: "")
             )

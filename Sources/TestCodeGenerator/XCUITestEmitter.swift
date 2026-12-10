@@ -486,7 +486,7 @@ public struct XCUITestEmitter: StudioCodeEmitting {
         }
         let mappedID = operation.arguments[idKey].flatMap { context?.selectorExpressions[$0] }
         // A mapped id is named from the repository's accessor, never from the recorded id it replaced.
-        let base = mappedID.flatMap { mappedVariableName($0, for: operation, element: element) }
+        let base = mappedID.flatMap { mappedVariableName($0, for: operation, element: element, labelKey: labelKey) }
             ?? elementVariableName(for: operation, idKey: idKey, labelKey: labelKey)
         let variable = localNames.next(base)
         lookups[element] = variable

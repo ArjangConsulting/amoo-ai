@@ -86,13 +86,31 @@ final class MappedSelectorNamingTests: XCTestCase {
         ), untemplated)
     }
 
+    /// Only a true collision is numbered: two ids mapped to accessors with the same last member.
     func testRepeatedNamesStayDistinct() throws {
         let source = try source(
-            [["id": "a.1440", "label": "Play"], ["id": "a.1440", "label": "Pause"]],
-            expressions: ["a.{{key}}": "AppID.card({{key}})"]
+            [["id": "a.1440"], ["id": "b.1440"]],
+            expressions: ["a.{{key}}": "AppID.card({{key}})", "b.{{key}}": "OtherID.card({{key}})"]
         )
-        XCTAssertTrue(source.contains("let card1440View = "), source)
-        XCTAssertTrue(source.contains("let card1440View2 = "), source)
+        XCTAssertTrue(source.contains("let card1440View = app.element(id: AppID.card"), source)
+        XCTAssertTrue(source.contains("let card1440View2 = app.element(id: OtherID.card"), source)
+    }
+
+    func testALabelTheQueryMatchesOnNamesTheElement() throws {
+        let source = try source(
+            [
+                ["id": "app.player.toggle", "label": "Pause"],
+                ["id": "app.player.toggle", "label": "Play"],
+                ["id": "app.player.toggle"],
+                ["id": "app.player.toggle", "contains_text": "Resume, from 1:20"]
+            ],
+            expressions: ["app.player.toggle": "AppID.playPauseButton"]
+        )
+        XCTAssertTrue(source.contains("let playPauseButtonPauseView = "), source)
+        XCTAssertTrue(source.contains("let playPauseButtonPlayView = "), source)
+        XCTAssertTrue(source.contains("let playPauseButtonView = app.element(id: AppID.playPauseButton)"), source)
+        XCTAssertTrue(source.contains("let playPauseButtonResumeView = "), source)
+        XCTAssertFalse(source.contains("View2"), source)
     }
 
     func testAnExpressionWithNoAccessorFallsBackToTheRecordedId() {
