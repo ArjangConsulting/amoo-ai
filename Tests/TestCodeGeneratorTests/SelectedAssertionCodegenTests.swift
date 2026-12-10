@@ -152,7 +152,7 @@ final class SelectedAssertionCodegenTests: XCTestCase {
         XCTAssertTrue(
             source.contains(#"""
             app.descendants(matching: .any).matching(identifier: "day.10")\#
-            .matching(NSPredicate(format: "label CONTAINS %@", "Range end")).firstMatch
+            .matching(NSPredicate(format: "label CONTAINS %@", "Range end")).element
             """#),
             source
         )
@@ -212,8 +212,54 @@ final class SelectedAssertionCodegenTests: XCTestCase {
         XCTAssertTrue(
             source.contains(#"""
             app.descendants(matching: .any)["month.oct"].descendants(matching: .any)\#
-            .matching(identifier: "day.10").firstMatch
+            .matching(identifier: "day.10").element
             """#),
+            source
+        )
+    }
+
+    /// The live resolver reports `ambiguous_selector` when an id with no pick matches more than once,
+    /// scoped or combined, so the generated query must fail on duplicates too, not act on the first.
+    func testAnIdentifierWithoutAPickNeverTakesTheFirstOfSeveralMatches() throws {
+        let source = try xcui([
+            operation("tap_element", ["id": "item.milk", "parent_id": "section.carousel"]),
+            operation("set_text", ["id": "item.milk", "label": "Milk", "value": "2"]),
+            operation("assert_visible", ["id": "item.milk", "parent_id": "section.carousel"]),
+            operation("wait_for_element", ["id": "item.milk", "contains_text": "Milk"]),
+            operation("assert_text", ["id": "item.milk", "contains_text": "Milk", "value": "Milk"])
+        ])
+        XCTAssertFalse(source.contains(".firstMatch"), source)
+        XCTAssertTrue(source.contains(#".matching(identifier: "item.milk").element"#), source)
+        XCTAssertTrue(source.contains(#".matching(NSPredicate(format: "label == %@", "Milk")).element"#), source)
+        XCTAssertTrue(source.contains(#".matching(NSPredicate(format: "label CONTAINS %@", "Milk")).element"#), source)
+        try CompileVerification.verifySwiftCompiles(source)
+    }
+
+    func testAMappedScopedIdentifierWithoutAPickIsAlsoStrict() throws {
+        let context = StudioTestContext(
+            selectorExpressions: ["item.milk": "AppIDs.milk", "section.carousel": "AppIDs.carousel"],
+            idLookupTemplate: "app.element(id: {{id}})"
+        )
+        let source = try xcui(
+            [operation("tap_element", ["id": "item.milk", "parent_id": "section.carousel"])],
+            context: context
+        )
+        XCTAssertTrue(
+            source.contains(
+                "app.element(id: AppIDs.carousel).descendants(matching: .any).matching(identifier: AppIDs.milk).element"
+            ),
+            source
+        )
+    }
+
+    func testARecordedPickStillChoosesAmongTheMatches() throws {
+        let source = try xcui([
+            operation("tap_element", ["id": "item.milk", "parent_id": "section.carousel", "first": "true"]),
+            operation("tap_element", ["id": "item.milk", "contains_text": "Milk", "index": "1"])
+        ])
+        XCTAssertTrue(source.contains(#".matching(identifier: "item.milk").firstMatch"#), source)
+        XCTAssertTrue(
+            source.contains(#".matching(NSPredicate(format: "label CONTAINS %@", "Milk")).element(boundBy: 1)"#),
             source
         )
     }

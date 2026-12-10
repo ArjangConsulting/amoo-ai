@@ -62,8 +62,21 @@ extension XCUITestEmitter {
         if let contains {
             query += ".matching(NSPredicate(format: \"label CONTAINS %@\", \(literal(contains))))"
         }
-        // With no id the recording resolved to the first match, which the label forms always did.
-        return query + (pick ?? .first).suffix
+        return query + narrowing(pick, hasID: id != nil)
+    }
+
+    /// How a matching query becomes one element: the recorded pick, else the single match.
+    ///
+    /// An id never names text that only repeats its control's label, so with no pick the live
+    /// resolver requires exactly one match, scoped or combined, and reports `ambiguous_selector`
+    /// otherwise. `.element` is that query's single element and fails on duplicates, as the lone id
+    /// subscript does. A label-only query keeps `.firstMatch`: the live resolver collapses a control
+    /// and its own label text into the control, which comes first in tree order.
+    private static func narrowing(_ pick: ElementPick?, hasID: Bool) -> String {
+        if let pick {
+            return pick.suffix
+        }
+        return hasID ? ".element" : ElementPick.first.suffix
     }
 
     /// The query the constraints run against: every element, or the descendants of `parent_id`.
