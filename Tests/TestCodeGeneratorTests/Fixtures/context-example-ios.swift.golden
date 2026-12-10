@@ -14,12 +14,12 @@ final class ContextExampleTest: MyAppUITestCase {
 
     @MainActor override func tearDown() async throws {
         if testRun?.failureCount ?? 0 > 0 {
-            let screenshot: XCTAttachment = XCTAttachment(screenshot: app.screenshot())
+            let screenshot = XCTAttachment(screenshot: app.screenshot())
             screenshot.name = "Failure screenshot"
             screenshot.lifetime = .keepAlways
             add(screenshot)
 
-            let hierarchy: XCTAttachment = XCTAttachment(string: app.debugDescription)
+            let hierarchy = XCTAttachment(string: app.debugDescription)
             hierarchy.name = "Failure UI hierarchy"
             hierarchy.lifetime = .keepAlways
             add(hierarchy)

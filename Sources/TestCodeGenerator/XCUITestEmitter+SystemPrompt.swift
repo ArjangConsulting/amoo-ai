@@ -150,7 +150,7 @@ extension XCUITestEmitter {
         private func answerSystemPasswordPrompt(
             onlyWhileItsServiceRuns: Bool = false
         ) -> Bool {
-            let service: XCUIApplication = XCUIApplication(
+            let service = XCUIApplication(
                 bundleIdentifier: "com.apple.SafariViewService"
             )
             if onlyWhileItsServiceRuns, service.state == .notRunning || service.state == .unknown {
@@ -181,7 +181,7 @@ extension XCUITestEmitter {
                 "Update Password", "Update saved password", "Sign in to Apple Account"
             ]
             let titled: [NSPredicate] = titles.map { NSPredicate(format: "label BEGINSWITH[c] %@", $0) }
-            let kinds: NSPredicate = NSPredicate(
+            let kinds = NSPredicate(
                 format: "elementType IN %@",
                 [XCUIElement.ElementType.sheet.rawValue, XCUIElement.ElementType.alert.rawValue]
             )
@@ -200,7 +200,7 @@ extension XCUITestEmitter {
         ) -> Bool {
             let title: String = (try? prompt.snapshot())?.label ?? "Apple password prompt"
             return XCTContext.runActivity(named: "Answered \"\(title)\" with \(label)") { activity in
-                let screenshot: XCTAttachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+                let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
                 screenshot.name = "System prompt"
                 screenshot.lifetime = .keepAlways
                 activity.add(screenshot)

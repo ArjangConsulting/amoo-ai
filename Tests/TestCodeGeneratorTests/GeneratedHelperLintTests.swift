@@ -14,9 +14,13 @@ final class GeneratedHelperLintTests: XCTestCase {
       - explicit_type_interface
       - multiline_arguments
       - multiline_parameters
+      - redundant_type_annotation
+      - literal_expression_end_indentation
     disabled_rules:
       - type_body_length
       - file_length
+    explicit_type_interface:
+      allow_redundancy: true
     line_length:
       warning: 100
       error: 120
@@ -43,11 +47,14 @@ final class GeneratedHelperLintTests: XCTestCase {
         return try XCUITestEmitter().generate(test.answeringSystemDialogs(answeringPrompts)).source
     }
 
-    /// Every class member from the first helper to the test method, inside a bare class.
+    /// Every class member from the lifecycle overrides and helpers to the test method, as pasted (at
+    /// the class body's indent), inside a bare class.
     private func helpers(of source: String) throws -> String {
-        let start = try XCTUnwrap(source.range(of: "    @MainActor private func "), source)
+        let starts = ["    @MainActor override func ", "    @MainActor private func "]
+            .compactMap { source.range(of: $0)?.lowerBound }
+        let start = try XCTUnwrap(starts.min(), source)
         let end = try XCTUnwrap(source.range(of: "    @MainActor func test"), source)
-        return "import XCTest\n\nfinal class Helpers {\n" + source[start.lowerBound ..< end.lowerBound] + "}\n"
+        return "import XCTest\n\nfinal class Helpers {\n" + source[start ..< end.lowerBound] + "}\n"
     }
 
     private func assertLintClean(_ helpers: String, file: StaticString = #filePath, line: UInt = #line) throws {

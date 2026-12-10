@@ -156,7 +156,7 @@ public struct XCUITestEmitter: StudioCodeEmitting {
             let end = source.range(of: "    private func replaceText(")!
             source.replaceSubrange(start.lowerBound ..< end.lowerBound, with: Self.testCommonsWaits)
             // No teardown override (a harness that owns the app attaches its own) means no block to replace.
-            if let attachmentStart = source.range(of: "            let screenshot: XCTAttachment = XCTAttachment"),
+            if let attachmentStart = source.range(of: "            let screenshot = XCTAttachment"),
                let attachmentEnd = source.range(of: "            add(hierarchy)") {
                 source.replaceSubrange(
                     attachmentStart.lowerBound ..< attachmentEnd.upperBound,

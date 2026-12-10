@@ -66,8 +66,8 @@ extension XCUITestEmitter {
             maximumDistance: CGFloat? = nil
         ) {
             let opposite: [String: String] = [
-            "down": "up", "up": "down", "left": "right", "right": "left"
-        ]
+                "down": "up", "up": "down", "left": "right", "right": "left"
+            ]
             var paging: String = direction
             var reversed: Bool = false
             for _ in 0 ..< maxAttempts {

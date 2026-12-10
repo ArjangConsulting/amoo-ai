@@ -84,7 +84,7 @@ enum KeyboardDismissal {
                     }
                     controls.element.tap()
                 }
-                let deadline: Date = Date().addingTimeInterval(defaultTimeout)
+                let deadline = Date().addingTimeInterval(defaultTimeout)
                 while keyboardIsShown(), Date() < deadline {
                     RunLoop.current.run(until: Date().addingTimeInterval(0.1))
                 }
