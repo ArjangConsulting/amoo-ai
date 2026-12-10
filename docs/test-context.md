@@ -498,7 +498,8 @@ alone, unscoped, without an `index`.
 `scroll_to_element` exports as a call to a generated `scrollToElement` helper that works as the live
 tool does: it drags straight toward an element the hierarchy already holds, otherwise pages 60% of the
 screen in the recorded direction, reverses once at the end of the content, and drags slowly with a
-hold so the list stops where the finger does. Bind `scrollToElement` in `waitBindings` to use the
+hold so the list stops where the finger does. With the keyboard on screen it drags and pages only in
+the area above the keyboard, and keeps scrolling past an element the keyboard covers. Bind `scrollToElement` in `waitBindings` to use the
 repository's own helper instead; the template receives `{{element}}`, `{{direction}}` (a string
 literal), `{{attempts}}` and `{{distance}}` (`nil` when none was recorded).
 

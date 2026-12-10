@@ -49,6 +49,12 @@ extension XCUITestEmitter {
     /// moves fewer than three elements by more than two points means the content ended, and the
     /// direction reverses once. The drag is slow and holds before lifting, so the list stops where
     /// the finger does instead of flinging past rows.
+    ///
+    /// With the keyboard on screen (its frame inside the app's, since a dismissed keyboard lingers in
+    /// the tree), the page and the drag are measured in the area above it, so every drag starts and ends
+    /// there (it travels at most 60% of the area about its centre), and an element under the keyboard is
+    /// not yet reached, as the live tool's `scrollArea` and
+    /// `isCovered` do. A drag through the screen's centre would land on keys and move nothing.
     static let scrollToElementHelper = """
         private func scrollToElement(
             _ element: XCUIElement,
@@ -81,18 +87,30 @@ extension XCUITestEmitter {
             }
             let opposite = ["down": "up", "up": "down", "left": "right", "right": "left"]
             let screen = app.frame
+            func dragArea() -> CGRect {
+                let keyboard = app.keyboards.firstMatch
+                guard keyboard.exists else { return screen }
+                let keys = keyboard.frame.intersection(screen)
+                guard !keys.isNull, keys.width > 1, keys.height > 1 else { return screen }
+                let height = max(0, keys.minY - screen.minY)
+                return CGRect(x: screen.minX, y: screen.minY, width: screen.width, height: height)
+            }
             var paging = direction
             var reversed = false
             for _ in 0 ..< maxAttempts {
-                if element.exists, element.isHittable { return }
+                let area = dragArea()
+                if element.exists, element.isHittable,
+                   area == screen || area.contains(CGPoint(x: element.frame.midX, y: element.frame.midY)) {
+                    return
+                }
                 let vertical = paging == "up" || paging == "down"
-                var travel = (vertical ? screen.height : screen.width) * 0.6
+                var travel = (vertical ? area.height : area.width) * 0.6
                 if let maximumDistance {
                     travel = min(travel, maximumDistance)
                 }
                 var toward = paging
                 if element.exists, !element.frame.isEmpty {
-                    let offset = vertical ? element.frame.midY - screen.midY : element.frame.midX - screen.midX
+                    let offset = vertical ? element.frame.midY - area.midY : element.frame.midX - area.midX
                     if abs(offset) >= 10 {
                         travel = min(abs(offset), travel)
                         toward = vertical ? (offset > 0 ? "down" : "up") : (offset > 0 ? "right" : "left")
@@ -104,8 +122,10 @@ extension XCUITestEmitter {
                 case "right": CGVector(dx: -travel, dy: 0)
                 default: CGVector(dx: travel, dy: 0)
                 }
-                let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-                    .withOffset(CGVector(dx: -finger.dx / 2, dy: -finger.dy / 2))
+                let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(
+                    dx: area.midX - screen.minX - finger.dx / 2,
+                    dy: area.midY - screen.minY - finger.dy / 2
+                ))
                 let before = layout()
                 start.press(
                     forDuration: 0.05,

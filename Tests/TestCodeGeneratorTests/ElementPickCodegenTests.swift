@@ -42,6 +42,18 @@ final class ElementPickCodegenTests: XCTestCase {
         XCTAssertFalse(code.contains("swipeUp()"), code)
     }
 
+    /// With the keyboard up, a drag through the screen's centre lands on keys and moves nothing, so the
+    /// helper drags in the area above the keyboard and does not stop on a row the keyboard covers.
+    func testScrollToElementDragsAboveAShownKeyboard() throws {
+        let code = try source([.init(id: "op-1", tool: "scroll_to_element", arguments: ["id": "row.far"])])
+        XCTAssertTrue(code.contains("let keys = keyboard.frame.intersection(screen)"), code)
+        XCTAssertTrue(code.contains("height: height)"), code)
+        XCTAssertTrue(code.contains("area.contains(CGPoint(x: element.frame.midX, y: element.frame.midY))"), code)
+        XCTAssertTrue(code.contains("var travel = (vertical ? area.height : area.width) * 0.6"), code)
+        XCTAssertTrue(code.contains("dy: area.midY - screen.minY - finger.dy / 2"), code)
+        XCTAssertFalse(code.contains("withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)"), code)
+    }
+
     func testScrollToElementHelperIsOmittedWhenUnusedOrBoundByTheContext() throws {
         let tap = try source([.init(id: "op-1", tool: "tap_element", arguments: ["id": "row"])])
         XCTAssertFalse(tap.contains("scrollToElement"), tap)
