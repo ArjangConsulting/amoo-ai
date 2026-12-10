@@ -332,7 +332,7 @@ Use explicit assertions as postconditions. Mutations reject ambiguous matches; r
 and `parent_id`, or, when several elements are truly indistinguishable (iPadOS 27's top tab bar
 exposes each tab twice), pick one with `index` (0-based, in the device's order) or `first: true` on
 `find_elements`, `tap_element` and the `assert_*` tools. A recorded pick becomes
-`.element(boundBy:)` / `.firstMatch` in the generated XCUITest (an id query with no pick, scoped or combined, becomes `.element`, which fails on duplicates as the flow does), a `withIndex(...)` matcher in
+`.element(boundBy:)` / `.firstMatch` in the generated XCUITest (with no pick, an id query ends in `.element`, which fails on duplicates, and a label or text query is checked by a generated `requireSingleMatch` that counts a control and its own label text as one element; either way the test fails where the flow reports `ambiguous_selector`), a `withIndex(...)` matcher in
 Espresso, and `onAllNodes(...)[n]` in Compose (`set_text` / `fill_field` take no pick yet). `find_elements` also prints each element's current `value` (never for secure fields,
 and never written to the session report) and, for a whole-screen listing, hides repeated-label static
 text and scroll bars unless `include_noise=true`. A timeout can occur after a device action started: inspect before retrying.

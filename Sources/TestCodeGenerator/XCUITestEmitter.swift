@@ -82,7 +82,8 @@ public struct XCUITestEmitter: StudioCodeEmitting {
             .joined()
         let testEffects = extensionCode.requiresAsync ? "async throws" : "throws"
         // Only a test that asserts selection carries the wait for it.
-        let selectionHelper = body.contains("waitForSelection(") ? Self.selectionHelper : ""
+        let selectionHelper = (body.contains("waitForSelection(") ? Self.selectionHelper : "")
+            + (body.contains("requireSingleMatch(") ? Self.singleMatchHelper : "")
 
         var source = """
         import XCTest\(idiomImport)\(contextImports.isEmpty ? "" : "\n\(contextImports)")
@@ -413,8 +414,13 @@ public struct XCUITestEmitter: StudioCodeEmitting {
         localNames: inout LocalNameAllocator,
         lookups: inout [String: String]
     ) throws -> String {
+        // Neither an absence check nor a wait requires one match live; the other checks here do.
         let (_, variable, declaration) = try lookup(
-            operation, context: context, localNames: &localNames, lookups: &lookups
+            operation,
+            context: context,
+            localNames: &localNames,
+            lookups: &lookups,
+            checksSingleMatch: exists && operation.tool != StudioTool.waitForElement.rawValue
         )
         let helper =
             exists
@@ -463,11 +469,20 @@ public struct XCUITestEmitter: StudioCodeEmitting {
         localNames: inout LocalNameAllocator,
         lookups: inout [String: String],
         idKey: String = "id",
-        labelKey: String = "label"
+        labelKey: String = "label",
+        checksSingleMatch: Bool = true
     ) throws -> (element: String, variable: String, declaration: String) {
         let element = try query(operation, context: context, idKey: idKey, labelKey: labelKey)
+        // Every use checks again: the screen may hold a duplicate it did not hold at the first use.
+        func checked(_ variable: String) throws -> String {
+            guard checksSingleMatch else { return "" }
+            let check = try singleMatchCheck(
+                operation, variable: variable, context: context, idKey: idKey, labelKey: labelKey
+            )
+            return check.isEmpty ? "" : "\n\(check)"
+        }
         if let variable = lookups[element] {
-            return (element, variable, "")
+            return try (element, variable, checked(variable))
         }
         let mappedID = operation.arguments[idKey].flatMap { context?.selectorExpressions[$0] }
         let base =
@@ -475,7 +490,7 @@ public struct XCUITestEmitter: StudioCodeEmitting {
                 ?? elementVariableName(for: operation, idKey: idKey, labelKey: labelKey)
         let variable = localNames.next(base)
         lookups[element] = variable
-        return (element, variable, "\(indent)let \(variable) = \(element)")
+        return try (element, variable, "\(indent)let \(variable) = \(element)" + checked(variable))
     }
 
     // swiftlint:enable large_tuple

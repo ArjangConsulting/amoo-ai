@@ -38,8 +38,8 @@ extension DriverToolExecutor {
     ///
     /// A control and the static text inside it that only repeats its label (an iOS button
     /// "Explain" and its own "Explain" text) are one thing on screen, so they resolve to the
-    /// control. Generated XCUITest agrees: a label match takes `.firstMatch`, and the control comes
-    /// before its own text in tree order.
+    /// control. Generated XCUITest agrees: a label match takes `.firstMatch`, where the control comes
+    /// before its own text in tree order, and its `requireSingleMatch` check drops the same text.
     func uniqueElement(_ elements: [ElementInfo]) throws -> ElementInfo? {
         if elements.count > 1 {
             let controls = Self.removingNoise(elements)

@@ -14,9 +14,11 @@ extension XCUITestEmitter {
         localNames: inout LocalNameAllocator,
         lookups: inout [String: String]
     ) throws -> String {
+        // The target may be off screen until the scroll, so its single match is checked after it.
         let (_, variable, declaration) = try lookup(
-            operation, context: context, localNames: &localNames, lookups: &lookups
+            operation, context: context, localNames: &localNames, lookups: &lookups, checksSingleMatch: false
         )
+        let check = try singleMatchCheck(operation, variable: variable, context: context)
         let direction = operation.arguments["direction"]?.lowercased() ?? "down"
         // Validates the direction the same way every other scroll is validated.
         _ = try GestureDirection.gestureDirection(for: "scroll", rawDirection: direction)
@@ -35,6 +37,7 @@ extension XCUITestEmitter {
         return try """
         \(declaration)
         \(indent)\(scroll)
+        \(check)
         \(indent)\(waitCall("waitForHittability", variable, operation, context: context))
         """
     }

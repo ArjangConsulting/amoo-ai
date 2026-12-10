@@ -91,6 +91,36 @@ nonisolated final class SignInFlowTest: XCTestCase {
         }
     }
 
+    @MainActor private func requireSingleMatch(
+        _ query: XCUIElementQuery,
+        named name: String = "Element",
+        timeout: TimeInterval? = nil,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        guard query.firstMatch.waitForExistence(timeout: timeout ?? defaultTimeout) else { return }
+        let matches = query.allElementsBoundByIndex.compactMap { try? $0.snapshot() }
+        let controls = matches.filter { $0.elementType != .staticText && !$0.label.isEmpty }
+        let distinct = matches.filter { match in
+            if match.identifier.isEmpty,
+               match.label.hasPrefix("Vertical scroll bar") || match.label.hasPrefix("Horizontal scroll bar") {
+                return false
+            }
+            guard match.elementType == .staticText, match.identifier.isEmpty, !match.label.isEmpty else {
+                return true
+            }
+            return !controls.contains { $0.label == match.label && $0.frame.contains(match.frame) }
+        }
+        XCTAssertLessThanOrEqual(
+            distinct.count,
+            1,
+            "\(name) matched \(distinct.count) elements. Name it by id, scope it with parent_id, or"
+                + " record first or index to pick one.\n\(query.debugDescription)",
+            file: file,
+            line: line
+        )
+    }
+
     @MainActor func testSignInFlow() throws {
         let emailField = app.descendants(matching: .any)["email-field"]
         waitForHittability(emailField, named: "emailField", timeout: 5.0)
@@ -101,6 +131,7 @@ nonisolated final class SignInFlowTest: XCTestCase {
         waitForHittability(signInButton, named: "signInButton", timeout: 5.0)
         signInButton.tap()
         let welcome = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Welcome")).firstMatch
+        requireSingleMatch(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Welcome")), named: "welcome", timeout: 5.0)
         waitForHittability(welcome, named: "welcome", timeout: 5.0)
     }
 }
