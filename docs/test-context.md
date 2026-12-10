@@ -503,6 +503,13 @@ the area above the keyboard, and keeps scrolling past an element the keyboard co
 repository's own helper instead; the template receives `{{element}}`, `{{direction}}` (a string
 literal), `{{attempts}}` and `{{distance}}` (`nil` when none was recorded).
 
+The helpers a generated XCUITest pastes into its class (`scrollToElement` and its steps, `textInput`,
+`replaceText`, `pressBack`, `dismissKeyboard`, the waits and the selection and single-match checks)
+pass a strict SwiftLint configuration: lines of at most 100 characters, function bodies of at most
+40 lines, explicit types on locals, and one argument or parameter per line once a list wraps.
+`GeneratedHelperLintTests` runs that check when `swiftlint` is installed. The test body is not held
+to it yet.
+
 Export provenance is stored in a `provenance/` directory beside the input plan, outside the exported
 Swift/Kotlin directory. Keep input plans and recordings in tool storage. Compile and run generated
 source in the receiving target before treating it as validated.

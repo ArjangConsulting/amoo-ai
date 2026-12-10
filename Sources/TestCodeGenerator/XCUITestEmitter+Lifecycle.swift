@@ -4,12 +4,12 @@ extension XCUITestEmitter {
     /// The failure screenshot and hierarchy `tearDownWithError` attaches, at method-body indentation.
     static let failureAttachments = """
             if testRun?.failureCount ?? 0 > 0 {
-                let screenshot = XCTAttachment(screenshot: app.screenshot())
+                let screenshot: XCTAttachment = XCTAttachment(screenshot: app.screenshot())
                 screenshot.name = "Failure screenshot"
                 screenshot.lifetime = .keepAlways
                 add(screenshot)
 
-                let hierarchy = XCTAttachment(string: app.debugDescription)
+                let hierarchy: XCTAttachment = XCTAttachment(string: app.debugDescription)
                 hierarchy.name = "Failure UI hierarchy"
                 hierarchy.lifetime = .keepAlways
                 add(hierarchy)

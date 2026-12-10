@@ -62,8 +62,10 @@ enum KeyboardDismissal {
             ) {
                 guard keyboardIsShown() else { return }
                 if usingReturnKey {
-                    let names = ["Search", "Return", "Go", "Done", "Next", "Send", "Join", "Route", "Continue"]
-                    let keys = app.keyboards.buttons.matching(NSPredicate(
+                    let names: [String] = [
+                        "Search", "Return", "Go", "Done", "Next", "Send", "Join", "Route", "Continue"
+                    ]
+                    let keys: XCUIElementQuery = app.keyboards.buttons.matching(NSPredicate(
                         format: "identifier IN %@ AND label IN %@", names, names.map { $0.lowercased() }
                     ))
                     if keys.count == 1, keys.element.isHittable {
@@ -72,28 +74,28 @@ enum KeyboardDismissal {
                         app.typeText(XCUIKeyboardKey.return.rawValue)
                     }
                 } else {
-                    let controls = app.buttons.matching(NSPredicate(
+                    let controls: XCUIElementQuery = app.buttons.matching(NSPredicate(
                         format: "label IN %@ AND enabled == true", ["Hide keyboard", "Dismiss keyboard"]
                     ))
                     guard controls.count == 1 else {
-                        let message = "No single Hide keyboard or Dismiss keyboard control was found."
+                        let message: String = "No single Hide keyboard or Dismiss keyboard control."
                         XCTFail(message, file: file, line: line)
                         return
                     }
                     controls.element.tap()
                 }
-                let deadline = Date().addingTimeInterval(defaultTimeout)
+                let deadline: Date = Date().addingTimeInterval(defaultTimeout)
                 while keyboardIsShown(), Date() < deadline {
                     RunLoop.current.run(until: Date().addingTimeInterval(0.1))
                 }
-                let message = "The keyboard was still shown after dismissing it."
+                let message: String = "The keyboard was still shown after dismissing it."
                 XCTAssertFalse(keyboardIsShown(), message, file: file, line: line)
             }
 
             /// A keyboard element can outlive the keyboard; only one on screen counts.
             private func keyboardIsShown() -> Bool {
                 app.keyboards.allElementsBoundByIndex.contains { keyboard in
-                    let onScreen = keyboard.frame.standardized.intersection(app.frame)
+                    let onScreen: CGRect = keyboard.frame.standardized.intersection(app.frame)
                     return !onScreen.isNull && onScreen.width >= 1 && onScreen.height >= 1
                 }
             }

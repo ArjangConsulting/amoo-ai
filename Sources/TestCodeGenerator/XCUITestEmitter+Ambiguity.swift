@@ -63,14 +63,18 @@ extension XCUITestEmitter {
             line: UInt = #line
         ) {
             guard query.firstMatch.waitForExistence(timeout: timeout ?? defaultTimeout) else { return }
-            let matches = query.allElementsBoundByIndex.compactMap { try? $0.snapshot() }
-            let controls = matches.filter { $0.elementType != .staticText && !$0.label.isEmpty }
-            let distinct = matches.filter { match in
-                if match.identifier.isEmpty,
-                   match.label.hasPrefix("Vertical scroll bar") || match.label.hasPrefix("Horizontal scroll bar") {
+            let matches: [any XCUIElementSnapshot] = query.allElementsBoundByIndex
+                .compactMap { try? $0.snapshot() }
+            let controls: [any XCUIElementSnapshot] = matches
+                .filter { $0.elementType != .staticText && !$0.label.isEmpty }
+            let distinct: [any XCUIElementSnapshot] = matches.filter { match in
+                let scrollBar: Bool = match.label.hasPrefix("Vertical scroll bar")
+                    || match.label.hasPrefix("Horizontal scroll bar")
+                if match.identifier.isEmpty, scrollBar {
                     return false
                 }
-                guard match.elementType == .staticText, match.identifier.isEmpty, !match.label.isEmpty else {
+                let text: Bool = match.elementType == .staticText && !match.label.isEmpty
+                guard text, match.identifier.isEmpty else {
                     return true
                 }
                 return !controls.contains { $0.label == match.label && $0.frame.contains(match.frame) }

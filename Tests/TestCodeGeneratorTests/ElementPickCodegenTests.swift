@@ -46,11 +46,11 @@ final class ElementPickCodegenTests: XCTestCase {
     /// helper drags in the area above the keyboard and does not stop on a row the keyboard covers.
     func testScrollToElementDragsAboveAShownKeyboard() throws {
         let code = try source([.init(id: "op-1", tool: "scroll_to_element", arguments: ["id": "row.far"])])
-        XCTAssertTrue(code.contains("let keys = keyboard.frame.intersection(screen)"), code)
+        XCTAssertTrue(code.contains("let keys: CGRect = keyboard.frame.intersection(screen)"), code)
         XCTAssertTrue(code.contains("height: height)"), code)
-        XCTAssertTrue(code.contains("area.contains(CGPoint(x: element.frame.midX, y: element.frame.midY))"), code)
-        XCTAssertTrue(code.contains("var travel = (vertical ? area.height : area.width) * 0.6"), code)
-        XCTAssertTrue(code.contains("dy: area.midY - screen.minY - finger.dy / 2"), code)
+        XCTAssertTrue(code.contains("area.contains(CGPoint(x: frame.midX, y: frame.midY))"), code)
+        XCTAssertTrue(code.contains("var travel: CGFloat = (vertical ? area.height : area.width) * 0.6"), code)
+        XCTAssertTrue(code.contains("dy: area.midY - origin.y - finger.dy / 2"), code)
         XCTAssertFalse(code.contains("withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)"), code)
     }
 

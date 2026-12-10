@@ -146,7 +146,7 @@ enum CompileVerification {
         }
     }
 
-    private static func commandPath(_ name: String) -> String? {
+    static func commandPath(_ name: String) -> String? {
         let path = try? runCapturingOutput("/usr/bin/which", [name]).trimmingCharacters(
             in: .whitespacesAndNewlines
         )
@@ -169,7 +169,7 @@ enum CompileVerification {
 
     /// For invoking compilers: never throws on a nonzero exit — a compile failure is the
     /// expected way this reports "the generated code is invalid," not a harness error.
-    private static func run(
+    static func run(
         _ launchPath: String,
         _ arguments: [String],
         environment: [String: String]? = nil

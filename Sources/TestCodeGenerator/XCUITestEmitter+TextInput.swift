@@ -45,12 +45,17 @@ extension XCUITestEmitter {
     static let textInputHelper = """
         /// The element `set_text` writes to: the query's single match, or among several matches the one
         /// text input. A SwiftUI search bar's magnifier image carries the field's identifier.
-        private func textInput(_ query: XCUIElementQuery, timeout: TimeInterval? = nil) -> XCUIElement {
-            guard query.firstMatch.waitForExistence(timeout: timeout ?? defaultTimeout), query.count > 1 else {
-                return query.element
-            }
-            let types: [XCUIElement.ElementType] = [.textField, .secureTextField, .searchField, .textView]
-            let inputs = query.matching(NSPredicate(format: "elementType IN %@", types.map(\\.rawValue)))
+        private func textInput(
+            _ query: XCUIElementQuery,
+            timeout: TimeInterval? = nil
+        ) -> XCUIElement {
+            let found: Bool = query.firstMatch.waitForExistence(timeout: timeout ?? defaultTimeout)
+            guard found, query.count > 1 else { return query.element }
+            let types: [UInt] = [
+                XCUIElement.ElementType.textField, .secureTextField, .searchField, .textView
+            ].map(\\.rawValue)
+            let inputs: XCUIElementQuery = query
+                .matching(NSPredicate(format: "elementType IN %@", types))
             return inputs.count == 1 ? inputs.element : query.element
         }
 

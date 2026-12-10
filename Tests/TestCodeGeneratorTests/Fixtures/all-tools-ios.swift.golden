@@ -14,12 +14,12 @@ nonisolated final class _2FALoginTest: XCTestCase {
 
     @MainActor override func tearDown() async throws {
         if testRun?.failureCount ?? 0 > 0 {
-            let screenshot = XCTAttachment(screenshot: app.screenshot())
+            let screenshot: XCTAttachment = XCTAttachment(screenshot: app.screenshot())
             screenshot.name = "Failure screenshot"
             screenshot.lifetime = .keepAlways
             add(screenshot)
 
-            let hierarchy = XCTAttachment(string: app.debugDescription)
+            let hierarchy: XCTAttachment = XCTAttachment(string: app.debugDescription)
             hierarchy.name = "Failure UI hierarchy"
             hierarchy.lifetime = .keepAlways
             add(hierarchy)
@@ -75,7 +75,8 @@ nonisolated final class _2FALoginTest: XCTestCase {
     @MainActor private func replaceText(in element: XCUIElement, with text: String) {
         element.tap()
         if let currentValue = element.value as? String, !currentValue.isEmpty {
-            element.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: currentValue.count))
+            let delete: String = XCUIKeyboardKey.delete.rawValue
+            element.typeText(String(repeating: delete, count: currentValue.count))
         }
         if !text.isEmpty {
             element.typeText(text)
@@ -83,7 +84,7 @@ nonisolated final class _2FALoginTest: XCTestCase {
     }
 
     @MainActor private func pressBack() {
-        let backButton = app.navigationBars.buttons.element(boundBy: 0)
+        let backButton: XCUIElement = app.navigationBars.buttons.element(boundBy: 0)
         if backButton.exists, backButton.isHittable {
             backButton.tap()
         } else {
@@ -99,14 +100,18 @@ nonisolated final class _2FALoginTest: XCTestCase {
         line: UInt = #line
     ) {
         guard query.firstMatch.waitForExistence(timeout: timeout ?? defaultTimeout) else { return }
-        let matches = query.allElementsBoundByIndex.compactMap { try? $0.snapshot() }
-        let controls = matches.filter { $0.elementType != .staticText && !$0.label.isEmpty }
-        let distinct = matches.filter { match in
-            if match.identifier.isEmpty,
-               match.label.hasPrefix("Vertical scroll bar") || match.label.hasPrefix("Horizontal scroll bar") {
+        let matches: [any XCUIElementSnapshot] = query.allElementsBoundByIndex
+            .compactMap { try? $0.snapshot() }
+        let controls: [any XCUIElementSnapshot] = matches
+            .filter { $0.elementType != .staticText && !$0.label.isEmpty }
+        let distinct: [any XCUIElementSnapshot] = matches.filter { match in
+            let scrollBar: Bool = match.label.hasPrefix("Vertical scroll bar")
+                || match.label.hasPrefix("Horizontal scroll bar")
+            if match.identifier.isEmpty, scrollBar {
                 return false
             }
-            guard match.elementType == .staticText, match.identifier.isEmpty, !match.label.isEmpty else {
+            let text: Bool = match.elementType == .staticText && !match.label.isEmpty
+            guard text, match.identifier.isEmpty else {
                 return true
             }
             return !controls.contains { $0.label == match.label && $0.frame.contains(match.frame) }

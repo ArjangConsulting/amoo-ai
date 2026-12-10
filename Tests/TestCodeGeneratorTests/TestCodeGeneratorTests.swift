@@ -62,7 +62,10 @@ final class TestCodeGeneratorTests: XCTestCase {
         let test = makeTest(operations: [.init(id: "op-1", tool: "press_back", arguments: [:])])
         let result = try XCUITestEmitter().generate(test)
 
-        XCTAssertTrue(result.source.contains("let backButton = app.navigationBars.buttons.element(boundBy: 0)"))
+        XCTAssertTrue(
+            result.source
+                .contains("let backButton: XCUIElement = app.navigationBars.buttons.element(boundBy: 0)")
+        )
         XCTAssertTrue(result.source.contains("backButton.tap()"))
         XCTAssertTrue(result.source.contains("app.swipeRight()"))
         XCTAssertTrue(result.source.contains("pressBack()"))

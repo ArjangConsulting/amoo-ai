@@ -39,7 +39,8 @@ extension XCUITestEmitter {
                 private func replaceText(in element: XCUIElement, with text: String) {
                     element.tap()
                     if let currentValue = element.value as? String, !currentValue.isEmpty {
-                        element.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: currentValue.count))
+                        let delete: String = XCUIKeyboardKey.delete.rawValue
+                        element.typeText(String(repeating: delete, count: currentValue.count))
                     }
                     if !text.isEmpty {
                         element.typeText(text)
@@ -47,7 +48,7 @@ extension XCUITestEmitter {
                 }
 
                 private func pressBack() {
-                    let backButton = app.navigationBars.buttons.element(boundBy: 0)
+                    let backButton: XCUIElement = app.navigationBars.buttons.element(boundBy: 0)
                     if backButton.exists, backButton.isHittable {
                         backButton.tap()
                     } else {

@@ -53,95 +53,141 @@ extension XCUITestEmitter {
     /// With the keyboard on screen (its frame inside the app's, since a dismissed keyboard lingers in
     /// the tree), the page and the drag are measured in the area above it, so every drag starts and ends
     /// there (it travels at most 60% of the area about its centre), and an element under the keyboard is
-    /// not yet reached, as the live tool's `scrollArea` and
-    /// `isCovered` do. A drag through the screen's centre would land on keys and move nothing.
-    static let scrollToElementHelper = """
+    /// not yet reached, as the live tool's `scrollArea` and `isCovered` do. A drag through the screen's
+    /// centre would land on keys and move nothing.
+    ///
+    /// The steps are separate small functions, with typed locals and lines under 100 characters, so a
+    /// strict SwiftLint configuration (`function_body_length`, `explicit_type_interface`) accepts them.
+    static let scrollToElementHelper = #"""
         private func scrollToElement(
             _ element: XCUIElement,
             direction: String = "down",
             maxAttempts: Int = 8,
             maximumDistance: CGFloat? = nil
         ) {
-            func layout() -> [String: CGPoint] {
-                guard let root = try? app.snapshot() else { return [:] }
-                var positions: [String: CGPoint] = [:]
-                var occurrences: [String: Int] = [:]
-                var pending = [root]
-                while let node = pending.popLast(), positions.count < 300 {
-                    pending.append(contentsOf: node.children.reversed())
-                    guard !node.identifier.isEmpty || !node.label.isEmpty else { continue }
-                    let base = "\\(node.identifier)|\\(node.label)"
-                    let occurrence = occurrences[base, default: 0]
-                    occurrences[base] = occurrence + 1
-                    positions["\\(base)|\\(occurrence)"] = CGPoint(x: node.frame.midX, y: node.frame.midY)
-                }
-                return positions
-            }
-            func contentMoved(from before: [String: CGPoint], to after: [String: CGPoint]) -> Bool {
-                let shifted = after.filter { key, point in
-                    guard let old = before[key] else { return true }
-                    return abs(old.x - point.x) > 2 || abs(old.y - point.y) > 2
-                }.count
-                let vanished = before.keys.filter { after[$0] == nil }.count
-                return shifted + vanished >= min(3, max(1, max(before.count, after.count)))
-            }
-            let opposite = ["down": "up", "up": "down", "left": "right", "right": "left"]
-            let screen = app.frame
-            func dragArea() -> CGRect {
-                let keyboard = app.keyboards.firstMatch
-                guard keyboard.exists else { return screen }
-                let keys = keyboard.frame.intersection(screen)
-                guard !keys.isNull, keys.width > 1, keys.height > 1 else { return screen }
-                let height = max(0, keys.minY - screen.minY)
-                return CGRect(x: screen.minX, y: screen.minY, width: screen.width, height: height)
-            }
-            var paging = direction
-            var reversed = false
+            let opposite: [String: String] = [
+            "down": "up", "up": "down", "left": "right", "right": "left"
+        ]
+            var paging: String = direction
+            var reversed: Bool = false
             for _ in 0 ..< maxAttempts {
-                let area = dragArea()
-                if element.exists, element.isHittable,
-                   area == screen || area.contains(CGPoint(x: element.frame.midX, y: element.frame.midY)) {
+                let area: CGRect = scrollArea()
+                if scrollReached(element, in: area) {
                     return
                 }
-                let vertical = paging == "up" || paging == "down"
-                var travel = (vertical ? area.height : area.width) * 0.6
-                if let maximumDistance {
-                    travel = min(travel, maximumDistance)
-                }
-                var toward = paging
-                if element.exists, !element.frame.isEmpty {
-                    let offset = vertical ? element.frame.midY - area.midY : element.frame.midX - area.midX
-                    if abs(offset) >= 10 {
-                        travel = min(abs(offset), travel)
-                        toward = vertical ? (offset > 0 ? "down" : "up") : (offset > 0 ? "right" : "left")
+                let before: [String: CGPoint] = scrollLayout()
+                scrollDrag(toward: element, paging: paging, in: area, maximumDistance: maximumDistance)
+                if !scrollContentMoved(from: before, to: scrollLayout()) {
+                    if reversed {
+                        return
                     }
-                }
-                let finger: CGVector = switch toward {
-                case "down": CGVector(dx: 0, dy: -travel)
-                case "up": CGVector(dx: 0, dy: travel)
-                case "right": CGVector(dx: -travel, dy: 0)
-                default: CGVector(dx: travel, dy: 0)
-                }
-                let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(
-                    dx: area.midX - screen.minX - finger.dx / 2,
-                    dy: area.midY - screen.minY - finger.dy / 2
-                ))
-                let before = layout()
-                start.press(
-                    forDuration: 0.05,
-                    thenDragTo: start.withOffset(finger),
-                    withVelocity: .slow,
-                    thenHoldForDuration: 0.2
-                )
-                if !contentMoved(from: before, to: layout()) {
-                    if reversed { return }
                     reversed = true
                     paging = opposite[paging] ?? paging
                 }
             }
         }
 
-    """
+        /// The app's frame, or with the keyboard on screen the part of it above the keyboard.
+        private func scrollArea() -> CGRect {
+            let screen: CGRect = app.frame
+            let keyboard: XCUIElement = app.keyboards.firstMatch
+            guard keyboard.exists else {
+                return screen
+            }
+            let keys: CGRect = keyboard.frame.intersection(screen)
+            guard !keys.isNull, keys.width > 1, keys.height > 1 else {
+                return screen
+            }
+            let height: CGFloat = max(0, keys.minY - screen.minY)
+            return CGRect(x: screen.minX, y: screen.minY, width: screen.width, height: height)
+        }
+
+        /// Whether `element` is hittable with its centre in `area`; one under the keyboard is not.
+        private func scrollReached(_ element: XCUIElement, in area: CGRect) -> Bool {
+            guard element.exists, element.isHittable else {
+                return false
+            }
+            let frame: CGRect = element.frame
+            return area == app.frame || area.contains(CGPoint(x: frame.midX, y: frame.midY))
+        }
+
+        /// One slow drag about `area`'s centre: toward an element the hierarchy holds, else a page.
+        private func scrollDrag(
+            toward element: XCUIElement,
+            paging: String,
+            in area: CGRect,
+            maximumDistance: CGFloat?
+        ) {
+            let vertical: Bool = paging == "up" || paging == "down"
+            var travel: CGFloat = (vertical ? area.height : area.width) * 0.6
+            if let maximumDistance {
+                travel = min(travel, maximumDistance)
+            }
+            var toward: String = paging
+            let frame: CGRect = element.exists ? element.frame : .zero
+            let offset: CGFloat = vertical ? frame.midY - area.midY : frame.midX - area.midX
+            if !frame.isEmpty, abs(offset) >= 10 {
+                travel = min(abs(offset), travel)
+                let forward: Bool = offset > 0
+                toward = vertical ? (forward ? "down" : "up") : (forward ? "right" : "left")
+            }
+            let finger: CGVector = switch toward {
+            case "down": CGVector(dx: 0, dy: -travel)
+            case "up": CGVector(dx: 0, dy: travel)
+            case "right": CGVector(dx: -travel, dy: 0)
+            default: CGVector(dx: travel, dy: 0)
+            }
+            let origin: CGPoint = app.frame.origin
+            let start: XCUICoordinate = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(
+                dx: area.midX - origin.x - finger.dx / 2,
+                dy: area.midY - origin.y - finger.dy / 2
+            ))
+            start.press(
+                forDuration: 0.05,
+                thenDragTo: start.withOffset(finger),
+                withVelocity: .slow,
+                thenHoldForDuration: 0.2
+            )
+        }
+
+        /// The centre of each element with an id or label, keyed by both and their occurrence.
+        private func scrollLayout() -> [String: CGPoint] {
+            guard let root = try? app.snapshot() else {
+                return [:]
+            }
+            var positions: [String: CGPoint] = [:]
+            var occurrences: [String: Int] = [:]
+            var pending: [any XCUIElementSnapshot] = [root]
+            while let node = pending.popLast(), positions.count < 300 {
+                pending.append(contentsOf: node.children.reversed())
+                guard !node.identifier.isEmpty || !node.label.isEmpty else {
+                    continue
+                }
+                let base: String = "\(node.identifier)|\(node.label)"
+                let occurrence: Int = occurrences[base, default: 0]
+                occurrences[base] = occurrence + 1
+                positions["\(base)|\(occurrence)"] = CGPoint(x: node.frame.midX, y: node.frame.midY)
+            }
+            return positions
+        }
+
+        /// Whether a drag moved the content: three elements (or all, if fewer) moved over two points.
+        private func scrollContentMoved(
+            from before: [String: CGPoint],
+            to after: [String: CGPoint]
+        ) -> Bool {
+            let shifted: Int = after.filter { key, point in
+                guard let old = before[key] else {
+                    return true
+                }
+                return abs(old.x - point.x) > 2 || abs(old.y - point.y) > 2
+            }.count
+            let vanished: Int = before.keys.filter { after[$0] == nil }.count
+            return shifted + vanished >= min(3, max(1, max(before.count, after.count)))
+        }
+
+
+    """#
 
     static func gestureMethod(_ direction: GestureDirection) -> String {
         switch direction {

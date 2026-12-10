@@ -1,0 +1,79 @@
+import StudioProtocol
+@testable import TestCodeGenerator
+import TestCommons
+import XCTest
+
+/// The helpers a generated XCUITest pastes into its class pass a strict SwiftLint configuration of
+/// the kind host test targets use: lines of at most 100 characters, function bodies of at most 40
+/// lines, explicit types on locals, and one argument or parameter per line once a list wraps. The
+/// test body and the class's own declarations are the app's to shape and are not checked here.
+/// Skips when `swiftlint` is not installed.
+final class GeneratedHelperLintTests: XCTestCase {
+    private static let configuration = """
+    opt_in_rules:
+      - explicit_type_interface
+      - multiline_arguments
+      - multiline_parameters
+    disabled_rules:
+      - type_body_length
+      - file_length
+    line_length:
+      warning: 100
+      error: 120
+    function_body_length:
+      warning: 40
+      error: 60
+
+    """
+
+    private func generated(_ operations: [StudioToolOperation]) throws -> String {
+        let test = StudioAuthoredTest(
+            formatVersion: 1,
+            name: "Search Results",
+            description: "",
+            platform: .ios,
+            steps: [.init(id: "step-1", instruction: "Search", expected: "Found")],
+            compiledPlan: .init(compiler: "test", compilerVersion: "1", toolOperations: operations)
+        )
+        return try XCUITestEmitter().generate(test).source
+    }
+
+    /// Every class member from the first helper to the test method, inside a bare class.
+    private func helpers(of source: String) throws -> String {
+        let start = try XCTUnwrap(source.range(of: "    @MainActor private func "), source)
+        let end = try XCTUnwrap(source.range(of: "    @MainActor func test"), source)
+        return "import XCTest\n\nfinal class Helpers {\n" + source[start.lowerBound ..< end.lowerBound] + "}\n"
+    }
+
+    func testPastedHelpersPassAStrictConfiguration() throws {
+        guard let swiftlint = CompileVerification.commandPath("swiftlint") else {
+            throw XCTSkip("swiftlint not installed — skipping the generated-helper lint check.")
+        }
+        let source = try generated([
+            .init(id: "op-1", tool: "tap_element", arguments: ["id": "search.field"]),
+            .init(id: "op-2", tool: "set_text", arguments: ["id": "search.query", "value": "milk"]),
+            .init(id: "op-3", tool: "scroll_to_element", arguments: ["id": "result.row", "direction": "down"]),
+            .init(id: "op-4", tool: "assert_visible", arguments: ["label": "Results"]),
+            .init(id: "op-5", tool: "dismiss_keyboard", arguments: ["method": "return"]),
+            .init(id: "op-6", tool: "assert_selected", arguments: ["id": "tab.home", "expected": "true"]),
+            .init(id: "op-7", tool: "assert_not_visible", arguments: ["id": "spinner"]),
+            .init(id: "op-8", tool: "press_back", arguments: [:])
+        ])
+        let helpers = try helpers(of: source)
+        for name in ["scrollToElement", "textInput", "dismissKeyboard", "requireSingleMatch", "waitForSelection"] {
+            XCTAssertTrue(helpers.contains("private func \(name)("), "\(name) missing:\n\(helpers)")
+        }
+
+        let scratch = try TemporaryDirectory()
+        defer { try? scratch.remove() }
+        let file = scratch.url.appending(path: "Helpers.swift")
+        let configuration = scratch.url.appending(path: "strict.yml")
+        try helpers.write(to: file, atomically: true, encoding: .utf8)
+        try Self.configuration.write(to: configuration, atomically: true, encoding: .utf8)
+        let result = CompileVerification.run(
+            swiftlint,
+            ["lint", "--strict", "--quiet", "--no-cache", "--config", configuration.path, file.path]
+        )
+        XCTAssertEqual(result.exitCode, 0, "\(result.output)\n\(helpers)")
+    }
+}

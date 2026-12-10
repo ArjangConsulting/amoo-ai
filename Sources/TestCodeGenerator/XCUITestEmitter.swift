@@ -188,7 +188,7 @@ public struct XCUITestEmitter: StudioCodeEmitting {
             """
             source.replaceSubrange(start.lowerBound ..< end.lowerBound, with: wrappers)
             // No teardown override (a harness that owns the app attaches its own) means no block to replace.
-            if let attachmentStart = source.range(of: "            let screenshot = XCTAttachment"),
+            if let attachmentStart = source.range(of: "            let screenshot: XCTAttachment = XCTAttachment"),
                let attachmentEnd = source.range(of: "            add(hierarchy)") {
                 source.replaceSubrange(
                     attachmentStart.lowerBound ..< attachmentEnd.upperBound,
