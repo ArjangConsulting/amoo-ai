@@ -26,16 +26,21 @@ final class GeneratedHelperLintTests: XCTestCase {
 
     """
 
-    private func generated(_ operations: [StudioToolOperation]) throws -> String {
+    private func generated(
+        _ operations: [StudioToolOperation],
+        answeringPrompts: Bool = false,
+        context: StudioTestContext? = nil
+    ) throws -> String {
         let test = StudioAuthoredTest(
             formatVersion: 1,
             name: "Search Results",
             description: "",
             platform: .ios,
             steps: [.init(id: "step-1", instruction: "Search", expected: "Found")],
+            testContext: context,
             compiledPlan: .init(compiler: "test", compilerVersion: "1", toolOperations: operations)
         )
-        return try XCUITestEmitter().generate(test).source
+        return try XCUITestEmitter().generate(test.answeringSystemDialogs(answeringPrompts)).source
     }
 
     /// Every class member from the first helper to the test method, inside a bare class.
@@ -45,10 +50,24 @@ final class GeneratedHelperLintTests: XCTestCase {
         return "import XCTest\n\nfinal class Helpers {\n" + source[start.lowerBound ..< end.lowerBound] + "}\n"
     }
 
-    func testPastedHelpersPassAStrictConfiguration() throws {
+    private func assertLintClean(_ helpers: String, file: StaticString = #filePath, line: UInt = #line) throws {
         guard let swiftlint = CompileVerification.commandPath("swiftlint") else {
             throw XCTSkip("swiftlint not installed — skipping the generated-helper lint check.")
         }
+        let scratch = try TemporaryDirectory()
+        defer { try? scratch.remove() }
+        let source = scratch.url.appending(path: "Helpers.swift")
+        let configuration = scratch.url.appending(path: "strict.yml")
+        try helpers.write(to: source, atomically: true, encoding: .utf8)
+        try Self.configuration.write(to: configuration, atomically: true, encoding: .utf8)
+        let result = CompileVerification.run(
+            swiftlint,
+            ["lint", "--strict", "--quiet", "--no-cache", "--config", configuration.path, source.path]
+        )
+        XCTAssertEqual(result.exitCode, 0, "\(result.output)\n\(helpers)", file: file, line: line)
+    }
+
+    func testPastedHelpersPassAStrictConfiguration() throws {
         let source = try generated([
             .init(id: "op-1", tool: "tap_element", arguments: ["id": "search.field"]),
             .init(id: "op-2", tool: "set_text", arguments: ["id": "search.query", "value": "milk"]),
@@ -63,17 +82,20 @@ final class GeneratedHelperLintTests: XCTestCase {
         for name in ["scrollToElement", "textInput", "dismissKeyboard", "requireSingleMatch", "waitForSelection"] {
             XCTAssertTrue(helpers.contains("private func \(name)("), "\(name) missing:\n\(helpers)")
         }
+        try assertLintClean(helpers)
+    }
 
-        let scratch = try TemporaryDirectory()
-        defer { try? scratch.remove() }
-        let file = scratch.url.appending(path: "Helpers.swift")
-        let configuration = scratch.url.appending(path: "strict.yml")
-        try helpers.write(to: file, atomically: true, encoding: .utf8)
-        try Self.configuration.write(to: configuration, atomically: true, encoding: .utf8)
-        let result = CompileVerification.run(
-            swiftlint,
-            ["lint", "--strict", "--quiet", "--no-cache", "--config", configuration.path, file.path]
-        )
-        XCTAssertEqual(result.exitCode, 0, "\(result.output)\n\(helpers)")
+    /// The prompt-answering helpers, with the waits pasted and with the shared library's waits.
+    func testPromptAnsweringHelpersPassAStrictConfiguration() throws {
+        let operations: [StudioToolOperation] = [
+            .init(id: "op-1", tool: "tap_element", arguments: ["id": "sign_in.submit"]),
+            .init(id: "op-2", tool: "assert_visible", arguments: ["id": "home.title"]),
+            .init(id: "op-3", tool: "assert_not_visible", arguments: ["id": "sign_in.submit"])
+        ]
+        for context in [nil, StudioTestContext(useTestCommons: true)] {
+            let helpers = try helpers(of: generated(operations, answeringPrompts: true, context: context))
+            XCTAssertTrue(helpers.contains("private func answerSystemPasswordPrompt("), helpers)
+            try assertLintClean(helpers)
+        }
     }
 }

@@ -154,39 +154,7 @@ public struct XCUITestEmitter: StudioCodeEmitting {
             }
             let start = source.range(of: "    private func waitForExistence(")!
             let end = source.range(of: "    private func replaceText(")!
-            let wrappers = """
-                private func waitForExistence(
-                    _ element: XCUIElement, named name: String = "Element", timeout: TimeInterval? = nil,
-                    file: StaticString = #filePath, line: UInt = #line
-                ) {
-                    TestCommonsXCUI.waitForExistence(
-                        element, timeout: timeout ?? defaultTimeout,
-                        named: name, file: file, line: line
-                    )
-                }
-
-                private func waitForHittability(
-                    _ element: XCUIElement, named name: String = "Element", timeout: TimeInterval? = nil,
-                    file: StaticString = #filePath, line: UInt = #line
-                ) {
-                    TestCommonsXCUI.waitForHittability(
-                        element, timeout: timeout ?? defaultTimeout,
-                        named: name, file: file, line: line
-                    )
-                }
-
-                private func waitForAbsence(
-                    _ element: XCUIElement, named name: String = "Element", timeout: TimeInterval? = nil,
-                    file: StaticString = #filePath, line: UInt = #line
-                ) {
-                    TestCommonsXCUI.waitForAbsence(
-                        element, timeout: timeout ?? defaultTimeout,
-                        named: name, file: file, line: line
-                    )
-                }
-
-            """
-            source.replaceSubrange(start.lowerBound ..< end.lowerBound, with: wrappers)
+            source.replaceSubrange(start.lowerBound ..< end.lowerBound, with: Self.testCommonsWaits)
             // No teardown override (a harness that owns the app attaches its own) means no block to replace.
             if let attachmentStart = source.range(of: "            let screenshot: XCTAttachment = XCTAttachment"),
                let attachmentEnd = source.range(of: "            add(hierarchy)") {

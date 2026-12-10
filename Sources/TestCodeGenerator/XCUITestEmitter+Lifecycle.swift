@@ -16,6 +16,30 @@ extension XCUITestEmitter {
             }
     """
 
+    /// The wait helpers of a test that uses TestCommonsXCUI: each forwards to the library's wait of
+    /// the same name, with the test's default timeout.
+    static let testCommonsWaits = ["waitForExistence", "waitForHittability", "waitForAbsence"].map { name in
+        """
+            private func \(name)(
+                _ element: XCUIElement,
+                named name: String = "Element",
+                timeout: TimeInterval? = nil,
+                file: StaticString = #filePath,
+                line: UInt = #line
+            ) {
+                TestCommonsXCUI.\(name)(
+                    element,
+                    timeout: timeout ?? defaultTimeout,
+                    named: name,
+                    file: file,
+                    line: line
+                )
+            }
+
+
+        """
+    }.joined()
+
     /// Waits for an existing element's selected state to equal `expected`. Emitted only when the
     /// test asserts selection; existence is waited for separately, so a missing element and an
     /// unselected one fail with different messages.

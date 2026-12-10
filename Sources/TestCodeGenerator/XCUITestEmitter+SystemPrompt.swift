@@ -32,14 +32,14 @@ extension XCUITestEmitter {
             // after a prompt was answered.
             source = source.replacingOccurrences(
                 of: "            \(condition),\n",
-                with: "            \(answering(condition, binding: wait)),\n"
+                with: "            \(answering(condition, binding: wait, indent: "            ")),\n"
             )
         }
         for (call, condition) in zip(testCommonsCalls, waitConditions) {
             // TestCommons asserts inside, so its wait is preceded by one that answers a prompt.
             source = source.replacingOccurrences(
                 of: "        \(call)(\n",
-                with: "        _ = \(answering(condition, binding: wait))\n        \(call)(\n"
+                with: "        _ = \(answering(condition, binding: wait, indent: "        "))\n        \(call)(\n"
             )
         }
         return source
@@ -52,7 +52,7 @@ extension XCUITestEmitter {
             answer.replacingOccurrences(of: "{{onlyWhileItsServiceRuns}}", with: String(onlyWhileItsServiceRuns))
                 .replacingOccurrences(of: "{{app}}", with: "app")
         }
-        return removingMember(named: "answerSystemPasswordPrompt", from: "\n" + systemPromptHelpers)
+        return promptAnsweringSteps.reduce("\n" + systemPromptHelpers) { removingMember(named: $1, from: $0) }
             .dropFirst()
             .replacingOccurrences(
                 of: "answerSystemPasswordPrompt(onlyWhileItsServiceRuns: true)",
@@ -60,6 +60,11 @@ extension XCUITestEmitter {
             )
             .replacingOccurrences(of: "answerSystemPasswordPrompt()", with: call(onlyWhileItsServiceRuns: false))
     }
+
+    /// The pasted helpers that answer a prompt, which a harness binding replaces.
+    static let promptAnsweringSteps = [
+        "answerSystemPasswordPrompt", "systemPasswordPromptPredicate", "pressSystemPromptButton"
+    ]
 
     /// Whether the test being emitted answers system prompts: an iOS test whose flow asked. Bound
     /// templates receive it as `{{answersSystemPrompts}}`.
@@ -78,12 +83,13 @@ extension XCUITestEmitter {
     }
 
     /// `condition`, a wait for `timeout ?? defaultTimeout`, as a call to the helper that runs it for
-    /// the time the helper passes in.
+    /// the time the helper passes in. The closure goes on its own line at `indent`, so the call stays
+    /// under 100 characters.
     ///
     /// A hittability wait looks for a prompt first: XCTest raises "Failed to determine hittability"
     /// rather than timing out on an element under the sheet, so a look after the wait would come too
     /// late.
-    static func answering(_ condition: String, binding: String? = nil) -> String {
+    static func answering(_ condition: String, binding: String? = nil, indent: String = "") -> String {
         let timed = condition.replacingOccurrences(of: "timeout: timeout ?? defaultTimeout", with: "timeout: $0")
         let looksFirst = condition.contains("\\.isHittable")
         if let binding {
@@ -93,7 +99,8 @@ extension XCUITestEmitter {
                 .replacingOccurrences(of: "{{app}}", with: "app")
         }
         let lookFirst = looksFirst ? ", lookFirst: true" : ""
-        return "waitAnsweringSystemPrompt(timeout: timeout ?? defaultTimeout\(lookFirst)) { \(timed) }"
+        return "waitAnsweringSystemPrompt(timeout: timeout ?? defaultTimeout\(lookFirst)) {\n"
+            + "\(indent)    \(timed)\n\(indent)}"
     }
 
     private static let waitConditions = [
@@ -108,18 +115,19 @@ extension XCUITestEmitter {
         "TestCommonsXCUI.waitForAbsence"
     ]
 
-    static let systemPromptHelpers = """
+    static let systemPromptHelpers = #"""
         /// Whether `condition` holds within `timeout`, answering an Apple password prompt that covers
-        /// the app, as amoo's `dismiss_system_dialogs` does. `condition` waits for the time it is given.
-        /// With `lookFirst`, a prompt is looked for before the first wait, while Safari's view service runs:
-        /// evaluating hittability under the sheet raises an error rather than timing out.
+        /// the app, as amoo's `dismiss_system_dialogs` does. `condition` waits for the time it is
+        /// given. With `lookFirst`, a prompt is looked for before the first wait, while Safari's view
+        /// service runs: evaluating hittability under the sheet raises an error rather than timing out.
         private func waitAnsweringSystemPrompt(
             timeout: TimeInterval,
             lookFirst: Bool = false,
             _ condition: (TimeInterval) -> Bool
         ) -> Bool {
-            let answeredFirst = lookFirst && answerSystemPasswordPrompt(onlyWhileItsServiceRuns: true)
-            let first = answeredFirst ? timeout : min(timeout, 2)
+            let answeredFirst: Bool = lookFirst
+                && answerSystemPasswordPrompt(onlyWhileItsServiceRuns: true)
+            let first: TimeInterval = answeredFirst ? timeout : min(timeout, 2)
             if condition(first) {
                 return true
             }
@@ -137,58 +145,78 @@ extension XCUITestEmitter {
         }
 
         /// Presses the harmless button of an Apple password prompt ("Save Password?") in the app or
-        /// in Safari's view service, which draws it, once more if the prompt stays (a prompt still
-        /// sliding in can drop a press). Never presses Save. Returns whether it answered one, which the
-        /// test's results show as an activity with a screenshot of the prompt.
-        private func answerSystemPasswordPrompt(onlyWhileItsServiceRuns: Bool = false) -> Bool {
-            let service = XCUIApplication(bundleIdentifier: "com.apple.SafariViewService")
+        /// in Safari's view service, which draws it. Never presses Save. Returns whether it answered
+        /// one, which the test's results show as an activity with a screenshot of the prompt.
+        private func answerSystemPasswordPrompt(
+            onlyWhileItsServiceRuns: Bool = false
+        ) -> Bool {
+            let service: XCUIApplication = XCUIApplication(
+                bundleIdentifier: "com.apple.SafariViewService"
+            )
             if onlyWhileItsServiceRuns, service.state == .notRunning || service.state == .unknown {
                 return false
             }
-            let titles = [
-                "Save Password", "Save this password", "Would you like to save this password", "Update Password",
-                "Update saved password", "Sign in to Apple Account"
-            ]
-            let titled = NSCompoundPredicate(
-                orPredicateWithSubpredicates: titles.map { NSPredicate(format: "label BEGINSWITH[c] %@", $0) }
-            )
-            let kinds = NSPredicate(
-                format: "elementType IN %@",
-                [XCUIElement.ElementType.sheet.rawValue, XCUIElement.ElementType.alert.rawValue]
-            )
-            let promptQuery = NSCompoundPredicate(andPredicateWithSubpredicates: [kinds, titled])
             let hosts: [XCUIApplication] = [app, service]
-            for host in hosts {
-                guard host.state != .notRunning, host.state != .unknown else { continue }
-                let prompt = host.descendants(matching: .any).matching(promptQuery).firstMatch
-                guard prompt.exists else { continue }
+            for host in hosts where host.state != .notRunning && host.state != .unknown {
+                let prompt: XCUIElement = host.descendants(matching: .any)
+                    .matching(systemPasswordPromptPredicate())
+                    .firstMatch
+                guard prompt.exists else {
+                    continue
+                }
                 for label in ["Not Now", "Cancel", "No Thanks", "Don't Save"] {
-                    let button = prompt.buttons[label].firstMatch
-                    guard button.exists else { continue }
-                    // A snapshot of an element that is gone throws instead of failing the test, so the
-                    // prompt closing on its own between the look and the press is not a failure.
-                    let title = (try? prompt.snapshot())?.label ?? "Apple password prompt"
-                    return XCTContext.runActivity(named: "Answered \\"\\(title)\\" with \\(label)") { activity in
-                        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-                        screenshot.name = "System prompt"
-                        screenshot.lifetime = .keepAlways
-                        activity.add(screenshot)
-                        for timeout in [2.0, 3.0] {
-                            guard (try? button.snapshot()) != nil else {
-                                return true
-                            }
-                            button.tap()
-                            if prompt.wait(for: \\.exists, toEqual: false, timeout: timeout) {
-                                return true
-                            }
-                        }
-                        return false
+                    let button: XCUIElement = prompt.buttons[label].firstMatch
+                    if button.exists {
+                        return pressSystemPromptButton(button, labelled: label, on: prompt)
                     }
                 }
             }
             return false
         }
 
+        /// What an Apple password prompt matches: a sheet or an alert with a password title.
+        private func systemPasswordPromptPredicate() -> NSPredicate {
+            let titles: [String] = [
+                "Save Password", "Save this password", "Would you like to save this password",
+                "Update Password", "Update saved password", "Sign in to Apple Account"
+            ]
+            let titled: [NSPredicate] = titles.map { NSPredicate(format: "label BEGINSWITH[c] %@", $0) }
+            let kinds: NSPredicate = NSPredicate(
+                format: "elementType IN %@",
+                [XCUIElement.ElementType.sheet.rawValue, XCUIElement.ElementType.alert.rawValue]
+            )
+            return NSCompoundPredicate(andPredicateWithSubpredicates: [
+                kinds, NSCompoundPredicate(orPredicateWithSubpredicates: titled)
+            ])
+        }
 
-    """
+        /// Presses `button` on `prompt`, once more if the prompt stays (a prompt still sliding in can
+        /// drop a press). A snapshot of an element that is gone throws instead of failing the test,
+        /// so the prompt closing on its own between the look and the press is not a failure.
+        private func pressSystemPromptButton(
+            _ button: XCUIElement,
+            labelled label: String,
+            on prompt: XCUIElement
+        ) -> Bool {
+            let title: String = (try? prompt.snapshot())?.label ?? "Apple password prompt"
+            return XCTContext.runActivity(named: "Answered \"\(title)\" with \(label)") { activity in
+                let screenshot: XCTAttachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+                screenshot.name = "System prompt"
+                screenshot.lifetime = .keepAlways
+                activity.add(screenshot)
+                for timeout in [2.0, 3.0] {
+                    guard (try? button.snapshot()) != nil else {
+                        return true
+                    }
+                    button.tap()
+                    if prompt.wait(for: \.exists, toEqual: false, timeout: timeout) {
+                        return true
+                    }
+                }
+                return false
+            }
+        }
+
+
+    """#
 }

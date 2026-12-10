@@ -504,7 +504,8 @@ repository's own helper instead; the template receives `{{element}}`, `{{directi
 literal), `{{attempts}}` and `{{distance}}` (`nil` when none was recorded).
 
 The helpers a generated XCUITest pastes into its class (`scrollToElement` and its steps, `textInput`,
-`replaceText`, `pressBack`, `dismissKeyboard`, the waits and the selection and single-match checks)
+`replaceText`, `pressBack`, `dismissKeyboard`, the waits, including the TestCommons ones, the
+selection and single-match checks, and the helpers that answer a system prompt)
 pass a strict SwiftLint configuration: lines of at most 100 characters, function bodies of at most
 40 lines, explicit types on locals, and one argument or parameter per line once a list wraps.
 `GeneratedHelperLintTests` runs that check when `swiftlint` is installed. The test body is not held

@@ -116,7 +116,7 @@ extension XCUITestEmitter {
         // With every wait bound, nothing is left to call the prompt helpers.
         if !callsMember(named: "waitAnsweringSystemPrompt", in: source) {
             source = removingMember(named: "waitAnsweringSystemPrompt", from: source)
-            source = removingMember(named: "answerSystemPasswordPrompt", from: source)
+            source = promptAnsweringSteps.reduce(source) { removingMember(named: $1, from: $0) }
         }
         return source
     }

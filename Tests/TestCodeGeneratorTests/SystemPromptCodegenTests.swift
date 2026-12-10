@@ -26,20 +26,21 @@ final class SystemPromptCodegenTests: XCTestCase {
     func testWaitsAnswerThePromptAndCompileWithoutWarnings() throws {
         let source = try XCUITestEmitter().generate(makeTest(answering: true)).source
 
-        let answer = "private func answerSystemPasswordPrompt(onlyWhileItsServiceRuns: Bool = false) -> Bool {"
+        let answer = "private func answerSystemPasswordPrompt(\n"
+            + "        onlyWhileItsServiceRuns: Bool = false\n    ) -> Bool {"
         XCTAssertTrue(source.contains(answer), source)
-        XCTAssertTrue(source.contains(#"XCUIApplication(bundleIdentifier: "com.apple.SafariViewService")"#), source)
+        XCTAssertTrue(source.contains(#"bundleIdentifier: "com.apple.SafariViewService""#), source)
         XCTAssertFalse(source.contains(#"buttons["Save"]"#), "never presses Save")
         for condition in [
             "element.waitForExistence(timeout: timeout ?? defaultTimeout)",
             "element.wait(for: \\.isHittable, toEqual: true, timeout: timeout ?? defaultTimeout)",
             "element.wait(for: \\.exists, toEqual: false, timeout: timeout ?? defaultTimeout)"
         ] {
-            let wrapped = XCUITestEmitter.answering(condition)
+            let wrapped = XCUITestEmitter.answering(condition, indent: "            ")
             XCTAssertTrue(source.contains("\(wrapped),"), "\(condition)\n\(source)")
             XCTAssertTrue(wrapped.contains("timeout: $0"), wrapped)
         }
-        let shortWait = "let first = answeredFirst ? timeout : min(timeout, 2)"
+        let shortWait = "let first: TimeInterval = answeredFirst ? timeout : min(timeout, 2)"
         XCTAssertTrue(source.contains(shortWait), "looks for a prompt after a short wait")
         XCTAssertTrue(source.contains("XCTContext.runActivity(named: \"Answered"), "an answer shows in the results")
         XCTAssertTrue(source.contains("screenshot.lifetime = .keepAlways"), source)
@@ -98,8 +99,10 @@ final class SystemPromptCodegenTests: XCTestCase {
         XCTAssertTrue(source.contains("private func waitAnsweringSystemPrompt("), source)
         XCTAssertFalse(source.contains("private func answerSystemPasswordPrompt("), source)
         XCTAssertFalse(source.contains("SafariViewService"), source)
+        XCTAssertFalse(source.contains("systemPasswordPromptPredicate"), "the bound helper replaces its steps too")
+        XCTAssertFalse(source.contains("pressSystemPromptButton"), source)
         XCTAssertTrue(
-            source.contains("lookFirst && dismissSystemPrompt(onlyWhileItsServiceRuns: true, in: app)"),
+            source.contains("lookFirst\n            && dismissSystemPrompt(onlyWhileItsServiceRuns: true, in: app)"),
             source
         )
         XCTAssertTrue(source.contains("if dismissSystemPrompt(onlyWhileItsServiceRuns: false, in: app) {"), source)
@@ -202,8 +205,8 @@ final class SystemPromptCodegenTests: XCTestCase {
         let context = StudioTestContext(imports: ["TestCommonsXCUI"])
         let source = try XCUITestEmitter().generate(makeTest(answering: true, context: context)).source
 
-        let preWait = "_ = waitAnsweringSystemPrompt(timeout: timeout ?? defaultTimeout) {"
-            + " element.waitForExistence(timeout: $0) }"
+        let preWait = "_ = waitAnsweringSystemPrompt(timeout: timeout ?? defaultTimeout) {\n"
+            + "            element.waitForExistence(timeout: $0)\n        }"
         XCTAssertTrue(source.contains("        \(preWait)\n        TestCommonsXCUI.waitForExistence(\n"), source)
     }
 }
