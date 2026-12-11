@@ -7,14 +7,23 @@ final class ResolvedTargetType: Sendable {
     @TaskLocal static var current: ResolvedTargetType?
 
     private let type = Mutex<ElementType?>(nil)
+    private let identifier = Mutex<String?>(nil)
 
     /// The last element type a lookup in this call resolved; a waiting lookup reads several times.
     var value: ElementType? {
         type.withLock { $0 }
     }
 
+    /// The accessibility identifier (iOS) or test tag / resource id (Android) of the last element a
+    /// lookup in this call resolved, `nil` when it had none.
+    var elementID: String? {
+        identifier.withLock { $0 }
+    }
+
     func record(_ element: ElementInfo?) {
-        guard let resolved = element?.type else { return }
+        guard let element else { return }
+        identifier.withLock { $0 = element.id.isEmpty ? nil : element.id }
+        guard let resolved = element.type else { return }
         type.withLock { $0 = resolved }
     }
 }

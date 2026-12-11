@@ -231,9 +231,7 @@ func runGenerateTestCommand(
     }
     var exportedTest = test
     var generated = try emitter.generate(exportedTest)
-    let warnings = [unplacedLaunchWarning(for: test), KotlinStepFunctions.wholeUnderWrapperWarning(for: test)]
-        .compactMap(\.self)
-    let launchWarning = warnings.isEmpty ? nil : warnings.joined(separator: "\n")
+    let launchWarning = generateWarnings(for: test)
 
     guard let outputDirectory = options.outputDirectory else {
         // The source is the output, so the warning goes to standard error.
@@ -256,6 +254,16 @@ func runGenerateTestCommand(
     try generated.source.write(to: fileURL, atomically: true, encoding: .utf8)
     try writeGenerationProvenance(plan: exportedTest, sourcePath: options.planPath, generatedFile: fileURL)
     return CLIResult(output: "Wrote \(fileURL.path)\(launchWarning.map { "\n\($0)" } ?? "")", exitCode: 0)
+}
+
+/// The warnings `generate test` prints for `test`, one per line, or `nil` when there are none.
+func generateWarnings(for test: StudioAuthoredTest) -> String? {
+    let warnings = [
+        unplacedLaunchWarning(for: test),
+        KotlinStepFunctions.wholeUnderWrapperWarning(for: test),
+        StableSelectorWarning.warning(for: test)
+    ].compactMap(\.self)
+    return warnings.isEmpty ? nil : warnings.joined(separator: "\n")
 }
 
 /// A warning naming the recorded launch environment keys the context leaves no place for, or `nil`.

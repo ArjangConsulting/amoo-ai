@@ -4,7 +4,8 @@ public enum ActionTools {
     public static let definitions: [ToolDefinition] = [
         ToolDefinition(
             name: "tap",
-            description: "Tap at a screen coordinate",
+            description: "Tap at a screen coordinate. A last resort: a point moves with the layout and the"
+                + " screen size, so the result warns; use tap_element with the element's id instead.",
             properties: [
                 "x": .init(type: "string", description: "X coordinate"),
                 "y": .init(type: "string", description: "Y coordinate"),
@@ -66,7 +67,9 @@ public enum ActionTools {
         ),
         ToolDefinition(
             name: "swipe_in_direction",
-            description: "Swipe in a direction from screen center or a specific element. This is the"
+            description: "Swipe in a direction from screen center or a specific element. To bring an"
+                + " element on screen, use scroll_to_element with its id instead; a swipe's distance is for"
+                + " gestures whose travel matters, such as pull to refresh or dismissing a sheet. This is the"
                 + " canonical workflow for a swipe on one row of a list with per-row actions (e.g."
                 + " SwiftUI List .swipeActions): call find_elements for the target row, then call"
                 + " this tool with that row's element_id (preferred) or element_label. The companion"
@@ -131,7 +134,8 @@ public enum ActionTools {
         ),
         ToolDefinition(
             name: "scroll_to_element",
-            description: "Scroll until an element is on screen and tappable, then stop. Matches by id, label,"
+            description: "Scroll until an element is on screen and tappable, then stop: the way to reach an"
+                + " element, rather than scrolling by a distance. Matches by id (preferred), label,"
                 + " or contains_text. A target the hierarchy already holds off screen is scrolled to directly;"
                 + " otherwise it pages down by default, and reverses once it reaches the end of the content."
                 + " A match whose frame lies past the screen's edge counts as off screen. With the keyboard up,"
@@ -224,7 +228,9 @@ public enum ActionTools {
         ),
         ToolDefinition(
             name: "tap_element",
-            description: "Tap a UI element by accessibility ID, label, or partial text match."
+            description: "Tap a UI element by accessibility ID, label, or partial text match. Use the id"
+                + " whenever the element has one: a label or text match breaks when the copy or the language"
+                + " changes, and the result warns, naming the element's id when it has one."
                 + " For a control inside a list with per-row actions (e.g. SwiftUI List"
                 + " .swipeActions), resolving by label can be unreliable if the label isn't unique"
                 + " or the tree has shifted since the label was read — this can tap the wrong row."

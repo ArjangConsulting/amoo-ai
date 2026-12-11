@@ -237,6 +237,14 @@ dismissed blocker. When it agrees, the refusal says so. When no hit test is avai
 companion that predates the RPC) or it cannot resolve the element, the refusal says the target "may
 not receive" the tap. If it is drawn on top, retry with `check_hittable=false` and assert the
 intended outcome. An off-screen tap point is plain geometry and is refused without a hit test.
+`tap_element`, `set_text`, `fill_field` and `scroll_to_element` find their element best by id (the
+accessibility identifier on iOS, a test tag or resource id on Android). A step that finds it by
+`label`, `contains_text` or `description`, or a coordinate `tap`, succeeds with a warning and a
+`selector_advice` field: `use_id` with `element_id` when the matched element has an id the step
+could use, `add_id` when it has none, `screen_point` for a coordinate tap. Assertions and waits on
+text carry none, since the text is what they check. `amoo generate test` warns the same way, naming
+each step that finds its element by text (labels the context maps through `labelExpressions` aside).
+
 `scroll`'s direction names where to scroll (`down` reveals content below; `swipe_in_direction`
 names the finger's direction instead). A `swipe_in_direction` that records `distance`, `duration_ms` or
 `from_x`/`from_y` exports them: from the element's centre, else the screen's (or that point), the

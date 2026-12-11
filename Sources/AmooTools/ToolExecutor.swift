@@ -189,7 +189,7 @@ public actor DriverToolExecutor: ToolExecutor {
             result = result.redacted(using: credentialRedactor)
         }
         result = compactResult(result, tool: toolName, arguments: arguments)
-        result.targetElementType = result.isError ? nil : recordedTargetType(toolName: executionTool)
+        result = notingTarget(result, tool: executionTool, arguments: executionArguments)
         await recordIfNeeded(toolName: executionTool, arguments: executionArguments, result: result)
         await measureOperation(tool: toolName, arguments: arguments, result: result, started: start)
         // After recording, so the session's evidence keeps every field.

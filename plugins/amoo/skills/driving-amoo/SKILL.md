@@ -50,7 +50,12 @@ every action to `run_dir`, for walking back a failure.
 | Rotation, folding, tablet sizes | set_orientation, set_posture, set_display_preset, then re-query |
 | Keyboard | press_key; dismiss_keyboard only for a dedicated hide button |
 
-Prefer stable IDs, then exact labels, then scoped text. Selector fields must all match; use
+Target elements by id: tap, fill and scroll with the element's accessibility identifier (iOS) or test
+tag / resource id (Android), read from find_elements. A label or text match breaks when the copy or
+the language changes, and a coordinate moves with the layout; the result warns (`selector_advice`),
+naming the id when the element has one. When it has none, use the label and tell the user the step is
+fragile until the app adds an id. Reach an element with `scroll_to_element`, never a guessed swipe
+distance; keep `distance` for gestures whose travel matters, such as pull to refresh. Selector fields must all match; use
 `parent_id` for repeated controls, `index=<n>` or `first=true` for exact duplicates. Results are pages:
 follow `next_offset` while `has_more`, and never read a truncated list as absence: use `assert_absent`.
 Use `timeout_ms` on assertions instead of polling loops. A dispatched gesture proves nothing; assert
