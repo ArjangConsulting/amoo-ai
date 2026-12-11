@@ -143,4 +143,23 @@ final class GeneratedHelperLintTests: XCTestCase {
             }
         }
     }
+
+    /// A flow too long for `function_body_length` splits into step functions the rule accepts.
+    func testALongFlowSplitIntoStepFunctionsPassesTheBodyLengthRule() throws {
+        let style = StudioTestContext.CodeStyle(maxLineLength: 100, explicitTypes: true, maxBodyLines: 40)
+        let operations = (0 ..< 12).flatMap { index -> [StudioToolOperation] in
+            [
+                .init(id: "step-\(2 * index)", tool: "tap_element", arguments: ["id": "list.row\(index)"]),
+                .init(
+                    id: "step-\(2 * index + 1)",
+                    tool: "set_text",
+                    arguments: ["id": "form.note\(index)", "value": "x"]
+                )
+            ]
+        }
+        let source = try generated(operations, context: StudioTestContext(codeStyle: style))
+        XCTAssertTrue(source.contains("try steps2()"), source)
+        try assertLintClean(source, configuration: Self.configuration)
+        try CompileVerification.verifySwiftCompiles(source)
+    }
 }

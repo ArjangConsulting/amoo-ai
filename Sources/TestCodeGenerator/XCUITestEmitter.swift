@@ -41,7 +41,7 @@ public struct XCUITestEmitter: StudioCodeEmitting {
             operations: operations,
             plan: test.compiledPlan
         ) { "        XCTFail(\(Self.literal($0)))" }
-        let body = Self.inliningWaitOnlyLookups(Self.collapsingRepeatedWaits(statements.joined(separator: "\n")))
+        var body = Self.inliningWaitOnlyLookups(Self.collapsingRepeatedWaits(statements.joined(separator: "\n")))
         let extensionCode = test.extensionCode ?? StudioExtensionCode()
         let imports = TestHelperRendering.imports(for: test.testContext)
         let contextImports = (imports + extensionCode.imports.filter { !imports.contains($0) })
@@ -81,7 +81,15 @@ public struct XCUITestEmitter: StudioCodeEmitting {
             .map { $0.joined(separator: "\n") + "\n" }
             .joined()
         let testEffects = extensionCode.requiresAsync ? "async throws" : "throws"
-        let selectionHelper = Self.bodyDrivenHelpers(body, context: test.testContext)
+        // A body over the context's limit calls step functions; what they hold still decides the helpers.
+        var steps: StepFunctions?
+        if let limit = test.testContext?.codeStyle?.maxBodyLines, body.split(separator: "\n").count > limit {
+            steps = try Self.stepFunctions(operations, test: test, limit: limit, effects: testEffects, target: target)
+        }
+        let statementsText = steps.map { "\($0.calls)\n\($0.statements)" } ?? body
+        body = steps?.calls ?? body
+        let stepDeclarations = steps.map { "\n\n\($0.declarations)" } ?? ""
+        let selectionHelper = Self.bodyDrivenHelpers(statementsText, context: test.testContext)
 
         var source = """
         import XCTest\(idiomImport)\(contextImports.isEmpty ? "" : "\n\(contextImports)")
@@ -144,7 +152,7 @@ public struct XCUITestEmitter: StudioCodeEmitting {
 
         \(selectionHelper)    func \(methodName)() \(testEffects) {
         \(body)
-            }
+            }\(stepDeclarations)
         }
         """
         if useTestCommons || test.testContext?.useTestCommons == true
@@ -164,14 +172,15 @@ public struct XCUITestEmitter: StudioCodeEmitting {
                 )
             }
         }
-        if body.contains("scrollToElement("), test.testContext?.waitBindings["scrollToElement"] == nil,
+        if statementsText.contains("scrollToElement("), test.testContext?.waitBindings["scrollToElement"] == nil,
            let helpers = source.range(of: "    private func replaceText(") {
             source.insert(contentsOf: Self.scrollToElementHelper, at: helpers.lowerBound)
         }
         source = Self.answeringSystemPrompts(source, test: test)
         source = Self.applyingHarness(to: source, context: test.testContext, requirements: test.requirements)
         source = Self.applyingIsolation(to: source, context: test.testContext, members: members)
-        source = Self.movingHelpersToExtension(source, className: className, members: members)
+        let keptInClass = members + (steps?.names ?? []).map { "func \($0)(" }.joined(separator: "\n")
+        source = Self.movingHelpersToExtension(source, className: className, members: keptInClass)
         source = UnusedHelpers.removingSwift(from: source)
         if let limit = test.testContext?.codeStyle?.maxLineLength {
             source = StatementWrapping.wrapping(source, limit: limit, language: .swift)

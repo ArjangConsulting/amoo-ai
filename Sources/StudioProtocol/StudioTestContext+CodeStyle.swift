@@ -14,16 +14,24 @@ public extension StudioTestContext {
         /// `appFactory` as written: the default `XCUIApplication()` needs no annotation where the rule
         /// allows redundancy, and a factory's own type is the repository's to state.
         public var explicitTypes: Bool
+        /// The most lines a generated test method's body may have, for a body-length rule (SwiftLint's
+        /// `function_body_length`, detekt's `LongMethod`). A longer body moves runs of whole steps, in
+        /// order, into private step functions of the same class, named after the flow's called flow
+        /// when a run lies in one, else `steps1()`, `steps2()`, …; each function looks up again the
+        /// elements it uses.
+        public var maxBodyLines: Int?
 
-        public init(maxLineLength: Int? = nil, explicitTypes: Bool = false) {
+        public init(maxLineLength: Int? = nil, explicitTypes: Bool = false, maxBodyLines: Int? = nil) {
             self.maxLineLength = maxLineLength
             self.explicitTypes = explicitTypes
+            self.maxBodyLines = maxBodyLines
         }
 
         public init(from decoder: Decoder) throws {
             let container = try StrictKeys.container(decoder, CodeStyleKey.self, named: "codeStyle")
             maxLineLength = try container.decodeIfPresent(Int.self, forKey: .maxLineLength)
             explicitTypes = try container.decodeIfPresent(Bool.self, forKey: .explicitTypes) ?? false
+            maxBodyLines = try container.decodeIfPresent(Int.self, forKey: .maxBodyLines)
         }
 
         public func encode(to encoder: Encoder) throws {
@@ -32,6 +40,7 @@ public extension StudioTestContext {
             if explicitTypes {
                 try container.encode(explicitTypes, forKey: .explicitTypes)
             }
+            try container.encodeIfPresent(maxBodyLines, forKey: .maxBodyLines)
         }
     }
 
@@ -75,7 +84,7 @@ public extension StudioTestContext {
 }
 
 private enum CodeStyleKey: String, CodingKey, CaseIterable {
-    case maxLineLength, explicitTypes
+    case maxLineLength, explicitTypes, maxBodyLines
 }
 
 private enum ElementNamingKey: String, CodingKey, CaseIterable {

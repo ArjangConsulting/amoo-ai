@@ -16,6 +16,8 @@ struct StudioTestContextCodeStyleTests {
     func decodesAndRoundTrips() throws {
         let context = try decode(#"{"codeStyle":{"maxLineLength":100,"explicitTypes":true}}"#)
         #expect(context.codeStyle == StudioTestContext.CodeStyle(maxLineLength: 100, explicitTypes: true))
+        let split = try decode(#"{"codeStyle":{"maxBodyLines":40}}"#)
+        #expect(split.codeStyle == StudioTestContext.CodeStyle(maxBodyLines: 40))
         let encoded = try JSONEncoder().encode(context)
         #expect(try JSONDecoder().decode(StudioTestContext.self, from: encoded) == context)
     }
