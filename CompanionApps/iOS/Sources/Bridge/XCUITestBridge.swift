@@ -1932,6 +1932,12 @@ final class XCUITestBridge: @unchecked Sendable {
             return selected
         }
 
+        // After a tap at a screen point there is no tapped element to look up: the text goes where the
+        // keyboard is, not into the first field on screen (which the tap below would focus instead).
+        if let focused = candidates.first(where: { $0.exists && Self.hasKeyboardFocus($0) }) {
+            return focused
+        }
+
         for candidate in candidates where candidate.exists && candidate.isHittable {
             return candidate
         }
@@ -1941,6 +1947,13 @@ final class XCUITestBridge: @unchecked Sendable {
         }
 
         return nil
+    }
+
+    /// Whether `element` holds the keyboard focus. XCUITest exposes it only through key-value coding, so
+    /// an element that does not answer the key counts as unfocused rather than raising.
+    private static func hasKeyboardFocus(_ element: XCUIElement) -> Bool {
+        guard element.responds(to: NSSelectorFromString("hasKeyboardFocus")) else { return false }
+        return element.value(forKey: "hasKeyboardFocus") as? Bool ?? false
     }
 
     private func clearLastTappedElement() {
