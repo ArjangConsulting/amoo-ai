@@ -54,7 +54,7 @@ extension SessionPlanCompiler {
                 ? action
                 : semanticCoordinateSwipe(action, recentElements: recentElements)
             var effectiveAction = attachObservedLabel(
-                attachGestureTargetLabel(swipeResolved, recentElements: recentElements),
+                attachGestureTargetLabel(attachRecordedTargetType(swipeResolved), recentElements: recentElements),
                 recentElements: recentElements
             )
             if let launchOffset = launchFollowingTerminate(at: offset, in: actions), launchOffset > offset + 1,

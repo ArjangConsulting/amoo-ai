@@ -157,6 +157,9 @@ public struct ToolResult: Sendable, Equatable {
     /// What the session recorder persists instead of `content`, when `content` carries values that
     /// should reach the caller but not a report on disk (for example typed field text).
     public var recordedContent: String?
+    /// The type (amoo's `ElementType` vocabulary) of the element a single-target tool resolved its
+    /// selector to. Recorded beside the step, never shown to the caller.
+    public var targetElementType: String?
 
     public init(
         content: String,

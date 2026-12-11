@@ -15,6 +15,21 @@ extension TestIdentifierNaming {
         "cell": "cell", "row": "cell"
     ]
 
+    /// The type of the element `operation` acts on: the one the recording saw, else the one the
+    /// operation implies (text goes into a text field, a secure one for a credential). Only the
+    /// operation's own lookup gets it, so a wait on the same id before a fill keeps its own name.
+    static func elementType(of operation: StudioToolOperation) -> String? {
+        if let recorded = operation.arguments["element_type"] ?? operation.arguments["type"] {
+            return recorded
+        }
+        switch operation.tool {
+        case StudioTool.setText.rawValue, "fill_field":
+            return operation.arguments["credential"] == nil ? "textField" : "secureTextField"
+        default:
+            return nil
+        }
+    }
+
     /// Whether the last camel-case word of `tokens` is a role: one of the default role words, or the
     /// last word of a suffix the context configures.
     static func endsInRole(_ tokens: [String], naming: StudioTestContext.ElementNaming?) -> Bool {

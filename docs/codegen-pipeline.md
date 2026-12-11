@@ -186,6 +186,8 @@ Three cooperating layers — a change in the wrong one is silently overridden:
 
 1. **Compiler, semantic hints** (`SessionPlanCompiler+Semantics.swift`) — writes naming-only args
    onto operations, never touching the selector or step text:
+   - `attachRecordedTargetType` — carries the type the run resolved a step's target to (the
+     action's `targetElementType`, recorded for single-target tools) onto it as `element_type`.
    - `attachObservedLabel` — carries a `find_elements` label onto an id-only selector as `name_hint`.
    - `attachGestureTargetLabel` — carries a row label onto an element-scoped
      `swipe_in_direction` / `scroll` as `name_hint`. (Not `element_label`: that is a selector
@@ -201,6 +203,8 @@ Three cooperating layers — a change in the wrong one is silently overridden:
    any label or text the query also matches on,
    then a type suffix from the recorded `element_type`, a role-named namespace (`AppID.Tab.tasks` →
    `tasksTab`), the lookup's typed query, or `View`. `AppID.card("featured.1440")` → `cardFeatured1440View`.
+   With no recorded type, a step implies one for its own lookup (`set_text` a text field, a secure one
+   for a credential); a name already ending in a role word takes no fallback suffix.
 3. **Emitter, collision resolution** (`LocalNameAllocator`) — appends a deterministic numeric
    suffix only when two genuinely distinct selectors still derive the same base.
 

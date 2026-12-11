@@ -60,6 +60,28 @@ extension SessionPlanCompiler {
         "assert_text", "assert_value", "assert_selected", "assert_checked", "assert_state_description"
     ]
 
+    /// The type the run resolved this action's target to, as its `element_type` naming hint, unless
+    /// the step already names one. It wins over a `find_elements` observation, which is older.
+    static func attachRecordedTargetType(_ action: SessionAction) -> SessionAction {
+        guard let type = action.targetElementType, !type.isEmpty, action.arguments["element_type"] == nil else {
+            return action
+        }
+        var arguments = action.arguments
+        arguments["element_type"] = type
+        return SessionAction(
+            timestamp: action.timestamp,
+            toolName: action.toolName,
+            arguments: arguments,
+            result: action.result,
+            isError: action.isError,
+            intent: action.intent,
+            observedElements: action.observedElements,
+            gestureTarget: action.gestureTarget,
+            diagnosticEvidence: action.diagnosticEvidence,
+            targetElementType: action.targetElementType
+        )
+    }
+
     /// Copies the label/type from the `find_elements` observation of this action's target onto the
     /// action as *naming* hints — never as the selector. The hint goes in `name_hint`, a key the
     /// code generator reads for variable names but `describe()` and the query logic ignore, so the

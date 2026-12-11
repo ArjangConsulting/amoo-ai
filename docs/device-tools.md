@@ -185,6 +185,9 @@ actions` (or the runtime's `env up --screenshots actions`) also saves each actio
 `NN-<step>-before.png`, named in `before_screenshot`; `--screenshots off` saves neither. See
 [run screenshots](device-runtimes.md#run-screenshots).
 
+A step that acts on or checks one element (`tap_element`, `set_text`, `assert_visible`, …) also
+records the type its selector resolved to as `element_type` (`button`, `textField`, …).
+
 One flow can run on several devices at once: `amoo flow f.amoo.json --devices UDID1:22111,UDID2:22112
 --output-dir out/` runs them in parallel, writes screenshots to `out/<device>/`, and ends with a
 `PASS`/`FAIL` line per device (`${device}` is available as a variable). An iOS entry without

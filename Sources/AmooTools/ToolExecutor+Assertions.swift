@@ -327,10 +327,12 @@ extension DriverToolExecutor {
         missingIsNil: Bool = false
     ) async throws -> ElementInfo? {
         if selector.description == nil {
-            return try await pickElement(
+            let picked = try await pickElement(
                 validateGeometry(findScopedElements(selector, driver: driver, appID: appID)), pick: pick,
                 missingIsNil: missingIsNil
             )
+            ResolvedTargetType.current?.record(picked)
+            return picked
         }
         if pick != nil {
             throw ToolExecutionError(

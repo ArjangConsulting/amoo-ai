@@ -187,6 +187,7 @@ public actor DriverToolExecutor: ToolExecutor {
             result = result.redacted(using: credentialRedactor)
         }
         result = compactResult(result, tool: toolName, arguments: arguments)
+        result.targetElementType = result.isError ? nil : recordedTargetType(toolName: executionTool)
         await recordIfNeeded(toolName: executionTool, arguments: executionArguments, result: result)
         await measureOperation(tool: toolName, arguments: arguments, result: result, started: start)
         // After recording, so the session's evidence keeps every field.
@@ -219,7 +220,8 @@ public actor DriverToolExecutor: ToolExecutor {
             isError: result.isError,
             intent: sessionIntent(toolName: toolName, arguments: arguments, isError: result.isError),
             observedElements: result.observedElements,
-            diagnosticEvidence: diagnosticEvidence(toolName: toolName, arguments: arguments, result: result)
+            diagnosticEvidence: diagnosticEvidence(toolName: toolName, arguments: arguments, result: result),
+            targetElementType: result.targetElementType
         )
         await session.record(action)
         await trackVerification(tool: toolName, arguments: arguments, result: result)

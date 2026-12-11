@@ -74,7 +74,9 @@ extension DriverToolExecutor {
     /// Runs one call with its own record of what `dismiss_system_dialogs` did in it.
     func executeOrdered(toolName: String, arguments: [String: String]) async -> ToolResult {
         await SystemDialogActivity.$current.withValue(SystemDialogActivity()) {
-            await executeOrderedCall(toolName: toolName, arguments: arguments)
+            await ResolvedTargetType.$current.withValue(ResolvedTargetType()) {
+                await executeOrderedCall(toolName: toolName, arguments: arguments)
+            }
         }
     }
 

@@ -177,7 +177,7 @@ extension XCUITestEmitter {
         return TestIdentifierNaming.mappedElementVariableBase(
             expression: mapped,
             label: arguments["name_hint"] ?? arguments[labelKey] ?? arguments["contains_text"],
-            elementType: arguments["element_type"] ?? arguments["type"],
+            elementType: TestIdentifierNaming.elementType(of: operation),
             queriedElementType: TestIdentifierNaming.queriedElementType(
                 in: element.replacingOccurrences(of: mapped, with: "")
             ),

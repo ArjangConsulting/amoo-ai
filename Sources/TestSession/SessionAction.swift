@@ -93,6 +93,9 @@ public struct SessionAction: Sendable, Codable, Equatable {
     public let gestureTarget: RecordedGestureTarget?
     /// Versioned structured diagnostics linked to this action and its timestamp.
     public let diagnosticEvidence: DiagnosticEvidence?
+    /// The type (amoo's `ElementType` vocabulary, such as `textField` or `button`) of the element the
+    /// action resolved its selector to, so a flow authored by id still names its target by type.
+    public let targetElementType: String?
 
     public init(
         timestamp: Date,
@@ -103,7 +106,8 @@ public struct SessionAction: Sendable, Codable, Equatable {
         intent: Intent = .testStep,
         observedElements: [RecordedElement] = [],
         gestureTarget: RecordedGestureTarget? = nil,
-        diagnosticEvidence: DiagnosticEvidence? = nil
+        diagnosticEvidence: DiagnosticEvidence? = nil,
+        targetElementType: String? = nil
     ) {
         self.timestamp = timestamp
         self.toolName = toolName
@@ -114,11 +118,12 @@ public struct SessionAction: Sendable, Codable, Equatable {
         self.observedElements = observedElements
         self.gestureTarget = gestureTarget
         self.diagnosticEvidence = diagnosticEvidence
+        self.targetElementType = targetElementType
     }
 
     private enum CodingKeys: String, CodingKey {
         case timestamp, toolName, arguments, result, isError, intent, observedElements, gestureTarget,
-             diagnosticEvidence
+             diagnosticEvidence, targetElementType
     }
 
     /// Existing recordings predate intent classification. They preserve their former replayable
@@ -134,6 +139,7 @@ public struct SessionAction: Sendable, Codable, Equatable {
         observedElements = try container.decodeIfPresent([RecordedElement].self, forKey: .observedElements) ?? []
         gestureTarget = try container.decodeIfPresent(RecordedGestureTarget.self, forKey: .gestureTarget)
         diagnosticEvidence = try container.decodeIfPresent(DiagnosticEvidence.self, forKey: .diagnosticEvidence)
+        targetElementType = try container.decodeIfPresent(String.self, forKey: .targetElementType)
     }
 
     public func recordingGestureTarget(_ target: RecordedGestureTarget) -> Self {
@@ -146,7 +152,8 @@ public struct SessionAction: Sendable, Codable, Equatable {
             intent: intent,
             observedElements: observedElements,
             gestureTarget: target,
-            diagnosticEvidence: diagnosticEvidence
+            diagnosticEvidence: diagnosticEvidence,
+            targetElementType: targetElementType
         )
     }
 }
@@ -172,7 +179,8 @@ public extension SessionAction {
                     elementType: target.elementType, resolution: target.resolution
                 )
             },
-            diagnosticEvidence: diagnosticEvidence?.redacted(using: redactor)
+            diagnosticEvidence: diagnosticEvidence?.redacted(using: redactor),
+            targetElementType: targetElementType
         )
     }
 }

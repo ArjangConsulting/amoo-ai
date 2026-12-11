@@ -236,6 +236,13 @@ actor MockDriver: PlatformDriver {
         elementFrames = frames
     }
 
+    /// Types reported for elements found by id; an id not listed reports none.
+    var elementTypes: [String: ElementType] = [:]
+
+    func setElementTypes(_ types: [String: ElementType]) {
+        elementTypes = types
+    }
+
     /// Reported by `screenGeometry`; nil keeps the protocol default, which throws.
     var screenSize: ScreenSize?
 
@@ -351,7 +358,7 @@ actor MockDriver: PlatformDriver {
 
     func findElements(_ selector: ElementSelector) async throws -> [ElementInfo] {
         let id = selector.id ?? "el"
-        return [ElementInfo(id: id, label: selector.label ?? "label", frame: elementFrames[id])]
+        return [ElementInfo(id: id, label: selector.label ?? "label", type: elementTypes[id], frame: elementFrames[id])]
     }
 
     func getViewHierarchy() async throws -> ViewNode {

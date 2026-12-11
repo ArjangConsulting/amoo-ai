@@ -42,40 +42,6 @@ struct FlowRunContext: Sendable {
     }
 }
 
-/// One step's result, as `report.json` records it.
-struct FlowStepRecord: Encodable, Equatable {
-    var number: Int
-    var name: String
-    var tool: String
-    /// 1-based, for a step with `repeat`.
-    var repetition: Int?
-    /// `passed`, `failed` or `optional_failed`.
-    var status: String
-    var elapsedMilliseconds: Int
-    /// Wall-clock start and end, Unix seconds with fractions, so a step lines up with records kept
-    /// elsewhere: a mock server's request history, backend logs.
-    var startedAt: Double?
-    var endedAt: Double?
-    var message: String
-    /// The tool's structured result: for a failed assertion, its `failure_kind` and last observed state.
-    var result: Value?
-    /// For a failed step: the screen as it was when the step failed.
-    var failureScreenshot: String?
-    /// With `--screenshots actions`: the screen the step started from.
-    var beforeScreenshot: String?
-    /// The called flow the step came from (`sign-in`, or `checkout/sign-in` when nested).
-    var group: String?
-
-    enum CodingKeys: String, CodingKey {
-        case number, name, tool, repetition, status, message, result, group
-        case failureScreenshot = "failure_screenshot"
-        case beforeScreenshot = "before_screenshot"
-        case elapsedMilliseconds = "elapsed_ms"
-        case startedAt = "started_at"
-        case endedAt = "ended_at"
-    }
-}
-
 /// The outcome of every step a flow ran.
 struct FlowRunResult: Equatable {
     var lines: [String] = []
@@ -272,8 +238,7 @@ private func runFlowStepSequence(
                 elapsedMilliseconds: elapsed,
                 startedAt: startedAt,
                 endedAt: endedAt,
-                message: outcome.content,
-                result: outcome.structuredContent,
+                outcome: outcome,
                 failureScreenshot: screenshot?.path,
                 beforeScreenshot: before,
                 group: step.group

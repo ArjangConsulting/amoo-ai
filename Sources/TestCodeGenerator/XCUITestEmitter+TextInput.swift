@@ -80,7 +80,7 @@ extension XCUITestEmitter {
             id: operation.arguments[idKey],
             label: operation.arguments["name_hint"] ?? operation.arguments[labelKey],
             containsText: operation.arguments[containsTextKey],
-            elementType: operation.arguments["element_type"] ?? operation.arguments["type"],
+            elementType: TestIdentifierNaming.elementType(of: operation),
             queriedElementType: element.flatMap(TestIdentifierNaming.queriedElementType(in:)),
             naming: naming
         )

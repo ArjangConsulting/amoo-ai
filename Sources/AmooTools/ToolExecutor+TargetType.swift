@@ -1,0 +1,36 @@
+import AmooCore
+import Synchronization
+
+/// The type of the element one tool call resolved its selector to, so the session records it beside
+/// the step: a flow authored by id then still tells the code generator what the element is.
+final class ResolvedTargetType: Sendable {
+    @TaskLocal static var current: ResolvedTargetType?
+
+    private let type = Mutex<ElementType?>(nil)
+
+    /// The last element type a lookup in this call resolved; a waiting lookup reads several times.
+    var value: ElementType? {
+        type.withLock { $0 }
+    }
+
+    func record(_ element: ElementInfo?) {
+        guard let resolved = element?.type else { return }
+        type.withLock { $0 = resolved }
+    }
+}
+
+extension DriverToolExecutor {
+    /// Tools whose single selector names the element they act on or check. Others resolve several
+    /// elements (a drag's source and target) or none, so their last lookup says nothing of a target.
+    static let targetTypeRecordingTools: Set<String> = [
+        "tap_element", "set_text", "fill_field", "scroll_to_element", "wait_for_element",
+        "assert_visible", "assert_enabled", "assert_value", "assert_selected", "assert_checked",
+        "assert_state_description", "assert_text"
+    ]
+
+    /// The type this call's target resolved to, for a tool that has one target.
+    func recordedTargetType(toolName: String) -> String? {
+        guard Self.targetTypeRecordingTools.contains(toolName) else { return nil }
+        return ResolvedTargetType.current?.value?.rawValue
+    }
+}

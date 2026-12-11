@@ -147,9 +147,9 @@ final class GeneratePlanFromFlowTests: XCTestCase {
         XCTAssertTrue(ios.compiledPlan?.warnings?.contains { $0.kind == .redacted } ?? false)
         let swift = try XCUITestEmitter().generate(VarExpressions.applying(to: ios.replacingTestContext(context)))
             .source
-        XCTAssertTrue(swift.contains("replaceText(in: email, with: account.email)"), swift)
+        XCTAssertTrue(swift.contains("replaceText(in: emailField, with: account.email)"), swift)
         XCTAssertTrue(swift.contains(#""Hello, \(account.email)! 100$""#), swift)
-        XCTAssertTrue(swift.contains("replaceText(in: password, with: account.password)"), swift)
+        XCTAssertTrue(swift.contains("replaceText(in: passwordField, with: account.password)"), swift)
         XCTAssertFalse(swift.contains("${"), swift)
 
         let android = try plan(from: flow.replacingOccurrences(of: "%@", with: "android"))

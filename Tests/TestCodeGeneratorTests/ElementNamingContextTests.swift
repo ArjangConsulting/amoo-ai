@@ -112,6 +112,29 @@ final class ElementNamingContextTests: XCTestCase {
         XCTAssertFalse(source.contains("searchButtonView"), source)
     }
 
+    /// With no recorded type, a text step's own lookup takes the type it implies (a secure field for
+    /// a credential). A lookup an earlier wait declared keeps that name: the fill reuses it.
+    func testATextStepTypesItsOwnLookupOnly() throws {
+        let source = try names([
+            .init(id: "1", tool: "wait_for_element", arguments: ["id": "app.toolbar.search"]),
+            .init(id: "2", tool: "set_text", arguments: ["id": "app.toolbar.search", "value": "a"]),
+            .init(id: "3", tool: "set_text", arguments: ["id": "app.toolbar.query", "value": "b"]),
+            .init(id: "4", tool: "set_text", arguments: [
+                "id": "app.login.password", "value": "{{password}}", "credential": "qa#password"
+            ])
+        ], naming: consumer)
+        XCTAssertTrue(source.contains("let searchView = "), source)
+        XCTAssertTrue(source.contains("replaceText(in: searchView, "), source)
+        XCTAssertTrue(source.contains("let queryTextField = "), source)
+        XCTAssertTrue(source.contains("let passwordSecureTextField = "), source)
+        XCTAssertFalse(source.contains("searchView2"), source)
+
+        let recorded = StudioToolOperation(
+            id: "1", tool: "set_text", arguments: ["id": "app.search", "value": "a", "element_type": "searchField"]
+        )
+        XCTAssertEqual(TestIdentifierNaming.elementType(of: recorded), "searchField")
+    }
+
     // MARK: - dismissKeyboardHelper
 
     private let dismissals: [StudioToolOperation] = [
