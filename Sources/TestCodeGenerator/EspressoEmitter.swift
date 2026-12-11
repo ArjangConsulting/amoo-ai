@@ -66,19 +66,9 @@ public struct EspressoEmitter: StudioCodeEmitting {
         let ancestorImport = body.contains("isDescendantOfA(")
             ? "\nimport androidx.test.espresso.matcher.ViewMatchers.isDescendantOfA" : ""
         let allOfImport = body.contains("allOf(") ? "\nimport org.hamcrest.Matchers.allOf" : ""
-        let needsResourceNameMatcher = operations.contains { operation in
-            let identityKeys = ["id", "element_id", "parent_id", "to_id", "to_parent_id"]
-            return identityKeys.contains { operation.arguments[$0] != nil } && [
-                "tap_element", "drag", "pinch",
-                "set_text",
-                "wait_for_element",
-                "assert_visible",
-                "assert_not_visible",
-                "assert_text",
-                "assert_value",
-                "assert_enabled", "assert_selected", "assert_checked", "assert_state_description"
-            ].contains(operation.tool)
-        }
+        // Read off the body, so every step that matches by id (a swipe or scroll on an element too)
+        // brings the matcher it calls.
+        let needsResourceNameMatcher = body.contains("hasResourceEntryName(")
         let needsGestureHelpers = Self.needsGestureHelpers(operations)
         let matcherHelpers = [
             shared ? nil : (needsResourceNameMatcher ? Self.resourceNameMatcherHelper : nil),

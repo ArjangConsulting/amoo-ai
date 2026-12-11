@@ -37,6 +37,15 @@ final class AndroidTestCommonsTests: XCTestCase {
         .init(id: "5", tool: "assert_not_visible", arguments: ["label": "Loading"])
     ]
 
+    /// A test whose only id lookup is a swipe on an element still brings the matcher it calls.
+    func testAnElementSwipeAloneBringsTheResourceNameMatcher() throws {
+        let source = try EspressoEmitter().generate(makeTest(operations: [
+            .init(id: "1", tool: "swipe_in_direction", arguments: ["direction": "left", "element_id": "card"])
+        ])).source
+        XCTAssertTrue(source.contains("private fun hasResourceEntryName("), source)
+        try CompileVerification.verifyKotlinCompiles(source)
+    }
+
     func testEspressoSharedHelpersAreOptIn() throws {
         let test = makeTest(operations: viewOperations)
 
