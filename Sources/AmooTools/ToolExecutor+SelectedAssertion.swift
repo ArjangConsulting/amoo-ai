@@ -57,8 +57,10 @@ extension DriverToolExecutor {
         let appID = queryScopeAppID(arguments: arguments, driver: driver)
         let pick = try ElementPick.parse(arguments)
         let constraints = Self.describeConstraints(selector)
+        let platform = await knownPlatform(driver: driver, arguments: arguments)
 
         var observation = SelectionObservation.none
+        var decidedBy: String?
         var firstQuery = true
         repeat {
             if Task.isCancelled {
@@ -79,27 +81,13 @@ extension DriverToolExecutor {
                     try? await Task.sleep(until: min(deadline, .now + .milliseconds(200)), clock: .continuous)
                     continue
                 }
-                guard let isSelected = match.isSelected else {
-                    return ToolExecutionError(
-                        code: "selected_state_unsupported",
-                        message: "assert_selected is unsupported here: the device did not report a selected state"
-                            + " for [\(match.id)] \(match.label) (selector: \(constraints)). Visibility, enabled"
-                            + " state and value are not substitutes for it.",
-                        extra: ["selector": .string(constraints), "expected": .bool(expected)]
-                    ).result
+                guard let selection = Self.observedSelection(of: match, platform: platform) else {
+                    return Self.selectedStateUnsupported(match, constraints: constraints, expected: expected)
                 }
-                observation = .selected(isSelected, id: match.id, label: match.label)
-                if isSelected == expected {
-                    return .success(
-                        "Element is \(expected ? "selected" : "unselected"): [\(match.id)] \(match.label)",
-                        structuredContent: .object([
-                            "passed": .bool(true),
-                            "element_id": .string(match.id),
-                            "element_label": .string(match.label),
-                            "expected": .bool(expected),
-                            "observed": .string(observation.name)
-                        ])
-                    )
+                decidedBy = selection.decidedBy
+                observation = .selected(selection.isSelected, id: match.id, label: match.label)
+                if selection.isSelected == expected {
+                    return Self.selectedSuccess(match, selection: selection, expected: expected)
                 }
             } catch is OperationDeadline.DeadlineExceeded {
                 break
@@ -107,8 +95,45 @@ extension DriverToolExecutor {
             try? await Task.sleep(until: min(deadline, .now + .milliseconds(200)), clock: .continuous)
         } while ContinuousClock.now < deadline
 
-        return selectedFailure(
+        var failure = selectedFailure(
             expected: expected, observation: observation, constraints: constraints, timeoutMS: timeoutMS
+        )
+        if let decidedBy, var fields = failure.structuredContent?.objectValue {
+            fields["decided_by"] = .string(decidedBy)
+            failure.structuredContent = .object(fields)
+        }
+        return failure
+    }
+
+    private static func selectedStateUnsupported(
+        _ match: ElementInfo,
+        constraints: String,
+        expected: Bool
+    ) -> ToolResult {
+        ToolExecutionError(
+            code: "selected_state_unsupported",
+            message: "assert_selected is unsupported here: the device did not report a selected state"
+                + " for [\(match.id)] \(match.label) (selector: \(constraints)). Visibility, enabled"
+                + " state and value are not substitutes for it.",
+            extra: ["selector": .string(constraints), "expected": .bool(expected)]
+        ).result
+    }
+
+    private static func selectedSuccess(
+        _ match: ElementInfo,
+        selection: ObservedSelection,
+        expected: Bool
+    ) -> ToolResult {
+        .success(
+            "Element is \(expected ? "selected" : "unselected"): [\(match.id)] \(match.label)",
+            structuredContent: .object([
+                "passed": .bool(true),
+                "element_id": .string(match.id),
+                "element_label": .string(match.label),
+                "expected": .bool(expected),
+                "observed": .string(expected ? "selected" : "unselected"),
+                "decided_by": .string(selection.decidedBy)
+            ])
         )
     }
 

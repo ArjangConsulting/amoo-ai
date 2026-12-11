@@ -422,9 +422,16 @@ state equals `expected`. An absent element fails even for `expected=false`; the 
 `selector`, `expected`, `observed` (`selected`, `unselected`, `not_found`) and
 `resolution_failed`. Duplicate matches are `ambiguous_selector`, as for every other assertion. A
 device that reports no selected state returns `selected_state_unsupported`; visibility, enabled
-state and `assert_value` are never substituted (they cannot see the selected trait). iOS reports
-the state; Android does not yet, so Android recordings cannot contain the assertion and the
-Espresso/Compose emitters refuse a hand-written one.
+state and `assert_value` are never substituted (they cannot see the selected trait). The result's
+`decided_by` says what was read: `selected`, the node's selected flag, or on Android
+`checked_with_selection_state`. Compose reports `semantics { selected = true }` on an element that is
+not a tab (an icon button, a chip) as checkable and checked with the state description "Selected"
+("Not selected" when off), leaving the selected flag false; the generated Compose check reads the
+`Selected` semantics, so the live check reads that pair as selection too. `assert_checked` on such a
+node fails with `checked_reports_selection`, as the generated `isOn()` check would: it has no
+toggleable state.
+Only the English state descriptions are recognised; under another locale the flags are read as they
+are.
 
 `find_elements` prints each element's `selected` state, but that is an observation: it is never
 compiled into an assertion. When a recorded observation read a selected state, the plan carries a

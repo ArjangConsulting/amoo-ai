@@ -41,6 +41,7 @@ extension DriverToolExecutor {
                 isError: true, structuredContent: .object(fields)
             )
         }
+        let platform = checked ? await knownPlatform(driver: driver, arguments: arguments) : nil
         repeat {
             try Task.checkCancellation()
             do {
@@ -52,6 +53,9 @@ extension DriverToolExecutor {
                 fields["last_observation_status"] = .string(match == nil ? "no_match" : "query_completed")
                 if let match {
                     fields["element_id"] = .string(match.id)
+                    if checked, Self.checkedReportsSelection(match, platform: platform) {
+                        return Self.checkedFromSelection(match, fields: fields)
+                    }
                     let actual: Value? = if checked {
                         match.semantics?.isCheckable == true
                             ? match.semantics?.isChecked.map(Value.bool) : nil
@@ -107,6 +111,23 @@ extension DriverToolExecutor {
 }
 
 extension DriverToolExecutor {
+    /// `assert_checked` on a Compose selectable reported as checked: the generated `isOn()` and
+    /// `isToggleable()` checks fail on it, since it has no toggleable state, so this one fails as well.
+    static func checkedFromSelection(_ match: ElementInfo, fields: [String: Value]) -> ToolResult {
+        var fields = fields
+        let state = match.semantics?.stateDescription ?? ""
+        fields["observed"] = match.semantics?.isChecked.map(Value.bool) ?? .null
+        fields["failure_kind"] = .string("checked_reports_selection")
+        fields["code"] = .string("checked_reports_selection")
+        fields["state_description"] = .string(state)
+        return ToolResult(
+            content: "assert_checked cannot pass on [\(match.id)]: its checked flag reports selection (state"
+                + " description \"\(state)\"), not a toggle, so the generated isOn() check fails"
+                + " on it. Assert it with assert_selected.",
+            isError: true, structuredContent: .object(fields)
+        )
+    }
+
     /// A scalar `Value` as plain text for a one-line message.
     static func plain(_ value: Value) -> String? {
         switch value {
