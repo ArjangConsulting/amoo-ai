@@ -543,8 +543,16 @@ A gesture that names no element (`tap`, `double_tap`, `long_press`, `swipe`, `sw
 is sent: a pull to refresh under "Save Password?" would land on the sheet and leave it in front for
 the next step. A gesture that starts inside the dialog is aimed at it and left alone. One answered
 first is reported as for a tap (`dismissed_dialog_when: before_gesture`); a dialog that stays after its
-presses refuses the gesture with `system_dialog_in_front`. The result carries the look's
-`system_dialog_precheck`, with its time in `ms` (about 100 ms on an iOS simulator with nothing in front). A generated XCUITest answers a prompt before
+presses refuses the gesture with `system_dialog_in_front`. An answered sheet still takes touches
+while it animates away, and the companion skips XCTest's wait for the app to go idle before a
+gesture, so the gesture first waits until the sheet's host has left the foreground (up to two
+seconds) and the screen has stopped moving: `settle_ms`. A sheet can also arrive after the look, so
+it runs again after the gesture (`system_dialog_precheck.after_gesture`). One found then is answered.
+A swipe, scroll, drag or pinch then fails with `system_dialog_after_gesture`
+(`dispatch_status: dispatched`): it may have landed on the sheet, and it is never sent twice, so run
+the step again. A tap still passes, since a tap on a sign-in button is what raises "Save Password?".
+The result carries the look's `system_dialog_precheck`, with its time in `ms` (about 100 ms on an iOS
+simulator with nothing in front). A generated XCUITest answers a prompt before
 each such gesture too; a generated Android test already retries each Espresso gesture past one, and
 Compose input reaches the app under a dialog.
 A dialog that stays in front after both presses, or that

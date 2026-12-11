@@ -35,6 +35,12 @@ actor DialogDriver: PlatformDriver {
     private var sheetArrivesAfterHostReads: Int
     /// The sheet's host stays in the foreground and never shows a sheet.
     private let hostRunsWithoutSheet: Bool
+    /// "Save Password?" arrives as a swipe is sent, so the swipe reports sent and lands on it.
+    private var sheetArrivesWithSwipe: Bool
+    /// State queries that still find the sheet's host in the foreground after its sheet was answered,
+    /// as while the sheet animates away.
+    private var hostLeavesAfterQueries: Int
+    private(set) var hostQueriesAfterAnswer = 0
 
     init(
         platform: Platform,
@@ -48,7 +54,9 @@ actor DialogDriver: PlatformDriver {
         sheetOnlyInHost: Bool = false,
         swipeMissesBeforeFound: Int = 0,
         sheetArrivesAfterHostReads: Int = 0,
-        hostRunsWithoutSheet: Bool = false
+        hostRunsWithoutSheet: Bool = false,
+        sheetArrivesWithSwipe: Bool = false,
+        hostLeavesAfterQueries: Int = 0
     ) {
         self.platform = platform
         self.dialog = dialog
@@ -62,12 +70,21 @@ actor DialogDriver: PlatformDriver {
         self.swipeMissesBeforeFound = swipeMissesBeforeFound
         self.sheetArrivesAfterHostReads = sheetArrivesAfterHostReads
         self.hostRunsWithoutSheet = hostRunsWithoutSheet
+        self.sheetArrivesWithSwipe = sheetArrivesWithSwipe
+        self.hostLeavesAfterQueries = hostLeavesAfterQueries
     }
 
     /// Safari's view service draws over the app from the background, which the companion reports as
     /// `suspended`.
     func appState(appID: String) async throws -> AppState {
         guard appID == Self.sheetHost else { return .notRunning }
+        if dialog == nil, taps.contains("Not Now") {
+            hostQueriesAfterAnswer += 1
+            if hostLeavesAfterQueries > 0 {
+                hostLeavesAfterQueries -= 1
+                return .running
+            }
+        }
         if hostRunsWithoutSheet || (dialog == nil && sheetArrivesAfterHostReads > 0) {
             return .running
         }
@@ -112,6 +129,10 @@ actor DialogDriver: PlatformDriver {
             throw AmooError.commandFailed(command: "swipeInDirection", output: "Element not found for swipe")
         }
         swipes += 1
+        if sheetArrivesWithSwipe {
+            sheetArrivesWithSwipe = false
+            dialog = .savePassword
+        }
     }
 
     func findElements(_ selector: ElementSelector) async throws -> [ElementInfo] {

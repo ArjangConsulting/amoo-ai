@@ -161,7 +161,7 @@ extension DriverToolExecutor {
             return .refuse(ToolExecutionError(
                 code: "system_dialog_in_front",
                 message: "tap_element refused: the system dialog \(dialog.shortDescription) \(why), so the tap was"
-                    + " not sent; it would land on the dialog. Answer it with tap_element after a wait_for idle=true.",
+                    + " not sent; it would land on the dialog. Answer it with tap_element on \(button.label).",
                 extra: ["dispatch_status": .string("not_dispatched"), "blocking_dialog": dialog.value]
             ).result)
         }

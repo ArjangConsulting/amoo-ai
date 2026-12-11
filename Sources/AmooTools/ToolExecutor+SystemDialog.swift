@@ -251,7 +251,9 @@ extension DriverToolExecutor {
             let result = try await CredentialDispatch.$fieldClass.withValue(credentialClass) {
                 try await self.dispatch(toolName: tool, arguments: arguments)
             }
-            return Self.reportingPrecheck(result, precheck)
+            return await checkingForSystemDialogAfterGesture(
+                Self.reportingPrecheck(result, precheck), tool: tool, arguments: arguments, precheck: precheck
+            )
         } catch {
             guard !FailureFollowUp.skipped, Self.dialogSensitiveTools.contains(tool),
                   Self.mayBeBehindSystemDialog(error),
@@ -376,7 +378,7 @@ extension DriverToolExecutor {
         let activity = SystemDialogActivity.current
         if activity?.pressed.contains(button.label) == true {
             return front + " dismiss_system_dialogs is on, but it was still in front after amoo pressed"
-                + " \(button.label). Answer it with tap_element after a wait_for idle=true."
+                + " \(button.label). Answer it with tap_element on \(button.label)."
         }
         // Nothing was pressed: the press failed to send, the step's gesture had already been sent
         // (never repeated), or the dialog came up after amoo looked for one.
