@@ -68,7 +68,9 @@ extension XCUITestEmitter {
         for operation: StudioToolOperation,
         idKey: String = "id",
         labelKey: String = "label",
-        containsTextKey: String = "contains_text"
+        containsTextKey: String = "contains_text",
+        element: String? = nil,
+        naming: StudioTestContext.ElementNaming? = nil
     ) -> String {
         // `name_hint` is a naming-only key the session compiler attaches — from a `find_elements`
         // observation, or from a role it inferred from the flow (a picker's `…PresetOption`). It
@@ -78,7 +80,9 @@ extension XCUITestEmitter {
             id: operation.arguments[idKey],
             label: operation.arguments["name_hint"] ?? operation.arguments[labelKey],
             containsText: operation.arguments[containsTextKey],
-            elementType: operation.arguments["element_type"] ?? operation.arguments["type"]
+            elementType: operation.arguments["element_type"] ?? operation.arguments["type"],
+            queriedElementType: element.flatMap(TestIdentifierNaming.queriedElementType(in:)),
+            naming: naming
         )
     }
 }

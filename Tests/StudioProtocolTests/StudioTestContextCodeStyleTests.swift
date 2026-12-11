@@ -36,4 +36,29 @@ struct StudioTestContextCodeStyleTests {
             String(describing: error).contains("maxLineLenght")
         }
     }
+
+    @Test("elementNaming and dismissKeyboardHelper decode and round-trip")
+    func namingAndKeyboard() throws {
+        let context = try decode(#"""
+        {"elementNaming":{"suffixes":{"textField":"TextField"},"alwaysSuffix":true,"fallbackSuffix":"View"},
+         "dismissKeyboardHelper":"dismissKeyboard({{method}})"}
+        """#)
+        #expect(context.elementNaming == StudioTestContext.ElementNaming(
+            suffixes: ["textField": "TextField"],
+            alwaysSuffix: true,
+            fallbackSuffix: "View"
+        ))
+        #expect(context.dismissKeyboardHelper == "dismissKeyboard({{method}})")
+        let encoded = try JSONEncoder().encode(context)
+        #expect(try JSONDecoder().decode(StudioTestContext.self, from: encoded) == context)
+    }
+
+    @Test("a misspelt elementNaming key is an error")
+    func namingStrictKeys() {
+        #expect {
+            try decode(#"{"elementNaming":{"suffix":{}}}"#)
+        } throws: { error in
+            String(describing: error).contains("suffix")
+        }
+    }
 }

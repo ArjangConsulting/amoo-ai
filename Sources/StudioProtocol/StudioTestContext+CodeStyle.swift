@@ -34,10 +34,52 @@ public extension StudioTestContext {
             }
         }
     }
+
+    /// How a generated XCUITest names its element variables' type suffix. Absent, names keep today's
+    /// suffixes.
+    struct ElementNaming: Codable, Equatable, Sendable {
+        /// Recorded element type (`textField`, `button`, `staticText`, …) to the suffix word a name ends
+        /// with, overriding the default for that type only.
+        public var suffixes: [String: String]
+        /// Every element variable ends in a suffix, also one named from a label or text, which has none
+        /// by default. The word comes from the recorded type, then the lookup's typed query, then
+        /// `fallbackSuffix`.
+        public var alwaysSuffix: Bool
+        /// The suffix when nothing names a type. Defaults to `View`.
+        public var fallbackSuffix: String?
+
+        public init(suffixes: [String: String] = [:], alwaysSuffix: Bool = false, fallbackSuffix: String? = nil) {
+            self.suffixes = suffixes
+            self.alwaysSuffix = alwaysSuffix
+            self.fallbackSuffix = fallbackSuffix
+        }
+
+        public init(from decoder: Decoder) throws {
+            let container = try StrictKeys.container(decoder, ElementNamingKey.self, named: "elementNaming")
+            suffixes = try container.decodeIfPresent([String: String].self, forKey: .suffixes) ?? [:]
+            alwaysSuffix = try container.decodeIfPresent(Bool.self, forKey: .alwaysSuffix) ?? false
+            fallbackSuffix = try container.decodeIfPresent(String.self, forKey: .fallbackSuffix)
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.container(keyedBy: ElementNamingKey.self)
+            if !suffixes.isEmpty {
+                try container.encode(suffixes, forKey: .suffixes)
+            }
+            if alwaysSuffix {
+                try container.encode(alwaysSuffix, forKey: .alwaysSuffix)
+            }
+            try container.encodeIfPresent(fallbackSuffix, forKey: .fallbackSuffix)
+        }
+    }
 }
 
 private enum CodeStyleKey: String, CodingKey, CaseIterable {
     case maxLineLength, explicitTypes
+}
+
+private enum ElementNamingKey: String, CodingKey, CaseIterable {
+    case suffixes, alwaysSuffix, fallbackSuffix
 }
 
 /// Decodes an object whose every key must be known, so a misspelt key is an error rather than a

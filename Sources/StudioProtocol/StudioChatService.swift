@@ -363,6 +363,12 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
     public let systemDialogBindings: SystemDialogBindings?
     /// How generated code is laid out for a strictly linted host target; see ``CodeStyle``.
     public let codeStyle: CodeStyle?
+    /// XCUITest element variables' type suffixes; see ``ElementNaming``.
+    public let elementNaming: ElementNaming?
+    /// The repository's own call that hides the software keyboard, used for `dismiss_keyboard` instead of
+    /// the pasted helper, e.g. `dismissKeyboard({{method}})`. `{{method}}` is the string literal `"hide"`
+    /// or `"return"`; `{{usingReturnKey}}` is `true` for `method=return`.
+    public let dismissKeyboardHelper: String?
 
     public enum Idiom: String, Codable, Equatable, Sendable {
         case phone
@@ -398,11 +404,15 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
         launchWrapper: String? = nil,
         varExpressions: [String: String] = [:],
         systemDialogBindings: SystemDialogBindings? = nil,
-        codeStyle: CodeStyle? = nil
+        codeStyle: CodeStyle? = nil,
+        elementNaming: ElementNaming? = nil,
+        dismissKeyboardHelper: String? = nil
     ) {
         self.varExpressions = varExpressions
         self.systemDialogBindings = systemDialogBindings
         self.codeStyle = codeStyle
+        self.elementNaming = elementNaming
+        self.dismissKeyboardHelper = dismissKeyboardHelper
         self.kotlinPackage = kotlinPackage
         self.classAnnotations = classAnnotations
         self.launchWrapper = launchWrapper
@@ -463,7 +473,9 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
             launchWrapper: launchWrapper,
             varExpressions: varExpressions,
             systemDialogBindings: systemDialogBindings,
-            codeStyle: codeStyle
+            codeStyle: codeStyle,
+            elementNaming: elementNaming,
+            dismissKeyboardHelper: dismissKeyboardHelper
         )
     }
 
@@ -473,7 +485,7 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
         case assertionBindings, relaunchHelper, targetPlatform, repo, launchArguments, launchEnvironment
         case relaunchResetEnvironmentKeys, labelExpressions, synchronousLifecycle, useTestCommons, factoryOverrides
         case kotlinPackage, classAnnotations, launchWrapper, varExpressions, systemDialogBindings
-        case codeStyle
+        case codeStyle, elementNaming, dismissKeyboardHelper
     }
 
     /// `harnessLaunchesApp` was added after context files were already checked in. Absence decodes
@@ -511,6 +523,8 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
         varExpressions = try container.decodeIfPresent([String: String].self, forKey: .varExpressions) ?? [:]
         systemDialogBindings = try container.decodeIfPresent(SystemDialogBindings.self, forKey: .systemDialogBindings)
         codeStyle = try container.decodeIfPresent(CodeStyle.self, forKey: .codeStyle)
+        elementNaming = try container.decodeIfPresent(ElementNaming.self, forKey: .elementNaming)
+        dismissKeyboardHelper = try container.decodeIfPresent(String.self, forKey: .dismissKeyboardHelper)
     }
 
     /// Omits the launch fields and the reset keys while they are empty, so contexts written before they existed
@@ -564,6 +578,8 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
         }
         try container.encodeIfPresent(systemDialogBindings, forKey: .systemDialogBindings)
         try container.encodeIfPresent(codeStyle, forKey: .codeStyle)
+        try container.encodeIfPresent(elementNaming, forKey: .elementNaming)
+        try container.encodeIfPresent(dismissKeyboardHelper, forKey: .dismissKeyboardHelper)
     }
 
     public func helper(named name: String) -> Helper? {

@@ -411,7 +411,7 @@ public struct EspressoEmitter: StudioCodeEmitting {
             return "\(indent)pressBack()"
 
         case .dismissKeyboard:
-            return KeyboardDismissal.espressoStatement(operation, indent: indent)
+            return try KeyboardDismissal.espressoStatement(operation, indent: indent, context: context)
         }
     }
 

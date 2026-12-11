@@ -44,11 +44,11 @@ extension XCUITestEmitter {
     }
 
     /// The helpers only a body that calls them carries.
-    static func bodyDrivenHelpers(_ body: String) -> String {
+    static func bodyDrivenHelpers(_ body: String, context: StudioTestContext?) -> String {
         (body.contains("waitForSelection(") ? selectionHelper : "")
             + (body.contains("requireSingleMatch(") ? singleMatchHelper : "")
             + (body.contains("textInput(") ? textInputHelper : "")
-            + KeyboardDismissal.xcuiTestHelper(body: body)
+            + KeyboardDismissal.xcuiTestHelper(body: body, context: context)
     }
 
     /// Emitted only into a test that checks a label or text selector. It waits for a match first, so

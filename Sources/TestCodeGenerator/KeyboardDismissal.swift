@@ -13,12 +13,53 @@ enum KeyboardDismissal {
         operation.arguments["method"]?.lowercased() == "return"
     }
 
-    static func xcuiTestStatement(_ operation: StudioToolOperation, indent: String) -> String {
-        "\(indent)dismissKeyboard(\(usesReturnKey(operation) ? "usingReturnKey: true" : ""))"
+    /// The context's `dismissKeyboardHelper` call for `operation`, or nil when none is bound.
+    /// `{{method}}` becomes the string literal `"hide"` or `"return"` and `{{usingReturnKey}}` a Bool
+    /// literal, which read the same in Swift and Kotlin. A template that names another placeholder, or
+    /// that cannot tell the call to press the return key a step pressed, stops generation.
+    static func boundCall(_ operation: StudioToolOperation, context: StudioTestContext?) throws -> String? {
+        guard let template = context?.dismissKeyboardHelper else { return nil }
+        let known = ["{{method}}", "{{usingReturnKey}}"]
+        if let unknown = template.matches(of: #/\{\{[^}]*\}\}/#).map({ String($0.output) })
+            .first(where: { !known.contains($0) }) {
+            throw TestCodeGeneratorError.invalidTestHelperTemplate(
+                helper: "dismissKeyboardHelper",
+                placeholder: unknown
+            )
+        }
+        let returnKey = usesReturnKey(operation)
+        if returnKey, !known.contains(where: template.contains) {
+            throw TestCodeGeneratorError.unsupportedOnTarget(
+                tool: operation.tool,
+                target: "a dismissKeyboardHelper without {{method}} or {{usingReturnKey}}",
+                reason: "the step pressed the keyboard's return key, and the bound call cannot be told to."
+            )
+        }
+        return template
+            .replacingOccurrences(of: "{{method}}", with: returnKey ? #""return""# : #""hide""#)
+            .replacingOccurrences(of: "{{usingReturnKey}}", with: returnKey ? "true" : "false")
     }
 
-    static func espressoStatement(_ operation: StudioToolOperation, indent: String) -> String {
-        usesReturnKey(operation)
+    static func xcuiTestStatement(
+        _ operation: StudioToolOperation,
+        indent: String,
+        context: StudioTestContext?
+    ) throws -> String {
+        if let call = try boundCall(operation, context: context) {
+            return indent + call
+        }
+        return "\(indent)dismissKeyboard(\(usesReturnKey(operation) ? "usingReturnKey: true" : ""))"
+    }
+
+    static func espressoStatement(
+        _ operation: StudioToolOperation,
+        indent: String,
+        context: StudioTestContext?
+    ) throws -> String {
+        if let call = try boundCall(operation, context: context) {
+            return indent + call
+        }
+        return usesReturnKey(operation)
             ? "\(indent)onView(hasFocus()).perform(pressImeActionButton())"
             : "\(indent)closeSoftKeyboard()"
     }
@@ -28,8 +69,13 @@ enum KeyboardDismissal {
     static func composeStatement(
         _ operation: StudioToolOperation,
         indent: String,
+        context: StudioTestContext?,
         dialogs answersSystemDialogs: Bool
-    ) -> String {
+    ) throws -> String {
+        // The repository's own call handles what its harness needs, dialogs included.
+        if let call = try boundCall(operation, context: context) {
+            return indent + call
+        }
         if usesReturnKey(operation) {
             return "\(indent)composeTestRule.onNode(isFocused()).performImeAction()"
         }
@@ -49,9 +95,10 @@ enum KeyboardDismissal {
         .map(\.1)
     }
 
-    /// The generated XCUITest helper, at member indentation, for a body that calls it.
-    static func xcuiTestHelper(body: String) -> String {
-        guard body.contains("dismissKeyboard(") else { return "" }
+    /// The generated XCUITest helper, at member indentation, for a body that calls it and a context
+    /// that binds no call of its own.
+    static func xcuiTestHelper(body: String, context: StudioTestContext?) -> String {
+        guard context?.dismissKeyboardHelper == nil, body.contains("dismissKeyboard(") else { return "" }
         return """
             /// Hides the software keyboard: with its one Hide keyboard or Dismiss keyboard control, or
             /// with `usingReturnKey`, the keyboard's own return key, which may submit the field.

@@ -220,11 +220,17 @@ enum TestIdentifierNaming {
     /// Examples: `app.tab.tasks` + "Tasks" → `tasksTab`;
     /// `app.task_list.create_button` + "New Task" → `newTaskButton`;
     /// `sample.home.feed.sectionTitle.most_loved` → `mostLovedSectionTitle`.
+    ///
+    /// A context's `elementNaming` replaces the role word of an element type, and with `alwaysSuffix`
+    /// gives a name with no role the type the lookup queries (`queriedElementType`), else its
+    /// `fallbackSuffix`.
     static func elementVariableBase(
         id: String? = nil,
         label: String? = nil,
         containsText: String? = nil,
-        elementType: String? = nil
+        elementType: String? = nil,
+        queriedElementType: String? = nil,
+        naming: StudioTestContext.ElementNaming? = nil
     ) -> String {
         let segments = (id ?? "")
             .split(separator: ".", omittingEmptySubsequences: true)
@@ -244,7 +250,8 @@ enum TestIdentifierNaming {
             )
             : []
         let roleSource = roleSegmentIndex.map { roleWord(from: segments[$0]) }
-            ?? elementType.flatMap(roleWord(forElementType:))
+            ?? elementType.flatMap { roleWord(forElementType: $0, naming: naming) }
+            ?? naming.flatMap { $0.alwaysSuffix ? fallbackRole(queriedElementType, naming: $0) : nil }
         let role = roleTokens(from: roleSource, following: primary)
 
         var combined = dropAdjacentDuplicates(primary + container + role)
@@ -409,8 +416,17 @@ enum TestIdentifierNaming {
         return segment
     }
 
-    static func roleWord(forElementType type: String) -> String? {
-        elementTypeRoles[type.lowercased().filter(\.isLetter)]
+    /// The role word an element type contributes: the context's suffix for it, else the default.
+    static func roleWord(forElementType type: String, naming: StudioTestContext.ElementNaming? = nil) -> String? {
+        let key = type.lowercased().filter(\.isLetter)
+        let custom = naming?.suffixes.first { $0.key.lowercased().filter(\.isLetter) == key }?.value
+        return custom ?? elementTypeRoles[key]
+    }
+
+    /// The suffix of a name nothing else gives a role: the queried type's, else `fallbackSuffix`.
+    static func fallbackRole(_ queriedElementType: String?, naming: StudioTestContext.ElementNaming) -> String {
+        queriedElementType.flatMap { roleWord(forElementType: $0, naming: naming) }
+            ?? naming.fallbackSuffix ?? "View"
     }
 
     /// XCUI/Compose element type → the role word it contributes to a generated name. Keyed by the

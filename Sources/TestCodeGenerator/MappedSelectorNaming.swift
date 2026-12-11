@@ -23,15 +23,17 @@ extension TestIdentifierNaming {
         expression: String,
         label: String? = nil,
         elementType: String?,
-        queriedElementType: String?
+        queriedElementType: String?,
+        naming: StudioTestContext.ElementNaming? = nil
     ) -> String? {
         guard let accessor = accessorCall(expression) else { return nil }
         // A combined SwiftUI label arrives comma-joined; only its first clause names the element.
         let labelWords = words(from: label?.split(separator: ",").first.map(String.init))
         let tokens = words(from: accessor.member) + accessor.arguments.flatMap(argumentWords) + labelWords
-        let role = elementType.flatMap(roleWord(forElementType:))
+        let role = elementType.flatMap { roleWord(forElementType: $0, naming: naming) }
             ?? accessor.namespaces.last(where: isElementRole).map { roleWord(from: $0) }
-            ?? queriedElementType.flatMap(roleWord(forElementType:))
+            ?? queriedElementType.flatMap { roleWord(forElementType: $0, naming: naming) }
+            ?? naming?.fallbackSuffix
             ?? "view"
         // `saveButton` is one word here, so compare camel-case words: `saveButton` takes no second
         // `Button`, while `preview` still takes `View`.
@@ -61,7 +63,7 @@ extension TestIdentifierNaming {
         "buttons": "button", "staticTexts": "staticText", "textFields": "textField",
         "secureTextFields": "secureTextField", "searchFields": "searchField", "cells": "cell",
         "switches": "switch", "toggles": "toggle", "images": "image", "links": "link",
-        "sliders": "slider", "steppers": "stepper", "tabBars": "tabBar"
+        "sliders": "slider", "steppers": "stepper", "tabBars": "tabBar", "scrollViews": "scrollView"
     ]
 
     /// The members before the last, the last member before the call, and the call's top-level
@@ -161,7 +163,8 @@ extension XCUITestEmitter {
         _ mapped: String,
         for operation: StudioToolOperation,
         element: String,
-        labelKey: String = "label"
+        labelKey: String = "label",
+        naming: StudioTestContext.ElementNaming? = nil
     ) -> String? {
         let arguments = operation.arguments
         return TestIdentifierNaming.mappedElementVariableBase(
@@ -170,7 +173,8 @@ extension XCUITestEmitter {
             elementType: arguments["element_type"] ?? arguments["type"],
             queriedElementType: TestIdentifierNaming.queriedElementType(
                 in: element.replacingOccurrences(of: mapped, with: "")
-            )
+            ),
+            naming: naming
         )
     }
 }

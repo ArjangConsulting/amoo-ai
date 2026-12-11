@@ -395,7 +395,8 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
             // The one Espresso call here, and the only one another app's "isn't responding" dialog stops.
             return answersSystemDialogs ? "\(indent)answeringSystemDialog { pressBack() }" : "\(indent)pressBack()"
         case .dismissKeyboard:
-            return KeyboardDismissal.composeStatement(operation, indent: indent, dialogs: answersSystemDialogs)
+            return try KeyboardDismissal
+                .composeStatement(operation, indent: indent, context: context, dialogs: answersSystemDialogs)
         }
     }
 

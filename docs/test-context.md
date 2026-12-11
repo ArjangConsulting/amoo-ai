@@ -141,7 +141,24 @@ amoo generate context --platform ios --plan out/plan.json
   // generated statement longer than it, one argument per line, so it fits (Kotlin is otherwise
   // wrapped at 120). `explicitTypes` (iOS) declares each element local as `let x: XCUIElement = …`,
   // for SwiftLint's `explicit_type_interface`. Absent, XCUITest output keeps one statement per line.
-  "codeStyle": { "maxLineLength": 100, "explicitTypes": true }
+  "codeStyle": { "maxLineLength": 100, "explicitTypes": true },
+
+  // iOS only. The type word generated element variables end with. `suffixes` replaces the default
+  // for a recorded element type (a text field otherwise ends in `Field`, static text in `Label`).
+  // With `alwaysSuffix`, a name that no type or id names a role for (one named from its label, such
+  // as `instead`) takes the type its lookup queries, else `fallbackSuffix` (default `View`):
+  // `insteadView`. A role word in the id path (`row`, `cell`, `tab`) still wins.
+  "elementNaming": {
+    "suffixes": { "textField": "TextField", "staticText": "Text", "button": "Button" },
+    "alwaysSuffix": true,
+    "fallbackSuffix": "View"
+  },
+
+  // The repository's own call for `dismiss_keyboard`, in every emitter, instead of the generated one;
+  // nothing is pasted for it. `{{method}}` becomes the string literal "hide" or "return" and
+  // `{{usingReturnKey}}` false or true. A template with neither stops generation for a step that
+  // pressed the return key, and any other placeholder stops it outright.
+  "dismissKeyboardHelper": "dismissKeyboard({{method}})"
 }
 ```
 

@@ -1,0 +1,118 @@
+import AmooCore
+import StudioProtocol
+@testable import TestCodeGenerator
+import XCTest
+
+/// A context's `elementNaming` sets the type suffix of generated XCUITest element variables, and its
+/// `dismissKeyboardHelper` replaces the generated keyboard dismissal in every emitter.
+final class ElementNamingContextTests: XCTestCase {
+    private func makeTest(
+        _ operations: [StudioToolOperation],
+        platform: Platform = .ios,
+        context: StudioTestContext?
+    ) -> StudioAuthoredTest {
+        StudioAuthoredTest(
+            formatVersion: 1,
+            name: "Naming",
+            description: "",
+            platform: platform,
+            steps: [],
+            testContext: context,
+            compiledPlan: .init(compiler: "test", compilerVersion: "1", toolOperations: operations)
+        )
+    }
+
+    private func names(_ operations: [StudioToolOperation], naming: StudioTestContext.ElementNaming?) throws -> String {
+        try XCUITestEmitter().generate(makeTest(operations, context: StudioTestContext(elementNaming: naming))).source
+    }
+
+    private let typed: [StudioToolOperation] = [
+        .init(id: "1", tool: "set_text", arguments: ["id": "email", "element_type": "textField", "value": "a"]),
+        .init(id: "2", tool: "assert_visible", arguments: ["label": "Welcome", "element_type": "staticText"]),
+        .init(id: "3", tool: "tap_element", arguments: ["label": "Instead"]),
+        .init(id: "4", tool: "tap_element", arguments: ["id": "app.tab.tasks", "element_type": "button"])
+    ]
+
+    func testWithoutElementNamingNamesKeepTheirDefaultSuffixes() throws {
+        let source = try names(typed, naming: nil)
+        for name in ["let emailField = ", "let welcomeLabel = ", "let instead = ", "let tasksTab = "] {
+            XCTAssertTrue(source.contains(name), "\(name)\n\(source)")
+        }
+    }
+
+    func testSuffixesReplaceTheDefaultForTheirTypeAndAnIdRoleStillWins() throws {
+        let naming = StudioTestContext.ElementNaming(
+            suffixes: ["textField": "TextField", "staticText": "Text", "button": "Button"]
+        )
+        let source = try names(typed, naming: naming)
+        for name in ["let emailTextField = ", "let welcomeText = ", "let instead = ", "let tasksTab = "] {
+            XCTAssertTrue(source.contains(name), "\(name)\n\(source)")
+        }
+    }
+
+    func testAlwaysSuffixGivesEveryNameOneFromTheQueryOrTheFallback() throws {
+        let always = try names(typed, naming: StudioTestContext.ElementNaming(alwaysSuffix: true))
+        XCTAssertTrue(always.contains("let insteadView = "), always)
+        XCTAssertTrue(always.contains("let emailField = "), always)
+
+        let fallback = try names(
+            typed,
+            naming: StudioTestContext.ElementNaming(alwaysSuffix: true, fallbackSuffix: "Element")
+        )
+        XCTAssertTrue(fallback.contains("let insteadElement = "), fallback)
+        try CompileVerification.verifySwiftCompiles(fallback)
+    }
+
+    // MARK: - dismissKeyboardHelper
+
+    private let dismissals: [StudioToolOperation] = [
+        .init(id: "1", tool: "dismiss_keyboard", arguments: [:]),
+        .init(id: "2", tool: "dismiss_keyboard", arguments: ["method": "return"])
+    ]
+
+    private func bound(_ template: String) -> StudioTestContext {
+        StudioTestContext(dismissKeyboardHelper: template)
+    }
+
+    func testABoundKeyboardCallReplacesTheGeneratedOneInEveryEmitterAndNothingIsPasted() throws {
+        let context = bound("dismissKeyboard({{method}})")
+        let ios = try XCUITestEmitter().generate(makeTest(dismissals, context: context)).source
+        let views = try EspressoEmitter().generate(makeTest(dismissals, platform: .android, context: context)).source
+        let compose = try ComposeEspressoEmitter()
+            .generate(makeTest(dismissals, platform: .android, context: context)).source
+
+        for source in [ios, views, compose] {
+            XCTAssertTrue(source.contains(#"dismissKeyboard("hide")"#), source)
+            XCTAssertTrue(source.contains(#"dismissKeyboard("return")"#), source)
+            XCTAssertFalse(source.contains("closeSoftKeyboard"), source)
+            XCTAssertFalse(source.contains("performImeAction"), source)
+        }
+        XCTAssertFalse(ios.contains("func dismissKeyboard("), ios)
+        XCTAssertFalse(ios.contains("func keyboardIsShown("), ios)
+    }
+
+    func testUsingReturnKeyFillsABoolLiteral() throws {
+        let ios = try XCUITestEmitter()
+            .generate(makeTest(dismissals, context: bound("hideKeyboard(submit: {{usingReturnKey}})"))).source
+        XCTAssertTrue(ios.contains("hideKeyboard(submit: false)"), ios)
+        XCTAssertTrue(ios.contains("hideKeyboard(submit: true)"), ios)
+    }
+
+    func testATemplateThatCannotPressReturnIsRefusedForAReturnStepOnly() throws {
+        let hideOnly = try XCUITestEmitter()
+            .generate(makeTest(Array(dismissals.prefix(1)), context: bound("hideKeyboard()"))).source
+        XCTAssertTrue(hideOnly.contains("hideKeyboard()"), hideOnly)
+
+        XCTAssertThrowsError(try XCUITestEmitter().generate(makeTest(dismissals, context: bound("hideKeyboard()")))) {
+            XCTAssertTrue("\($0)".contains("dismissKeyboardHelper"), "\($0)")
+        }
+    }
+
+    func testAnUnknownPlaceholderIsRefused() {
+        XCTAssertThrowsError(
+            try EspressoEmitter().generate(makeTest(dismissals, platform: .android, context: bound("hide({{mode}})")))
+        ) {
+            XCTAssertTrue("\($0)".contains("{{mode}}"), "\($0)")
+        }
+    }
+}

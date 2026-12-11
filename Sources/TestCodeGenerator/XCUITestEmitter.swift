@@ -81,7 +81,7 @@ public struct XCUITestEmitter: StudioCodeEmitting {
             .map { $0.joined(separator: "\n") + "\n" }
             .joined()
         let testEffects = extensionCode.requiresAsync ? "async throws" : "throws"
-        let selectionHelper = Self.bodyDrivenHelpers(body)
+        let selectionHelper = Self.bodyDrivenHelpers(body, context: test.testContext)
 
         var source = """
         import XCTest\(idiomImport)\(contextImports.isEmpty ? "" : "\n\(contextImports)")
@@ -368,7 +368,7 @@ public struct XCUITestEmitter: StudioCodeEmitting {
             return "\(indent)pressBack()"
 
         case .dismissKeyboard:
-            return KeyboardDismissal.xcuiTestStatement(operation, indent: indent)
+            return try KeyboardDismissal.xcuiTestStatement(operation, indent: indent, context: context)
 
         case .relaunchApplication:
             let call = try TestCodeGeneratorRelaunch.call(for: operation, context: context)
@@ -444,8 +444,17 @@ public struct XCUITestEmitter: StudioCodeEmitting {
         }
         let mappedID = operation.arguments[idKey].flatMap { context?.selectorExpressions[$0] }
         // A mapped id is named from the repository's accessor, never from the recorded id it replaced.
-        let base = mappedID.flatMap { mappedVariableName($0, for: operation, element: element, labelKey: labelKey) }
-            ?? elementVariableName(for: operation, idKey: idKey, labelKey: labelKey)
+        let naming = context?.elementNaming
+        let base = mappedID.flatMap {
+            mappedVariableName($0, for: operation, element: element, labelKey: labelKey, naming: naming)
+        }
+            ?? elementVariableName(
+                for: operation,
+                idKey: idKey,
+                labelKey: labelKey,
+                element: element,
+                naming: naming
+            )
         let variable = localNames.next(base)
         lookups[element] = variable
         // Every local the body declares is an element; `codeStyle.explicitTypes` says so in its type.
