@@ -54,6 +54,14 @@ extension EspressoEmitter {
         """
     }
 
+    /// The types the pasted native stateDescription matcher uses; pruned from a test without it.
+    private static let stateMatcherImports = [
+        "import android.view.View",
+        "import org.hamcrest.Description",
+        "import org.hamcrest.Matcher",
+        "import org.hamcrest.TypeSafeMatcher"
+    ]
+
     static func sharedImports(
         body: String,
         nativeStateImports: String,
@@ -119,7 +127,7 @@ extension EspressoEmitter {
         let sorted =
             Set(
                 fixed + sharedFunctions + optional + helperImports + gestureHelperImports + systemDialogImports
-                    + launchImports(launch)
+                    + stateMatcherImports + launchImports(launch)
             )
             .sorted()
         return (sorted + (contextImports.isEmpty ? [] : [contextImports])).joined(separator: "\n")

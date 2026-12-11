@@ -68,13 +68,26 @@ private struct Wrapper {
         if let (head, body) = trailingLambda(statement) {
             return [indent + head + " {"] + wrap(body, indent: inner) + [indent + "}"]
         }
+        // `a and b or c`: each operand on its own line, the operator ending the line before the next,
+        // as ktlint's `binary-expression-wrapping` asks and Kotlin's grammar needs for an infix call.
+        if let operands = infixOperands(statement) {
+            return wrap(operands[0], indent: indent) + operands.dropFirst().flatMap { wrap($0, indent: inner) }
+        }
+        // `(a or b)` followed by at most an operator or a comma: the group's contents between its own
+        // lines, with nothing added inside the parentheses.
+        if let (contents, suffix) = group(statement) {
+            return [indent + "("] + wrap(contents, indent: inner) + [indent + ")" + suffix]
+        }
         let links = chain(statement)
         if links.count > 1 {
             var lines = wrap(links[0], indent: indent)
             for link in links.dropFirst() {
                 var wrapped = wrap(link, indent: inner)
-                // A link after a lambda that closed on its own line stays on that line: `}.isSuccess`.
-                if let last = lines.last, last.trimmingCharacters(in: .whitespaces) == "}", lines.count > 1 {
+                // A link after a lambda or (in Kotlin) an argument list that closed on its own line
+                // joins that line: `}.isSuccess`, `).assertIsDisplayed()`.
+                let closers = language == .kotlin ? ["}", ")"] : ["}"]
+                if let last = lines.last, closers.contains(last.trimmingCharacters(in: .whitespaces)),
+                   lines.count > 1 {
                     lines[lines.count - 1] = last + wrapped.removeFirst().trimmingCharacters(in: .whitespaces)
                 }
                 lines += wrapped
@@ -145,6 +158,40 @@ private struct Wrapper {
         return links
     }
 
+    /// The operands of a top-level infix `and` / `or` expression in Kotlin, each but the last ending
+    /// with its operator, or nil.
+    private func infixOperands(_ statement: String) -> [String]? {
+        guard language == .kotlin else { return nil }
+        let topLevel = Set(SourceScanner.topLevel(statement).map(\.0))
+        var operands: [String] = []
+        var start = statement.startIndex
+        var index = statement.startIndex
+        while index < statement.endIndex {
+            let infix = [" and ", " or "].first { statement[index...].hasPrefix($0) && topLevel.contains(index) }
+            guard let infix else {
+                index = statement.index(after: index)
+                continue
+            }
+            operands.append(String(statement[start ..< index]) + " " + infix.trimmingCharacters(in: .whitespaces))
+            index = statement.index(index, offsetBy: infix.count)
+            start = index
+        }
+        guard !operands.isEmpty else { return nil }
+        return operands + [String(statement[start...])]
+    }
+
+    /// The contents of a statement that is one parenthesised group, and what follows the group: nothing,
+    /// a comma, or an infix operator.
+    private func group(_ statement: String) -> (String, String)? {
+        guard language == .kotlin, statement.hasPrefix("("),
+              let close = SourceScanner.matchingClose(in: statement, from: statement.startIndex)
+        else { return nil }
+        let suffix = String(statement[statement.index(after: close)...])
+        guard suffix.range(of: #"^( (and|or))?,?$"#, options: .regularExpression) != nil else { return nil }
+        let contents = statement[statement.index(after: statement.startIndex) ..< close]
+        return (contents.trimmingCharacters(in: .whitespaces), suffix)
+    }
+
     /// The text before a statement's last top-level argument list, its arguments, and what follows.
     private func call(_ statement: String) -> CallParts? {
         guard let open = SourceScanner.topLevel(statement).last(where: { $0.1 == "(" })?.0,
@@ -152,7 +199,10 @@ private struct Wrapper {
         else { return nil }
         let head = String(statement[..<open])
         let tail = String(statement[statement.index(after: close)...])
-        guard !head.isEmpty, tail.count < 40 else { return nil }
+        // A `(` after anything but a name or a type argument list groups an expression: not a call.
+        guard let named = head.last, named.isLetter || named.isNumber || named == "_" || named == ">",
+              tail.count < 40
+        else { return nil }
         let inside = String(statement[statement.index(after: open) ..< close])
         var arguments: [String] = []
         var start = inside.startIndex

@@ -114,7 +114,8 @@ enum KotlinLayout {
     /// A trailing comma after the last argument or parameter of a list that spans lines.
     private static func addingTrailingCommas(_ lines: [String]) -> [String] {
         var result = lines
-        for (index, line) in lines.enumerated() where line.hasSuffix("(") && !isComment(line) {
+        // Only a call's or a declaration's list takes one, never a parenthesised expression's group.
+        for (index, line) in lines.enumerated() where opensList(line) && !isComment(line) {
             var depth = 0
             var close = index
             repeat {
@@ -132,6 +133,13 @@ enum KotlinLayout {
             result[last] += ","
         }
         return result
+    }
+
+    /// Whether `line` ends by opening a call's arguments or a declaration's parameters: a `(` right
+    /// after a name or a type argument list, not one that groups an expression.
+    static func opensList(_ line: String) -> Bool {
+        guard line.hasSuffix("("), let before = line.dropLast().last else { return false }
+        return before.isLetter || before.isNumber || before == "_" || before == ">"
     }
 
     /// A blank line before each class member that does not open the class body.

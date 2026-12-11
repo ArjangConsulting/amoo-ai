@@ -8,7 +8,8 @@ import XCTest
 /// the pinned ktlint from `Tooling/ktlint/resolve.sh`, with the `.editorconfig` Android projects
 /// commonly use (`Tooling/ktlint/editorconfig`: 120 columns, `function-naming` off). Both toolkits,
 /// standalone and with the shared helper library, and a harness context with long mapped tags and a
-/// launch wrapper. Skips when ktlint cannot be resolved (no Java, or no network on first use).
+/// launch wrapper, and the standalone and shared-library output compiles with `kotlinc`. Skips when
+/// ktlint cannot be resolved (no Java, or no network on first use).
 final class GeneratedKotlinLintTests: XCTestCase {
     private static let repository = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent()
@@ -45,6 +46,11 @@ final class GeneratedKotlinLintTests: XCTestCase {
         ("set_text", ["label": "Email", "value": "user@example.com"]),
         ("wait_for_element", ["contains_text": "Welcome back to the example application home screen"]),
         ("dismiss_keyboard", [:]),
+        // Selectors whose matchers join with `and` / `or`, long enough that the grouped expression wraps.
+        ("assert_visible", ["id": "result.title", "label": "A fairly long expected value for the title text"]),
+        ("tap_element", ["id": "result.row", "label": "Another rather long label value for a row", "index": "0"]),
+        ("tap_element", ["contains_text": "Welcome back", "parent_id": "result.row", "label": "Some longer label"]),
+        ("assert_checked", ["id": "settings.notifications.marketing.toggle", "expected": "false"]),
         ("press_back", [:])
     ].enumerated().map { index, step in
         StudioToolOperation(id: "op-\(index + 1)", tool: step.0, arguments: step.1)
@@ -113,6 +119,18 @@ final class GeneratedKotlinLintTests: XCTestCase {
                     let output = try findings(result, ktlint: ktlint)
                     XCTAssertEqual(output, "", "\(toolkit), \(name), dialogs \(answeringDialogs):\n\(result.source)")
                 }
+            }
+        }
+    }
+
+    /// The same tests compile, wrapped as they are: a grouped `(a or b)` that wraps keeps no comma
+    /// inside its parentheses. The harness context is left out, as it names the repository's own types.
+    func testGeneratedKotlinCompilesAsWrapped() throws {
+        for context in [nil, StudioTestContext(useTestCommons: true)] {
+            for answeringDialogs in [false, true] {
+                let test = test(context: context, answeringDialogs: answeringDialogs)
+                try CompileVerification.verifyKotlinCompiles(EspressoEmitter().generate(test).source)
+                try CompileVerification.verifyKotlinCompiles(ComposeEspressoEmitter().generate(test).source)
             }
         }
     }
