@@ -229,6 +229,19 @@ actor AuditMockDriver: PlatformDriver {
 actor MockDriver: PlatformDriver {
     var inspectionResponse: AccessibilityInspection?
     var calls: [String] = []
+    /// Each directional swipe's distance and duration as sent, `distance/milliseconds`.
+    var swipeTravel: [String] = []
+    /// Element frame units per point, as a platform reports them; `nil` reports none.
+    var geometry: ElementGeometry?
+
+    func setGeometry(_ geometry: ElementGeometry) {
+        self.geometry = geometry
+    }
+
+    func elementGeometry() async throws -> ElementGeometry? {
+        geometry
+    }
+
     /// Frames reported for elements found by id, so gestures that resolve an element have a point.
     var elementFrames: [String: Rect] = [:]
 
@@ -314,8 +327,9 @@ actor MockDriver: PlatformDriver {
     }
 
     func swipe(
-        direction: Direction, distance: Double, duration _: Duration, element: ElementSelector?
+        direction: Direction, distance: Double, duration: Duration, element: ElementSelector?
     ) async throws {
+        swipeTravel.append("\(distance)/\(duration.milliseconds)")
         let suffix = element.flatMap(\.id).map { ":\($0)" } ?? ""
         calls.append("swipeInDirection:\(direction):\(distance)\(suffix)")
     }

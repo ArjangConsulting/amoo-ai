@@ -80,7 +80,11 @@ public enum ActionTools {
                 + " and travels distance in direction.",
             properties: [
                 "direction": .init(type: "string", description: "Swipe direction: up, down, left, or right"),
-                "distance": .init(type: "string", description: "Swipe distance in points. Defaults to 300."),
+                "distance": .init(
+                    type: "string",
+                    description: "Finger travel in points (dp on Android). Defaults to 300. With neither distance"
+                        + " nor duration_ms, iOS runs XCUITest's own swipe, as the generated test does."
+                ),
                 "duration_ms": .init(
                     type: "string",
                     description: "Swipe duration in milliseconds. Defaults to 400, which a scroll view treats as a"

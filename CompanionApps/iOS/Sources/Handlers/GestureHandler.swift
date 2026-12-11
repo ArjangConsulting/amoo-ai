@@ -57,8 +57,9 @@ final class GestureHandler: @unchecked Sendable {
         direction: ScrollDirection,
         id: String?,
         label: String?,
-        containsText: String?
+        containsText: String?,
+        travel: SwipeTravel? = nil
     ) async -> Bool {
-        await bridge.swipeInDirection(direction, id: id, label: label, containsText: containsText)
+        await bridge.swipeInDirection(direction, id: id, label: label, containsText: containsText, travel: travel)
     }
 }

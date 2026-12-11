@@ -246,7 +246,10 @@ when left out). XCUITest calls a pasted `swipe(from:by:milliseconds:)` helper on
 injects the touches (its own swipers have fixed durations), and Compose
 `performTouchInput { swipe(start, end, durationMillis) }`. Android exports refuse `from_x`/`from_y`,
 naming them, since density and window insets move a screen point; a step without any of these keeps
-the toolkit's own `swipeUp()` and the like. `scroll_to_element` scrolls until a target is on screen: a
+the toolkit's own `swipeUp()` and the like. The live swipe is the same one: the host sends the
+step's own `distance` (converted to pixels with the display density on Android) and `duration_ms`,
+and 0 for one left out, which the companion fills with 300 or 400. With both left out, the iOS
+companion runs XCUITest's own directional swipe, as the exported test does. `scroll_to_element` scrolls until a target is on screen: a
 match whose frame lies wholly past the screen's edge is off screen whatever the platform's visible
 flag says. With the keyboard up, its drags stay inside the scroll area above it; right after a text
 step it waits up to 2.5 s for a keyboard that is still sliding in, and a drag that moves nothing

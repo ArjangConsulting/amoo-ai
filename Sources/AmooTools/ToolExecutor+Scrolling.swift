@@ -13,6 +13,17 @@ struct PickedSwipe {
     var lookUntil: ContinuousClock.Instant = .now
 }
 
+/// The travel a `swipe_in_direction` step names, each `nil` when the step leaves it out.
+struct SwipeRequest {
+    var distance: Double?
+    var milliseconds: Int?
+
+    init(_ arguments: [String: String]) {
+        distance = arguments["distance"].flatMap(Double.init)
+        milliseconds = arguments["duration_ms"].flatMap(Int.init)
+    }
+}
+
 extension DriverToolExecutor {
     /// The smallest finger travel that is a swipe. Anything shorter is a press that happens to move a
     /// pixel: a `scroll distance=0.4` long-pressed the screen centre, raised a keyboard and a loupe,
@@ -337,16 +348,23 @@ extension DriverToolExecutor {
     func swipeWaitingForElement(
         _ element: ElementSelector?,
         gesture: PickedSwipe,
+        requested: SwipeRequest,
         driver: any PlatformDriver
     ) async throws {
+        // A step's own travel reaches the companion, a distance in the device's frame units (pixels
+        // on Android, dp × density, as the generated test swipes); what it leaves out goes as 0, so
+        // the companion keeps the toolkit's own swipe there, as the generated test does.
+        let framesPerUnit = requested.distance == nil ? 1 : await (try? driver.elementGeometry())?.framesPerUnit ?? 1
+        let distance = requested.distance.map { $0 * framesPerUnit } ?? 0
+        let duration = Duration(milliseconds: requested.milliseconds ?? 0)
         var attempts = 0
         while true {
             attempts += 1
             do {
                 try await driver.swipe(
                     direction: gesture.direction,
-                    distance: gesture.distance,
-                    duration: Duration(milliseconds: gesture.durationMilliseconds),
+                    distance: distance,
+                    duration: duration,
                     element: element
                 )
                 return

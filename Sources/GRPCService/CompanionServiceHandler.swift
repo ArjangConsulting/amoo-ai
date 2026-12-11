@@ -132,14 +132,12 @@ package actor CompanionServiceHandler: Amoo_CompanionService.SimpleServiceProtoc
         request: Amoo_SwipeDirectionRequest,
         context _: ServerContext
     ) async throws -> Amoo_ActionResponse {
-        let distance = request.distance > 0 ? Double(request.distance) : 300
-        let duration = request
-            .durationMs > 0 ? Duration(milliseconds: Int(request.durationMs)) : Duration(milliseconds: 400)
+        // 0 is a value the caller left out; the companion picks its default, or the toolkit's swipe.
         let element: ElementSelector? = request.hasSelector ? request.selector.coreSelector : nil
         try await companion.swipeInDirection(
             request.direction.coreDirection,
-            distance: distance,
-            duration: duration,
+            distance: Double(max(request.distance, 0)),
+            duration: Duration(milliseconds: Int(max(request.durationMs, 0))),
             element: element
         )
         return actionResponse(success: true)

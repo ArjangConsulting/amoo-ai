@@ -220,11 +220,12 @@ extension DriverToolExecutor {
             guard let direction = parseDirection(dirStr) else {
                 return .error("Invalid direction: \(dirStr). Use up, down, left, or right.")
             }
-            let distance = arguments["distance"].flatMap(Double.init) ?? 300
+            let requested = SwipeRequest(arguments)
+            let distance = requested.distance ?? 300
             if let tooShort = Self.gestureDistanceError(tool: "swipe_in_direction", distance: distance) {
                 return tooShort
             }
-            let ms = arguments["duration_ms"].flatMap(Int.init) ?? 400
+            let ms = requested.milliseconds ?? 400
             // Both given means both must match, like id + label everywhere else.
             let elementID = arguments["element_id"].flatMap { $0.isEmpty ? nil : $0 }
             let elementLabel = arguments["element_label"].flatMap { $0.isEmpty ? nil : $0 }
@@ -252,7 +253,7 @@ extension DriverToolExecutor {
                     appID: queryScopeAppID(arguments: arguments, driver: driver)
                 )
             }
-            try await swipeWaitingForElement(element, gesture: gesture, driver: driver)
+            try await swipeWaitingForElement(element, gesture: gesture, requested: requested, driver: driver)
             return .success("Swiped \(dirStr) by \(distance) pts")
 
         case "scroll":

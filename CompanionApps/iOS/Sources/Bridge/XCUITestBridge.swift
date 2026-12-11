@@ -802,12 +802,17 @@ final class XCUITestBridge: @unchecked Sendable {
     /// asking to swipe a specific labelled row could silently act on an unrelated one with no
     /// indication anything went wrong. Callers that want a screen-wide swipe should omit the
     /// selector entirely rather than pass one that might not resolve.
+    ///
+    /// With `travel`, the finger moves `travel.distance` points over `travel.milliseconds` from the
+    /// element's centre, else the screen's, as the generated test's `swipe(from:by:milliseconds:)`
+    /// does; without it, XCUITest's own directional swipe runs, as the generated `swipeUp()` does.
     @discardableResult
     func swipeInDirection(
         _ direction: ScrollDirection,
         id: String?,
         label: String?,
-        containsText: String?
+        containsText: String?,
+        travel: SwipeTravel? = nil
     ) async -> Bool {
         defer { invalidateSnapshotCache() }
         let target = gestureTarget()
@@ -819,17 +824,23 @@ final class XCUITestBridge: @unchecked Sendable {
                 where matches(candidate: candidate, id: id, label: label, containsText: containsText) {
                 let frame = candidate.frame.standardized
                 guard !frame.isNull, !frame.isEmpty else { continue }
-                await swipeFromCentre(of: frame, direction: direction)
+                await swipeFromCentre(of: frame, direction: direction, travel: travel)
                 return true
             }
             return false
         }
         #if os(macOS)
         if let frame = macWindowFrame(for: "swipe_in_direction") {
-            await swipeFromCentre(of: frame, direction: direction)
+            await swipeFromCentre(of: frame, direction: direction, travel: travel)
         }
         return true
         #else
+        if let travel {
+            let frame = interfaceFrame(of: target)
+            guard !frame.isNull, !frame.isEmpty else { return false }
+            await swipeFromCentre(of: frame, direction: direction, travel: travel)
+            return true
+        }
         if secondaryDisplay() != nil {
             let frame = interfaceFrame(of: target)
             if !frame.isNull, !frame.isEmpty {
@@ -1850,9 +1861,10 @@ final class XCUITestBridge: @unchecked Sendable {
     }
 
     /// A directional swipe centred on `frame`, travelling a quarter of its span.
-    private func swipeFromCentre(of frame: CGRect, direction: ScrollDirection) async {
-        let dx = frame.width / 4
-        let dy = frame.height / 4
+    private func swipeFromCentre(of frame: CGRect, direction: ScrollDirection, travel: SwipeTravel? = nil) async {
+        let dx = travel?.distance ?? frame.width / 4
+        let dy = travel?.distance ?? frame.height / 4
+        let seconds = travel.map { TimeInterval($0.milliseconds) / 1000 }
         let (toX, toY): (CGFloat, CGFloat) = switch direction {
         case .up: (frame.midX, frame.midY - dy)
         case .down: (frame.midX, frame.midY + dy)
@@ -1867,7 +1879,7 @@ final class XCUITestBridge: @unchecked Sendable {
             from: CGPoint(x: frame.midX, y: frame.midY),
             to: CGPoint(x: toX, y: toY),
             hold: 0.05,
-            travel: 0.3,
+            travel: seconds ?? 0.3,
             settle: 0
         ) {
             return
@@ -1875,7 +1887,7 @@ final class XCUITestBridge: @unchecked Sendable {
         gestureCoordinate(x: frame.midX, y: frame.midY).press(
             forDuration: 0.05,
             thenDragTo: gestureCoordinate(x: toX, y: toY),
-            withVelocity: .default,
+            withVelocity: travel.map { XCUIGestureVelocity($0.distance / CGFloat(seconds ?? 1)) } ?? .default,
             thenHoldForDuration: 0
         )
         #endif

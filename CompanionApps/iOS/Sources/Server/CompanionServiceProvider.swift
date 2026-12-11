@@ -242,11 +242,17 @@ actor CompanionServiceProvider: Amoo_CompanionService.SimpleServiceProtocol {
         let id = request.selector.id.isEmpty ? nil : request.selector.id
         let label = request.selector.label.isEmpty ? nil : request.selector.label
         let containsText = request.selector.containsText.isEmpty ? nil : request.selector.containsText
+        // The host sends 0 for what the step left out; neither given keeps XCUITest's own swipe.
+        let travel: SwipeTravel? = request.distance <= 0 && request.durationMs <= 0 ? nil : SwipeTravel(
+            distance: request.distance > 0 ? CGFloat(request.distance) : 300,
+            milliseconds: request.durationMs > 0 ? Int(request.durationMs) : 400
+        )
         let swiped = await gesture.swipeInDirection(
             direction: direction,
             id: id,
             label: label,
-            containsText: containsText
+            containsText: containsText,
+            travel: travel
         )
         return swiped ? successResponse() : failResponse("Element not found for swipe")
     }
