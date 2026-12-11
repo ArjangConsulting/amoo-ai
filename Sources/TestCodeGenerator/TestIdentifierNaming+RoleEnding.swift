@@ -40,13 +40,37 @@ extension TestIdentifierNaming {
         return naming?.suffixes.values.contains { camelWords($0).last?.lowercased() == last } ?? false
     }
 
-    /// `tokens` with an ending role word respelled as the context's suffix for its type, unless the
-    /// name already ends with that suffix.
-    static func respellingEndingRole(_ tokens: [String], naming: StudioTestContext.ElementNaming?) -> [String] {
+    /// The role family a word or an element type belongs to: `field` for every text input, `label`
+    /// for static text, `toggle` for a switch.
+    private static let roleFamilies: [String: String] = [
+        "button": "button", "link": "button",
+        "field": "field", "textfield": "field", "securetextfield": "field", "searchfield": "field",
+        "text": "label", "label": "label", "statictext": "label",
+        "switch": "toggle", "toggle": "toggle",
+        "slider": "slider", "stepper": "stepper", "image": "image",
+        "cell": "cell", "row": "cell", "tab": "tab", "tabbar": "tab"
+    ]
+
+    /// Whether `tokens` already ends in a word for `type` (`searchField` for a secure text field), so
+    /// the type's suffix would repeat it: the ending is respelled for the type instead.
+    static func endsInRole(_ tokens: [String], ofType type: String) -> Bool {
+        guard let last = tokens.last.flatMap({ camelWords($0).last })?.lowercased(),
+              let family = roleFamilies[normalizedType(type)]
+        else { return false }
+        return roleFamilies[last] == family
+    }
+
+    /// `tokens` with an ending role word respelled as the context's suffix for `type` (by default the
+    /// type that word names), unless the name already ends with that suffix.
+    static func respellingEndingRole(
+        _ tokens: [String],
+        naming: StudioTestContext.ElementNaming?,
+        as explicitType: String? = nil
+    ) -> [String] {
         guard let naming, let lastToken = tokens.last else { return tokens }
         var lastWords = camelWords(lastToken)
         guard let ending = lastWords.last,
-              let type = roleWordTypes[ending.lowercased()],
+              let type = explicitType ?? roleWordTypes[ending.lowercased()],
               let suffix = naming.suffixes.first(where: { normalizedType($0.key) == normalizedType(type) })?.value
         else { return tokens }
         let suffixWords = camelWords(suffix).map { $0.lowercased() }

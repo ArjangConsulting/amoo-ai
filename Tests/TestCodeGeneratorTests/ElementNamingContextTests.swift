@@ -135,6 +135,40 @@ final class ElementNamingContextTests: XCTestCase {
         XCTAssertEqual(TestIdentifierNaming.elementType(of: recorded), "searchField")
     }
 
+    /// A tap's `expect_id` postcondition (a first-match wait) on the field a later fill types into:
+    /// the wait is written inline, so the fill's lookup alone holds the one name, and the implied text
+    /// field type respells the id's `Field` rather than doubling it.
+    func testAnExpectationWaitOnTheFieldAFillUsesLeavesTheFieldOneName() throws {
+        let operations: [StudioToolOperation] = [
+            .init(id: "1", tool: "tap_element", arguments: ["id": "app.toolbar.searchButton"]),
+            .init(id: "2", tool: "assert_visible", arguments: [
+                "id": "app.toolbar.searchField", "first": "true", "timeout_ms": "15000"
+            ]),
+            .init(id: "3", tool: "set_text", arguments: ["id": "app.toolbar.searchField", "value": "milk"])
+        ]
+        let unmapped = try names(operations, naming: consumer)
+        XCTAssertTrue(unmapped.contains(
+            #"waitForHittability(app.descendants(matching: .any).matching(identifier: "app.toolbar.searchField")"#
+                + ".firstMatch,"
+                + #" named: "searchTextField""#
+        ), unmapped)
+        XCTAssertTrue(unmapped.contains("let searchTextField = textInput("), unmapped)
+        XCTAssertTrue(unmapped.contains("replaceText(in: searchTextField, "), unmapped)
+        XCTAssertFalse(unmapped.contains("searchTextField2"), unmapped)
+        XCTAssertFalse(unmapped.contains("FieldTextField"), unmapped)
+
+        let context = StudioTestContext(
+            selectorExpressions: ["app.toolbar.searchField": "AppID.Toolbar.searchField"],
+            elementNaming: consumer
+        )
+        let mapped = try XCUITestEmitter().generate(makeTest(operations, context: context)).source
+        XCTAssertTrue(mapped.contains("let searchTextField = textInput("), mapped)
+        XCTAssertTrue(mapped.contains(#"named: "searchTextField""#), mapped)
+        XCTAssertFalse(mapped.contains("searchTextField2"), mapped)
+        XCTAssertFalse(mapped.contains("FieldTextField"), mapped)
+        try CompileVerification.verifySwiftCompiles(unmapped)
+    }
+
     // MARK: - dismissKeyboardHelper
 
     private let dismissals: [StudioToolOperation] = [

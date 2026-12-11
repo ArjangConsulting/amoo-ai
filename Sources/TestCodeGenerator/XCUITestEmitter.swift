@@ -41,7 +41,7 @@ public struct XCUITestEmitter: StudioCodeEmitting {
             operations: operations,
             plan: test.compiledPlan
         ) { "        XCTFail(\(Self.literal($0)))" }
-        let body = Self.collapsingRepeatedWaits(statements.joined(separator: "\n"))
+        let body = Self.inliningWaitOnlyLookups(Self.collapsingRepeatedWaits(statements.joined(separator: "\n")))
         let extensionCode = test.extensionCode ?? StudioExtensionCode()
         let imports = TestHelperRendering.imports(for: test.testContext)
         let contextImports = (imports + extensionCode.imports.filter { !imports.contains($0) })

@@ -252,8 +252,11 @@ enum TestIdentifierNaming {
         // A name already ending in a role word takes no fallback after it (`searchButton`).
         let fallback = endsInRole(primary + container, naming: naming) ? nil
             : naming.flatMap { $0.alwaysSuffix ? fallbackRole(queriedElementType, naming: $0) : nil }
+        // A type whose word the name already ends in respells that word rather than repeating it.
+        let typedEnding = roleSegmentIndex == nil
+            ? elementType.flatMap { endsInRole(primary + container, ofType: $0) ? $0 : nil } : nil
         let roleSource = roleSegmentIndex.map { roleWord(from: segments[$0]) }
-            ?? elementType.flatMap { roleWord(forElementType: $0, naming: naming) }
+            ?? (typedEnding == nil ? elementType.flatMap { roleWord(forElementType: $0, naming: naming) } : nil)
             ?? fallback
         let role = roleTokens(from: roleSource, following: primary)
 
@@ -261,7 +264,7 @@ enum TestIdentifierNaming {
         if combined.isEmpty {
             combined = ["element"]
         }
-        let kept = respellingEndingRole(Array(combined.prefix(4)), naming: naming)
+        let kept = respellingEndingRole(Array(combined.prefix(4)), naming: naming, as: typedEnding)
         return camelCase(kept.joined(separator: " "), fallback: "element")
     }
 
@@ -472,29 +475,6 @@ enum TestIdentifierNaming {
         "self", "static", "struct", "subscript", "super", "switch", "throw", "throws", "true", "try",
         "typealias", "var", "where", "while"
     ]
-}
-
-/// Keeps repeated references legal without giving up the semantic name of the element.
-///
-/// Tracks the names actually handed out rather than a per-base counter: a selector ending in a
-/// digit (`…field2`) would otherwise claim `field2` and collide with the second reference to
-/// `field`, emitting two `let field2` bindings in one function.
-struct LocalNameAllocator {
-    private var used: Set<String> = []
-
-    mutating func next(_ base: String) -> String {
-        if used.insert(base).inserted {
-            return base
-        }
-        var suffix = 2
-        while true {
-            let candidate = "\(base)\(suffix)"
-            if used.insert(candidate).inserted {
-                return candidate
-            }
-            suffix += 1
-        }
-    }
 }
 
 // swiftlint:enable multiline_arguments

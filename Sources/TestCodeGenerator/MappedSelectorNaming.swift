@@ -31,21 +31,27 @@ extension TestIdentifierNaming {
         // A combined SwiftUI label arrives comma-joined; only its first clause names the element.
         let labelWords = words(from: label?.split(separator: ",").first.map(String.init))
         let tokens = words(from: accessor.member) + accessor.arguments.flatMap(argumentWords) + labelWords
-        let explicit = elementType.flatMap { roleWord(forElementType: $0, naming: naming) }
+        // A type whose word the member already ends in respells that word rather than repeating it.
+        let typedEnding = elementType.flatMap { endsInRole(tokens, ofType: $0) ? $0 : nil }
+        let explicit = (typedEnding == nil ? elementType.flatMap { roleWord(forElementType: $0, naming: naming) } : nil)
             ?? accessor.namespaces.last(where: isElementRole).map { roleWord(from: $0) }
         // A member already ending in a role word takes no fallback after it (`searchButton`).
         guard let role = explicit ?? (endsInRole(tokens, naming: naming) ? nil
             : queriedElementType.flatMap { roleWord(forElementType: $0, naming: naming) }
             ?? naming?.fallbackSuffix ?? "view")
         else {
-            return camelCase(respellingEndingRole(tokens, naming: naming).joined(separator: " "), fallback: "element")
+            return camelCase(
+                respellingEndingRole(tokens, naming: naming, as: typedEnding).joined(separator: " "),
+                fallback: "element"
+            )
         }
         // `saveButton` is one word here, so compare camel-case words: `saveButton` takes no second
         // `Button`, while `preview` still takes `View`.
         let spelled = pascalCase(tokens.joined(separator: " "))
         let suffix = spelled.hasSuffix(pascalCase(role)) ? [] : [role]
         return camelCase(
-            respellingEndingRole(tokens + suffix, naming: naming).joined(separator: " "), fallback: "element"
+            respellingEndingRole(tokens + suffix, naming: naming, as: typedEnding).joined(separator: " "),
+            fallback: "element"
         )
     }
 
