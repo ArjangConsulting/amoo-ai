@@ -231,7 +231,9 @@ func runGenerateTestCommand(
     }
     var exportedTest = test
     var generated = try emitter.generate(exportedTest)
-    let launchWarning = unplacedLaunchWarning(for: test)
+    let warnings = [unplacedLaunchWarning(for: test), KotlinStepFunctions.wholeUnderWrapperWarning(for: test)]
+        .compactMap(\.self)
+    let launchWarning = warnings.isEmpty ? nil : warnings.joined(separator: "\n")
 
     guard let outputDirectory = options.outputDirectory else {
         // The source is the output, so the warning goes to standard error.

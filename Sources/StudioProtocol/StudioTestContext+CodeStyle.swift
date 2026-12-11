@@ -18,8 +18,8 @@ public extension StudioTestContext {
         /// `function_body_length`, detekt's `LongMethod`). A longer body moves runs of whole steps, in
         /// order, into private step functions of the same class, named after the flow's called flow
         /// when a run lies in one, else `steps1()`, `steps2()`, …; each function looks up again the
-        /// elements it uses. The body is counted as wrapped to the line limit. A Kotlin test with a
-        /// `launchWrapper` stays whole, since the wrapper may give the body a receiver.
+        /// elements it uses. The body is counted as wrapped to the line limit. Under a Kotlin
+        /// `launchWrapper`, the split needs the context's `launchWrapperReceiver`.
         public var maxBodyLines: Int?
 
         public init(maxLineLength: Int? = nil, explicitTypes: Bool = false, maxBodyLines: Int? = nil) {

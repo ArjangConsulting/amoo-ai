@@ -75,6 +75,39 @@ final class GeneratedKotlinLintTests: XCTestCase {
     /// A body limit the operations pass, so the test method calls step functions.
     private static let split = StudioTestContext(codeStyle: .init(maxBodyLines: 15))
 
+    /// Launch wrappers whose lambda gives the body a receiver, and none, declared after the test so
+    /// it compiles on its own.
+    private struct Wrapper {
+        let context: StudioTestContext
+        let stub: String
+        let declaration: String
+    }
+
+    private static let wrappers: [Wrapper] = [
+        Wrapper(
+            context: StudioTestContext(
+                launchWrapper: "launchApp(extras = mapOf({{extras}}))",
+                launchWrapperReceiver: "LaunchedApp",
+                codeStyle: .init(maxBodyLines: 15)
+            ),
+            stub: """
+            class LaunchedApp
+
+            fun launchApp(extras: Map<String, String>, body: LaunchedApp.() -> Unit) = LaunchedApp().body()
+            """,
+            declaration: "    private fun LaunchedApp.steps2() {"
+        ),
+        Wrapper(
+            context: StudioTestContext(
+                launchWrapper: "launchPlain(extras = mapOf({{extras}}))",
+                launchWrapperReceiver: "none",
+                codeStyle: .init(maxBodyLines: 15)
+            ),
+            stub: "fun launchPlain(extras: Map<String, String>, body: () -> Unit) = body()",
+            declaration: "    private fun steps2() {"
+        )
+    ]
+
     private func test(context: StudioTestContext?, answeringDialogs: Bool) -> StudioAuthoredTest {
         StudioAuthoredTest(
             formatVersion: 1,
@@ -134,6 +167,32 @@ final class GeneratedKotlinLintTests: XCTestCase {
                 }
             }
         }
+    }
+
+    /// Under a launch wrapper whose receiver the context names, a long test splits into functions on
+    /// that receiver, which pass ktlint and compile; with the receiver unknown it stays whole.
+    func testATestUnderALaunchWrapperSplitsOnTheNamedReceiver() throws {
+        let ktlint = try ktlint()
+        for wrapper in Self.wrappers {
+            for result in try [
+                EspressoEmitter().generate(test(context: wrapper.context, answeringDialogs: false)),
+                ComposeEspressoEmitter().generate(test(context: wrapper.context, answeringDialogs: false))
+            ] {
+                XCTAssertTrue(result.source.contains(wrapper.declaration), result.source)
+                XCTAssertEqual(try findings(result, ktlint: ktlint), "", result.source)
+                try CompileVerification.verifyKotlinCompiles(result.source + "\n" + wrapper.stub + "\n")
+            }
+        }
+        let unknown = test(
+            context: StudioTestContext(launchWrapper: "launchApp", codeStyle: .init(maxBodyLines: 15)),
+            answeringDialogs: false
+        )
+        XCTAssertFalse(try ComposeEspressoEmitter().generate(unknown).source.contains("private fun steps"))
+        XCTAssertNotNil(KotlinStepFunctions.wholeUnderWrapperWarning(for: unknown))
+        XCTAssertNil(KotlinStepFunctions.wholeUnderWrapperWarning(for: test(
+            context: Self.wrappers[0].context,
+            answeringDialogs: false
+        )))
     }
 
     /// The same tests compile, wrapped as they are: a grouped `(a or b)` that wraps keeps no comma

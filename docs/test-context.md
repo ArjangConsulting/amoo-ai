@@ -131,6 +131,11 @@ amoo generate context --platform ios --plan out/plan.json
   // Both the Compose and the Views emitter honour it. A plain name receives nothing, and
   // `generate test` warns with the keys it left out. (An XCUITest harness that launches the app needs
   // factoryOverride for the same reason.)
+  // The receiver the wrapper's trailing lambda gives the body, as a Kotlin type, or "none" for a
+  // lambda without one. Only `codeStyle.maxBodyLines` uses it: step functions of a split test are
+  // declared on it (`private fun LaunchedApp.signIn()`). Unset under a wrapper, a long test stays
+  // whole and `generate test` warns.
+  "launchWrapperReceiver": "LaunchedApp",
 
   // iOS only: "phone" or "pad". The generated test skips itself on the other device class
   // (`import UIKit` plus an `XCTSkipUnless` on the user interface idiom, before the launch), so
@@ -143,8 +148,8 @@ amoo generate context --platform ios --plan out/plan.json
   // for SwiftLint's `explicit_type_interface`. Absent, XCUITest output keeps one statement per line.
   // `maxBodyLines` splits a test method longer than it, counted as wrapped: runs of whole steps
   // move, in order, into private step functions of the same class, named after the called flow a
-  // run lies in, else `steps1()`, `steps2()`, …; each looks up again the elements it uses. Kotlin
-  // tests with a `launchWrapper` stay whole, since the wrapper may give the body a receiver.
+  // run lies in, else `steps1()`, `steps2()`, …; each looks up again the elements it uses. Under a
+  // Kotlin `launchWrapper`, it needs `launchWrapperReceiver`.
   "codeStyle": { "maxLineLength": 100, "explicitTypes": true, "maxBodyLines": 40 },
 
   // iOS only. The type word generated element variables end with. `suffixes` replaces the default
