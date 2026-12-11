@@ -124,16 +124,27 @@ final class TextInputCodegenTests: XCTestCase {
     }
 
     func testComposeTypesIntoTheOneNodeThatTakesText() throws {
-        for shared in [false, true] {
-            let source = try android(["id": "search"], compose: true, shared: shared)
-            XCTAssertTrue(source.contains(#"textInputNode(hasTestTag("search")"#), source)
-            XCTAssertTrue(source.contains("val inputs = matcher and hasSetTextAction()"), source)
-            XCTAssertEqual(
-                source.components(separatedBy: "import androidx.compose.ui.test.SemanticsMatcher\n").count,
-                2
-            )
-            try CompileVerification.verifyKotlinCompiles(source)
-        }
+        let source = try android(["id": "search"], compose: true)
+        XCTAssertTrue(source.contains(#"textInputNode(hasTestTag("search")"#), source)
+        XCTAssertTrue(source.contains("val inputs = matcher and hasSetTextAction()"), source)
+        XCTAssertEqual(
+            source.components(separatedBy: "import androidx.compose.ui.test.SemanticsMatcher\n").count,
+            2
+        )
+        try CompileVerification.verifyKotlinCompiles(source)
+    }
+
+    /// KotlinTestCommons 0.4.0's `onTextInputNode` replaces the pasted helper, given the tree the
+    /// pasted helper would have picked.
+    func testComposeWithTheLibraryCallsItsTextInputNode() throws {
+        let source = try android(["id": "search"], compose: true, shared: true)
+        let call = #".onTextInputNode(hasTestTag("search"), "#
+            + #"useUnmergedTree = inUnmergedTreeOnly(hasTestTag("search")))"#
+        XCTAssertTrue(source.contains(call), source)
+        XCTAssertTrue(source.contains("import io.github.maniramezan.testcommons.compose.onTextInputNode"), source)
+        XCTAssertFalse(source.contains("private fun textInputNode("), source)
+        XCTAssertFalse(source.contains("import androidx.compose.ui.test.hasSetTextAction"), source)
+        try CompileVerification.verifyKotlinCompiles(source)
         let picked = try android(["id": "search", "first": "true"], compose: true)
         XCTAssertFalse(picked.contains("textInputNode("), picked)
     }

@@ -174,15 +174,6 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
 
     static let indent = "        "
 
-    /// The shared-library imports for the helpers the generated body actually calls.
-    static func sharedImports(body: String) -> [String] {
-        ["scrollByViewport", "scrollContainer", "waitUntilDisplayed", "waitUntilGone"]
-            .filter { body.contains("\($0)(") }
-            .map { "import io.github.maniramezan.testcommons.compose.\($0)" }
-            // KotlinTestCommons takes its wait budgets as a Duration.
-            + (body.contains(".milliseconds)") ? ["import kotlin.time.Duration.Companion.milliseconds"] : [])
-    }
-
     private static func isUnscopedScroll(_ operation: StudioToolOperation) -> Bool {
         operation.tool == StudioTool.scroll.rawValue
             && operation.arguments["element_id"] == nil
@@ -260,7 +251,9 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
             guard let value = operation.arguments["value"] else {
                 throw TestCodeGeneratorError.missingArgument(tool: operation.tool, argument: "value")
             }
-            let target = try ComposeNodeHelpers.textInput(guardedNode(operation, shared: useTestCommons), operation)
+            let target = try ComposeNodeHelpers.textInput(
+                guardedNode(operation, shared: useTestCommons), operation, shared: useTestCommons
+            )
             return "\(target.wait)\n\(indent)\(target.node)"
                 + ".assertIsDisplayed().performTextReplacement(\(literal(value)))"
         case .typeText:

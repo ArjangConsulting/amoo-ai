@@ -38,7 +38,9 @@ extension XCUITestEmitter {
             }
             matches = String(element.dropLast(narrowing.count))
         }
-        return try "textInput(\(matches), timeout: \(timeoutExpression(operation, context: context)))"
+        let timeout = try timeoutExpression(operation, context: context)
+        let label = usesTestCommons ? "in: " : ""
+        return "textInput(\(label)\(matches), timeout: \(timeout))"
     }
 
     /// Emitted only into a test that calls it.

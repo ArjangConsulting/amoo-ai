@@ -30,6 +30,10 @@ extension XCUITestEmitter {
                 .replacingOccurrences(of: "{{direction}}", with: literal(direction))
                 .replacingOccurrences(of: "{{attempts}}", with: String(attempts))
                 .replacingOccurrences(of: "{{distance}}", with: distance.map { String($0) } ?? "nil")
+        } else if let shared = testCommonsScroll(
+            operation, variable: variable, direction: direction, attempts: attempts
+        ) {
+            scroll = shared
         } else {
             let cap = distance.map { ", maximumDistance: \($0)" } ?? ""
             scroll = "scrollToElement(\(variable), direction: \(literal(direction)), maxAttempts: \(attempts)\(cap))"

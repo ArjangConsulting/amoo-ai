@@ -47,7 +47,7 @@ extension XCUITestEmitter {
     static func bodyDrivenHelpers(_ body: String, context: StudioTestContext?) -> String {
         (body.contains("waitForSelection(") ? selectionHelper : "")
             + (body.contains("requireSingleMatch(") ? singleMatchHelper : "")
-            + (body.contains("textInput(") ? textInputHelper : "")
+            + (callsPastedTextInput(body) ? textInputHelper : "")
             + KeyboardDismissal.xcuiTestHelper(body: body, context: context)
             + (body.contains("swipe(from: ") ? SwipeGeometry.xcuiTestHelper : "")
     }

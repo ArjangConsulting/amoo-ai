@@ -48,6 +48,9 @@ enum KeyboardDismissal {
         if let call = try boundCall(operation, context: context) {
             return indent + call
         }
+        if XCUITestEmitter.usesTestCommons {
+            return indent + XCUITestEmitter.testCommonsDismissKeyboard(returnKey: usesReturnKey(operation))
+        }
         return "\(indent)dismissKeyboard(\(usesReturnKey(operation) ? "usingReturnKey: true" : ""))"
     }
 
@@ -98,7 +101,8 @@ enum KeyboardDismissal {
     /// The generated XCUITest helper, at member indentation, for a body that calls it and a context
     /// that binds no call of its own.
     static func xcuiTestHelper(body: String, context: StudioTestContext?) -> String {
-        guard context?.dismissKeyboardHelper == nil, body.contains("dismissKeyboard(") else { return "" }
+        let pasted = body.contains("dismissKeyboard()") || body.contains("dismissKeyboard(usingReturnKey")
+        guard context?.dismissKeyboardHelper == nil, pasted else { return "" }
         return """
             /// Hides the software keyboard: with its one Hide keyboard or Dismiss keyboard control, or
             /// with `usingReturnKey`, the keyboard's own return key, which may submit the field.

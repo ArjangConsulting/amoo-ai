@@ -421,6 +421,20 @@ line and today's output; `amoo generate context` notes that `useTestCommons` can
 emitter callers can use `XCUITestEmitter(useTestCommons: true)`. Generation stays standalone unless a
 project opts in.
 
+With the library, the generated test also calls these helpers instead of pasting its own, so it needs
+**SwiftTestCommons 0.7.0** and **KotlinTestCommons 0.4.0** or later:
+
+| Step | iOS (TestCommonsXCUI) | Compose (KotlinTestCommons) |
+| --- | --- | --- |
+| `set_text` on a selector that may also match a non-input | `textInput(in:timeout:)` | `onTextInputNode(matcher, useUnmergedTree)` |
+| `dismiss_keyboard` | `dismissKeyboard(in:by:timeout:)` with `.returnKey()` for `method: return`, else `.hideKey(labels: ["Hide keyboard", "Dismiss keyboard"])` | unchanged (`closeSoftKeyboard()`) |
+| `scroll_to_element` on an `id`, no `distance` | `app.scrollVerticallyUntilHittable` (`revealingAbove: true` for `up`) or `app.scrollHorizontallyUntilHittable` (`direction: .rightToLeft` for `left`) | unchanged |
+
+The library's `hideKey` looks for those labels among the keyboard's own keys, where the pasted helper
+looked anywhere in the app. A `scroll_to_element` on a label, or with a recorded `distance`, keeps the
+pasted `scrollToElement`: the library finds the scroll view from the target's identifier and has no
+distance cap.
+
 Set `TESTCOMMONS_XCUI_MODULE_PATH` to an iOS Simulator build's module directory
 when running the generator's shared-helper compilation test. That test checks the
 actual generated source with Swift 6 and the simulator SDK.

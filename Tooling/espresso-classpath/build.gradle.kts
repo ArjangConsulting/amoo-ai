@@ -13,7 +13,7 @@ val espressoClasspath: Configuration by configurations.creating
 val composeAndroidArtifacts: Configuration by configurations.creating
 val testCommonsAndroidArtifacts: Configuration by configurations.creating
 
-val testCommonsVersion = "0.3.0"
+val testCommonsVersion = "0.4.0"
 
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2026.11.01")
