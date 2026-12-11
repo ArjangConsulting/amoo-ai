@@ -14,8 +14,10 @@ public extension StudioTestContext {
         /// `appFactory` as written: the default `XCUIApplication()` needs no annotation where the rule
         /// allows redundancy, and a factory's own type is the repository's to state.
         public var explicitTypes: Bool
-        /// The most lines a generated test method's body may have, for a body-length rule (SwiftLint's
-        /// `function_body_length`, detekt's `LongMethod`). A longer body moves runs of whole steps, in
+        /// The most lines a generated test method may have under the platform's usual length rule:
+        /// in Swift its body, as SwiftLint's `function_body_length` counts; in Kotlin the whole
+        /// function from its annotation to its closing brace, without blank or comment lines, as
+        /// detekt's `LongMethod` counts. A longer method moves runs of whole steps, in
         /// order, into private step functions of the same class, named after the flow's called flow
         /// when a run lies in one, else `steps1()`, `steps2()`, …; each function looks up again the
         /// elements it uses. The body is counted as wrapped to the line limit. Under a Kotlin

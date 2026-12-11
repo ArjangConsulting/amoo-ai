@@ -72,8 +72,9 @@ final class GeneratedKotlinLintTests: XCTestCase {
         launchWrapper: "launchApp(extras = mapOf({{extras}}))"
     )
 
-    /// A body limit the operations pass, so the test method calls step functions.
-    private static let split = StudioTestContext(codeStyle: .init(maxBodyLines: 15))
+    /// A limit the operations pass, so the test method calls step functions, and above the longest
+    /// single step (a wait and a tap answering system dialogs), which no split can shorten.
+    private static let split = StudioTestContext(codeStyle: .init(maxBodyLines: 40))
 
     /// Launch wrappers whose lambda gives the body a receiver, and none, declared after the test so
     /// it compiles on its own.
@@ -88,7 +89,7 @@ final class GeneratedKotlinLintTests: XCTestCase {
             context: StudioTestContext(
                 launchWrapper: "launchApp(extras = mapOf({{extras}}))",
                 launchWrapperReceiver: "LaunchedApp",
-                codeStyle: .init(maxBodyLines: 15)
+                codeStyle: .init(maxBodyLines: 40)
             ),
             stub: """
             class LaunchedApp
@@ -101,12 +102,29 @@ final class GeneratedKotlinLintTests: XCTestCase {
             context: StudioTestContext(
                 launchWrapper: "launchPlain(extras = mapOf({{extras}}))",
                 launchWrapperReceiver: "none",
-                codeStyle: .init(maxBodyLines: 15)
+                codeStyle: .init(maxBodyLines: 40)
             ),
             stub: "fun launchPlain(extras: Map<String, String>, body: () -> Unit) = body()",
             declaration: "    private fun steps2() {"
         )
     ]
+
+    /// The test method and step functions longer than `limit` as detekt's `LongMethod` counts: from the annotation
+    /// or signature to the closing brace, without blank or comment lines.
+    private static func longMethods(_ source: String, limit: Int) -> [String] {
+        let lines = source.components(separatedBy: "\n")
+        return lines.indices.compactMap { start -> String? in
+            let line = lines[start]
+            guard line.hasPrefix("    fun test") || line.contains("steps") && line.hasPrefix("    private fun "),
+                  let end = lines[start...].firstIndex(of: "    }") else { return nil }
+            let first = start > 0 && lines[start - 1].hasPrefix("    @") ? start - 1 : start
+            let counted = lines[first ... end].filter { line in
+                let text = line.trimmingCharacters(in: .whitespaces)
+                return !text.isEmpty && !text.hasPrefix("//") && !text.hasPrefix("*") && !text.hasPrefix("/*")
+            }.count
+            return counted > limit ? "\(line.trimmingCharacters(in: .whitespaces)) \(counted)" : nil
+        }
+    }
 
     private func test(context: StudioTestContext?, answeringDialogs: Bool) -> StudioAuthoredTest {
         StudioAuthoredTest(
@@ -160,6 +178,7 @@ final class GeneratedKotlinLintTests: XCTestCase {
                     )
                     if context == Self.split {
                         XCTAssertTrue(result.source.contains("    private fun steps2() {"), result.source)
+                        XCTAssertEqual(Self.longMethods(result.source, limit: 40), [], result.source)
                         XCTAssertFalse(result.source.contains("amoo-step"), result.source)
                     }
                     let output = try findings(result, ktlint: ktlint)
@@ -179,12 +198,13 @@ final class GeneratedKotlinLintTests: XCTestCase {
                 ComposeEspressoEmitter().generate(test(context: wrapper.context, answeringDialogs: false))
             ] {
                 XCTAssertTrue(result.source.contains(wrapper.declaration), result.source)
+                XCTAssertEqual(Self.longMethods(result.source, limit: 40), [], result.source)
                 XCTAssertEqual(try findings(result, ktlint: ktlint), "", result.source)
                 try CompileVerification.verifyKotlinCompiles(result.source + "\n" + wrapper.stub + "\n")
             }
         }
         let unknown = test(
-            context: StudioTestContext(launchWrapper: "launchApp", codeStyle: .init(maxBodyLines: 15)),
+            context: StudioTestContext(launchWrapper: "launchApp", codeStyle: .init(maxBodyLines: 40)),
             answeringDialogs: false
         )
         XCTAssertFalse(try ComposeEspressoEmitter().generate(unknown).source.contains("private fun steps"))

@@ -146,7 +146,10 @@ amoo generate context --platform ios --plan out/plan.json
   // generated statement longer than it, one argument per line, so it fits (Kotlin is otherwise
   // wrapped at 120). `explicitTypes` (iOS) declares each element local as `let x: XCUIElement = …`,
   // for SwiftLint's `explicit_type_interface`. Absent, XCUITest output keeps one statement per line.
-  // `maxBodyLines` splits a test method longer than it, counted as wrapped: runs of whole steps
+  // `maxBodyLines` splits a test method longer than the platform's usual length rule allows, counted
+  // as wrapped: in Swift its body, as SwiftLint's `function_body_length` counts; in Kotlin the
+  // whole function, signature and closing brace included and blank or comment lines left out, as
+  // detekt's `LongMethod` counts. Every step function stays within the same count. Runs of whole steps
   // move, in order, into private step functions of the same class, named after the called flow a
   // run lies in, else `steps1()`, `steps2()`, …; each looks up again the elements it uses. Under a
   // Kotlin `launchWrapper`, it needs `launchWrapperReceiver`.

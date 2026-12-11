@@ -66,10 +66,9 @@ public enum KotlinStepFunctions {
                 lines: Array(lines[(mark + 1) ..< end])
             )
         }
-        // Measured as the file will hold it, wrapped to the line limit.
-        let methodLines = StatementWrapping.wrapping(
-            withoutMarks(Array(lines[(methodStart + 1) ..< methodEnd])), limit: limit, language: .kotlin
-        ).split(separator: "\n", omittingEmptySubsequences: false).count
+        // Measured as the file will hold it, wrapped to the line limit, with the `@Test` line.
+        let body = withoutMarks(Array(lines[(methodStart + 1) ..< methodEnd]))
+        let methodLines = functionLength(laidOut(body, wrapAt: limit)) + 1
         guard methodLines > maxBodyLines else { return withoutMarks(lines) }
         let runs = grouping(chunks, indent: indent, limit: maxBodyLines, wrapAt: limit)
         guard runs.count > 1 else { return withoutMarks(lines) }
@@ -92,7 +91,23 @@ public enum KotlinStepFunctions {
         return withoutMarks(lines)
     }
 
-    /// Runs of whole steps, each as long as fits under `limit` once wrapped, one step alone when it
+    /// `body` as the finished file lays it out: wrapped to the line limit, then in ktlint's layout.
+    private static func laidOut(_ body: String, wrapAt width: Int) -> String {
+        KotlinLayout.applying(to: StatementWrapping.wrapping(body, limit: width, language: .kotlin))
+    }
+
+    /// A function's length as detekt's `LongMethod` counts it: from the signature line to the closing
+    /// brace, both included, leaving out blank and comment lines. `body` is what lies between them.
+    static func functionLength(_ body: String) -> Int {
+        let counted = body.split(separator: "\n").filter { line in
+            let text = line.trimmingCharacters(in: .whitespaces)
+            return !text.isEmpty && !text.hasPrefix("//") && !text.hasPrefix("/*") && !text.hasPrefix("*")
+        }
+        return counted.count + 2
+    }
+
+    /// Runs of whole steps, each as long as fits under `limit` once wrapped and counted as detekt does, one step alone
+    /// when it
     /// does not fit. A step that uses a `val` an earlier step of the run declared stays in that run.
     private static func grouping(_ chunks: [Chunk], indent: String, limit: Int, wrapAt width: Int) -> [[Chunk]] {
         var runs: [[Chunk]] = []
@@ -100,8 +115,7 @@ public enum KotlinStepFunctions {
         for chunk in chunks {
             let next = current + [chunk]
             let body = dedented(next.flatMap(\.lines), from: indent).joined(separator: "\n")
-            let length = StatementWrapping.wrapping(body, limit: width, language: .kotlin)
-                .split(separator: "\n", omittingEmptySubsequences: false).count
+            let length = functionLength(laidOut(body, wrapAt: width))
             if !current.isEmpty, length > limit,
                !uses(
                    declaredIn: current.flatMap(\.lines).joined(separator: "\n"),
