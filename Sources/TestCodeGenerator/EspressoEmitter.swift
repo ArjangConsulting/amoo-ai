@@ -140,7 +140,7 @@ public struct EspressoEmitter: StudioCodeEmitting {
         let finished = try KotlinSourceFinishing.applyingExtensionCode(test.extensionCode, to: source)
         return StudioTestExportResult(
             fileName: "\(className).kt",
-            source: KotlinSourceFinishing.styled(packageLine + finished, context: test.testContext)
+            source: KotlinSourceFinishing.styled(packageLine + finished, for: test)
         )
     }
 

@@ -44,7 +44,10 @@ final class GeneratedHelperLintTests: XCTestCase {
             testContext: context,
             compiledPlan: .init(compiler: "test", compilerVersion: "1", toolOperations: operations)
         )
-        return try XCUITestEmitter().generate(test.answeringSystemDialogs(answeringPrompts)).source
+        let source = try XCUITestEmitter().generate(test.answeringSystemDialogs(answeringPrompts)).source
+        // Every helper it carries is called, so a target's dead-code rule finds none.
+        XCTAssertEqual(source.unreferencedSwiftHelpers, [], source)
+        return source
     }
 
     /// The lifecycle overrides, inside a bare class, and the extension the helpers are pasted into,

@@ -172,6 +172,7 @@ public struct XCUITestEmitter: StudioCodeEmitting {
         source = Self.applyingHarness(to: source, context: test.testContext, requirements: test.requirements)
         source = Self.applyingIsolation(to: source, context: test.testContext, members: members)
         source = Self.movingHelpersToExtension(source, className: className, members: members)
+        source = UnusedHelpers.removingSwift(from: source)
         if let limit = test.testContext?.codeStyle?.maxLineLength {
             source = StatementWrapping.wrapping(source, limit: limit, language: .swift)
         }

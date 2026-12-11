@@ -18,7 +18,9 @@ final class SystemPromptCodegenTests: XCTestCase {
             compiledPlan: .init(compiler: "session-compiler", compilerVersion: "1", toolOperations: [
                 .init(id: "op-1", tool: "tap_element", arguments: ["id": "sign_in.submit"]),
                 .init(id: "op-2", tool: "assert_visible", arguments: ["id": "home.title"]),
-                .init(id: "op-3", tool: "assert_not_visible", arguments: ["id": "sign_in.submit"])
+                .init(id: "op-3", tool: "assert_not_visible", arguments: ["id": "sign_in.submit"]),
+                // Waits for existence, so each of the three waits is called and kept.
+                .init(id: "op-4", tool: "assert_enabled", arguments: ["id": "home.title", "expected": "true"])
             ])
         ).answeringSystemDialogs(answering)
     }

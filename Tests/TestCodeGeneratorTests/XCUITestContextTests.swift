@@ -32,7 +32,8 @@ final class XCUITestContextTests: XCTestCase {
 
     func testSharedHelpersAreOptIn() throws {
         let test = makeTest(operations: [
-            .init(id: "tap", tool: "tap_element", arguments: ["id": "submit"])
+            .init(id: "tap", tool: "tap_element", arguments: ["id": "submit"]),
+            .init(id: "gone", tool: "assert_not_visible", arguments: ["id": "spinner"])
         ])
         let standalone = try XCUITestEmitter().generate(test).source
         XCTAssertFalse(standalone.contains("import TestCommonsXCUI"))

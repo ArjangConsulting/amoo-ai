@@ -73,21 +73,6 @@ private extension SignInFlowTest {
         )
     }
 
-    @MainActor func waitForAbsence(
-        _ element: XCUIElement,
-        named name: String = "Element",
-        timeout: TimeInterval? = nil,
-        file: StaticString = #filePath,
-        line: UInt = #line
-    ) {
-        XCTAssertTrue(
-            element.wait(for: \.exists, toEqual: false, timeout: timeout ?? defaultTimeout),
-            "\(name) still existed after the timeout.\n\(element.debugDescription)",
-            file: file,
-            line: line
-        )
-    }
-
     @MainActor func replaceText(in element: XCUIElement, with text: String) {
         element.tap()
         if let currentValue = element.value as? String, !currentValue.isEmpty {
@@ -96,15 +81,6 @@ private extension SignInFlowTest {
         }
         if !text.isEmpty {
             element.typeText(text)
-        }
-    }
-
-    @MainActor func pressBack() {
-        let backButton: XCUIElement = app.navigationBars.buttons.element(boundBy: 0)
-        if backButton.exists, backButton.isHittable {
-            backButton.tap()
-        } else {
-            app.swipeRight()
         }
     }
 

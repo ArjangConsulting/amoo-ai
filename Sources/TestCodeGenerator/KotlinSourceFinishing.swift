@@ -58,11 +58,15 @@ enum KotlinSourceFinishing {
         context?.codeStyle?.maxLineLength ?? 120
     }
 
-    /// `source` in the layout ktlint's `ktlint_official` style accepts: only the imports it uses,
-    /// sorted; no run of blank lines and none opening the class body; long statements wrapped; and
-    /// one final newline.
-    static func styled(_ source: String, context: StudioTestContext?) -> String {
-        var styled = sortedImports(prunedImports(source))
+    /// `source` in the layout ktlint's `ktlint_official` style accepts: no helper it never calls (the
+    /// context's own `members` aside), only the imports it uses, sorted; no run of blank lines and
+    /// none opening the class body; long statements wrapped; and one final newline.
+    static func styled(_ source: String, for test: StudioAuthoredTest) -> String {
+        let context = test.testContext
+        let members = Set((test.extensionCode?.members ?? []).flatMap { member in
+            member.matches(of: #/fun (?:<[^>]*> )?([A-Za-z_][A-Za-z0-9_]*)\(/#).map { String($0.output.1) }
+        })
+        var styled = sortedImports(prunedImports(UnusedHelpers.removingKotlin(from: source, keeping: members)))
             .replacingOccurrences(of: #"\n{3,}"#, with: "\n\n", options: .regularExpression)
             .replacingOccurrences(of: #" \{\n\n+(    \S)"#, with: " {\n$1", options: .regularExpression)
         styled = StatementWrapping.wrapping(styled, limit: lineLimit(context), language: .kotlin)

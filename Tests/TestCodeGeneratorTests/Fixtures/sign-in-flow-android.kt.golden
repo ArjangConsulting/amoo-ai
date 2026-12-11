@@ -87,11 +87,6 @@ class SignInFlowTest {
         timeoutMillis: Long,
     ): ViewAction = waitUntil(matcher, timeoutMillis, shouldBeDisplayed = true)
 
-    private fun waitUntilNotDisplayed(
-        matcher: Matcher<View>,
-        timeoutMillis: Long,
-    ): ViewAction = waitUntil(matcher, timeoutMillis, shouldBeDisplayed = false)
-
     private fun waitUntil(
         matcher: Matcher<View>,
         timeoutMillis: Long,

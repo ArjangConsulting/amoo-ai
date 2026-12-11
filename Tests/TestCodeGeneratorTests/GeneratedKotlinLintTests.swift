@@ -116,6 +116,11 @@ final class GeneratedKotlinLintTests: XCTestCase {
                     ("Espresso", EspressoEmitter().generate(test)),
                     ("Compose", ComposeEspressoEmitter().generate(test))
                 ] {
+                    XCTAssertEqual(
+                        result.source.unreferencedKotlinHelpers,
+                        [],
+                        "\(toolkit), \(name):\n\(result.source)"
+                    )
                     let output = try findings(result, ktlint: ktlint)
                     XCTAssertEqual(output, "", "\(toolkit), \(name), dialogs \(answeringDialogs):\n\(result.source)")
                 }

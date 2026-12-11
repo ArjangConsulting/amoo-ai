@@ -36,21 +36,6 @@ final class ContextExampleTest: MyAppUITestCase {
 }
 
 private extension ContextExampleTest {
-    @MainActor func waitForExistence(
-        _ element: XCUIElement,
-        named name: String = "Element",
-        timeout: TimeInterval? = nil,
-        file: StaticString = #filePath,
-        line: UInt = #line
-    ) {
-        XCTAssertTrue(
-            element.waitForExistence(timeout: timeout ?? defaultTimeout),
-            "\(name) did not exist before the timeout.\n\(element.debugDescription)",
-            file: file,
-            line: line
-        )
-    }
-
     @MainActor func waitForHittability(
         _ element: XCUIElement,
         named name: String = "Element",
@@ -64,40 +49,5 @@ private extension ContextExampleTest {
             file: file,
             line: line
         )
-    }
-
-    @MainActor func waitForAbsence(
-        _ element: XCUIElement,
-        named name: String = "Element",
-        timeout: TimeInterval? = nil,
-        file: StaticString = #filePath,
-        line: UInt = #line
-    ) {
-        XCTAssertTrue(
-            element.wait(for: \.exists, toEqual: false, timeout: timeout ?? defaultTimeout),
-            "\(name) still existed after the timeout.\n\(element.debugDescription)",
-            file: file,
-            line: line
-        )
-    }
-
-    @MainActor func replaceText(in element: XCUIElement, with text: String) {
-        element.tap()
-        if let currentValue = element.value as? String, !currentValue.isEmpty {
-            let delete: String = XCUIKeyboardKey.delete.rawValue
-            element.typeText(String(repeating: delete, count: currentValue.count))
-        }
-        if !text.isEmpty {
-            element.typeText(text)
-        }
-    }
-
-    @MainActor func pressBack() {
-        let backButton: XCUIElement = app.navigationBars.buttons.element(boundBy: 0)
-        if backButton.exists, backButton.isHittable {
-            backButton.tap()
-        } else {
-            app.swipeRight()
-        }
     }
 }
