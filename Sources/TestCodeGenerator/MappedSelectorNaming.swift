@@ -49,8 +49,9 @@ extension TestIdentifierNaming {
         // `Button`, while `preview` still takes `View`.
         let spelled = pascalCase(tokens.joined(separator: " "))
         let suffix = spelled.hasSuffix(pascalCase(role)) ? [] : [role]
+        let respellAs = respellType(typedEnding: typedEnding, elementType: elementType, naming: naming)
         return camelCase(
-            respellingEndingRole(tokens + suffix, naming: naming, as: typedEnding).joined(separator: " "),
+            respellingEndingRole(tokens + suffix, naming: naming, as: respellAs).joined(separator: " "),
             fallback: "element"
         )
     }

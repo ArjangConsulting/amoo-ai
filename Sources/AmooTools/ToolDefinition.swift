@@ -160,6 +160,9 @@ public struct ToolResult: Sendable, Equatable {
     /// The type (amoo's `ElementType` vocabulary) of the element a single-target tool resolved its
     /// selector to. Recorded beside the step, never shown to the caller.
     public var targetElementType: String?
+    /// The toolkit's own type of that element (the exact `XCUIElement.ElementType` name on iOS), when
+    /// the companion reports one. Recorded beside the step, never shown to the caller.
+    public var targetToolkitType: String?
 
     public init(
         content: String,

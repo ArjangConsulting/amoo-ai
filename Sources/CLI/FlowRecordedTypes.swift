@@ -13,6 +13,12 @@ enum FlowRecordedTypes {
         var message: String
     }
 
+    /// What a run recorded of one step's element: amoo's type, and the toolkit's own when reported.
+    struct Recorded: Equatable {
+        var elementType: String?
+        var toolkitType: String?
+    }
+
     private struct Report: Decodable {
         var steps: [Step]
     }
@@ -21,6 +27,7 @@ enum FlowRecordedTypes {
         var number: Int
         var tool: String
         var elementType: String?
+        var toolkitType: String?
         var selector: [String: String]?
 
         init(from decoder: Decoder) throws {
@@ -28,12 +35,13 @@ enum FlowRecordedTypes {
             number = try container.decode(Int.self, forKey: .number)
             tool = try container.decode(String.self, forKey: .tool)
             elementType = try container.decodeIfPresent(String.self, forKey: .elementType)
+            toolkitType = try container.decodeIfPresent(String.self, forKey: .toolkitType)
             selector = try container.decodeIfPresent([String: String].self, forKey: .selector)
         }
     }
 
     /// For each flow step index (0-based) the run recorded a type for, that type.
-    static func load(_ url: URL, for flow: TestFlow) throws -> [Int: String] {
+    static func load(_ url: URL, for flow: TestFlow) throws -> [Int: Recorded] {
         let report: Report
         do {
             report = try JSONDecoder().decode(Report.self, from: Data(contentsOf: url))
@@ -43,7 +51,7 @@ enum FlowRecordedTypes {
         return try types(in: report.steps, for: flow, path: url.path)
     }
 
-    private static func types(in steps: [Step], for flow: TestFlow, path: String) throws -> [Int: String] {
+    private static func types(in steps: [Step], for flow: TestFlow, path: String) throws -> [Int: Recorded] {
         let flowHasSelectors = flow.steps.contains { flowStepSelector($0) != nil }
         if flowHasSelectors, !steps.contains(where: { $0.selector != nil }) {
             throw Refusal(
@@ -51,7 +59,7 @@ enum FlowRecordedTypes {
                     + " Run the flow again with this amoo to record them."
             )
         }
-        var types: [Int: String] = [:]
+        var types: [Int: Recorded] = [:]
         for step in steps {
             let index = step.number - 1
             guard flow.steps.indices.contains(index) else {
@@ -68,8 +76,12 @@ enum FlowRecordedTypes {
                         + " The report comes from another version of the flow."
                 )
             }
-            if let type = step.elementType, !type.isEmpty {
-                types[index] = type
+            let recorded = Recorded(
+                elementType: step.elementType.flatMap { $0.isEmpty ? nil : $0 },
+                toolkitType: step.toolkitType.flatMap { $0.isEmpty ? nil : $0 }
+            )
+            if recorded.elementType != nil || recorded.toolkitType != nil {
+                types[index] = recorded
             }
         }
         return types
@@ -84,4 +96,5 @@ enum FlowRecordedTypes {
 private enum FlowReportStepKey: String, CodingKey {
     case number, tool, selector
     case elementType = "element_type"
+    case toolkitType = "toolkit_type"
 }

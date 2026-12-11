@@ -170,7 +170,11 @@ struct FlowSession {
     var writtenArguments: [Int: [String: String]]
 }
 
-func flowSession(_ flow: TestFlow, name: String, recordedTypes: [Int: String] = [:]) -> FlowSession {
+func flowSession(
+    _ flow: TestFlow,
+    name: String,
+    recordedTypes: [Int: FlowRecordedTypes.Recorded] = [:]
+) -> FlowSession {
     var appID = ""
     var launchArguments: [String] = []
     var launchEnvironment: [String: String] = [:]
@@ -209,14 +213,13 @@ func flowSession(_ flow: TestFlow, name: String, recordedTypes: [Int: String] = 
         if written.arguments != step.arguments, let (_, writtenForm) = flowStepForPlan(written) {
             writtenArguments[actions.count] = writtenForm
         }
-        actions.append(SessionAction(
-            timestamp: start.addingTimeInterval(Double(actions.count) * flowStepSpacingSeconds),
-            toolName: tool,
+        let at = start.addingTimeInterval(Double(actions.count) * flowStepSpacingSeconds)
+        actions.append(flowAction(
+            tool,
             arguments: arguments,
-            result: "authored in \(name)",
-            isError: false,
-            intent: flowIntent(forTool: tool, arguments: arguments),
-            targetElementType: recordedTypes[stepIndex]
+            at: at,
+            flowName: name,
+            recorded: recordedTypes[stepIndex]
         ))
         actionSteps.append(stepIndex)
     }
@@ -238,11 +241,31 @@ func flowSession(_ flow: TestFlow, name: String, recordedTypes: [Int: String] = 
     return FlowSession(report: report, actionSteps: actionSteps, writtenArguments: writtenArguments)
 }
 
+/// One flow step as the recorded action a plan compiles, with the types a run recorded for it.
+private func flowAction(
+    _ tool: String,
+    arguments: [String: String],
+    at timestamp: Date,
+    flowName: String,
+    recorded: FlowRecordedTypes.Recorded?
+) -> SessionAction {
+    SessionAction(
+        timestamp: timestamp,
+        toolName: tool,
+        arguments: arguments,
+        result: "authored in \(flowName)",
+        isError: false,
+        intent: flowIntent(forTool: tool, arguments: arguments),
+        targetElementType: recorded?.elementType,
+        targetToolkitType: recorded?.toolkitType
+    )
+}
+
 /// The report a plan compiles from a flow, and the flow's calls as plan groups.
 private func planSession(
     _ flow: TestFlow,
     at url: URL,
-    recordedTypes: [Int: String]
+    recordedTypes: [Int: FlowRecordedTypes.Recorded]
 ) -> (session: FlowSession, groups: [StudioPlanGroup]) {
     let session = flowSession(flow, name: url.deletingPathExtension().lastPathComponent, recordedTypes: recordedTypes)
     return (session, planGroups(for: flow, actionSteps: session.actionSteps))
@@ -380,7 +403,7 @@ private func planInput(_ options: GeneratePlanOptions) throws -> PlanInput {
     if let flowPath = options.flowPath {
         let flowURL = URL(fileURLWithPath: (flowPath as NSString).expandingTildeInPath)
         let flow = try planFlow(at: flowURL)
-        var recordedTypes: [Int: String] = [:]
+        var recordedTypes: [Int: FlowRecordedTypes.Recorded] = [:]
         if let typesPath = options.typesFromPath {
             do {
                 let url = URL(fileURLWithPath: (typesPath as NSString).expandingTildeInPath)

@@ -96,6 +96,9 @@ public struct SessionAction: Sendable, Codable, Equatable {
     /// The type (amoo's `ElementType` vocabulary, such as `textField` or `button`) of the element the
     /// action resolved its selector to, so a flow authored by id still names its target by type.
     public let targetElementType: String?
+    /// The same element's type in its toolkit's own vocabulary (the exact `XCUIElement.ElementType`
+    /// name on iOS: `searchField` where `targetElementType` says `textField`), when the run reported it.
+    public let targetToolkitType: String?
 
     public init(
         timestamp: Date,
@@ -107,7 +110,8 @@ public struct SessionAction: Sendable, Codable, Equatable {
         observedElements: [RecordedElement] = [],
         gestureTarget: RecordedGestureTarget? = nil,
         diagnosticEvidence: DiagnosticEvidence? = nil,
-        targetElementType: String? = nil
+        targetElementType: String? = nil,
+        targetToolkitType: String? = nil
     ) {
         self.timestamp = timestamp
         self.toolName = toolName
@@ -119,11 +123,12 @@ public struct SessionAction: Sendable, Codable, Equatable {
         self.gestureTarget = gestureTarget
         self.diagnosticEvidence = diagnosticEvidence
         self.targetElementType = targetElementType
+        self.targetToolkitType = targetToolkitType
     }
 
     private enum CodingKeys: String, CodingKey {
         case timestamp, toolName, arguments, result, isError, intent, observedElements, gestureTarget,
-             diagnosticEvidence, targetElementType
+             diagnosticEvidence, targetElementType, targetToolkitType
     }
 
     /// Existing recordings predate intent classification. They preserve their former replayable
@@ -140,6 +145,7 @@ public struct SessionAction: Sendable, Codable, Equatable {
         gestureTarget = try container.decodeIfPresent(RecordedGestureTarget.self, forKey: .gestureTarget)
         diagnosticEvidence = try container.decodeIfPresent(DiagnosticEvidence.self, forKey: .diagnosticEvidence)
         targetElementType = try container.decodeIfPresent(String.self, forKey: .targetElementType)
+        targetToolkitType = try container.decodeIfPresent(String.self, forKey: .targetToolkitType)
     }
 
     public func recordingGestureTarget(_ target: RecordedGestureTarget) -> Self {
@@ -153,7 +159,8 @@ public struct SessionAction: Sendable, Codable, Equatable {
             observedElements: observedElements,
             gestureTarget: target,
             diagnosticEvidence: diagnosticEvidence,
-            targetElementType: targetElementType
+            targetElementType: targetElementType,
+            targetToolkitType: targetToolkitType
         )
     }
 }
@@ -180,7 +187,8 @@ public extension SessionAction {
                 )
             },
             diagnosticEvidence: diagnosticEvidence?.redacted(using: redactor),
-            targetElementType: targetElementType
+            targetElementType: targetElementType,
+            targetToolkitType: targetToolkitType
         )
     }
 }

@@ -97,6 +97,8 @@ amoo generate context --platform ios --plan out/plan.json
   //   "app.descendants(matching: .any)[{{id}}]"
   // A selector with `first` (a tap's `expect_id` adds it) appends `.firstMatch` to the template's
   // element; an `index` cannot be taken from an element, so it is refused for a mapped id.
+  // `{{elementType}}` is the `XCUIElement.ElementType` a typed lookup checks (`.button`, see
+  // `codeStyle.typedLookups`), else `.any`; a template without it is never typed.
   "idLookupTemplate": "app.element(id: {{id}})",
 
   // Launch configuration `start_session` applies when the caller passes no `launch_args` /
@@ -155,7 +157,23 @@ amoo generate context --platform ios --plan out/plan.json
   // move, in order, into private step functions of the same class, named after the called flow a
   // run lies in, else `steps1()`, `steps2()`, …; each looks up again the elements it uses. Under a
   // Kotlin `launchWrapper`, it needs `launchWrapperReceiver`.
-  "codeStyle": { "maxLineLength": 100, "explicitTypes": true, "maxBodyLines": 40 },
+  // `typedLookups` (iOS, off by default) queries an element by the type the run proved:
+  // `app.buttons["save"]` instead of `app.descendants(matching: .any)["save"]`. The proof is the
+  // plan step's `toolkit_type`, the exact `XCUIElement.ElementType` the iOS companion reported (a
+  // `searchField` or `link`), else an `element_type` that stands for one XCUITest type only
+  // (`staticText`, `secureTextField`, `cell`, `scrollView`, `table`, `collectionView`,
+  // `navigationBar`, `tabBar`, `slider`, `alert`, `sheet`, `webView`). `button`, `textField`,
+  // `switch`, `picker` and `image` each cover several XCUITest types, so without `toolkit_type` they
+  // stay untyped, as does a type only the operation implies (a fill with no recorded type), a
+  // `parent_id` and a drag's destination. Scoped, labelled and picked lookups are typed too
+  // (`row.buttons.matching(identifier:)`), and so is `set_text`'s input search. A mapped id is typed
+  // through the default lookup, or through an `idLookupTemplate` that uses `{{elementType}}`. A typed
+  // lookup names its element by the type it checks, so an `elementNaming.suffixes` entry for that
+  // type (`"link": "Link"`, `"searchField": "SearchField"`) makes the name agree with the query.
+  // Record the run with a companion built from this version, which reports `toolkit_type`. A typed
+  // lookup fails when the app later changes the element's type, which is why it is opt-in. Android
+  // lookups stay untyped: a Compose test tag and an Espresso resource id have no typed form.
+  "codeStyle": { "maxLineLength": 100, "explicitTypes": true, "maxBodyLines": 40, "typedLookups": true },
 
   // iOS only. The type word generated element variables end with. `suffixes` replaces the default
   // for a recorded element type (a text field otherwise ends in `Field`, static text in `Label`).

@@ -8,6 +8,7 @@ final class ResolvedTargetType: Sendable {
 
     private let type = Mutex<ElementType?>(nil)
     private let identifier = Mutex<String?>(nil)
+    private let toolkit = Mutex<String?>(nil)
 
     /// The last element type a lookup in this call resolved; a waiting lookup reads several times.
     var value: ElementType? {
@@ -20,11 +21,18 @@ final class ResolvedTargetType: Sendable {
         identifier.withLock { $0 }
     }
 
+    /// The toolkit's own type of the last element a lookup in this call resolved, when the companion
+    /// reports one (the exact `XCUIElement.ElementType` name on iOS).
+    var toolkitType: String? {
+        toolkit.withLock { $0 }
+    }
+
     func record(_ element: ElementInfo?) {
         guard let element else { return }
         identifier.withLock { $0 = element.id.isEmpty ? nil : element.id }
         guard let resolved = element.type else { return }
         type.withLock { $0 = resolved }
+        toolkit.withLock { $0 = element.toolkitType }
     }
 }
 
@@ -41,5 +49,11 @@ extension DriverToolExecutor {
     func recordedTargetType(toolName: String) -> String? {
         guard Self.targetTypeRecordingTools.contains(toolName) else { return nil }
         return ResolvedTargetType.current?.value?.rawValue
+    }
+
+    /// The toolkit's own type of this call's target, for a tool that has one target.
+    func recordedTargetToolkitType(toolName: String) -> String? {
+        guard Self.targetTypeRecordingTools.contains(toolName) else { return nil }
+        return ResolvedTargetType.current?.toolkitType
     }
 }

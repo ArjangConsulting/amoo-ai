@@ -1856,7 +1856,8 @@ final class XCUITestBridge: @unchecked Sendable {
                 visibleFrame: visibleFrame,
                 viewport: viewport
             ),
-            placeholder: snapshot.placeholderValue
+            placeholder: snapshot.placeholderValue,
+            toolkitType: snapshot.elementType.toolkitName
         )
     }
 

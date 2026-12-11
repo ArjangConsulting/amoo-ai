@@ -256,6 +256,10 @@ actor MockDriver: PlatformDriver {
         elementTypes = types
     }
 
+    /// Exact toolkit types (`XCUIElement.ElementType` names) reported for elements found by id.
+    var elementToolkitTypes: [String: String] = [:]
+    func setElementToolkitTypes(_ types: [String: String]) { elementToolkitTypes = types }
+
     /// The text last set on each element by id, reported back as its value.
     var elementValues: [String: String] = [:]
 
@@ -384,7 +388,8 @@ actor MockDriver: PlatformDriver {
             label: selector.label ?? "label",
             value: elementValues[id],
             type: elementTypes[id],
-            frame: elementFrames[id]
+            frame: elementFrames[id],
+            toolkitType: elementToolkitTypes[id]
         )]
     }
 

@@ -8,6 +8,7 @@ final class FlowElementTypeRecordTests: XCTestCase {
         func execute(toolName: String, arguments _: [String: String]) async -> ToolResult {
             var result = ToolResult.success("\(toolName) done")
             result.targetElementType = toolName == "tap_element" ? "button" : nil
+            result.targetToolkitType = toolName == "tap_element" ? "link" : nil
             return result
         }
     }
@@ -25,6 +26,7 @@ final class FlowElementTypeRecordTests: XCTestCase {
         XCTAssertEqual(result.steps.map(\.selector), [["id": "app.toolbar.search"], nil])
         let encoded = try XCTUnwrap(String(bytes: JSONEncoder().encode(result.steps[0]), encoding: .utf8))
         XCTAssertTrue(encoded.contains(#""element_type":"button""#), encoded)
+        XCTAssertTrue(encoded.contains(#""toolkit_type":"link""#), encoded)
         let untyped = try XCTUnwrap(String(bytes: JSONEncoder().encode(result.steps[1]), encoding: .utf8))
         XCTAssertFalse(untyped.contains("element_type"), untyped)
     }

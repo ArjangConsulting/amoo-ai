@@ -195,6 +195,10 @@ public struct ElementInfo: Sendable, Equatable {
     /// Placeholder (iOS) or hint (Android) a screen reader announces for an empty input;
     /// `nil` when the capture source does not report it.
     public var placeholder: String?
+    /// The element's type in its UI toolkit's own vocabulary, where that is finer than `type`: on iOS
+    /// the `XCUIElement.ElementType` name (`searchField`, `link`), which `type` folds into `textField`
+    /// or `button`. `nil` when the companion does not report it.
+    public var toolkitType: String?
 
     public init(
         id: String,
@@ -208,8 +212,10 @@ public struct ElementInfo: Sendable, Equatable {
         isSecureTextEntry: Bool = false,
         isSelected: Bool? = nil,
         placeholder: String? = nil,
-        semantics: ElementSemantics? = nil
+        semantics: ElementSemantics? = nil,
+        toolkitType: String? = nil
     ) {
+        self.toolkitType = toolkitType
         self.id = id
         self.label = label
         self.value = value

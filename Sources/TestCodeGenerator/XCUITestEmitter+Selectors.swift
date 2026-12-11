@@ -24,7 +24,8 @@ extension XCUITestEmitter {
                 tool: operation.tool, argument: "id, label, or contains_text"
             )
         }
-        let scope = scopeQuery(operation, context: context)
+        let typed = typedQuery(operation, context: context, idKey: idKey)
+        let scope = scopeQuery(operation, context: context, typed: typed)
         // A bare label the repository looks up through its own helper; the helper owns the match.
         var picksByIndex = false
         if case .index = pick {
@@ -41,14 +42,12 @@ extension XCUITestEmitter {
             let mapped = context?.selectorExpressions[id]
             if let pick {
                 if mapped != nil, context?.idLookupTemplate != nil {
-                    return try templatedLookup(
-                        id, pick: pick, operation: operation, context: context, scope: scope.expression
-                    )
+                    return try templatedLookup(id, pick: pick, operation: operation, context: context, typed: typed)
                 }
                 return "\(scope.expression).matching(identifier: \(mapped ?? literal(id)))\(pick.suffix)"
             }
             if mapped != nil {
-                return lookupByID(id, context: context, scope: scope.expression)
+                return lookupByID(id, context: context, scope: scope.expression, typed: typed)
             }
             return "\(scope.expression)[\(literal(id))]"
         }
@@ -79,14 +78,19 @@ extension XCUITestEmitter {
         return hasID ? ".element" : ElementPick.first.suffix
     }
 
-    /// The query the constraints run against: every element, or the descendants of `parent_id`.
+    /// The query the constraints run against: every element, or the descendants of `parent_id`; of
+    /// the `typed` element type when there is one (`app.buttons`). `isAny` says it is unscoped.
     private static func scopeQuery(
         _ operation: StudioToolOperation,
-        context: StudioTestContext?
+        context: StudioTestContext?,
+        typed: TypedQuery? = nil
     ) -> (expression: String, isAny: Bool) {
         let any = "app.descendants(matching: .any)"
-        guard let parent = operation.arguments["parent_id"], !parent.isEmpty else { return (any, true) }
-        return ("\(lookupByID(parent, context: context, scope: any)).descendants(matching: .any)", false)
+        let within = typed.map { ".\($0.property)" } ?? ".descendants(matching: .any)"
+        guard let parent = operation.arguments["parent_id"], !parent.isEmpty else {
+            return (typed.map { "app.\($0.property)" } ?? any, true)
+        }
+        return ("\(lookupByID(parent, context: context, scope: any, typed: nil))\(within)", false)
     }
 
     /// A picked, mapped id behind the context's lookup template. The template has an unknown shape,
@@ -97,21 +101,29 @@ extension XCUITestEmitter {
         pick: ElementPick,
         operation: StudioToolOperation,
         context: StudioTestContext?,
-        scope: String
+        typed: TypedQuery?
     ) throws -> String {
         guard case .first = pick else {
             throw TestCodeGeneratorError.invalidArgument(
                 tool: operation.tool, argument: "index", value: "not supported with idLookupTemplate"
             )
         }
-        return "\(lookupByID(id, context: context, scope: scope)).firstMatch"
+        return "\(lookupByID(id, context: context, scope: "app", typed: typed)).firstMatch"
     }
 
-    /// The single element with identifier `id`, through the context's lookup template when mapped.
-    private static func lookupByID(_ id: String, context: StudioTestContext?, scope: String) -> String {
+    /// The single element with identifier `id`, through the context's lookup template when mapped. A
+    /// template's `{{elementType}}` is the typed query's `XCUIElement.ElementType` (`.button`), else
+    /// `.any`.
+    private static func lookupByID(
+        _ id: String,
+        context: StudioTestContext?,
+        scope: String,
+        typed: TypedQuery?
+    ) -> String {
         guard let mapped = context?.selectorExpressions[id] else { return "\(scope)[\(literal(id))]" }
         let template = context?.idLookupTemplate ?? "\(scope)[{{id}}]"
         return template.replacingOccurrences(of: "{{id}}", with: mapped)
+            .replacingOccurrences(of: "{{elementType}}", with: ".\(typed?.elementType ?? "any")")
     }
 
     /// Which of several matching elements the recording chose with `index` / `first`.

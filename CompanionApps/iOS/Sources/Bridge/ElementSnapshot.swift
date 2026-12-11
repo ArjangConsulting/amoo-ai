@@ -13,6 +13,8 @@ struct ElementSnapshot {
     var isVisible: Bool
     /// Text-input placeholder; `nil` for other controls.
     var placeholder: String?
+    /// The exact `XCUIElement.ElementType` name, finer than `type`, for a typed generated lookup.
+    var toolkitType: String?
 }
 
 extension ElementSnapshot {

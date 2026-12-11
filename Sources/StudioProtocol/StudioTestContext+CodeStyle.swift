@@ -24,11 +24,27 @@ public extension StudioTestContext {
         /// elements it uses. The body is counted as wrapped to the line limit. Under a Kotlin
         /// `launchWrapper`, the split needs the context's `launchWrapperReceiver`.
         public var maxBodyLines: Int?
+        /// iOS: an element lookup whose type the run proved queries that type (`app.buttons["save"]`)
+        /// instead of every element (`app.descendants(matching: .any)["save"]`), so a name that says
+        /// `Button` matches a query that checks it. The proof is the step's `toolkit_type` (the exact
+        /// `XCUIElement.ElementType` the companion reported), else an `element_type` that stands for
+        /// one XCUITest type only (`staticText`, `cell`, `secureTextField`, …; not `button`, which also
+        /// covers links and tabs, nor `textField`, which also covers search fields and text views). A
+        /// type only the operation implies stays untyped. Off by default: a typed lookup fails when the
+        /// app later changes the element's type. Android lookups stay untyped: a Compose test tag and
+        /// an Espresso resource id have no typed form.
+        public var typedLookups: Bool
 
-        public init(maxLineLength: Int? = nil, explicitTypes: Bool = false, maxBodyLines: Int? = nil) {
+        public init(
+            maxLineLength: Int? = nil,
+            explicitTypes: Bool = false,
+            maxBodyLines: Int? = nil,
+            typedLookups: Bool = false
+        ) {
             self.maxLineLength = maxLineLength
             self.explicitTypes = explicitTypes
             self.maxBodyLines = maxBodyLines
+            self.typedLookups = typedLookups
         }
 
         public init(from decoder: Decoder) throws {
@@ -36,6 +52,7 @@ public extension StudioTestContext {
             maxLineLength = try container.decodeIfPresent(Int.self, forKey: .maxLineLength)
             explicitTypes = try container.decodeIfPresent(Bool.self, forKey: .explicitTypes) ?? false
             maxBodyLines = try container.decodeIfPresent(Int.self, forKey: .maxBodyLines)
+            typedLookups = try container.decodeIfPresent(Bool.self, forKey: .typedLookups) ?? false
         }
 
         public func encode(to encoder: Encoder) throws {
@@ -45,6 +62,9 @@ public extension StudioTestContext {
                 try container.encode(explicitTypes, forKey: .explicitTypes)
             }
             try container.encodeIfPresent(maxBodyLines, forKey: .maxBodyLines)
+            if typedLookups {
+                try container.encode(typedLookups, forKey: .typedLookups)
+            }
         }
     }
 
@@ -88,7 +108,7 @@ public extension StudioTestContext {
 }
 
 private enum CodeStyleKey: String, CodingKey, CaseIterable {
-    case maxLineLength, explicitTypes, maxBodyLines
+    case maxLineLength, explicitTypes, maxBodyLines, typedLookups
 }
 
 private enum ElementNamingKey: String, CodingKey, CaseIterable {

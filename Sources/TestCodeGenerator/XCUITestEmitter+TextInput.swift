@@ -30,7 +30,9 @@ extension XCUITestEmitter {
             // A lone id: the one form of the query that can count its matches. A lookup template names
             // a single element, so it cannot be used to find the input among several.
             let identifier = context?.selectorExpressions[id] ?? literal(id)
-            matches = "app.descendants(matching: .any).matching(identifier: \(identifier))"
+            let scope = typedQuery(operation, context: context, idKey: "id").map { "app.\($0.property)" }
+                ?? "app.descendants(matching: .any)"
+            matches = "\(scope).matching(identifier: \(identifier))"
         } else {
             let element = try query(operation, context: context)
             guard let narrowing = [".element", ElementPick.first.suffix].first(where: element.hasSuffix) else {

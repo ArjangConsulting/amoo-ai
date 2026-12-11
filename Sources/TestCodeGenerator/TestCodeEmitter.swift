@@ -265,7 +265,9 @@ enum TestIdentifierNaming {
         if combined.isEmpty {
             combined = ["element"]
         }
-        let kept = respellingEndingRole(Array(combined.prefix(4)), naming: naming, as: typedEnding)
+        let respellAs = roleSegmentIndex == nil
+            ? respellType(typedEnding: typedEnding, elementType: elementType, naming: naming) : typedEnding
+        let kept = respellingEndingRole(Array(combined.prefix(4)), naming: naming, as: respellAs)
         return camelCase(kept.joined(separator: " "), fallback: "element")
     }
 

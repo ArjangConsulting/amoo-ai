@@ -27,6 +27,9 @@ struct FlowStepRecord: Encodable, Equatable {
     /// The type of the element the step resolved its selector to (`button`, `textField`, …), for a
     /// step that acts on or checks one element.
     var elementType: String?
+    /// The toolkit's own type of that element (the exact `XCUIElement.ElementType` name on iOS), when
+    /// the companion reports one.
+    var toolkitType: String?
     /// The step's selector as the flow writes it (`id`, `label`, …, `${name}` references unresolved),
     /// so `generate plan --types-from` can tell this report belongs to the flow it compiles.
     var selector: [String: String]?
@@ -37,6 +40,7 @@ struct FlowStepRecord: Encodable, Equatable {
         case beforeScreenshot = "before_screenshot"
         case elapsedMilliseconds = "elapsed_ms"
         case elementType = "element_type"
+        case toolkitType = "toolkit_type"
         case selector
         case startedAt = "started_at"
         case endedAt = "ended_at"
@@ -75,6 +79,7 @@ extension FlowStepRecord {
             beforeScreenshot: beforeScreenshot,
             group: step.group,
             elementType: outcome.targetElementType,
+            toolkitType: outcome.targetToolkitType,
             selector: flowStepSelector(step)
         )
     }

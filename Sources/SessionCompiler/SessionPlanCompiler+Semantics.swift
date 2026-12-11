@@ -61,13 +61,17 @@ extension SessionPlanCompiler {
     ]
 
     /// The type the run resolved this action's target to, as its `element_type` naming hint, unless
-    /// the step already names one. It wins over a `find_elements` observation, which is older.
+    /// the step already names one. It wins over a `find_elements` observation, which is older. The
+    /// toolkit's own type of that element goes beside it as `toolkit_type`, for a typed lookup.
     static func attachRecordedTargetType(_ action: SessionAction) -> SessionAction {
-        guard let type = action.targetElementType, !type.isEmpty, action.arguments["element_type"] == nil else {
-            return action
-        }
         var arguments = action.arguments
-        arguments["element_type"] = type
+        if let type = action.targetElementType, !type.isEmpty, arguments["element_type"] == nil {
+            arguments["element_type"] = type
+        }
+        if let toolkit = action.targetToolkitType, !toolkit.isEmpty, arguments["toolkit_type"] == nil {
+            arguments["toolkit_type"] = toolkit
+        }
+        guard arguments != action.arguments else { return action }
         return SessionAction(
             timestamp: action.timestamp,
             toolName: action.toolName,
@@ -78,7 +82,8 @@ extension SessionPlanCompiler {
             observedElements: action.observedElements,
             gestureTarget: action.gestureTarget,
             diagnosticEvidence: action.diagnosticEvidence,
-            targetElementType: action.targetElementType
+            targetElementType: action.targetElementType,
+            targetToolkitType: action.targetToolkitType
         )
     }
 

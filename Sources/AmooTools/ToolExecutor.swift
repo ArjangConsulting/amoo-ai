@@ -223,7 +223,8 @@ public actor DriverToolExecutor: ToolExecutor {
             intent: sessionIntent(toolName: toolName, arguments: arguments, isError: result.isError),
             observedElements: result.observedElements,
             diagnosticEvidence: diagnosticEvidence(toolName: toolName, arguments: arguments, result: result),
-            targetElementType: result.targetElementType
+            targetElementType: result.targetElementType,
+            targetToolkitType: result.targetToolkitType
         )
         await session.record(action)
         await trackVerification(tool: toolName, arguments: arguments, result: result)

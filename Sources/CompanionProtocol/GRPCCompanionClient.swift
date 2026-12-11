@@ -1208,8 +1208,15 @@ private extension Direction {
 }
 
 private extension Amoo_ElementInfo {
+    /// The element, with the toolkit type a companion reports in its semantics lifted out, and those
+    /// semantics dropped when that was all they held.
     var coreElementInfo: ElementInfo {
-        ElementInfo(
+        var core = hasSemantics ? semantics.coreSemantics : nil
+        let toolkitType = core?.attributes.removeValue(forKey: ElementSemantics.toolkitTypeAttribute)
+        if core == ElementSemantics() {
+            core = nil
+        }
+        return ElementInfo(
             id: id.nonEmpty ?? "",
             label: label.nonEmpty ?? "",
             value: ElementType(nativeName: type) == .textField ? value : value.nonEmpty,
@@ -1221,7 +1228,8 @@ private extension Amoo_ElementInfo {
             isSecureTextEntry: isSecureTextEntry,
             isSelected: hasIsSelected ? isSelected : nil,
             placeholder: hasPlaceholder ? placeholder : nil,
-            semantics: hasSemantics ? semantics.coreSemantics : nil
+            semantics: core,
+            toolkitType: toolkitType
         )
     }
 }
