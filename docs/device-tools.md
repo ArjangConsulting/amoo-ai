@@ -257,7 +257,22 @@ naming them, since density and window insets move a screen point; a step without
 the toolkit's own `swipeUp()` and the like. The live swipe is the same one: the host sends the
 step's own `distance` (converted to pixels with the display density on Android) and `duration_ms`,
 and 0 for one left out, which the companion fills with 300 or 400. With both left out, the iOS
-companion runs XCUITest's own directional swipe, as the exported test does. `scroll_to_element` scrolls until a target is on screen: a
+companion runs XCUITest's own directional swipe, as the exported test does.
+
+A `distance` in points or dp travels a different share of a list on each screen size. For a gesture
+whose travel should follow the element, such as pull to refresh or a carousel page, pass
+`distance_fraction` instead: a share, more than 0 and at most 1, of the element's height (`up`,
+`down`) or width (`left`, `right`). The swipe is centred on the element, so both ends stay inside it:
+`distance_fraction: 0.7` down runs from 15% to 85% of its height. It needs `element_id` (or
+`element_label`) and takes neither `distance` nor `from_x`/`from_y`; `duration_ms` still applies
+(400 when left out). Live, the host finds the element and drags between those two points, reporting
+`distance` (the travel in points) with `from` and `to`. The export does the same: XCUITest swipes from
+the element's normalized point by `frame.height * fraction`, Compose
+`performTouchInput { swipe(start = percentOffset(…), end = percentOffset(…), durationMillis) }`, and
+Espresso a pasted `swipeAcross` action over shares of the view's bounds. A macOS export refuses it,
+since a Mac replays the swipe as a wheel scroll.
+
+`scroll_to_element` scrolls until a target is on screen: a
 match whose frame lies wholly past the screen's edge is off screen whatever the platform's visible
 flag says. With the keyboard up, its drags stay inside the scroll area above it; right after a text
 step it waits up to 2.5 s for a keyboard that is still sliding in, and a drag that moves nothing

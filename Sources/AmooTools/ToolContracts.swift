@@ -263,6 +263,11 @@ struct ToolRequest: Sendable {
                 throw Self.invalidArgument(key, example: "\(key)=1")
             }
         }
+        if let raw = arguments["distance_fraction"] {
+            guard let fraction = Double(raw), fraction > 0, fraction <= 1 else {
+                throw Self.invalidArgument("distance_fraction", example: "distance_fraction=0.7")
+            }
+        }
         let booleanKeys = [
             "record_speech", "return_image", "labeled_only", "include_offline", "all_frames", "force",
             "check_hittable", "check_effect", "activate", "fresh_install", "precondition", "expect_absent"

@@ -188,6 +188,46 @@ extension EspressoEmitter {
                 }
             }
 
+        // One finger across the view from (fromX, fromY) to (toX, toY), shares of its width and
+        // height, over durationMillis, as the flow's distance_fraction swipe did.
+        private fun swipeAcross(
+            fromX: Float,
+            fromY: Float,
+            toX: Float,
+            toY: Float,
+            durationMillis: Long,
+        ): ViewAction =
+            object : ViewAction {
+                override fun getConstraints(): Matcher<View> = isDisplayed()
+
+                override fun getDescription(): String = "swipe across the view"
+
+                override fun perform(
+                    uiController: UiController,
+                    view: View,
+                ) {
+                    val location = IntArray(2)
+                    view.getLocationOnScreen(location)
+                    val from = floatArrayOf(location[0] + view.width * fromX, location[1] + view.height * fromY)
+                    val to = floatArrayOf(location[0] + view.width * toX, location[1] + view.height * toY)
+                    val downTime = SystemClock.uptimeMillis()
+                    var current = from
+                    injectTouch(uiController, downTime, MotionEvent.ACTION_DOWN, listOf(current))
+                    val steps = (durationMillis / 10).coerceAtLeast(1)
+                    for (step in 1..steps) {
+                        val fraction = step.toFloat() / steps
+                        current =
+                            floatArrayOf(
+                                from[0] + (to[0] - from[0]) * fraction,
+                                from[1] + (to[1] - from[1]) * fraction,
+                            )
+                        injectTouch(uiController, downTime, MotionEvent.ACTION_MOVE, listOf(current))
+                        uiController.loopMainThreadForAtLeast(10)
+                    }
+                    injectTouch(uiController, downTime, MotionEvent.ACTION_UP, listOf(current))
+                }
+            }
+
         private fun screenCentre(view: View): FloatArray {
             val location = IntArray(2)
             view.getLocationOnScreen(location)

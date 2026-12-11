@@ -220,6 +220,9 @@ extension DriverToolExecutor {
             guard let direction = parseDirection(dirStr) else {
                 return .error("Invalid direction: \(dirStr). Use up, down, left, or right.")
             }
+            if arguments["distance_fraction"] != nil {
+                return try await swipeElementByFraction(direction, arguments: arguments, driver: driver)
+            }
             let requested = SwipeRequest(arguments)
             let distance = requested.distance ?? 300
             if let tooShort = Self.gestureDistanceError(tool: "swipe_in_direction", distance: distance) {

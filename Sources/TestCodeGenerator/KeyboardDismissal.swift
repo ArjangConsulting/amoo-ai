@@ -162,7 +162,7 @@ extension ComposeEspressoEmitter {
     static func bodyImports(_ body: String, shared: Bool, existing: String) -> String {
         ((shared ? sharedImports(body: body) : []) + KeyboardDismissal.kotlinImports(body: body)
             + ComposeNodeHelpers.imports(body: body, existing: existing)
-            + (body.contains("swipe(start = ") ? SwipeGeometry.composeImports : []))
+            + SwipeGeometry.composeImports(body: body))
             .map { "\n\($0)" }
             .joined()
     }

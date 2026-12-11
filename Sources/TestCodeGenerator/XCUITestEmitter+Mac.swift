@@ -140,6 +140,14 @@ extension XCUITestEmitter {
     ) throws -> String {
         switch tool {
         case .swipeInDirection:
+            if operation.arguments["distance_fraction"] != nil {
+                throw TestCodeGeneratorError.unsupportedOnTarget(
+                    tool: operation.tool,
+                    target: "macOS",
+                    reason: "a Mac replays a swipe as a wheel scroll, which has no share of an element to travel;"
+                        + " record a distance instead"
+                )
+            }
             let direction = try GestureDirection.gestureDirection(
                 for: operation.tool, rawDirection: operation.arguments["direction"] ?? missingDirection(operation)
             )

@@ -38,6 +38,7 @@ final class GeneratedKotlinLintTests: XCTestCase {
         ("swipe_in_direction", ["direction": "left", "element_id": "card"]),
         ("swipe_in_direction", ["direction": "up", "element_id": "list", "distance": "250", "duration_ms": "1500"]),
         ("swipe_in_direction", ["direction": "down", "distance": "200"]),
+        ("swipe_in_direction", ["direction": "down", "element_id": "list", "distance_fraction": "0.7"]),
         ("drag", ["id": "card", "to_id": "column.done"]),
         ("pinch", ["id": "map", "scale": "0.5"]),
         ("scroll", ["direction": "down"]),
