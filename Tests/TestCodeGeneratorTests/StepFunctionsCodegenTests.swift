@@ -81,6 +81,32 @@ final class StepFunctionsCodegenTests: XCTestCase {
         XCTAssertTrue(code.contains("        try signIn()\n        try steps2()"), code)
     }
 
+    /// The limit applies to the body as the file holds it, wrapped to `maxLineLength`.
+    func testABodyOverTheLimitOnlyOnceWrappedIsSplit() throws {
+        let operations = (0 ..< 5).map { index in
+            StudioToolOperation(
+                id: "step-\(index)",
+                tool: "tap_element",
+                arguments: ["id": "settings.notifications.channel.marketing.item\(index)"]
+            )
+        }
+        let test = { (style: StudioTestContext.CodeStyle) in
+            StudioAuthoredTest(
+                formatVersion: 1,
+                name: "Long Flow",
+                description: "",
+                platform: .ios,
+                steps: [],
+                testContext: StudioTestContext(codeStyle: style),
+                compiledPlan: .init(compiler: "test", compilerVersion: "1", toolOperations: operations)
+            )
+        }
+        let unwrapped = try XCUITestEmitter().generate(test(.init(maxBodyLines: 16))).source
+        XCTAssertFalse(unwrapped.contains("steps1"), unwrapped)
+        let wrapped = try XCUITestEmitter().generate(test(.init(maxLineLength: 60, maxBodyLines: 16))).source
+        XCTAssertTrue(wrapped.contains("try steps1()"), wrapped)
+    }
+
     func testABodyWithinTheLimitOrWithoutOneIsUnchanged() throws {
         let plain = try source(taps(3), maxBodyLines: nil)
         XCTAssertEqual(try source(taps(3), maxBodyLines: 40), plain)

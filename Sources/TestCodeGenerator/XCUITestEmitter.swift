@@ -83,7 +83,8 @@ public struct XCUITestEmitter: StudioCodeEmitting {
         let testEffects = extensionCode.requiresAsync ? "async throws" : "throws"
         // A body over the context's limit calls step functions; what they hold still decides the helpers.
         var steps: StepFunctions?
-        if let limit = test.testContext?.codeStyle?.maxBodyLines, body.split(separator: "\n").count > limit {
+        // Measured as the file will hold it, wrapped to `maxLineLength`.
+        if let limit = test.testContext?.codeStyle?.maxBodyLines, Self.lineCount(body, wrappedAt: test) > limit {
             steps = try Self.stepFunctions(operations, test: test, limit: limit, effects: testEffects, target: target)
         }
         let statementsText = steps.map { "\($0.calls)\n\($0.statements)" } ?? body

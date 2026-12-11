@@ -33,7 +33,11 @@ extension XCUITestEmitter {
         guard runs.count > 1 else { return nil }
         var allocator = LocalNameAllocator()
         let names = runs.enumerated().map { index, run in
-            allocator.next(functionName(for: run.operations.map { operations[$0] }, index: index, test: test))
+            allocator.next(StepFunctionNaming.name(
+                for: run.operations.map { operations[$0] },
+                index: index,
+                test: test
+            ))
         }
         let call = effects.contains("async") ? "try await" : "try"
         let declarations = zip(names, runs).map { name, run in
@@ -123,7 +127,7 @@ extension XCUITestEmitter {
     }
 
     /// The lines `body` takes once wrapped to the context's `maxLineLength`, as the file will be.
-    private static func lineCount(_ body: String, wrappedAt test: StudioAuthoredTest) -> Int {
+    static func lineCount(_ body: String, wrappedAt test: StudioAuthoredTest) -> Int {
         let wrapped = test.testContext?.codeStyle?.maxLineLength
             .map { StatementWrapping.wrapping(body, limit: $0, language: .swift) } ?? body
         return wrapped.split(separator: "\n", omittingEmptySubsequences: false).count
@@ -145,20 +149,6 @@ extension XCUITestEmitter {
         return Set(regex.matches(in: source, range: NSRange(source.startIndex..., in: source)).compactMap { match in
             Range(match.range(at: 1), in: source).map { String(source[$0]) }
         })
-    }
-
-    /// The called flow every operation of a run came from (the innermost one), else `steps<n>`.
-    private static func functionName(for operations: [StudioToolOperation], index: Int, test: StudioAuthoredTest)
-        -> String {
-        let actions = operations.compactMap(UncompiledSteps.actionIndex(of:))
-        guard actions.count == operations.count, let first = actions.min(), let last = actions.max() else {
-            return "steps\(index + 1)"
-        }
-        let enclosing = (test.compiledPlan?.groups ?? [])
-            .filter { $0.firstAction <= first && last <= $0.lastAction }
-            .min { $0.lastAction - $0.firstAction < $1.lastAction - $1.firstAction }
-        return enclosing.map { TestIdentifierNaming.camelCase($0.name, fallback: "steps\(index + 1)") }
-            ?? "steps\(index + 1)"
     }
 }
 
