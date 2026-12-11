@@ -186,7 +186,9 @@ actions` (or the runtime's `env up --screenshots actions`) also saves each actio
 [run screenshots](device-runtimes.md#run-screenshots).
 
 A step that acts on or checks one element (`tap_element`, `set_text`, `assert_visible`, …) also
-records the type its selector resolved to as `element_type` (`button`, `textField`, …), and every
+records the type its selector resolved to as `element_type` (`button`, `textField`, …; for
+`set_text` and `fill_field`, the text input chosen). A passing `assert_absent` resolved no element, so
+it records none. Every
 step with a selector records it as written, as `selector`. `amoo generate plan --from-flow f.amoo.json
 --types-from <run>/report.json` names the generated variables from those types, and refuses a report
 whose steps' tools or selectors differ from the flow's.

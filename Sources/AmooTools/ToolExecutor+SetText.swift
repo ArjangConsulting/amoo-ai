@@ -235,6 +235,8 @@ extension DriverToolExecutor {
                 continue
             }
             if let matched = read.0, matched.isVisible, matched.isEnabled {
+                // The input chosen, which the session and the flow report record as the step's target.
+                ResolvedTargetType.current?.record(matched)
                 return (matched, read.1)
             }
             guard timeoutMS != nil, ContinuousClock.now + .milliseconds(200) < deadline else {

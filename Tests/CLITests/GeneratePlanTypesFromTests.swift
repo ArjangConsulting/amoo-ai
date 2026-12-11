@@ -14,7 +14,8 @@ final class GeneratePlanTypesFromTests: XCTestCase {
         { "tool": "device_launch_app", "arguments": { "app_id": "com.example.app" } },
         { "tool": "tap_element", "arguments": { "id": "app.toolbar.search" } },
         { "tool": "set_text", "arguments": { "id": "app.search.query", "value": "milk" } },
-        { "tool": "assert_visible", "arguments": { "label": "Results" } }
+        { "tool": "assert_visible", "arguments": { "label": "Results" } },
+        { "tool": "fill_field", "arguments": { "id": "app.search.filter", "value": "fresh" } }
       ]
     }
     """
@@ -27,7 +28,8 @@ final class GeneratePlanTypesFromTests: XCTestCase {
     {"number": 1, "tool": "device_launch_app", "status": "passed"},
     {"number": 2, "tool": "tap_element", "selector": {"id": "app.toolbar.search"}, "element_type": "button"},
     {"number": 3, "tool": "set_text", "selector": {"id": "app.search.query"}, "element_type": "textField"},
-    {"number": 4, "tool": "assert_visible", "selector": {"label": "Results"}}
+    {"number": 4, "tool": "assert_visible", "selector": {"label": "Results"}},
+    {"number": 5, "tool": "fill_field", "selector": {"id": "app.search.filter"}, "element_type": "searchField"}
     """
 
     private func generate(report json: String) throws -> CLIResult {
@@ -46,7 +48,7 @@ final class GeneratePlanTypesFromTests: XCTestCase {
         XCTAssertEqual(result.exitCode, 0, result.output)
         let test = try JSONDecoder().decode(StudioAuthoredTest.self, from: Data(result.output.utf8))
         let operations = try XCTUnwrap(test.compiledPlan?.toolOperations)
-        XCTAssertEqual(operations.map { $0.arguments["element_type"] }, ["button", "textField", nil])
+        XCTAssertEqual(operations.map { $0.arguments["element_type"] }, ["button", "textField", nil, "searchField"])
     }
 
     func testAStepFromAnotherVersionOfTheFlowIsRefusedByNumber() throws {

@@ -16,14 +16,24 @@ final class TargetElementTypeRecordingTests: XCTestCase {
         let manager = SessionManager(bootstrapper: MockSessionBootstrapper(), store: store)
         let session = try await manager.startSession(appID: "com.example.app", platform: .ios)
         let driver = try XCTUnwrap(session.driver as? MockDriver)
-        await driver.setElementTypes(["app.toolbar.search": .button])
-        await driver.setElementFrames(["app.toolbar.search": Rect(x: 10, y: 10, width: 80, height: 40)])
+        await driver.setElementTypes(["app.toolbar.search": .button, "app.search.query": .textField])
+        await driver.setElementFrames([
+            "app.toolbar.search": Rect(x: 10, y: 10, width: 80, height: 40),
+            "app.search.query": Rect(x: 10, y: 60, width: 200, height: 40)
+        ])
         let executor = DriverToolExecutor(driver: MockDriver(), sessionManager: manager)
 
         let tap = await executor.execute(toolName: "tap_element", arguments: [
             "session_id": session.id, "id": "app.toolbar.search"
         ])
         XCTAssertFalse(tap.isError, tap.content)
+        for tool in ["set_text", "fill_field"] {
+            let fill = await executor.execute(toolName: tool, arguments: [
+                "session_id": session.id, "id": "app.search.query", "value": "milk"
+            ])
+            XCTAssertFalse(fill.isError, "\(tool): \(fill.content)")
+            XCTAssertEqual(fill.targetElementType, "textField", tool)
+        }
         let back = await executor.execute(toolName: "press_back", arguments: ["session_id": session.id])
         XCTAssertFalse(back.isError, back.content)
         try await manager.endSession(session.id)
@@ -34,6 +44,7 @@ final class TargetElementTypeRecordingTests: XCTestCase {
         let recorded = try XCTUnwrap(report.actions.first { $0.toolName == "tap_element" })
         XCTAssertEqual(recorded.targetElementType, "button")
         XCTAssertNil(report.actions.first { $0.toolName == "press_back" }?.targetElementType)
+        XCTAssertEqual(report.actions.first { $0.toolName == "fill_field" }?.targetElementType, "textField")
 
         let plan = try SessionPlanCompiler.compile(report: report, testName: "Typed", testDescription: nil)
         let operation = try XCTUnwrap(plan.studioTest.compiledPlan?.toolOperations?.first { $0.tool == "tap_element" })

@@ -243,6 +243,9 @@ actor MockDriver: PlatformDriver {
         elementTypes = types
     }
 
+    /// The text last set on each element by id, reported back as its value.
+    var elementValues: [String: String] = [:]
+
     /// Reported by `screenGeometry`; nil keeps the protocol default, which throws.
     var screenSize: ScreenSize?
 
@@ -342,7 +345,11 @@ actor MockDriver: PlatformDriver {
         calls.append("clearText")
     }
 
-    func setText(_: ElementSelector, text _: String) async throws {}
+    func setText(_ selector: ElementSelector, text: String) async throws {
+        if let id = selector.id {
+            elementValues[id] = text
+        }
+    }
 
     func pressBack() async throws {
         calls.append("pressBack")
@@ -358,7 +365,13 @@ actor MockDriver: PlatformDriver {
 
     func findElements(_ selector: ElementSelector) async throws -> [ElementInfo] {
         let id = selector.id ?? "el"
-        return [ElementInfo(id: id, label: selector.label ?? "label", type: elementTypes[id], frame: elementFrames[id])]
+        return [ElementInfo(
+            id: id,
+            label: selector.label ?? "label",
+            value: elementValues[id],
+            type: elementTypes[id],
+            frame: elementFrames[id]
+        )]
     }
 
     func getViewHierarchy() async throws -> ViewNode {
