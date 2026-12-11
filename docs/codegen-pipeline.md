@@ -200,7 +200,9 @@ Three cooperating layers — a change in the wrong one is silently overridden:
      collide with the catalog row of the same name (`laundryTaskRow`).
 2. **Emitter, name derivation** (`TestCodeEmitter.swift` — `TestIdentifierNaming.elementVariableBase`):
    label / role / container tokens from the label and the accessibility-id path; opaque tokens
-   (UUIDs, hashes, numeric ids) are dropped, never used in an identifier. `name_hint` wins over the
+   (UUIDs, hashes, numeric ids) are dropped, never used in an identifier. With no label, a last
+   segment ending in a role word names the element with the words before it
+   (`app.toolbar.search_button` → `searchButton`, not `toolbarButton`). `name_hint` wins over the
    raw label. An id mapped through `selectorExpressions` is named from its expression instead
    (`MappedSelectorNaming.swift`): the accessor's last member, each argument value without its label,
    any label or text the query also matches on,

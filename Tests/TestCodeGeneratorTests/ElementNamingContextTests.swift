@@ -81,7 +81,7 @@ final class ElementNamingContextTests: XCTestCase {
             "app.toolbar.searchField": "searchTextField",
             "app.form.emailTextField": "emailTextField",
             "app.settings.wifiToggle": "wifiSwitch",
-            "app.sign_in.password_field": "signInTextField",
+            "app.sign_in.password_field": "passwordTextField",
             "app.home.feed": "feedView"
         ]
         for (id, name) in expected {

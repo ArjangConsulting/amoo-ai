@@ -239,7 +239,8 @@ enum TestIdentifierNaming {
         let roleSegmentIndex = segments.lastIndex(where: { isElementRole($0) })
 
         let (primary, primaryFromLabel) = primaryTokens(
-            label: label, containsText: containsText, segments: segments, appRoot: appRoot
+            label: label, containsText: containsText, segments: segments, appRoot: appRoot,
+            roleSegmentIndex: roleSegmentIndex
         )
         let container = primaryFromLabel
             ? containerTokens(
@@ -268,23 +269,33 @@ enum TestIdentifierNaming {
         return camelCase(kept.joined(separator: " "), fallback: "element")
     }
 
-    /// The label wins; failing that, the last identifier segment that is neither opaque nor a bare
-    /// role; failing that, any contains-text filter. Combined SwiftUI/Compose accessibility labels
+    /// The label wins; failing that, the words before the role in the last meaningful segment
+    /// (`app.toolbar.search_button` → `search`); failing that, the last identifier segment that is
+    /// neither opaque nor a bare role; failing that, any contains-text filter. Combined SwiftUI/Compose accessibility
+    /// labels
     /// arrive comma-joined ("🧾 Groceries, three items to buy…, Aisle 5") — only the first clause names
     /// the element, the rest is prose that would bloat the variable name.
     private static func primaryTokens(
         label: String?,
         containsText: String?,
         segments: [String],
-        appRoot: String?
+        appRoot: String?,
+        roleSegmentIndex: Int?
     ) -> (tokens: [String], fromLabel: Bool) {
         let labelClause = label?.split(separator: ",").first.map(String.init) ?? label
         let fromLabel = words(from: labelClause)
         if !fromLabel.isEmpty {
             return (fromLabel, true)
         }
-        if let index = segments.lastIndex(where: { !isOpaqueToken($0) && !isElementRole($0) }),
-           segments[index] != appRoot {
+        let plainIndex = segments.lastIndex(where: { !isOpaqueToken($0) && !isElementRole($0) })
+        if let roleSegmentIndex, roleSegmentIndex > (plainIndex ?? -1) {
+            let named =
+                Array(words(from: segments[roleSegmentIndex].split(separator: "_").dropLast().joined(separator: " ")))
+            if !named.isEmpty {
+                return (named, false)
+            }
+        }
+        if let index = plainIndex, segments[index] != appRoot {
             return (words(from: segments[index]), false)
         }
         return (words(from: containsText), false)

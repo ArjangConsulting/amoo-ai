@@ -50,6 +50,24 @@ final class ElementVariableNamingTests: XCTestCase {
         )
     }
 
+    /// No label: a last segment that ends in a role word names the element with the words before it,
+    /// not with the segment before it (`toolbarButton`).
+    func testAnUnderscoreRoleSegmentNamesTheElementWithItsLeadingWords() {
+        XCTAssertEqual(TestIdentifierNaming.elementVariableBase(id: "app.toolbar.search_button"), "searchButton")
+        XCTAssertEqual(TestIdentifierNaming.elementVariableBase(id: "app.home.tasks_tab"), "tasksTab")
+        XCTAssertEqual(
+            TestIdentifierNaming.elementVariableBase(id: "app.settings.dark_mode_toggle"),
+            "darkModeToggle"
+        )
+        // A bare role segment still takes its name from the segment before it.
+        XCTAssertEqual(TestIdentifierNaming.elementVariableBase(id: "app.toolbar.button"), "toolbarButton")
+        // A label still wins, and the path still adds its container.
+        XCTAssertEqual(
+            TestIdentifierNaming.elementVariableBase(id: "app.toolbar.search_button", label: "Find"),
+            "findToolbarButton"
+        )
+    }
+
     func testObservedElementTypeSuppliesRoleWhenIdentifierDoesNot() {
         XCTAssertEqual(
             TestIdentifierNaming.elementVariableBase(
