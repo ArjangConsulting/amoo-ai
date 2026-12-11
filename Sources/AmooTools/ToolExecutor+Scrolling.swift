@@ -53,6 +53,9 @@ extension DriverToolExecutor {
             }
             direction = parsed
         }
+        // As for a tap, several matches are an error unless the step picks one with `first` or `index`,
+        // so the generated test, which checks for one match, finds what the flow found.
+        let pick = try ElementPick.parse(arguments)
         let maxAttempts = min(max(arguments["max_attempts"].flatMap(Int.init) ?? 8, 1), 50)
         let distance = arguments["distance"].flatMap(Double.init)
         let appID = queryScopeAppID(arguments: arguments, driver: driver)
@@ -64,7 +67,7 @@ extension DriverToolExecutor {
         var before: ScreenLayout?
         for attempt in 0 ... maxAttempts {
             let found = try await resolveElement(
-                selector: selector, driver: driver, appID: appID, pick: .first, missingIsNil: true
+                selector: selector, driver: driver, appID: appID, pick: pick, missingIsNil: true
             )
             var covered = false
             if let found, found.isVisible, found.isEnabled {

@@ -54,6 +54,46 @@ final class ElementPickCodegenTests: XCTestCase {
         XCTAssertFalse(code.contains("withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)"), code)
     }
 
+    /// A label several rows share: the live scroll refuses it without a pick, so a recorded scroll
+    /// either carries `first` / `index`, which the test resolves the same way, or matched one row,
+    /// which the test checks after the scroll.
+    func testScrollToARepeatedLabelResolvesTheRecordedPick() throws {
+        let query = #"app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Results"))"#
+        let scroll = { (pick: [String: String]) in
+            try self.source([.init(
+                id: "op-1",
+                tool: "scroll_to_element",
+                arguments: ["label": "Results", "direction": "down"].merging(pick) { $1 }
+            )])
+        }
+        let first = try scroll(["first": "true"])
+        XCTAssertTrue(first.contains("let results = \(query).firstMatch"), first)
+        XCTAssertFalse(first.contains("requireSingleMatch("), first)
+
+        let second = try scroll(["index": "1"])
+        XCTAssertTrue(second.contains("let results = \(query).element(boundBy: 1)"), second)
+        XCTAssertFalse(second.contains("requireSingleMatch("), second)
+
+        let unpicked = try scroll([:])
+        XCTAssertTrue(unpicked.contains("requireSingleMatch(\(query), named: \"results\""), unpicked)
+
+        let operation = StudioToolOperation(
+            id: "op-1",
+            tool: "scroll_to_element",
+            arguments: ["label": "Results", "index": "1"]
+        )
+        let espresso = try EspressoEmitter().generate(StudioAuthoredTest(
+            formatVersion: 1,
+            name: "Pick Flow",
+            description: "",
+            platform: .android,
+            steps: [.init(id: "step-1", instruction: "Scroll", expected: "Shown")],
+            compiledPlan: .init(compiler: "ai", compilerVersion: "1", toolOperations: [operation])
+        )).source
+        let matcher = #"withIndex(anyOf(withText("Results"), withContentDescription("Results")), 1)"#
+        XCTAssertTrue(espresso.containsUnwrapped("onView(\(matcher)).perform(scrollTo())"), espresso)
+    }
+
     func testScrollToElementHelperIsOmittedWhenUnusedOrBoundByTheContext() throws {
         let tap = try source([.init(id: "op-1", tool: "tap_element", arguments: ["id": "row"])])
         XCTAssertFalse(tap.contains("scrollToElement"), tap)

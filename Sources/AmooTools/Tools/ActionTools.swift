@@ -130,7 +130,8 @@ public enum ActionTools {
             description: "Scroll until an element is on screen and tappable, then stop. Matches by id, label,"
                 + " or contains_text. A target the hierarchy already holds off screen is scrolled to directly;"
                 + " otherwise it pages down by default, and reverses once it reaches the end of the content."
-                + " Fails with the number of attempts when the element never appears.",
+                + " Fails with the number of attempts when the element never appears. Like tap_element, it"
+                + " fails as ambiguous when several elements match, unless first or index picks one.",
             properties: [
                 "id": .init(type: "string", description: "Accessibility identifier of the element"),
                 "label": .init(type: "string", description: "Exact accessibility label of the element"),

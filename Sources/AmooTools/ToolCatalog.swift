@@ -103,6 +103,13 @@ public struct ToolCatalog: Sendable {
 }
 
 extension ToolDefinition {
+    /// The tools that take `index` and `first` to pick one of several matches.
+    private static let pickingTools: Set<String> = [
+        "find_elements", "set_text", "fill_field", "tap_element", "swipe_in_direction", "scroll_to_element",
+        "assert_visible", "assert_enabled", "assert_absent", "assert_value", "assert_selected", "assert_checked",
+        "assert_state_description"
+    ]
+
     /// Returns a copy of the definition with `session_id` added as an optional
     /// property. Driver-routed tools opt in to this so AI clients can scope
     /// calls to a session created by `start_session`.
@@ -129,17 +136,7 @@ extension ToolDefinition {
                 description: "Restrict to descendants of this identifier"
             )
         }
-        if [
-            "find_elements",
-            "set_text", "fill_field",
-            "tap_element",
-            "swipe_in_direction",
-            "assert_visible",
-            "assert_enabled",
-            "assert_absent",
-            "assert_value",
-            "assert_selected", "assert_checked", "assert_state_description"
-        ].contains(name) {
+        if Self.pickingTools.contains(name) {
             copy.properties["index"] = .init(
                 type: "string",
                 description: "0-based index among elements matching the selector, in the order the device"
