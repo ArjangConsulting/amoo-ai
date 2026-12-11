@@ -254,7 +254,7 @@ extension DriverToolExecutor {
                 )
             }
             try await swipeWaitingForElement(element, gesture: gesture, requested: requested, driver: driver)
-            return .success("Swiped \(dirStr) by \(distance) pts")
+            return await swipeOutcome(dirStr, requested: requested, driver: driver, arguments: arguments)
 
         case "scroll":
             guard let dirStr = arguments["direction"] else {

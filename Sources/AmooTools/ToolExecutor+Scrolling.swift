@@ -13,17 +13,6 @@ struct PickedSwipe {
     var lookUntil: ContinuousClock.Instant = .now
 }
 
-/// The travel a `swipe_in_direction` step names, each `nil` when the step leaves it out.
-struct SwipeRequest {
-    var distance: Double?
-    var milliseconds: Int?
-
-    init(_ arguments: [String: String]) {
-        distance = arguments["distance"].flatMap(Double.init)
-        milliseconds = arguments["duration_ms"].flatMap(Int.init)
-    }
-}
-
 extension DriverToolExecutor {
     /// The smallest finger travel that is a swipe. Anything shorter is a press that happens to move a
     /// pixel: a `scroll distance=0.4` long-pressed the screen centre, raised a keyboard and a loupe,

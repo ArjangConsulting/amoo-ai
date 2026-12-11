@@ -33,6 +33,21 @@ final class SwipeTravelToolTests: XCTestCase {
         XCTAssertEqual(sent, ["656.25/1500"])
     }
 
+    func testTheResultSaysWhatRan() async throws {
+        let catalog = ToolCatalog(executor: DriverToolExecutor(driver: MockDriver(), defaultPlatform: .ios))
+        let toolkit = await catalog.execute(toolName: "swipe_in_direction", arguments: ["direction": "down"])
+        XCTAssertTrue(toolkit.content.contains("XCUITest's own swipe"), toolkit.content)
+        XCTAssertFalse(toolkit.content.contains("300"), toolkit.content)
+        XCTAssertNil(toolkit.structuredContent?.objectValue?["distance"])
+        let timed = await catalog.execute(
+            toolName: "swipe_in_direction", arguments: ["direction": "down", "distance": "400"]
+        )
+        XCTAssertTrue(timed.content.contains("by 400.0 pts over 400 ms"), timed.content)
+        let fields = try XCTUnwrap(timed.structuredContent?.objectValue)
+        XCTAssertEqual(fields["distance"], .double(400))
+        XCTAssertEqual(fields["duration_ms"], .int(400))
+    }
+
     func testWhatTheStepLeavesOutGoesAsZero() async {
         let geometry = ElementGeometry(unit: "dp", framesPerUnit: 2.625)
         let none = await travel(["direction": "left"], geometry: geometry)
