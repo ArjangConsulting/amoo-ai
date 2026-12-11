@@ -62,7 +62,9 @@ private struct Wrapper {
     func wrap(_ statement: String, indent: String) -> [String] {
         guard indent.count + statement.count > limit else { return [indent + statement] }
         let inner = indent + "    "
-        if let (head, value) = assignment(statement) {
+        // Kotlin starts a multi-line value on the line after its `=`; Swift keeps it on the `=` line
+        // and wraps the value, breaking after the `=` only when nothing else fits.
+        if language == .kotlin, let (head, value) = assignment(statement) {
             return [indent + head] + wrap(value, indent: inner)
         }
         if let (head, body) = trailingLambda(statement) {
@@ -101,6 +103,9 @@ private struct Wrapper {
                 return wrap(argument + comma, indent: inner)
             }
             return [indent + call.head + "("] + lines + [indent + ")" + call.tail]
+        }
+        if language == .swift, let (head, value) = assignment(statement) {
+            return [indent + head] + wrap(value, indent: inner)
         }
         return [indent + statement]
     }
@@ -150,9 +155,10 @@ private struct Wrapper {
             start = index
         }
         links.append(String(statement[start...]))
-        // A receiver of plain properties (`context.applicationInfo`) stays together up to its first call.
+        // A receiver of plain properties (`context.applicationInfo`) stays together up to its first
+        // call; in Swift the first call stays with it too (`app.descendants(matching: .any)`).
         let plain = { (link: String) in !link.contains("(") && !link.contains("{") }
-        while links.count > 1, plain(links[0]), plain(links[1]) {
+        while links.count > 1, plain(links[0]), plain(links[1]) || language == .swift {
             links[0] += links.remove(at: 1)
         }
         return links

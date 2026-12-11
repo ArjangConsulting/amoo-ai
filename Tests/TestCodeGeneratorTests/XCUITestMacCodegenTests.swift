@@ -121,7 +121,7 @@ final class XCUITestMacCodegenTests: XCTestCase {
             try XCUITestEmitter().generate(ios).source,
             try XCUITestEmitter(target: .ios).generate(ios).source
         )
-        XCTAssertTrue(try XCUITestEmitter().generate(ios).source.contains("private func pressBack()"))
+        XCTAssertTrue(try XCUITestEmitter().generate(ios).source.contains("func pressBack()"))
     }
 
     func testGeneratedSourceCompilesAgainstTheMacOSSDKUnderSwift6() throws {

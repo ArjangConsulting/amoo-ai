@@ -65,7 +65,7 @@ final class XCUITestAmbiguityCodegenTests: XCTestCase {
         let check = "requireSingleMatch(\(milk), named: \"milk\", timeout: 5.0)"
         XCTAssertEqual(source.components(separatedBy: check).count, 3, source)
         XCTAssertTrue(source.contains(#"label CONTAINS %@", "Mil")), named: "#), source)
-        XCTAssertTrue(source.contains("private func requireSingleMatch("), source)
+        XCTAssertTrue(source.contains("func requireSingleMatch("), source)
         try CompileVerification.verifySwiftCompiles(source)
     }
 

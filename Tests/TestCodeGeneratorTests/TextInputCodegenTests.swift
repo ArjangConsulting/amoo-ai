@@ -31,7 +31,7 @@ final class TextInputCodegenTests: XCTestCase {
         XCTAssertTrue(source.contains(
             #"= textInput(app.descendants(matching: .any).matching(identifier: "search.field"), timeout: 5.0)"#
         ), source)
-        XCTAssertTrue(source.contains("private func textInput(\n        _ query: XCUIElementQuery,"), source)
+        XCTAssertTrue(source.contains("func textInput(\n        _ query: XCUIElementQuery,"), source)
         XCTAssertTrue(
             source.contains("XCUIElement.ElementType.textField, .secureTextField, .searchField, .textView"),
             source

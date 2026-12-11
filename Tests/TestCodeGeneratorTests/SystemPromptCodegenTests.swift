@@ -26,7 +26,7 @@ final class SystemPromptCodegenTests: XCTestCase {
     func testWaitsAnswerThePromptAndCompileWithoutWarnings() throws {
         let source = try XCUITestEmitter().generate(makeTest(answering: true)).source
 
-        let answer = "private func answerSystemPasswordPrompt(\n"
+        let answer = "func answerSystemPasswordPrompt(\n"
             + "        onlyWhileItsServiceRuns: Bool = false\n    ) -> Bool {"
         XCTAssertTrue(source.contains(answer), source)
         XCTAssertTrue(source.contains(#"bundleIdentifier: "com.apple.SafariViewService""#), source)
@@ -79,8 +79,8 @@ final class SystemPromptCodegenTests: XCTestCase {
         ))
         let source = try XCUITestEmitter().generate(makeTest(answering: true, context: context)).source
 
-        XCTAssertFalse(source.contains("private func waitAnsweringSystemPrompt("), source)
-        XCTAssertFalse(source.contains("private func answerSystemPasswordPrompt("), source)
+        XCTAssertFalse(source.contains("func waitAnsweringSystemPrompt("), source)
+        XCTAssertFalse(source.contains("func answerSystemPasswordPrompt("), source)
         XCTAssertTrue(source.contains(
             "waitAnsweringPrompts(timeout: timeout ?? defaultTimeout, lookFirst: false)"
                 + " { element.waitForExistence(timeout: $0) }"
@@ -96,8 +96,8 @@ final class SystemPromptCodegenTests: XCTestCase {
         ))
         let source = try XCUITestEmitter().generate(makeTest(answering: true, context: context)).source
 
-        XCTAssertTrue(source.contains("private func waitAnsweringSystemPrompt("), source)
-        XCTAssertFalse(source.contains("private func answerSystemPasswordPrompt("), source)
+        XCTAssertTrue(source.contains("func waitAnsweringSystemPrompt("), source)
+        XCTAssertFalse(source.contains("func answerSystemPasswordPrompt("), source)
         XCTAssertFalse(source.contains("SafariViewService"), source)
         XCTAssertFalse(source.contains("systemPasswordPromptPredicate"), "the bound helper replaces its steps too")
         XCTAssertFalse(source.contains("pressSystemPromptButton"), source)
@@ -162,7 +162,7 @@ final class SystemPromptCodegenTests: XCTestCase {
             StudioTestContext(waitBindings: ["waitForAbsence": "waitForGone({{element}}, timeout: {{timeout}})"])
         let source = try XCUITestEmitter().generate(makeTest(answering: true, context: context)).source
 
-        XCTAssertFalse(source.contains("private func waitForAbsence("), source)
+        XCTAssertFalse(source.contains("func waitForAbsence("), source)
         XCTAssertTrue(source.contains("""
             /// Whether `condition` holds within `timeout`, answering an Apple password prompt that covers
         """), source)

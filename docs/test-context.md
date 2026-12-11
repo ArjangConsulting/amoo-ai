@@ -135,7 +135,13 @@ amoo generate context --platform ios --plan out/plan.json
   // iOS only: "phone" or "pad". The generated test skips itself on the other device class
   // (`import UIKit` plus an `XCTSkipUnless` on the user interface idiom, before the launch), so
   // an iPhone recording does not tap controls an iPad layout does not have. Omit for no guard.
-  "requiredIdiom": "phone"
+  "requiredIdiom": "phone",
+
+  // Layout for a target whose lint is stricter than the defaults. `maxLineLength` wraps every
+  // generated statement longer than it, one argument per line, so it fits (Kotlin is otherwise
+  // wrapped at 120). `explicitTypes` (iOS) declares each element local as `let x: XCUIElement = …`,
+  // for SwiftLint's `explicit_type_interface`. Absent, XCUITest output keeps one statement per line.
+  "codeStyle": { "maxLineLength": 100, "explicitTypes": true }
 }
 ```
 
@@ -503,13 +509,17 @@ the area above the keyboard, and keeps scrolling past an element the keyboard co
 repository's own helper instead; the template receives `{{element}}`, `{{direction}}` (a string
 literal), `{{attempts}}` and `{{distance}}` (`nil` when none was recorded).
 
-The helpers a generated XCUITest pastes into its class (`scrollToElement` and its steps, `textInput`,
+The helpers a generated XCUITest pastes (`scrollToElement` and its steps, `textInput`,
 `replaceText`, `pressBack`, `dismissKeyboard`, the waits, including the TestCommons ones, the
-selection and single-match checks, and the helpers that answer a system prompt)
-pass a strict SwiftLint configuration: lines of at most 100 characters, function bodies of at most
+selection and single-match checks, and the helpers that answer a system prompt) go in a
+`private extension` of the test class in the same file, so the class body holds only its state,
+lifecycle and test method and stays within a type body length limit however many helpers a test
+needs. A member the context supplies stays in the class. The helpers pass a strict SwiftLint
+configuration: lines of at most 100 characters, function bodies of at most
 40 lines, explicit types on locals, and one argument or parameter per line once a list wraps.
-`GeneratedHelperLintTests` runs that check when `swiftlint` is installed. The test body is not held
-to it yet.
+`GeneratedHelperLintTests` runs that check when `swiftlint` is installed. The test body meets it as
+well when the context sets `codeStyle` to `{ "maxLineLength": 100, "explicitTypes": true }`, and the
+whole file then passes `type_body_length` at 150 lines too.
 
 Generated Espresso and Compose tests, helpers and body alike, pass ktlint in its `ktlint_official`
 style as generated, with no `ktlint --format` step: imports pruned to those used and sorted, a call

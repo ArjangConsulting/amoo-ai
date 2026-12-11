@@ -285,9 +285,10 @@ final class SelectedStatePipelineTests: XCTestCase {
             ("assert_selected", ["id": Self.otherID, "expected": "true"])
         ], driver: calendar(selected: false))
         let generated = try XCUITestEmitter().generate(plan(report).studioTest).source
-        // Only the test method: the helpers above it tap too.
-        let source = try XCTUnwrap(generated.range(of: "func testSelection")).lowerBound
-            .samePosition(in: generated).map { String(generated[$0...]) } ?? generated
+        // Only the test method: the helpers in the extension after it tap too.
+        let start = try XCTUnwrap(generated.range(of: "func testSelection")).lowerBound
+        let end = generated.range(of: "\nprivate extension ")?.lowerBound ?? generated.endIndex
+        let source = String(generated[start ..< end])
 
         let taps = source.components(separatedBy: ".tap()").count - 1
         let selectionChecks = source.components(separatedBy: "expected: true").count - 1

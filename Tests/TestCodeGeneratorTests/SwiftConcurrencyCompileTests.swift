@@ -96,7 +96,7 @@ final class SwiftConcurrencyCompileTests: XCTestCase {
 
     func testSelectionHelperIsEmittedOnlyForTestsThatAssertSelection() throws {
         let withSelection = try generate()
-        XCTAssertTrue(withSelection.contains("private func waitForSelection("))
+        XCTAssertTrue(withSelection.contains("func waitForSelection("))
 
         let plain = StudioAuthoredTest(
             formatVersion: 1, name: "Plain", description: "", platform: .ios,

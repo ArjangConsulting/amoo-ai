@@ -27,8 +27,8 @@ final class KeyboardDismissalCodegenTests: XCTestCase {
     func testXCUITestCallsItsHelperOnlyWhenTheFlowDismissesTheKeyboard() throws {
         let hide = try XCUITestEmitter().generate(makeTest(platform: .ios)).source
         XCTAssertTrue(hide.contains("        dismissKeyboard()\n"), hide)
-        XCTAssertTrue(hide.contains("private func dismissKeyboard("), hide)
-        XCTAssertTrue(hide.contains("private func keyboardIsShown() -> Bool"), hide)
+        XCTAssertTrue(hide.contains("func dismissKeyboard("), hide)
+        XCTAssertTrue(hide.contains("func keyboardIsShown() -> Bool"), hide)
 
         let submit = try XCUITestEmitter().generate(makeTest(platform: .ios, method: "return")).source
         XCTAssertTrue(submit.contains("        dismissKeyboard(usingReturnKey: true)\n"), submit)
@@ -49,7 +49,7 @@ final class KeyboardDismissalCodegenTests: XCTestCase {
         let source = try XCUITestEmitter(useTestCommons: false, target: .macos).generate(makeTest(platform: .ios))
             .source
         XCTAssertTrue(source.contains("// dismiss_keyboard: a Mac has no software keyboard to hide."), source)
-        XCTAssertFalse(source.contains("private func dismissKeyboard("), source)
+        XCTAssertFalse(source.contains("func dismissKeyboard("), source)
     }
 
     func testEspressoClosesTheKeyboardOrSendsTheImeAction() throws {

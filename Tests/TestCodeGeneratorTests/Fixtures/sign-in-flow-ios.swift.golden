@@ -27,7 +27,23 @@ nonisolated final class SignInFlowTest: XCTestCase {
         try await super.tearDown()
     }
 
-    @MainActor private func waitForExistence(
+    @MainActor func testSignInFlow() throws {
+        let emailField = app.descendants(matching: .any)["email-field"]
+        waitForHittability(emailField, named: "emailField", timeout: 5.0)
+        emailField.tap()
+        waitForHittability(emailField, named: "emailField", timeout: 5.0)
+        replaceText(in: emailField, with: "user@example.com")
+        let signInButton = app.descendants(matching: .any)["sign-in-button"]
+        waitForHittability(signInButton, named: "signInButton", timeout: 5.0)
+        signInButton.tap()
+        let welcome = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Welcome")).firstMatch
+        requireSingleMatch(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Welcome")), named: "welcome", timeout: 5.0)
+        waitForHittability(welcome, named: "welcome", timeout: 5.0)
+    }
+}
+
+private extension SignInFlowTest {
+    @MainActor func waitForExistence(
         _ element: XCUIElement,
         named name: String = "Element",
         timeout: TimeInterval? = nil,
@@ -42,7 +58,7 @@ nonisolated final class SignInFlowTest: XCTestCase {
         )
     }
 
-    @MainActor private func waitForHittability(
+    @MainActor func waitForHittability(
         _ element: XCUIElement,
         named name: String = "Element",
         timeout: TimeInterval? = nil,
@@ -57,7 +73,7 @@ nonisolated final class SignInFlowTest: XCTestCase {
         )
     }
 
-    @MainActor private func waitForAbsence(
+    @MainActor func waitForAbsence(
         _ element: XCUIElement,
         named name: String = "Element",
         timeout: TimeInterval? = nil,
@@ -72,7 +88,7 @@ nonisolated final class SignInFlowTest: XCTestCase {
         )
     }
 
-    @MainActor private func replaceText(in element: XCUIElement, with text: String) {
+    @MainActor func replaceText(in element: XCUIElement, with text: String) {
         element.tap()
         if let currentValue = element.value as? String, !currentValue.isEmpty {
             let delete: String = XCUIKeyboardKey.delete.rawValue
@@ -83,7 +99,7 @@ nonisolated final class SignInFlowTest: XCTestCase {
         }
     }
 
-    @MainActor private func pressBack() {
+    @MainActor func pressBack() {
         let backButton: XCUIElement = app.navigationBars.buttons.element(boundBy: 0)
         if backButton.exists, backButton.isHittable {
             backButton.tap()
@@ -92,7 +108,7 @@ nonisolated final class SignInFlowTest: XCTestCase {
         }
     }
 
-    @MainActor private func requireSingleMatch(
+    @MainActor func requireSingleMatch(
         _ query: XCUIElementQuery,
         named name: String = "Element",
         timeout: TimeInterval? = nil,
@@ -124,19 +140,5 @@ nonisolated final class SignInFlowTest: XCTestCase {
             file: file,
             line: line
         )
-    }
-
-    @MainActor func testSignInFlow() throws {
-        let emailField = app.descendants(matching: .any)["email-field"]
-        waitForHittability(emailField, named: "emailField", timeout: 5.0)
-        emailField.tap()
-        waitForHittability(emailField, named: "emailField", timeout: 5.0)
-        replaceText(in: emailField, with: "user@example.com")
-        let signInButton = app.descendants(matching: .any)["sign-in-button"]
-        waitForHittability(signInButton, named: "signInButton", timeout: 5.0)
-        signInButton.tap()
-        let welcome = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Welcome")).firstMatch
-        requireSingleMatch(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Welcome")), named: "welcome", timeout: 5.0)
-        waitForHittability(welcome, named: "welcome", timeout: 5.0)
     }
 }

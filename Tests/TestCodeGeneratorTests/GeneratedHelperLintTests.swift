@@ -47,17 +47,22 @@ final class GeneratedHelperLintTests: XCTestCase {
         return try XCUITestEmitter().generate(test.answeringSystemDialogs(answeringPrompts)).source
     }
 
-    /// Every class member from the lifecycle overrides and helpers to the test method, as pasted (at
-    /// the class body's indent), inside a bare class.
+    /// The lifecycle overrides, inside a bare class, and the extension the helpers are pasted into,
+    /// as generated.
     private func helpers(of source: String) throws -> String {
-        let starts = ["    @MainActor override func ", "    @MainActor private func "]
-            .compactMap { source.range(of: $0)?.lowerBound }
-        let start = try XCTUnwrap(starts.min(), source)
         let end = try XCTUnwrap(source.range(of: "    @MainActor func test"), source)
+        let start = source.range(of: "    @MainActor override func ")?.lowerBound ?? end.lowerBound
+        let helpers = try XCTUnwrap(source.range(of: "\nprivate extension "), source)
         return "import XCTest\n\nfinal class Helpers {\n" + source[start ..< end.lowerBound] + "}\n"
+            + source[helpers.lowerBound...]
     }
 
-    private func assertLintClean(_ helpers: String, file: StaticString = #filePath, line: UInt = #line) throws {
+    private func assertLintClean(
+        _ helpers: String,
+        configuration text: String = configuration,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws {
         guard let swiftlint = CompileVerification.commandPath("swiftlint") else {
             throw XCTSkip("swiftlint not installed — skipping the generated-helper lint check.")
         }
@@ -66,7 +71,7 @@ final class GeneratedHelperLintTests: XCTestCase {
         let source = scratch.url.appending(path: "Helpers.swift")
         let configuration = scratch.url.appending(path: "strict.yml")
         try helpers.write(to: source, atomically: true, encoding: .utf8)
-        try Self.configuration.write(to: configuration, atomically: true, encoding: .utf8)
+        try text.write(to: configuration, atomically: true, encoding: .utf8)
         let result = CompileVerification.run(
             swiftlint,
             ["lint", "--strict", "--quiet", "--no-cache", "--config", configuration.path, source.path]
@@ -87,7 +92,7 @@ final class GeneratedHelperLintTests: XCTestCase {
         ])
         let helpers = try helpers(of: source)
         for name in ["scrollToElement", "textInput", "dismissKeyboard", "requireSingleMatch", "waitForSelection"] {
-            XCTAssertTrue(helpers.contains("private func \(name)("), "\(name) missing:\n\(helpers)")
+            XCTAssertTrue(helpers.contains("func \(name)("), "\(name) missing:\n\(helpers)")
         }
         try assertLintClean(helpers)
     }
@@ -101,8 +106,38 @@ final class GeneratedHelperLintTests: XCTestCase {
         ]
         for context in [nil, StudioTestContext(useTestCommons: true)] {
             let helpers = try helpers(of: generated(operations, answeringPrompts: true, context: context))
-            XCTAssertTrue(helpers.contains("private func answerSystemPasswordPrompt("), helpers)
+            XCTAssertTrue(helpers.contains("func answerSystemPasswordPrompt("), helpers)
             try assertLintClean(helpers)
+        }
+    }
+
+    /// With `codeStyle` set, the whole generated file, test body included, passes the same configuration
+    /// and the type body length rule a strictly linted target applies.
+    func testAStyledTestPassesAStrictConfigurationWhole() throws {
+        let style = StudioTestContext.CodeStyle(maxLineLength: 100, explicitTypes: true)
+        let operations: [StudioToolOperation] = [
+            .init(id: "op-1", tool: "tap_element", arguments: ["id": "search.field"]),
+            .init(id: "op-2", tool: "set_text", arguments: ["id": "search.query", "value": "milk"]),
+            .init(id: "op-3", tool: "scroll_to_element", arguments: ["id": "result.row", "direction": "down"]),
+            .init(id: "op-4", tool: "assert_visible", arguments: ["label": "Results"]),
+            .init(id: "op-5", tool: "dismiss_keyboard", arguments: ["method": "return"]),
+            .init(id: "op-6", tool: "assert_selected", arguments: ["id": "tab.home", "expected": "true"]),
+            .init(id: "op-7", tool: "tap_element", arguments: ["id": "result.row", "index": "1"]),
+            .init(id: "op-8", tool: "press_back", arguments: [:])
+        ]
+        let whole = Self.configuration.replacingOccurrences(
+            of: "disabled_rules:\n  - type_body_length\n  - file_length\n",
+            with: "disabled_rules:\n  - file_length\n"
+        ) + "type_body_length:\n  warning: 150\n  error: 200\n"
+        for shared in [false, true] {
+            let context = StudioTestContext(useTestCommons: shared, codeStyle: style)
+            let source = try generated(operations, answeringPrompts: true, context: context)
+            XCTAssertTrue(source.contains("let searchField: XCUIElement = "), source)
+            try assertLintClean(source, configuration: whole)
+            // The shared library is not on the compile check's path.
+            if !shared {
+                try CompileVerification.verifySwiftCompiles(source)
+            }
         }
     }
 }

@@ -1,0 +1,39 @@
+import Foundation
+import StudioProtocol
+import Testing
+
+struct StudioTestContextCodeStyleTests {
+    private func decode(_ json: String) throws -> StudioTestContext {
+        try JSONDecoder().decode(StudioTestContext.self, from: Data(json.utf8))
+    }
+
+    @Test("a context without codeStyle has none")
+    func absent() throws {
+        #expect(try decode("{}").codeStyle == nil)
+    }
+
+    @Test("codeStyle decodes its limit and explicit types, and round-trips")
+    func decodesAndRoundTrips() throws {
+        let context = try decode(#"{"codeStyle":{"maxLineLength":100,"explicitTypes":true}}"#)
+        #expect(context.codeStyle == StudioTestContext.CodeStyle(maxLineLength: 100, explicitTypes: true))
+        let encoded = try JSONEncoder().encode(context)
+        #expect(try JSONDecoder().decode(StudioTestContext.self, from: encoded) == context)
+    }
+
+    @Test("an omitted codeStyle field takes its default and is not written back")
+    func defaults() throws {
+        let style = try #require(try decode(#"{"codeStyle":{"maxLineLength":120}}"#).codeStyle)
+        #expect(style.explicitTypes == false)
+        let encoded = try JSONEncoder().encode(style)
+        #expect(String(bytes: encoded, encoding: .utf8) == #"{"maxLineLength":120}"#)
+    }
+
+    @Test("a misspelt codeStyle key is an error naming the key, not a setting that does nothing")
+    func strictKeys() {
+        #expect {
+            try decode(#"{"codeStyle":{"maxLineLenght":100}}"#)
+        } throws: { error in
+            String(describing: error).contains("maxLineLenght")
+        }
+    }
+}

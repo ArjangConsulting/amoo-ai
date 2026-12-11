@@ -171,6 +171,10 @@ public struct XCUITestEmitter: StudioCodeEmitting {
         source = Self.answeringSystemPrompts(source, test: test)
         source = Self.applyingHarness(to: source, context: test.testContext, requirements: test.requirements)
         source = Self.applyingIsolation(to: source, context: test.testContext, members: members)
+        source = Self.movingHelpersToExtension(source, className: className, members: members)
+        if let limit = test.testContext?.codeStyle?.maxLineLength {
+            source = StatementWrapping.wrapping(source, limit: limit, language: .swift)
+        }
         return StudioTestExportResult(fileName: "\(className).swift", source: source + "\n")
     }
 
@@ -444,7 +448,9 @@ public struct XCUITestEmitter: StudioCodeEmitting {
             ?? elementVariableName(for: operation, idKey: idKey, labelKey: labelKey)
         let variable = localNames.next(base)
         lookups[element] = variable
-        return try (element, variable, "\(indent)let \(variable) = \(element)" + checked(variable))
+        // Every local the body declares is an element; `codeStyle.explicitTypes` says so in its type.
+        let type = context?.codeStyle?.explicitTypes == true ? ": XCUIElement" : ""
+        return try (element, variable, "\(indent)let \(variable)\(type) = \(element)" + checked(variable))
     }
 
     // swiftlint:enable large_tuple

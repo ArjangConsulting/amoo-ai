@@ -27,7 +27,16 @@ final class ContextExampleTest: MyAppUITestCase {
         try await super.tearDown()
     }
 
-    @MainActor private func waitForExistence(
+    @MainActor func testContextExample() throws {
+        let tasksTab = app.descendants(matching: .any)["app.tab.tasks"]
+        waitForHittability(tasksTab, named: "tasksTab", timeout: 5.0)
+        tasksTab.tap()
+        waitForHittability(tasksTab, named: "tasksTab", timeout: 5.0)
+    }
+}
+
+private extension ContextExampleTest {
+    @MainActor func waitForExistence(
         _ element: XCUIElement,
         named name: String = "Element",
         timeout: TimeInterval? = nil,
@@ -42,7 +51,7 @@ final class ContextExampleTest: MyAppUITestCase {
         )
     }
 
-    @MainActor private func waitForHittability(
+    @MainActor func waitForHittability(
         _ element: XCUIElement,
         named name: String = "Element",
         timeout: TimeInterval? = nil,
@@ -57,7 +66,7 @@ final class ContextExampleTest: MyAppUITestCase {
         )
     }
 
-    @MainActor private func waitForAbsence(
+    @MainActor func waitForAbsence(
         _ element: XCUIElement,
         named name: String = "Element",
         timeout: TimeInterval? = nil,
@@ -72,7 +81,7 @@ final class ContextExampleTest: MyAppUITestCase {
         )
     }
 
-    @MainActor private func replaceText(in element: XCUIElement, with text: String) {
+    @MainActor func replaceText(in element: XCUIElement, with text: String) {
         element.tap()
         if let currentValue = element.value as? String, !currentValue.isEmpty {
             let delete: String = XCUIKeyboardKey.delete.rawValue
@@ -83,19 +92,12 @@ final class ContextExampleTest: MyAppUITestCase {
         }
     }
 
-    @MainActor private func pressBack() {
+    @MainActor func pressBack() {
         let backButton: XCUIElement = app.navigationBars.buttons.element(boundBy: 0)
         if backButton.exists, backButton.isHittable {
             backButton.tap()
         } else {
             app.swipeRight()
         }
-    }
-
-    @MainActor func testContextExample() throws {
-        let tasksTab = app.descendants(matching: .any)["app.tab.tasks"]
-        waitForHittability(tasksTab, named: "tasksTab", timeout: 5.0)
-        tasksTab.tap()
-        waitForHittability(tasksTab, named: "tasksTab", timeout: 5.0)
     }
 }

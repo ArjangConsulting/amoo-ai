@@ -27,7 +27,7 @@ final class HarnessOwnershipTests: XCTestCase {
         XCTAssertTrue(source.contains("app.element(id: AppUIAutomationID.Tab.tasks)"))
         XCTAssertFalse(source.contains("var app"))
         XCTAssertFalse(source.contains("app.launch()"))
-        XCTAssertFalse(source.contains("private func waitForHittability"))
+        XCTAssertFalse(source.contains("func waitForHittability"))
         XCTAssertTrue(source.contains("waitForExistence(tasksTab)"), source)
         let fixture = source.replacingOccurrences(of: "import AppUIIdentifiers\n", with: "") + """
 

@@ -361,6 +361,8 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
     public let varExpressions: [String: String]
     /// The harness's own code for answering system prompts and dialogs; see ``SystemDialogBindings``.
     public let systemDialogBindings: SystemDialogBindings?
+    /// How generated code is laid out for a strictly linted host target; see ``CodeStyle``.
+    public let codeStyle: CodeStyle?
 
     public enum Idiom: String, Codable, Equatable, Sendable {
         case phone
@@ -395,10 +397,12 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
         classAnnotations: [String] = [],
         launchWrapper: String? = nil,
         varExpressions: [String: String] = [:],
-        systemDialogBindings: SystemDialogBindings? = nil
+        systemDialogBindings: SystemDialogBindings? = nil,
+        codeStyle: CodeStyle? = nil
     ) {
         self.varExpressions = varExpressions
         self.systemDialogBindings = systemDialogBindings
+        self.codeStyle = codeStyle
         self.kotlinPackage = kotlinPackage
         self.classAnnotations = classAnnotations
         self.launchWrapper = launchWrapper
@@ -458,7 +462,8 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
             classAnnotations: classAnnotations,
             launchWrapper: launchWrapper,
             varExpressions: varExpressions,
-            systemDialogBindings: systemDialogBindings
+            systemDialogBindings: systemDialogBindings,
+            codeStyle: codeStyle
         )
     }
 
@@ -468,6 +473,7 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
         case assertionBindings, relaunchHelper, targetPlatform, repo, launchArguments, launchEnvironment
         case relaunchResetEnvironmentKeys, labelExpressions, synchronousLifecycle, useTestCommons, factoryOverrides
         case kotlinPackage, classAnnotations, launchWrapper, varExpressions, systemDialogBindings
+        case codeStyle
     }
 
     /// `harnessLaunchesApp` was added after context files were already checked in. Absence decodes
@@ -504,6 +510,7 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
         launchWrapper = try container.decodeIfPresent(String.self, forKey: .launchWrapper)
         varExpressions = try container.decodeIfPresent([String: String].self, forKey: .varExpressions) ?? [:]
         systemDialogBindings = try container.decodeIfPresent(SystemDialogBindings.self, forKey: .systemDialogBindings)
+        codeStyle = try container.decodeIfPresent(CodeStyle.self, forKey: .codeStyle)
     }
 
     /// Omits the launch fields and the reset keys while they are empty, so contexts written before they existed
@@ -556,6 +563,7 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
             try container.encode(varExpressions, forKey: .varExpressions)
         }
         try container.encodeIfPresent(systemDialogBindings, forKey: .systemDialogBindings)
+        try container.encodeIfPresent(codeStyle, forKey: .codeStyle)
     }
 
     public func helper(named name: String) -> Helper? {

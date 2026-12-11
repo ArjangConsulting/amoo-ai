@@ -37,7 +37,7 @@ final class ElementPickCodegenTests: XCTestCase {
         )
         let wait = try XCTUnwrap(code.range(of: "waitForHittability(", range: call.upperBound ..< code.endIndex))
         XCTAssertLessThan(call.lowerBound, wait.lowerBound)
-        XCTAssertTrue(code.contains("private func scrollToElement("), "the helper ships with the test:\n\(code)")
+        XCTAssertTrue(code.contains("func scrollToElement("), "the helper ships with the test:\n\(code)")
         XCTAssertTrue(code.contains("withVelocity: .slow"), "a slow drag, not a flinging swipe:\n\(code)")
         XCTAssertFalse(code.contains("swipeUp()"), code)
     }
@@ -65,7 +65,7 @@ final class ElementPickCodegenTests: XCTestCase {
             ])
         )
         XCTAssertTrue(bound.contains("app.scrollVerticallyUntilHittable(farRow, maxAttempts: 4)"), bound)
-        XCTAssertFalse(bound.contains("private func scrollToElement("), bound)
+        XCTAssertFalse(bound.contains("func scrollToElement("), bound)
     }
 
     func testABareLabelUsesTheRepositoryLabelExpression() throws {
