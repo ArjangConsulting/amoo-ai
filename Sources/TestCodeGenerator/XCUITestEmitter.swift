@@ -32,8 +32,8 @@ public struct XCUITestEmitter: StudioCodeEmitting {
             throw TestCodeGeneratorError.missingCompiledPlan
         }
         try Self.checkTarget(target, supports: test)
-        let className = "\(TestIdentifierNaming.pascalCase(test.name))Test"
-        let methodName = "test\(TestIdentifierNaming.pascalCase(test.name))"
+        let (className, baseName) = TestIdentifierNaming.testClass(test.name)
+        let methodName = "test\(baseName)"
         var localNames = LocalNameAllocator()
         var lookups = [String: String]()
         let statements = try UncompiledSteps.inserting(

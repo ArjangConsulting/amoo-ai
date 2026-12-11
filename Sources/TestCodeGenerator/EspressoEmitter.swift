@@ -31,8 +31,7 @@ public struct EspressoEmitter: StudioCodeEmitting {
         guard let operations = test.compiledPlan?.toolOperations, operations.isEmpty == false else {
             throw TestCodeGeneratorError.missingCompiledPlan
         }
-        let pascalName = TestIdentifierNaming.pascalCase(test.name)
-        let className = "\(pascalName)Test"
+        let (className, pascalName) = TestIdentifierNaming.testClass(test.name)
         let methodName = pascalName.prefix(1).lowercased() + pascalName.dropFirst()
         let shared = usesSharedHelpers(test)
         let statements = try UncompiledSteps.inserting(

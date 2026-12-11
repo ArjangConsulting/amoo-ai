@@ -27,8 +27,8 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
         guard let operations = test.compiledPlan?.toolOperations, operations.isEmpty == false else {
             throw TestCodeGeneratorError.missingCompiledPlan
         }
-        let className = "\(TestIdentifierNaming.pascalCase(test.name))Test"
-        let methodName = "test\(TestIdentifierNaming.pascalCase(test.name))"
+        let (className, baseName) = TestIdentifierNaming.testClass(test.name)
+        let methodName = "test\(baseName)"
         let shared = useTestCommons || test.testContext?.useTestCommons == true
             || TestHelperRendering.imports(for: test.testContext).contains(Self.sharedHelpersImport)
         let needsScrollHelper = !shared && operations.contains {

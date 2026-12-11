@@ -375,7 +375,8 @@ amoo generate test --plan out/plan.json --out out/
 ```
 
 The test is named after the flow's file (`sign-in.amoo.json` generates `SignInTest`) unless
-`--test-name` names it. A tap's `expect_id` / `expect_label` compiles to the assertion that follows it. To make the generated
+`--test-name` names it. The class gets a `Test` suffix unless the name already ends in `Test` or
+`Tests` (`--test-name SignInTest` generates `SignInTest`, not `SignInTestTest`). A tap's `expect_id` / `expect_label` compiles to the assertion that follows it. To make the generated
 file fit a host test target (its base class, launch and assertion helpers, identifier catalog), pass
 an app-owned test context with `--context`; see [`docs/test-context.md`](test-context.md). A recorded
 `report.json` from an earlier release still recompiles with `amoo generate plan --report`.
