@@ -26,6 +26,9 @@ Entry points for compiling and exporting tests:
   (`Sources/CLI/GeneratePlanCommand.swift`). `--from-flow flow.amoo.json` replaces `--report` to
   author a plan by hand: the flow is turned into the report a recording of it would have produced
   (a `device_launch_app` step supplies the app id and launch configuration) and compiled the same way.
+  `--types-from <run>/report.json` adds the element types a run of that flow recorded
+  (`FlowRecordedTypes.swift`), matched by flat step number; a step whose tool or written `selector`
+  differs from the flow's refuses the report.
 - `amoo generate test --plan plan.json [--context …]` — steps H–I
   (`Sources/CLI/GenerateCommand.swift`).
 - The session-backed executor used by Studio runs step D at `end_session`, writing `plan.json` and

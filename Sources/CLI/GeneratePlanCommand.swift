@@ -15,7 +15,8 @@ import TestSession
 /// role-distinguished names. Feed the result straight to `amoo generate test --plan`.
 func renderGeneratePlanHelp() -> String {
     """
-    Usage: amoo generate plan (--report <path-to-report.json> | --from-flow <path.amoo.json>)
+    Usage: amoo generate plan (--report <path-to-report.json>
+                               | --from-flow <path.amoo.json> [--types-from <run>/report.json])
                               [--out <directory>]
                               [--context <amoo.md|test-context.json>]
                               [--test-name <name>] [--test-description <text>]
@@ -32,6 +33,9 @@ func renderGeneratePlanHelp() -> String {
                           environment, and `generate test` refuses a plan that still has one —
                           put fixture values in the flow's vars, or bind a helper through
                           --context. Give exactly one of --report and --from-flow.
+      --types-from        With --from-flow: the report.json of a run of that flow (amoo flow
+                          --output-dir), whose recorded element types name the generated
+                          variables. Refused when a step's tool or selector differs from the flow.
       --out               Directory to write plan.json and flow.json into.
       --context           App-owned JSON or Markdown profile with a fenced amoo-context JSON block
                           to fold into testContext. Prose-only Markdown is invalid.
@@ -53,6 +57,8 @@ struct GeneratePlanOptions: Equatable {
     var contextPath: String?
     var testName: String?
     var testDescription: String?
+    /// A flow run's `report.json` lending its recorded element types to `flowPath`'s plan.
+    var typesFromPath: String?
 }
 
 enum GeneratePlanParseError: Error, CustomStringConvertible {
@@ -60,6 +66,7 @@ enum GeneratePlanParseError: Error, CustomStringConvertible {
     case missingValue(flag: String)
     case unexpectedArgument(String)
     case conflictingInputs
+    case typesNeedFlow
 
     var description: String {
         switch self {
@@ -67,6 +74,7 @@ enum GeneratePlanParseError: Error, CustomStringConvertible {
         case let .missingValue(flag): "Missing value for \(flag)."
         case let .unexpectedArgument(arg): "Unexpected argument '\(arg)'."
         case .conflictingInputs: "Pass exactly one of --report and --from-flow."
+        case .typesNeedFlow: "--types-from needs --from-flow: it lends a flow run's element types to that flow."
         }
     }
 }
@@ -81,6 +89,7 @@ func parseGeneratePlanOptions(args: [String]) throws -> GeneratePlanOptions {
     var contextPath: String?
     var testName: String?
     var testDescription: String?
+    var typesFromPath: String?
     var index = 0
     while index < args.count {
         let flag = args[index]
@@ -95,6 +104,7 @@ func parseGeneratePlanOptions(args: [String]) throws -> GeneratePlanOptions {
         case "--context": contextPath = value
         case "--test-name": testName = value
         case "--test-description": testDescription = value
+        case "--types-from": typesFromPath = value
         default: throw GeneratePlanParseError.unexpectedArgument(flag)
         }
         index += 2
@@ -103,13 +113,17 @@ func parseGeneratePlanOptions(args: [String]) throws -> GeneratePlanOptions {
         throw GeneratePlanParseError.conflictingInputs
     }
     guard reportPath != nil || flowPath != nil else { throw GeneratePlanParseError.missingValue(flag: "--report") }
+    if typesFromPath != nil, flowPath == nil {
+        throw GeneratePlanParseError.typesNeedFlow
+    }
     return GeneratePlanOptions(
         reportPath: reportPath,
         flowPath: flowPath,
         outputDirectory: outputDirectory,
         contextPath: contextPath,
         testName: testName,
-        testDescription: testDescription
+        testDescription: testDescription,
+        typesFromPath: typesFromPath
     )
 }
 
@@ -156,7 +170,7 @@ struct FlowSession {
     var writtenArguments: [Int: [String: String]]
 }
 
-func flowSession(_ flow: TestFlow, name: String) -> FlowSession {
+func flowSession(_ flow: TestFlow, name: String, recordedTypes: [Int: String] = [:]) -> FlowSession {
     var appID = ""
     var launchArguments: [String] = []
     var launchEnvironment: [String: String] = [:]
@@ -201,7 +215,8 @@ func flowSession(_ flow: TestFlow, name: String) -> FlowSession {
             arguments: arguments,
             result: "authored in \(name)",
             isError: false,
-            intent: flowIntent(forTool: tool, arguments: arguments)
+            intent: flowIntent(forTool: tool, arguments: arguments),
+            targetElementType: recordedTypes[stepIndex]
         ))
         actionSteps.append(stepIndex)
     }
@@ -224,8 +239,12 @@ func flowSession(_ flow: TestFlow, name: String) -> FlowSession {
 }
 
 /// The report a plan compiles from a flow, and the flow's calls as plan groups.
-private func planSession(_ flow: TestFlow, at url: URL) -> (session: FlowSession, groups: [StudioPlanGroup]) {
-    let session = flowSession(flow, name: url.deletingPathExtension().lastPathComponent)
+private func planSession(
+    _ flow: TestFlow,
+    at url: URL,
+    recordedTypes: [Int: String]
+) -> (session: FlowSession, groups: [StudioPlanGroup]) {
+    let session = flowSession(flow, name: url.deletingPathExtension().lastPathComponent, recordedTypes: recordedTypes)
     return (session, planGroups(for: flow, actionSteps: session.actionSteps))
 }
 
@@ -361,7 +380,16 @@ private func planInput(_ options: GeneratePlanOptions) throws -> PlanInput {
     if let flowPath = options.flowPath {
         let flowURL = URL(fileURLWithPath: (flowPath as NSString).expandingTildeInPath)
         let flow = try planFlow(at: flowURL)
-        let planned = planSession(flow, at: flowURL)
+        var recordedTypes: [Int: String] = [:]
+        if let typesPath = options.typesFromPath {
+            do {
+                let url = URL(fileURLWithPath: (typesPath as NSString).expandingTildeInPath)
+                recordedTypes = try FlowRecordedTypes.load(url, for: flow)
+            } catch let refusal as FlowRecordedTypes.Refusal {
+                throw PlanFlowRefusal(result: CLIResult(output: refusal.message, exitCode: 65))
+            }
+        }
+        let planned = planSession(flow, at: flowURL, recordedTypes: recordedTypes)
         return PlanInput(
             report: planned.session.report,
             flow: flow,

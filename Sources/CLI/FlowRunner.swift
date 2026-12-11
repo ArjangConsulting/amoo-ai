@@ -241,7 +241,7 @@ private func runFlowStepSequence(
                 outcome: outcome,
                 failureScreenshot: screenshot?.path,
                 beforeScreenshot: before,
-                group: step.group
+                step: step
             ))
             if outcome.isError, step.optional {
                 result.optionalFailed += 1

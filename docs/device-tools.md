@@ -186,7 +186,10 @@ actions` (or the runtime's `env up --screenshots actions`) also saves each actio
 [run screenshots](device-runtimes.md#run-screenshots).
 
 A step that acts on or checks one element (`tap_element`, `set_text`, `assert_visible`, …) also
-records the type its selector resolved to as `element_type` (`button`, `textField`, …).
+records the type its selector resolved to as `element_type` (`button`, `textField`, …), and every
+step with a selector records it as written, as `selector`. `amoo generate plan --from-flow f.amoo.json
+--types-from <run>/report.json` names the generated variables from those types, and refuses a report
+whose steps' tools or selectors differ from the flow's.
 
 One flow can run on several devices at once: `amoo flow f.amoo.json --devices UDID1:22111,UDID2:22112
 --output-dir out/` runs them in parallel, writes screenshots to `out/<device>/`, and ends with a

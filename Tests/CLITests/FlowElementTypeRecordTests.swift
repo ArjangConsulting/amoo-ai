@@ -22,6 +22,7 @@ final class FlowElementTypeRecordTests: XCTestCase {
         let result = await runFlowSteps(flow, executor: TypedExecutor(), context: context)
 
         XCTAssertEqual(result.steps.map(\.elementType), ["button", nil])
+        XCTAssertEqual(result.steps.map(\.selector), [["id": "app.toolbar.search"], nil])
         let encoded = try XCTUnwrap(String(bytes: JSONEncoder().encode(result.steps[0]), encoding: .utf8))
         XCTAssertTrue(encoded.contains(#""element_type":"button""#), encoded)
         let untyped = try XCTUnwrap(String(bytes: JSONEncoder().encode(result.steps[1]), encoding: .utf8))

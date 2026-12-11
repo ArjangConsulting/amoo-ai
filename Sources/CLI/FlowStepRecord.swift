@@ -27,6 +27,9 @@ struct FlowStepRecord: Encodable, Equatable {
     /// The type of the element the step resolved its selector to (`button`, `textField`, …), for a
     /// step that acts on or checks one element.
     var elementType: String?
+    /// The step's selector as the flow writes it (`id`, `label`, …, `${name}` references unresolved),
+    /// so `generate plan --types-from` can tell this report belongs to the flow it compiles.
+    var selector: [String: String]?
 
     enum CodingKeys: String, CodingKey {
         case number, name, tool, repetition, status, message, result, group
@@ -34,13 +37,15 @@ struct FlowStepRecord: Encodable, Equatable {
         case beforeScreenshot = "before_screenshot"
         case elapsedMilliseconds = "elapsed_ms"
         case elementType = "element_type"
+        case selector
         case startedAt = "started_at"
         case endedAt = "ended_at"
     }
 }
 
 extension FlowStepRecord {
-    /// A step's record, taking its message, structured result and target type from `outcome`.
+    /// A step's record, taking its message, structured result and target type from `outcome`, and its
+    /// called-flow group and written selector from `step`.
     init(
         number: Int,
         name: String,
@@ -53,7 +58,7 @@ extension FlowStepRecord {
         outcome: ToolResult,
         failureScreenshot: String?,
         beforeScreenshot: String?,
-        group: String?
+        step: TestFlow.Step
     ) {
         self.init(
             number: number,
@@ -68,8 +73,18 @@ extension FlowStepRecord {
             result: outcome.structuredContent,
             failureScreenshot: failureScreenshot,
             beforeScreenshot: beforeScreenshot,
-            group: group,
-            elementType: outcome.targetElementType
+            group: step.group,
+            elementType: outcome.targetElementType,
+            selector: flowStepSelector(step)
         )
     }
+}
+
+/// The argument keys that choose a step's element.
+let flowSelectorKeys = ["id", "label", "contains_text", "parent_id", "element_id", "element_label", "index", "first"]
+
+/// `step`'s selector arguments as written, or `nil` when it has none.
+func flowStepSelector(_ step: TestFlow.Step) -> [String: String]? {
+    let selector = step.arguments.filter { flowSelectorKeys.contains($0.key) }
+    return selector.isEmpty ? nil : selector
 }
