@@ -2,6 +2,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
+    <!--
+        The companion reads the app under test's own resources (Compose's localized selection state
+        descriptions), which needs the app to be visible to it on API 30+. It is a test tool that is
+        never published, so it can see every package rather than list each app it may drive.
+    -->
+    <uses-permission
+        android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
     <queries>
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
         <intent><action android:name="android.accessibilityservice.AccessibilityService" /></intent>

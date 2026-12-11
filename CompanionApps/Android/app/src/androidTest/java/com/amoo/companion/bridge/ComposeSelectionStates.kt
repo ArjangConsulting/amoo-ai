@@ -34,11 +34,17 @@ object ComposeSelectionStates {
 
     private fun load(context: Context, packageName: String): Map<String, Boolean> {
         val started = System.nanoTime()
-        val app = runCatching { context.createPackageContext(packageName, 0) }.getOrNull() ?: return emptyMap()
+        val app = runCatching { context.createPackageContext(packageName, 0) }.getOrElse { error ->
+            Log.w(LOG_TAG, "compose_selection_states package=$packageName unavailable=package_not_visible", error)
+            return emptyMap()
+        }
         val ids = names.mapNotNull { (name, selected) ->
             app.resources.getIdentifier(name, "string", packageName).takeIf { it != 0 }?.let { it to selected }
         }
-        if (ids.isEmpty()) return emptyMap()
+        if (ids.isEmpty()) {
+            Log.i(LOG_TAG, "compose_selection_states package=$packageName unavailable=strings_not_found")
+            return emptyMap()
+        }
         val states = mutableMapOf<String, Boolean>()
         val tags = app.resources.assets.locales.toList() + ""
         for (tag in tags) {
