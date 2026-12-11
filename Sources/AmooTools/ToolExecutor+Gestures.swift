@@ -175,7 +175,7 @@ extension DriverToolExecutor {
         return parsed
     }
 
-    private static func pointValue(_ point: Point) -> Value {
+    static func pointValue(_ point: Point) -> Value {
         .object(["x": .double(point.x), "y": .double(point.y)])
     }
 }

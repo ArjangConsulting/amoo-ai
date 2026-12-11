@@ -130,14 +130,21 @@ public enum ActionTools {
             description: "Scroll until an element is on screen and tappable, then stop. Matches by id, label,"
                 + " or contains_text. A target the hierarchy already holds off screen is scrolled to directly;"
                 + " otherwise it pages down by default, and reverses once it reaches the end of the content."
-                + " Fails with the number of attempts when the element never appears. Like tap_element, it"
-                + " fails as ambiguous when several elements match, unless first or index picks one.",
+                + " A match whose frame lies past the screen's edge counts as off screen. With the keyboard up,"
+                + " drags stay above it. Fails with code target_covered when the element stays covered (by a"
+                + " bar or the keyboard) and not_reached when it never comes on screen, with the frames; the"
+                + " result reports content_moved. Like tap_element, it fails as ambiguous when several"
+                + " elements match, unless first or index picks one.",
             properties: [
                 "id": .init(type: "string", description: "Accessibility identifier of the element"),
                 "label": .init(type: "string", description: "Exact accessibility label of the element"),
                 "contains_text": .init(type: "string", description: "Partial text to match in the element label"),
                 "direction": .init(type: "string", description: "First scroll direction. Defaults to down."),
-                "max_attempts": .init(type: "string", description: "Scroll gestures to try. Defaults to 8."),
+                "max_attempts": .init(
+                    type: "string",
+                    description: "Scroll gestures to try without the target coming closer. Defaults to 8;"
+                        + " scrolls that bring a known target closer do not count, up to 50 in all."
+                ),
                 "distance": .init(
                     type: "string",
                     description: "Most finger travel per scroll in points. Defaults to 60% of the screen."

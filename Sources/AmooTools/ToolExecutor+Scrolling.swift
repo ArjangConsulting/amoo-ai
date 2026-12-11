@@ -40,79 +40,140 @@ extension DriverToolExecutor {
     /// a row
     /// clipped by the viewport counts as not yet there. So does a row under a bottom bar or
     /// other overlay, which the companion still reports as visible but a tap would miss. If scrolling
-    /// never frees it, the covered row is still returned, as it was before that check. An attempt
-    /// that leaves the screen unchanged means the content ended in that direction.
+    /// never frees it, the step fails with `target_covered`; a target never brought on screen fails
+    /// with `not_reached`. A match whose frame lies wholly past the screen's edge is off screen
+    /// whatever its visible flag says. An attempt that leaves the screen unchanged means the content
+    /// ended in that direction.
     func executeScrollToElement(arguments: [String: String], driver: any PlatformDriver) async throws -> ToolResult {
-        guard let selector = try preferredSelector(arguments: arguments) else {
-            return .error("At least one of id, label, or contains_text is required")
+        let request: ScrollRequest
+        switch try scrollRequest(arguments) {
+        case let .parsed(parsed): request = parsed
+        case let .refused(refusal): return refusal
         }
-        var direction = Direction.down
-        if let raw = arguments["direction"] {
-            guard let parsed = parseDirection(raw) else {
-                return .error("Invalid direction: \(raw). Use up, down, left, or right.")
-            }
-            direction = parsed
-        }
-        // As for a tap, several matches are an error unless the step picks one with `first` or `index`,
-        // so the generated test, which checks for one match, finds what the flow found.
-        let pick = try ElementPick.parse(arguments)
-        let maxAttempts = min(max(arguments["max_attempts"].flatMap(Int.init) ?? 8, 1), 50)
-        let distance = arguments["distance"].flatMap(Double.init)
         let appID = queryScopeAppID(arguments: arguments, driver: driver)
-        let (viewport, aboveKeyboard) = await scrollArea(driver: driver, appID: appID, targetID: selector.id)
+        let screen = await screenViewport(driver: driver)
+        let (area, aboveKeyboard) = await scrollArea(
+            driver: driver,
+            appID: appID,
+            targetID: request.selector.id,
+            screen: screen
+        )
+        let miss = ScrollMiss(
+            reason: "", scrolls: 0, contentMoved: 0, screen: screen, area: area, aboveKeyboard: aboveKeyboard
+        )
+        return try await scrolling(to: request, from: miss, appID: appID, driver: driver)
+    }
 
-        let initialDirection = direction
+    /// The scroll loop of `scroll_to_element`, from the screen and scroll area `start` holds.
+    private func scrolling(
+        to request: ScrollRequest,
+        from start: ScrollMiss,
+        appID: String?,
+        driver: any PlatformDriver
+    ) async throws -> ToolResult {
+        let selector = request.selector
+        var direction = request.direction
+        var miss = start
         var reversedAfter: Int?
-        var coveredMatch: (element: ElementInfo, scrolls: Int)?
         var before: ScreenLayout?
-        for attempt in 0 ... maxAttempts {
+        var budget = ScrollBudget(limit: request.maxAttempts)
+        for attempt in 0 ... Self.maximumScrollAttempts {
             let found = try await resolveElement(
-                selector: selector, driver: driver, appID: appID, pick: pick, missingIsNil: true
+                selector: selector, driver: driver, appID: appID, pick: request.pick, missingIsNil: true
             )
-            var covered = false
-            if let found, found.isVisible, found.isEnabled {
-                if await isCovered(found, keyboardArea: aboveKeyboard ? viewport : nil, driver: driver, appID: appID) {
-                    coveredMatch = (found, attempt)
-                    covered = true
-                } else {
-                    return scrollToElementSuccess(found, scrolls: attempt)
-                }
+            miss.lastMatch = found ?? miss.lastMatch
+            miss.scrolls = attempt
+            let aim: ElementInfo?
+            switch await matchState(found, miss: miss, driver: driver, appID: appID) {
+            case let .reached(element): return scrollToElementSuccess(element, scrolls: attempt, miss: miss)
+            case let .covered(element): (miss.covered, aim) = ((element, attempt), element)
+            case let .elsewhere(target): aim = target
             }
-            guard attempt < maxAttempts else { break }
+            guard budget.allows(distance: found.flatMap { Self.distanceToArea($0, miss.area) }, attempt: attempt)
+            else { break }
             // One read is enough before the first scroll: a screen still moving then can only read as
             // "moved", which delays detecting an end by a scroll; it never fakes one.
             if attempt == 0 {
                 before = await screenLayout(driver: driver, appID: appID)
             }
-            let move = Self.nextScroll(
-                // A covered match (under the keyboard) is aimed at the visible area like an off-screen one.
-                toward: found.flatMap { $0.isVisible && !covered ? nil : $0 },
-                paging: direction,
-                maximum: distance,
-                viewport: viewport
+            let move = Self.nextScroll(toward: aim, paging: direction, maximum: request.distance, viewport: miss.area)
+            try await scroll(
+                move.direction,
+                by: move.distance,
+                within: miss.aboveKeyboard ? miss.area : nil,
+                driver: driver
             )
-            try await scroll(move.direction, by: move.distance, within: aboveKeyboard ? viewport : nil, driver: driver)
             let after = await settledScreenLayout(driver: driver, appID: appID)
+            miss.contentMoved += before.flatMap { earlier in after.map { $0.shift(since: earlier) } } ?? 0
             if let before, let after, !after.contentMoved(since: before) {
+                // A drag over keys that rose after the area was read moves nothing: drag above them
+                // before calling this an end.
+                if let risen = await risenKeyboardArea(miss, driver: driver, appID: appID, targetID: selector.id) {
+                    (miss.area, miss.aboveKeyboard) = (risen, true)
+                    continue
+                }
                 guard reversedAfter == nil else {
-                    return scrollToElementGaveUp(
-                        "reached both ends without finding the element.", coveredMatch: coveredMatch
-                    )
+                    miss.reason = "reached both ends without finding the element."
+                    throw Self.scrollToElementFailure(miss)
                 }
                 reversedAfter = attempt + 1
                 direction = direction.opposite
             }
             before = after
         }
-        let trail = Self.scrollTrail(from: initialDirection, reversedAfter: reversedAfter)
-        return scrollToElementGaveUp(
-            "element not on screen after \(maxAttempts) scroll(s)\(trail).", coveredMatch: coveredMatch
-        )
+        let trail = Self.scrollTrail(from: request.direction, reversedAfter: reversedAfter)
+        miss.reason = "element not on screen after \(miss.scrolls) scroll(s)\(trail)."
+        throw Self.scrollToElementFailure(miss)
+    }
+
+    /// The most scrolls one `scroll_to_element` makes, however steadily its target approaches.
+    static let maximumScrollAttempts = 50
+
+    /// How far `element`'s centre lies from `area`'s along the axis it is off by, or nil without both.
+    static func distanceToArea(_ element: ElementInfo, _ area: Rect?) -> Double? {
+        guard let frame = element.frame, let area else { return nil }
+        return max(abs(frame.centre.y - area.centre.y), abs(frame.centre.x - area.centre.x))
+    }
+
+    struct ScrollRequest {
+        var selector: ElementSelector
+        var direction: Direction
+        var pick: ElementPick?
+        var maxAttempts: Int
+        var distance: Double?
+    }
+
+    enum ScrollArguments {
+        case parsed(ScrollRequest)
+        case refused(ToolResult)
+    }
+
+    /// `scroll_to_element`'s arguments, or the result refusing them.
+    private func scrollRequest(_ arguments: [String: String]) throws -> ScrollArguments {
+        guard let selector = try preferredSelector(arguments: arguments) else {
+            return .refused(.error("At least one of id, label, or contains_text is required"))
+        }
+        var direction = Direction.down
+        if let raw = arguments["direction"] {
+            guard let parsed = parseDirection(raw) else {
+                return .refused(.error("Invalid direction: \(raw). Use up, down, left, or right."))
+            }
+            direction = parsed
+        }
+        // As for a tap, several matches are an error unless the step picks one with `first` or `index`,
+        // so the generated test, which checks for one match, finds what the flow found.
+        return try .parsed(ScrollRequest(
+            selector: selector,
+            direction: direction,
+            pick: ElementPick.parse(arguments),
+            maxAttempts: min(max(arguments["max_attempts"].flatMap(Int.init) ?? 8, 1), 50),
+            distance: arguments["distance"].flatMap(Double.init)
+        ))
     }
 
     /// Whether a visible match is covered: below the area above the keyboard (the keyboard is its own
     /// window, so the hierarchy check cannot see it), or under another element.
-    private func isCovered(
+    func isCovered(
         _ element: ElementInfo,
         keyboardArea: Rect?,
         driver: any PlatformDriver,
@@ -217,28 +278,17 @@ extension DriverToolExecutor {
         return previous
     }
 
-    /// The result when scrolling cannot do better: a row that was visible but covered is still
-    /// returned, anything else is the failure `reason`.
-    private func scrollToElementGaveUp(
-        _ reason: String,
-        coveredMatch: (element: ElementInfo, scrolls: Int)?
-    ) -> ToolResult {
-        guard let coveredMatch else { return .error("scroll_to_element failed: \(reason)") }
-        let element = coveredMatch.element
-        // Say it is covered: "on screen" alone read as visible, and assert_visible then disagreed.
+    private func scrollToElementSuccess(_ element: ElementInfo, scrolls: Int, miss: ScrollMiss) -> ToolResult {
+        var fields: [String: Value] = [
+            "scrolls": .int(scrolls),
+            "element_id": .string(element.id),
+            "content_moved": .double(miss.contentMoved.rounded()),
+            "above_keyboard": .bool(miss.aboveKeyboard)
+        ]
+        fields["scroll_area"] = miss.area.map(Self.rectValue)
         return .success(
-            "Element [\(element.id)] \(element.label) is on screen after \(coveredMatch.scrolls) scroll(s) but covered"
-                + " at its tap point by another element or the keyboard; a tap may not reach it.",
-            structuredContent: .object([
-                "scrolls": .int(coveredMatch.scrolls), "element_id": .string(element.id), "covered": .bool(true)
-            ])
-        )
-    }
-
-    private func scrollToElementSuccess(_ element: ElementInfo, scrolls: Int) -> ToolResult {
-        .success(
             "Element [\(element.id)] \(element.label) is on screen after \(scrolls) scroll(s)",
-            structuredContent: .object(["scrolls": .int(scrolls), "element_id": .string(element.id)])
+            structuredContent: .object(fields)
         )
     }
 

@@ -238,7 +238,15 @@ companion that predates the RPC) or it cannot resolve the element, the refusal s
 not receive" the tap. If it is drawn on top, retry with `check_hittable=false` and assert the
 intended outcome. An off-screen tap point is plain geometry and is refused without a hit test.
 `scroll`'s direction names where to scroll (`down` reveals content below; `swipe_in_direction`
-names the finger's direction instead). `scroll_to_element` scrolls until a target is on screen, and exports
+names the finger's direction instead). `scroll_to_element` scrolls until a target is on screen: a
+match whose frame lies wholly past the screen's edge is off screen whatever the platform's visible
+flag says. With the keyboard up, its drags stay inside the scroll area above it; right after a text
+step it waits up to 2.5 s for a keyboard that is still sliding in, and a drag that moves nothing
+reads the area again before taking it for the end of the content. `max_attempts` bounds scrolls
+that do not bring a known target closer (at most 50 in all). It fails with `target_covered` when
+the target stays covered at its tap point (by a bar or the keyboard) and `not_reached` when it never
+comes on screen, each with the screen, the scroll area and the target's frame; every result reports
+`content_moved`, the median distance the moving content travelled. It exports
 (a swipe-until-hittable loop in XCUITest, `scrollTo()` in Espresso, and in Compose `performScrollToNode` on the scroll container, which reaches an item a lazy list has not composed yet, retried until the step's `timeout_ms` because a list may compose the item only after an async state change);
 `dismiss_keyboard` only taps an unambiguous, visible, enabled button labeled `Hide keyboard` or
 `Dismiss keyboard`, then verifies that the keyboard disappeared. Without a dedicated dismissal

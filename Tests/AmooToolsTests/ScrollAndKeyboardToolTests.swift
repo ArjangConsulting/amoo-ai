@@ -317,13 +317,16 @@ final class ScrollAndKeyboardToolTests: XCTestCase {
         XCTAssertTrue(result.content.contains("after 2 scroll(s)"), result.content)
     }
 
-    func testReturnsTheCoveredElementWhenNoScrollFreesIt() async {
+    /// A row no scroll frees fails as covered, as the generated test would, with where it was.
+    func testFailsAsCoveredWhenNoScrollFreesTheElement() async {
         let driver = ToolbarCoveredDriver(scrollsUntilClear: 99)
         let result = await DriverToolExecutor(driver: driver).execute(
             toolName: "scroll_to_element", arguments: ["id": "row", "max_attempts": "2"]
         )
-        XCTAssertFalse(result.isError, result.content)
-        XCTAssertTrue(result.content.contains("is on screen"), result.content)
+        XCTAssertTrue(result.isError, result.content)
+        XCTAssertEqual(result.structuredContent?.objectValue?["code"]?.stringValue, "target_covered", result.content)
+        XCTAssertNotNil(result.structuredContent?.objectValue?["frame"], result.content)
+        XCTAssertNotNil(result.structuredContent?.objectValue?["hit_point"], result.content)
     }
 
     func testRequiresASelector() async {

@@ -12,8 +12,17 @@ extension DriverToolExecutor {
         appID: String?,
         targetID: String? = nil
     ) async -> (viewport: Rect?, aboveKeyboard: Bool) {
-        let screen = await screenViewport(driver: driver)
-        guard await (try? driver.isKeyboardVisible()) == true else { return (screen, false) }
+        await scrollArea(driver: driver, appID: appID, targetID: targetID, screen: screenViewport(driver: driver))
+    }
+
+    /// `scrollArea(driver:appID:targetID:)` on a `screen` the caller has already read.
+    func scrollArea(
+        driver: any PlatformDriver,
+        appID: String?,
+        targetID: String?,
+        screen: Rect?
+    ) async -> (viewport: Rect?, aboveKeyboard: Bool) {
+        guard await keyboardIsUp(driver: driver) else { return (screen, false) }
         // Right after typing, a read can come back without the keyboard's window; it returns a moment later.
         for attempt in 0 ..< 2 {
             if attempt > 0 {
@@ -34,6 +43,40 @@ extension DriverToolExecutor {
         let top = shift.y - Self.keyboardHeightAboveShiftKey
         guard top - screen.y >= Self.minimumScrollArea else { return (screen, false) }
         return (Rect(x: screen.x, y: screen.y, width: screen.width, height: top - screen.y), true)
+    }
+
+    /// How long a keyboard a text step raised may take to read as visible. Right after typing, iOS
+    /// reports no keyboard for up to about a second while it slides in and settles.
+    static let keyboardRiseWindow = Swift.Duration.milliseconds(2500)
+
+    /// Notes what a completed step leaves behind for later ones: the app it launched, and a keyboard
+    /// it may have raised.
+    func noteOutcome(toolName: String, arguments: [String: String], result: ToolResult) {
+        noteLaunch(toolName: toolName, arguments: arguments, result: result)
+        noteTextEntry(toolName: toolName, result: result)
+    }
+
+    /// Notes a step after which the keyboard may still be rising: text entry, or a tap on a text input.
+    func noteTextEntry(toolName: String, result: ToolResult) {
+        let inputTypes: Set = ["textField", "secureTextField", "searchField", "textView"]
+        let raisesKeyboard = ["type_text", "set_text", "fill_field"].contains(toolName)
+            || toolName == "tap_element" && result.targetElementType.map(inputTypes.contains) == true
+        guard raisesKeyboard, !result.isError else { return }
+        keyboardMayRiseUntil = ContinuousClock.now + Self.keyboardRiseWindow
+    }
+
+    /// Whether the keyboard is up. Within the window after a text step, a "no" is read again until
+    /// the window ends, so a scroll does not start in keys that are still sliding in.
+    func keyboardIsUp(driver: any PlatformDriver) async -> Bool {
+        while true {
+            if await (try? driver.isKeyboardVisible()) == true {
+                return true
+            }
+            guard let until = keyboardMayRiseUntil, ContinuousClock.now + .milliseconds(250) < until else {
+                return false
+            }
+            try? await Task.sleep(for: .milliseconds(250))
+        }
     }
 
     /// The keyboard's shift key once two reads 150 ms apart agree on its position, or nil.

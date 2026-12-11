@@ -10,6 +10,7 @@ private enum FixtureRoute: Hashable {
     case confirmation
     case unlabeled
     case signIn
+    case searchGrid
     case accessibility(String)
 }
 
@@ -57,6 +58,8 @@ struct CompanionHostApp: App {
                         FixtureUnlabeledView(dismissCount: $unlabeledDismissCount)
                     case .signIn:
                         FixtureSignInView()
+                    case .searchGrid:
+                        FixtureSearchGridView()
                     }
                 }
                 .toolbar {
@@ -165,6 +168,8 @@ private struct FixtureHomeList: View {
                     .accessibilityIdentifier("fixture-open-unlabeled")
                 NavigationLink("Open Sign In", value: FixtureRoute.signIn)
                     .accessibilityIdentifier("fixture-open-sign-in")
+                NavigationLink("Open Search Grid", value: FixtureRoute.searchGrid)
+                    .accessibilityIdentifier("fixture-open-search-grid")
             }
 
             Section("Gesture Summary") {

@@ -21,6 +21,8 @@ public actor DriverToolExecutor: ToolExecutor {
     var lastMutatingCall: [String: (signature: String, count: Int)] = [:]
     /// Set by a verified launch until a read completes; see `firstReadDeadline(_:)`.
     var awaitingFirstReadAfterLaunch = false
+    /// Until when a keyboard a text step raised may still be coming up; see `noteTextEntry`.
+    var keyboardMayRiseUntil: ContinuousClock.Instant?
     private let operationQueue = DeviceOperationQueue()
     private var defaultDeviceKey: String?
     private let defaultDeviceID: String?
@@ -160,7 +162,7 @@ public actor DriverToolExecutor: ToolExecutor {
             result = try await retryingPastSystemDialog(
                 result, tool: dispatchTool, arguments: dispatchArguments, credentialClass: credentialClass
             )
-            noteLaunch(toolName: executionTool, arguments: executionArguments, result: result)
+            noteOutcome(toolName: executionTool, arguments: executionArguments, result: result)
         } catch let error as ToolExecutionError {
             result = error.result
         } catch is OperationDeadline.DeadlineExceeded {
