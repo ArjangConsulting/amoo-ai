@@ -109,12 +109,12 @@ enum TapHittability {
         node.id == target.id && node.label == target.label && node.frame == target.frame
     }
 
-    private static func contains(_ frame: Rect, _ point: Point) -> Bool {
+    static func contains(_ frame: Rect, _ point: Point) -> Bool {
         point.x >= frame.x && point.x <= frame.x + frame.width
             && point.y >= frame.y && point.y <= frame.y + frame.height
     }
 
-    private static func describe(_ node: ViewNode) -> String {
+    static func describe(_ node: ViewNode) -> String {
         let name = !node.id.isEmpty ? node.id : node.label
         let type = node.type?.rawValue ?? "element"
         return name.isEmpty ? "a \(type)" : "\(type) '\(name)'"

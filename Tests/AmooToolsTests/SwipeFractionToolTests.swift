@@ -80,4 +80,87 @@ final class SwipeFractionToolTests: XCTestCase {
         XCTAssertTrue(result.content.contains("under the 10-point minimum"), result.content)
         XCTAssertTrue(swipes.isEmpty)
     }
+
+    // MARK: - a start under a bar
+
+    private static let window = Rect(x: 0, y: 0, width: 400, height: 800)
+    /// A scroll view whose frame runs under the navigation bar and the tab bar, as a SwiftUI list's does.
+    private static let fullList = ElementInfo(id: "feed", label: "", type: .scrollView, frame: window)
+
+    private func screen(bars: [ViewNode]) -> ViewNode {
+        let list = ViewNode(id: "feed", label: "", type: .scrollView, frame: Self.window)
+        return ViewNode(id: "root", type: .other, frame: Self.window, children: bars + [list])
+    }
+
+    private func runOver(
+        _ bars: [ViewNode],
+        _ arguments: [String: String]
+    ) async -> (result: ToolResult, swipes: [(from: Point, to: Point)]) {
+        let driver = DuplicateElementsDriver([Self.fullList])
+        await driver.setHierarchy(screen(bars: bars))
+        let result = await ToolCatalog(executor: DriverToolExecutor(driver: driver))
+            .execute(toolName: "swipe_in_direction", arguments: arguments)
+        return await (result, driver.swipes)
+    }
+
+    private static let navigationBar = ViewNode(
+        id: "", label: "Inbox", type: .navigationBar, frame: Rect(x: 0, y: 0, width: 400, height: 150)
+    )
+
+    /// The bar comes before the list in the tree, as SwiftUI lists it, and is still drawn over it.
+    func testAStartUnderTheNavigationBarIsRefusedWithAFractionThatClearsIt() async throws {
+        let (result, swipes) = await runOver(
+            [Self.navigationBar], ["direction": "down", "element_id": "feed", "distance_fraction": "0.7"]
+        )
+        XCTAssertTrue(result.isError, result.content)
+        XCTAssertTrue(swipes.isEmpty, "nothing is sent")
+        let fields = try XCTUnwrap(result.structuredContent?.objectValue)
+        XCTAssertEqual(fields["failure_kind"], .string("start_covered"))
+        XCTAssertEqual(fields["dispatch_status"], .string("not_dispatched"))
+        XCTAssertEqual(fields["suggested_distance_fraction"], .double(0.6))
+        XCTAssertTrue(result.content.contains("(200, 120), under navigationBar 'Inbox'"), result.content)
+        XCTAssertTrue(result.content.contains("0.6 or less"), result.content)
+    }
+
+    /// Above the navigation bar is the status bar, which is not in the app's tree; a swipe down from
+    /// there opens Notification Center.
+    func testAStartAboveTheNavigationBarIsRefusedToo() async {
+        let bar = ViewNode(
+            id: "",
+            label: "Inbox",
+            type: .navigationBar,
+            frame: Rect(x: 0, y: 60, width: 400, height: 90)
+        )
+        let (result, swipes) = await runOver(
+            [bar],
+            ["direction": "down", "element_id": "feed", "distance_fraction": "0.95"]
+        )
+        XCTAssertTrue(result.isError, result.content)
+        XCTAssertTrue(swipes.isEmpty)
+        XCTAssertTrue(result.content.contains("(200, 20), above navigationBar 'Inbox'"), result.content)
+        XCTAssertEqual(result.structuredContent?.objectValue?["suggested_distance_fraction"], .double(0.6))
+    }
+
+    func testAStartClearOfTheBarSwipes() async {
+        let (result, swipes) = await runOver(
+            [Self.navigationBar], ["direction": "down", "element_id": "feed", "distance_fraction": "0.5"]
+        )
+        XCTAssertFalse(result.isError, result.content)
+        XCTAssertEqual(swipes.first?.from, Point(x: 200, y: 200))
+    }
+
+    func testAnUpSwipeStartingOnTheTabBarIsRefused() async {
+        let tabBar = ViewNode(
+            id: "",
+            label: "Tab Bar",
+            type: .tabBar,
+            frame: Rect(x: 0, y: 720, width: 400, height: 80)
+        )
+        let (result, swipes) = await runOver(
+            [tabBar], ["direction": "up", "element_id": "feed", "distance_fraction": "0.9"]
+        )
+        XCTAssertTrue(result.isError, result.content)
+        XCTAssertTrue(swipes.isEmpty)
+        XCTAssertEqual(result.structuredContent?.objectValue?["suggested_distance_fraction"], .double(0.8))
+    }
 }

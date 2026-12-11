@@ -91,6 +91,11 @@ extension DriverToolExecutor {
             )
         }
         let (from, to) = Self.fractionEnds(direction, centre: frame.centre, travel: travel)
+        if let refusal = await fractionStartRefusal(
+            direction, start: from, element: matched, appID: appID, driver: driver
+        ) {
+            return refusal
+        }
         let milliseconds = SwipeRequest(arguments).milliseconds ?? 400
         fractionLogger.info(
             "Swiping by element fraction",

@@ -270,7 +270,13 @@ whose travel should follow the element, such as pull to refresh or a carousel pa
 `element_label`) and takes neither `distance` nor `from_x`/`from_y`; `duration_ms` still applies
 (400 when left out). Live, the host finds the element and drags between those two points, reporting
 `distance` (the travel in the unit `distance` takes: points on iOS, dp on Android, named in `unit`)
-with `from` and `to` in screen frame units. The export does the same: XCUITest swipes from
+with `from` and `to` in screen frame units. A scroll view's frame can run under the navigation bar and tab bar
+(a SwiftUI `List` or `ScrollView` usually does), so a large fraction can start on a bar, or above the
+navigation bar where the status bar sits, and move nothing. On iOS the swipe is then refused before
+anything is sent (`failure_kind: "start_covered"`), naming the bar and giving the largest fraction
+that starts clear of it in `suggested_distance_fraction`. A generated test takes the same shares of
+the frame, so record the fraction the live run accepted. Android hierarchies say nothing about paint
+order, so there the start is not checked. The export does the same: XCUITest swipes from
 the element's normalized point by `frame.height * fraction`, Compose
 `performTouchInput { swipe(start = percentOffset(…), end = percentOffset(…), durationMillis) }`, and
 Espresso a pasted `swipeAcross` action over shares of the view's bounds. A macOS export refuses it,
