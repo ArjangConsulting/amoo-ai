@@ -445,13 +445,16 @@ With the library, the generated test also calls these helpers instead of pasting
 | Step | iOS (TestCommonsXCUI) | Compose (KotlinTestCommons) |
 | --- | --- | --- |
 | `set_text` on a selector that may also match a non-input | `textInput(in:timeout:)` | `onTextInputNode(matcher, useUnmergedTree)` |
+| `set_text` into a field the run recorded as a plain text field, search field or text view | `TestCommonsXCUI.replaceText(in:with:timeout:named:)` (it waits for the field and checks the value it ends with) | unchanged |
 | `dismiss_keyboard` | `dismissKeyboard(in:by:timeout:)` with `.returnKey()` for `method: return`, else `.hideKey(labels: ["Hide keyboard", "Dismiss keyboard"])` | unchanged (`closeSoftKeyboard()`) |
 | `scroll_to_element` on an `id`, no `distance` | `app.scrollVerticallyUntilHittable` (`revealingAbove: true` for `up`) or `app.scrollHorizontallyUntilHittable` (`direction: .rightToLeft` for `left`) | unchanged |
 
 The library's `hideKey` looks for those labels among the keyboard's own keys, where the pasted helper
 looked anywhere in the app. A `scroll_to_element` on a label, or with a recorded `distance`, keeps the
 pasted `scrollToElement`: the library finds the scroll view from the target's identifier and has no
-distance cap.
+distance cap. A `set_text` into a secure field (the library cannot read its value back) or into a
+field whose type the run did not record keeps the pasted `replaceText`; the library call is qualified
+with its module so the two can share a test.
 
 Set `TESTCOMMONS_XCUI_MODULE_PATH` to an iOS Simulator build's module directory
 when running the generator's shared-helper compilation test. That test checks the

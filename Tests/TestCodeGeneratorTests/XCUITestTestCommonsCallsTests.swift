@@ -25,7 +25,13 @@ final class XCUITestTestCommonsCallsTests: XCTestCase {
         .init(id: "op-5", tool: "scroll_to_element", arguments: ["id": "row.last", "direction": "down"]),
         .init(id: "op-6", tool: "scroll_to_element", arguments: ["id": "row.first", "direction": "up"]),
         .init(id: "op-7", tool: "scroll_to_element", arguments: ["id": "card.prev", "direction": "left"]),
-        .init(id: "op-8", tool: "scroll_to_element", arguments: ["id": "card.next", "direction": "right"])
+        .init(id: "op-8", tool: "scroll_to_element", arguments: ["id": "card.next", "direction": "right"]),
+        .init(id: "op-9", tool: "set_text", arguments: [
+            "id": "profile.name", "value": "Sara", "element_type": "textField", "toolkit_type": "textField"
+        ]),
+        .init(id: "op-10", tool: "set_text", arguments: [
+            "id": "sign_in.password", "value": "secret", "element_type": "secureTextField"
+        ])
     ]
 
     func testTheLibrarysHelpersReplaceThePastedOnes() throws {
@@ -57,6 +63,41 @@ final class XCUITestTestCommonsCallsTests: XCTestCase {
         try CompileVerification.verifySwiftCompiles(
             generate(Self.operations), additionalImportPaths: [modulePath], swiftVersion: 6
         )
+    }
+
+    /// A field the run proved plain is filled by the library, which checks the value it ends with; a
+    /// secure field, whose value cannot be read back, and a field of unknown type keep the pasted helper.
+    func testAProvenPlainFieldIsFilledByTheLibrary() throws {
+        let plain = try generate([Self.operations[8]])
+        XCTAssertTrue(plain.contains(
+            "TestCommonsXCUI.replaceText(in: nameField, with: \"Sara\", timeout: 5.0, named: \"nameField\")"
+        ), plain)
+        XCTAssertFalse(plain.contains("func replaceText("), plain)
+        XCTAssertFalse(plain.contains("waitForHittability(nameField"), "the library waits for the field itself")
+
+        for operation in [Self.operations[9], Self.operations[0]] {
+            let pasted = try generate([operation])
+            XCTAssertTrue(pasted.contains("func replaceText("), pasted)
+            XCTAssertFalse(pasted.contains("TestCommonsXCUI.replaceText("), pasted)
+        }
+        let search = StudioToolOperation(id: "op-1", tool: "set_text", arguments: [
+            "id": "q", "value": "tea", "element_type": "textField", "toolkit_type": "searchField"
+        ])
+        XCTAssertTrue(try generate([search]).contains("TestCommonsXCUI.replaceText("))
+    }
+
+    /// A qualified library call next to a pasted one: the pasted helper stays for the secure field.
+    func testAPlainAndASecureFieldTogetherKeepBoth() throws {
+        let source = try generate([Self.operations[8], Self.operations[9]])
+        XCTAssertTrue(source.contains("TestCommonsXCUI.replaceText(in: nameField"), source)
+        XCTAssertTrue(source.contains("replaceText(in: passwordField, with: \"secret\")"), source)
+        XCTAssertTrue(source.contains("func replaceText("), source)
+    }
+
+    func testWithoutTheLibraryAPlainFieldUsesThePastedHelper() throws {
+        let source = try generate([Self.operations[8]], shared: false)
+        XCTAssertTrue(source.contains("replaceText(in: nameField, with: \"Sara\")"), source)
+        XCTAssertFalse(source.contains("TestCommonsXCUI"), source)
     }
 
     /// The library scroll needs an id to find the scroll view and has no distance cap, so a label

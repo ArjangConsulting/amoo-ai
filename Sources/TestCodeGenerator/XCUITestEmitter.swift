@@ -244,6 +244,9 @@ public struct XCUITestEmitter: StudioCodeEmitting {
                 operation, context: context, localNames: &localNames, lookups: &lookups,
                 element: textInputElement(operation, context: context, lookups: lookups)
             )
+            if target == .ios, let call = try testCommonsReplaceText(operation, variable: variable, context: context) {
+                return "\(declaration)\n\(indent)\(call)"
+            }
             return try """
             \(declaration)
             \(indent)\(waitCall("waitForHittability", variable, operation, context: context))
