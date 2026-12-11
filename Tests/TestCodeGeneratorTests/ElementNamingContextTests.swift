@@ -63,6 +63,55 @@ final class ElementNamingContextTests: XCTestCase {
         try CompileVerification.verifySwiftCompiles(fallback)
     }
 
+    /// A consumer-shaped context: suffixes for the common types, always suffixed, `View` otherwise.
+    private let consumer = StudioTestContext.ElementNaming(
+        suffixes: [
+            "button": "Button", "textField": "TextField", "secureTextField": "SecureTextField",
+            "staticText": "Text", "switch": "Switch", "slider": "Slider", "scrollView": "ScrollView",
+            "tabBar": "TabBar"
+        ],
+        alwaysSuffix: true,
+        fallbackSuffix: "View"
+    )
+
+    func testANameEndingInARoleWordTakesNoFallbackAndIsRespelledByTheSuffixes() {
+        let expected = [
+            "app.toolbar.searchButton": "searchButton",
+            "appToolbarSearchButton": "appToolbarSearchButton",
+            "app.toolbar.searchField": "searchTextField",
+            "app.form.emailTextField": "emailTextField",
+            "app.settings.wifiToggle": "wifiSwitch",
+            "app.sign_in.password_field": "signInTextField",
+            "app.home.feed": "feedView"
+        ]
+        for (id, name) in expected {
+            XCTAssertEqual(TestIdentifierNaming.elementVariableBase(id: id, naming: consumer), name, id)
+        }
+        XCTAssertEqual(TestIdentifierNaming.elementVariableBase(id: "app.toolbar.searchField"), "searchField")
+    }
+
+    func testMappedNamesFollowTheSameRule() {
+        let mapped = { (expression: String, naming: StudioTestContext.ElementNaming?) in
+            TestIdentifierNaming.mappedElementVariableBase(
+                expression: expression, elementType: nil, queriedElementType: nil, naming: naming
+            )
+        }
+        XCTAssertEqual(mapped("AppID.Toolbar.searchButton", consumer), "searchButton")
+        XCTAssertEqual(mapped("AppID.searchField", consumer), "searchTextField")
+        XCTAssertEqual(mapped("AppID.home", consumer), "homeView")
+        XCTAssertEqual(mapped("AppID.searchField", nil), "searchField")
+    }
+
+    func testAConsumerContextNamesIdAuthoredStepsWithoutDoubling() throws {
+        let source = try names([
+            .init(id: "1", tool: "tap_element", arguments: ["id": "app.toolbar.searchButton"]),
+            .init(id: "2", tool: "assert_visible", arguments: ["id": "app.home.feed"])
+        ], naming: consumer)
+        XCTAssertTrue(source.contains("let searchButton = "), source)
+        XCTAssertTrue(source.contains("let feedView = "), source)
+        XCTAssertFalse(source.contains("searchButtonView"), source)
+    }
+
     // MARK: - dismissKeyboardHelper
 
     private let dismissals: [StudioToolOperation] = [

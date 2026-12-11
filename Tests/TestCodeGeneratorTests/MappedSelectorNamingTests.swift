@@ -108,7 +108,7 @@ final class MappedSelectorNamingTests: XCTestCase {
         )
         XCTAssertTrue(source.contains("let playPauseButtonPauseView = "), source)
         XCTAssertTrue(source.contains("let playPauseButtonPlayView = "), source)
-        XCTAssertTrue(source.contains("let playPauseButtonView = app.element(id: AppID.playPauseButton)"), source)
+        XCTAssertTrue(source.contains("let playPauseButton = app.element(id: AppID.playPauseButton)"), source)
         XCTAssertTrue(source.contains("let playPauseButtonResumeView = "), source)
         XCTAssertFalse(source.contains("View2"), source)
     }

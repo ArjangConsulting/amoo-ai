@@ -1,0 +1,72 @@
+import StudioProtocol
+
+/// A name that already ends in a role word (`searchButton`, `emailField`, `titleLabel`) says what the
+/// element is, so it takes no fallback suffix after it, and a context's `suffixes` respell that word
+/// for its type (`emailField` → `emailTextField` when `textField` maps to `TextField`) without
+/// doubling it. Mapped and unmapped names follow the same rule.
+extension TestIdentifierNaming {
+    /// Ending words → the element type whose suffix respells them.
+    private static let roleWordTypes: [String: String] = [
+        "button": "button", "link": "link",
+        "field": "textField", "textfield": "textField",
+        "text": "staticText", "label": "staticText",
+        "switch": "switch", "toggle": "switch",
+        "slider": "slider", "stepper": "stepper", "image": "image",
+        "cell": "cell", "row": "cell"
+    ]
+
+    /// Whether the last camel-case word of `tokens` is a role: one of the default role words, or the
+    /// last word of a suffix the context configures.
+    static func endsInRole(_ tokens: [String], naming: StudioTestContext.ElementNaming?) -> Bool {
+        guard let last = tokens.last.flatMap({ camelWords($0).last })?.lowercased() else { return false }
+        if isElementRole(last) {
+            return true
+        }
+        return naming?.suffixes.values.contains { camelWords($0).last?.lowercased() == last } ?? false
+    }
+
+    /// `tokens` with an ending role word respelled as the context's suffix for its type, unless the
+    /// name already ends with that suffix.
+    static func respellingEndingRole(_ tokens: [String], naming: StudioTestContext.ElementNaming?) -> [String] {
+        guard let naming, let lastToken = tokens.last else { return tokens }
+        var lastWords = camelWords(lastToken)
+        guard let ending = lastWords.last,
+              let type = roleWordTypes[ending.lowercased()],
+              let suffix = naming.suffixes.first(where: { normalizedType($0.key) == normalizedType(type) })?.value
+        else { return tokens }
+        let suffixWords = camelWords(suffix).map { $0.lowercased() }
+        let nameWords = (tokens.dropLast().flatMap(camelWords) + lastWords).map { $0.lowercased() }
+        guard !suffixWords.isEmpty, !nameWords.suffix(suffixWords.count).elementsEqual(suffixWords) else {
+            return tokens
+        }
+        lastWords.removeLast()
+        let respelled = lastWords + camelWords(suffix).map { $0.prefix(1).uppercased() + $0.dropFirst() }
+        return tokens.dropLast() + [respelled.joined()]
+    }
+
+    /// `searchTextField` → `search`, `Text`, `Field`; a run of capitals stays one word (`URLField` →
+    /// `URL`, `Field`).
+    static func camelWords(_ token: String) -> [String] {
+        var words: [String] = []
+        var current = ""
+        let characters = Array(token)
+        for (index, character) in characters.enumerated() {
+            let startsWord = character.isUppercase && !current.isEmpty
+                && (current.last?.isUppercase == false
+                    || (index + 1 < characters.count && characters[index + 1].isLowercase))
+            if startsWord {
+                words.append(current)
+                current = ""
+            }
+            current.append(character)
+        }
+        if !current.isEmpty {
+            words.append(current)
+        }
+        return words
+    }
+
+    private static func normalizedType(_ type: String) -> String {
+        type.lowercased().filter(\.isLetter)
+    }
+}

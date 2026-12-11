@@ -147,7 +147,10 @@ amoo generate context --platform ios --plan out/plan.json
   // for a recorded element type (a text field otherwise ends in `Field`, static text in `Label`).
   // With `alwaysSuffix`, a name that no type or id names a role for (one named from its label, such
   // as `instead`) takes the type its lookup queries, else `fallbackSuffix` (default `View`):
-  // `insteadView`. A role word in the id path (`row`, `cell`, `tab`) still wins.
+  // `insteadView`. A role word in the id path (`row`, `cell`, `tab`) still wins, and a name that
+  // already ends in one (`searchButton`, `emailField`) takes no fallback; `suffixes` respells that
+  // word for its type without doubling it (`emailField` → `emailTextField`, `wifiToggle` →
+  // `wifiSwitch`). Names from a mapped id follow the same rule.
   "elementNaming": {
     "suffixes": { "textField": "TextField", "staticText": "Text", "button": "Button" },
     "alwaysSuffix": true,

@@ -18,7 +18,8 @@ extension TestIdentifierNaming {
     ///
     /// The suffix comes from `elementType` (the recorded type) when it names a role, else from a
     /// role-named namespace (`AppID.Tab.tasks` → `tasksTab`), else from `queriedElementType` (the type
-    /// the lookup itself queries, such as `buttons`), else `View`.
+    /// the lookup itself queries, such as `buttons`), else `View`; a member already ending in a role
+    /// word (`searchButton`) takes none of the last three.
     static func mappedElementVariableBase(
         expression: String,
         label: String? = nil,
@@ -30,16 +31,22 @@ extension TestIdentifierNaming {
         // A combined SwiftUI label arrives comma-joined; only its first clause names the element.
         let labelWords = words(from: label?.split(separator: ",").first.map(String.init))
         let tokens = words(from: accessor.member) + accessor.arguments.flatMap(argumentWords) + labelWords
-        let role = elementType.flatMap { roleWord(forElementType: $0, naming: naming) }
+        let explicit = elementType.flatMap { roleWord(forElementType: $0, naming: naming) }
             ?? accessor.namespaces.last(where: isElementRole).map { roleWord(from: $0) }
-            ?? queriedElementType.flatMap { roleWord(forElementType: $0, naming: naming) }
-            ?? naming?.fallbackSuffix
-            ?? "view"
+        // A member already ending in a role word takes no fallback after it (`searchButton`).
+        guard let role = explicit ?? (endsInRole(tokens, naming: naming) ? nil
+            : queriedElementType.flatMap { roleWord(forElementType: $0, naming: naming) }
+            ?? naming?.fallbackSuffix ?? "view")
+        else {
+            return camelCase(respellingEndingRole(tokens, naming: naming).joined(separator: " "), fallback: "element")
+        }
         // `saveButton` is one word here, so compare camel-case words: `saveButton` takes no second
         // `Button`, while `preview` still takes `View`.
         let spelled = pascalCase(tokens.joined(separator: " "))
         let suffix = spelled.hasSuffix(pascalCase(role)) ? [] : [role]
-        return camelCase((tokens + suffix).joined(separator: " "), fallback: "element")
+        return camelCase(
+            respellingEndingRole(tokens + suffix, naming: naming).joined(separator: " "), fallback: "element"
+        )
     }
 
     /// The element type a lookup expression queries: `buttons` in `app.buttons[…]`, `button` in

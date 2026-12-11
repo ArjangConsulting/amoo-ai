@@ -249,16 +249,20 @@ enum TestIdentifierNaming {
                 primary: primary
             )
             : []
+        // A name already ending in a role word takes no fallback after it (`searchButton`).
+        let fallback = endsInRole(primary + container, naming: naming) ? nil
+            : naming.flatMap { $0.alwaysSuffix ? fallbackRole(queriedElementType, naming: $0) : nil }
         let roleSource = roleSegmentIndex.map { roleWord(from: segments[$0]) }
             ?? elementType.flatMap { roleWord(forElementType: $0, naming: naming) }
-            ?? naming.flatMap { $0.alwaysSuffix ? fallbackRole(queriedElementType, naming: $0) : nil }
+            ?? fallback
         let role = roleTokens(from: roleSource, following: primary)
 
         var combined = dropAdjacentDuplicates(primary + container + role)
         if combined.isEmpty {
             combined = ["element"]
         }
-        return camelCase(combined.prefix(4).joined(separator: " "), fallback: "element")
+        let kept = respellingEndingRole(Array(combined.prefix(4)), naming: naming)
+        return camelCase(kept.joined(separator: " "), fallback: "element")
     }
 
     /// The label wins; failing that, the last identifier segment that is neither opaque nor a bare
