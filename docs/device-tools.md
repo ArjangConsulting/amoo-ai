@@ -430,8 +430,10 @@ not a tab (an icon button, a chip) as checkable and checked with the state descr
 `Selected` semantics, so the live check reads that pair as selection too. `assert_checked` on such a
 node fails with `checked_reports_selection`, as the generated `isOn()` check would: it has no
 toggleable state.
-Only the English state descriptions are recognised; under another locale the flags are read as they
-are.
+The description is in the device's language or the app's own: the Android companion reads Compose's
+`selected` and `not_selected` strings from the app in every locale it ships (once per app) and marks a
+node whose description matches with the attribute `composeSelection` (`selected` / `not_selected`),
+so any language is recognised. With a companion that does not send the mark, only the English pair is.
 
 `find_elements` prints each element's `selected` state, but that is an observation: it is never
 compiled into an assertion. When a recorded observation read a selected state, the plan carries a

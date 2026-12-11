@@ -1026,7 +1026,13 @@ class UIAutomatorBridge {
             "roleDescription" to extras.getCharSequence("AccessibilityNodeInfo.roleDescription")?.toString().orEmpty()
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            properties["stateDescription"] = stateDescription?.toString().orEmpty()
+            val state = stateDescription?.toString().orEmpty()
+            properties["stateDescription"] = state
+            if (isCheckable) {
+                ComposeSelectionStates.selection(
+                    instrumentation.targetContext, packageName?.toString().orEmpty(), state
+                )?.let { properties["composeSelection"] = if (it) "selected" else "not_selected" }
+            }
         } else {
             properties["stateDescriptionAvailability"] = "unsupported before API 30"
         }

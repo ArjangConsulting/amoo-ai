@@ -7,8 +7,12 @@ import AmooCore
 /// ("Not selected" when off), and leaves the node's selected flag false. A generated
 /// `assertIsSelected()` reads the semantics, so it passes where the selected flag alone says no, and a
 /// generated `isOn()` check fails on such a node, which has no toggleable state, where the checked flag
-/// alone says yes. On Android the live assertions read the pair the same way. Only the English state
-/// descriptions are recognised; under another locale the flags are read as they are.
+/// alone says yes. On Android the live assertions read the pair the same way.
+///
+/// The description is in the device's language, or the app's own. The Android companion reads
+/// Compose's `selected` and `not_selected` strings from the app in every locale it ships and marks a
+/// node whose description is one of them with `composeSelection` (`selected` / `not_selected`). The
+/// English pair is recognised as well, for a companion that does not send the mark yet.
 extension DriverToolExecutor {
     /// What decided an element's selection, and its value.
     struct ObservedSelection: Equatable {
@@ -18,23 +22,33 @@ extension DriverToolExecutor {
         var decidedBy: String
     }
 
-    /// The state descriptions Compose gives a selectable element that is not a tab, and the
-    /// selection each one means.
-    static let composeSelectionStates: [String: Bool] = ["selected": true, "not selected": false]
+    /// Compose's English state descriptions for a selectable that is not a tab, and the selection each
+    /// one means: the fallback when the companion sends no `composeSelection` mark.
+    static let englishComposeSelectionStates: [String: Bool] = ["selected": true, "not selected": false]
+
+    /// The companion's `composeSelection` mark and the selection it means.
+    static let composeSelectionMarks: [String: Bool] = ["selected": true, "not_selected": false]
+
+    /// The selection `element`'s state description stands for, when it is Compose's selection state
+    /// in any language; nil otherwise.
+    static func composeSelection(of element: ElementInfo) -> Bool? {
+        if let mark = element.semantics?.attributes["composeSelection"] {
+            return composeSelectionMarks[mark]
+        }
+        guard let state = element.semantics?.stateDescription else { return nil }
+        return englishComposeSelectionStates[state.trimmingCharacters(in: .whitespaces).lowercased()]
+    }
 
     /// Whether `element` is a Compose selectable reported as checkable: its checked flag is its selection.
     static func checkedReportsSelection(_ element: ElementInfo, platform: Platform?) -> Bool {
-        guard platform == .android, element.semantics?.isCheckable == true,
-              let state = element.semantics?.stateDescription?.lowercased()
-        else { return false }
-        return composeSelectionStates[state] != nil
+        guard platform == .android, element.semantics?.isCheckable == true else { return false }
+        return composeSelection(of: element) != nil
     }
 
     /// `element`'s selection as a generated test checks it; nil when the device reports none.
     static func observedSelection(of element: ElementInfo, platform: Platform?) -> ObservedSelection? {
         if checkedReportsSelection(element, platform: platform) {
-            let state = element.semantics?.stateDescription?.lowercased() ?? ""
-            let selected = element.semantics?.isChecked ?? composeSelectionStates[state] ?? false
+            let selected = element.semantics?.isChecked ?? composeSelection(of: element) ?? false
             return ObservedSelection(isSelected: selected, decidedBy: "checked_with_selection_state")
         }
         return element.isSelected.map { ObservedSelection(isSelected: $0, decidedBy: "selected") }

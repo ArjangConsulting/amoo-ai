@@ -12,11 +12,15 @@ final class ComposeSelectionTests: XCTestCase {
         expected: String,
         checked: Bool,
         state: String?,
+        mark: String? = nil,
         platform: Platform = .android
     ) async -> ToolResult {
         let element = ElementInfo(
             id: "filter.favorites", label: "Favorites", type: .button, isSelected: false,
-            semantics: .init(isCheckable: true, isChecked: checked, stateDescription: state)
+            semantics: .init(
+                attributes: mark.map { ["composeSelection": $0] } ?? [:],
+                isCheckable: true, isChecked: checked, stateDescription: state
+            )
         )
         let driver = NavigationMockDriver(elements: [element])
         return await DriverToolExecutor(driver: driver, defaultPlatform: platform).execute(
@@ -58,6 +62,28 @@ final class ComposeSelectionTests: XCTestCase {
             XCTAssertEqual(fields(result)["failure_kind"], .string("checked_reports_selection"))
             XCTAssertTrue(result.content.contains("assert_selected"), result.content)
         }
+    }
+
+    /// The companion marks Compose's selection state in the device's or the app's language, so the
+    /// description's own words do not matter.
+    func testTheCompanionsMarkRecognisesAnyLanguage() async {
+        for (state, mark) in [("Ausgewählt", "selected"), ("選択済み", "selected"), ("انتخاب شد", "selected")] {
+            let result = await run("assert_selected", expected: "true", checked: true, state: state, mark: mark)
+            XCTAssertFalse(result.isError, "\(state): \(result.content)")
+            XCTAssertEqual(fields(result)["decided_by"], .string("checked_with_selection_state"))
+            let checked = await run("assert_checked", expected: "true", checked: true, state: state, mark: mark)
+            XCTAssertEqual(fields(checked)["failure_kind"], .string("checked_reports_selection"), state)
+        }
+        let unselected = await run(
+            "assert_selected", expected: "false", checked: false, state: "Nicht ausgewählt", mark: "not_selected"
+        )
+        XCTAssertFalse(unselected.isError, unselected.content)
+    }
+
+    /// Without the mark, a description in another language is not taken for Compose's selection state.
+    func testAnUnmarkedForeignDescriptionIsReadByTheFlags() async {
+        let result = await run("assert_checked", expected: "true", checked: true, state: "Ausgewählt")
+        XCTAssertFalse(result.isError, result.content)
     }
 
     func testOnIOSTheFlagsAreReadAsTheyAre() async {
