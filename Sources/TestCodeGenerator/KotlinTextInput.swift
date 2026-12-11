@@ -35,21 +35,27 @@ enum KotlinTextInput {
         private fun textInput(matcher: Matcher<View>): Matcher<View> {
             var matches = 0
             var inputs = 0
-            onView(isRoot()).perform(object : ViewAction {
-                override fun getConstraints(): Matcher<View> = isRoot()
+            onView(isRoot()).perform(
+                object : ViewAction {
+                    override fun getConstraints(): Matcher<View> = isRoot()
 
-                override fun getDescription(): String = "count the views matching $matcher"
+                    override fun getDescription(): String = "count the views matching $matcher"
 
-                override fun perform(uiController: UiController, root: View) {
-                    for (view in TreeIterables.breadthFirstViewTraversal(root)) {
-                        if (matcher.matches(view)) {
-                            matches++
-                            if (view is EditText) inputs++
+                    override fun perform(
+                        uiController: UiController,
+                        root: View,
+                    ) {
+                        for (view in TreeIterables.breadthFirstViewTraversal(root)) {
+                            if (matcher.matches(view)) {
+                                matches++
+                                if (view is EditText) inputs++
+                            }
                         }
                     }
-                }
-            })
-            return if (matches > 1 && inputs == 1) allOf(matcher, isAssignableFrom(EditText::class.java)) else matcher
+                },
+            )
+            val oneInput = matches > 1 && inputs == 1
+            return if (oneInput) allOf(matcher, isAssignableFrom(EditText::class.java)) else matcher
         }
     """
 }

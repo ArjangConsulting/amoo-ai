@@ -137,15 +137,11 @@ public struct EspressoEmitter: StudioCodeEmitting {
         }
         """
         let packageLine = test.testContext?.kotlinPackage.map { "package \($0)\n\n" } ?? ""
-        var finished = try KotlinSourceFinishing.applyingExtensionCode(test.extensionCode, to: source)
-        // A context that opts in with `useTestCommons` gets the import and spacing finish the Compose emitter
-        // has: only the imports the file uses, sorted, and no blank lines opening the class. Contexts that
-        // opt in through `imports` keep today's output.
-        if test.testContext?.useTestCommons == true {
-            finished = KotlinSourceFinishing.sortedImports(KotlinSourceFinishing.prunedImports(finished))
-                .replacingOccurrences(of: #" \{\n(\n)+    @Test"#, with: " {\n    @Test", options: .regularExpression)
-        }
-        return StudioTestExportResult(fileName: "\(className).kt", source: packageLine + finished)
+        let finished = try KotlinSourceFinishing.applyingExtensionCode(test.extensionCode, to: source)
+        return StudioTestExportResult(
+            fileName: "\(className).kt",
+            source: KotlinSourceFinishing.styled(packageLine + finished)
+        )
     }
 
     static let indent = "        "
@@ -190,8 +186,7 @@ public struct EspressoEmitter: StudioCodeEmitting {
 
                 override fun matchesSafely(view: View): Boolean {
                     if (!matcher.matches(view)) return false
-                    val matches = TreeIterables.breadthFirstViewTraversal(view.rootView)
-                        .filter { matcher.matches(it) }
+                    val matches = TreeIterables.breadthFirstViewTraversal(view.rootView).filter { matcher.matches(it) }
                     return matches.getOrNull(index) === view
                 }
             }
@@ -218,11 +213,12 @@ public struct EspressoEmitter: StudioCodeEmitting {
             return object : ViewAction {
                 override fun getConstraints(): Matcher<View> = isRoot()
 
-                override fun getDescription(): String = if (shouldBeDisplayed) {
-                    "wait up to ${timeoutMillis}ms for a displayed view matching $matcher"
-                } else {
-                    "wait up to ${timeoutMillis}ms for no displayed view matching $matcher"
-                }
+                override fun getDescription(): String =
+                    if (shouldBeDisplayed) {
+                        "wait up to ${timeoutMillis}ms for a displayed view matching $matcher"
+                    } else {
+                        "wait up to ${timeoutMillis}ms for no displayed view matching $matcher"
+                    }
 
                 override fun perform(uiController: UiController, root: View) {
                     val deadline = SystemClock.uptimeMillis() + timeoutMillis
@@ -235,7 +231,8 @@ public struct EspressoEmitter: StudioCodeEmitting {
                         uiController.loopMainThreadForAtLeast(50)
                     } while (SystemClock.uptimeMillis() < deadline)
 
-                    throw PerformException.Builder()
+                    throw PerformException
+                        .Builder()
                         .withActionDescription(description)
                         .withViewDescription(HumanReadables.describe(root))
                         .withCause(TimeoutException(description))
@@ -372,20 +369,11 @@ public struct EspressoEmitter: StudioCodeEmitting {
             let property = tool == .assertChecked ? "isChecked()" : "isSelected()"
             let state = expected ? property : "not(\(property))"
             let target = try matcher(operation)
-            let timeout = try timeoutMilliseconds(for: operation)
-            return try useTestCommons
-                ? """
-                \(indent)waitUntilDisplayed(
-                \(indent)    allOf(\(target), \(state)), \(timeout).milliseconds
-                \(indent))
-                \(indent)onView(\(target)).check(matches(\(state)))
-                """
-                : """
-                \(indent)onView(isRoot()).perform(waitUntilDisplayed(
-                \(indent)    allOf(\(target), \(state)), \(timeout)L
-                \(indent)))
-                \(indent)onView(\(target)).check(matches(\(state)))
-                """
+            // One line each: the finishing pass wraps what does not fit.
+            return try """
+            \(indent)\(displayedWait("allOf(\(target), \(state))", for: operation, shared: useTestCommons))
+            \(indent)onView(\(target)).check(matches(\(state)))
+            """
 
         case .assertStateDescription:
             let exact = operation.arguments["value"] ?? operation.arguments["expected"]
@@ -394,20 +382,11 @@ public struct EspressoEmitter: StudioCodeEmitting {
             }
             let target = try matcher(operation)
             let state = "hasNativeStateDescription(\(literal(expected)), \(exact == nil))"
-            let timeout = try timeoutMilliseconds(for: operation)
-            return try useTestCommons
-                ? """
-                \(indent)waitUntilDisplayed(
-                \(indent)    allOf(\(target), \(state)), \(timeout).milliseconds
-                \(indent))
-                \(indent)onView(\(target)).check(matches(\(state)))
-                """
-                : """
-                \(indent)onView(isRoot()).perform(waitUntilDisplayed(
-                \(indent)    allOf(\(target), \(state)), \(timeout)L
-                \(indent)))
-                \(indent)onView(\(target)).check(matches(\(state)))
-                """
+            // One line each: the finishing pass wraps what does not fit.
+            return try """
+            \(indent)\(displayedWait("allOf(\(target), \(state))", for: operation, shared: useTestCommons))
+            \(indent)onView(\(target)).check(matches(\(state)))
+            """
 
         case .assertEnabled:
             let state = try EnabledAssertion.expectation(operation) ? "isEnabled()" : "not(isEnabled())"

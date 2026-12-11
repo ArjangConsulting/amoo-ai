@@ -137,8 +137,10 @@ enum KotlinSystemDialog {
         try {
             return step()
         } catch (failure: Throwable) {
-            val focusLost = generateSequence(failure) { it.cause }.take(16)
-                .any { it.javaClass.simpleName == "RootViewWithoutFocusException" }
+            val focusLost =
+                generateSequence(failure) { it.cause }
+                    .take(16)
+                    .any { it.javaClass.simpleName == "RootViewWithoutFocusException" }
             if (!focusLost) throw failure
             val answered = try {
                 answerSystemDialog()
@@ -165,9 +167,17 @@ enum KotlinSystemDialog {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val device = UiDevice.getInstance(instrumentation)
         val context = instrumentation.targetContext
-        val label = context.applicationInfo.loadLabel(context.packageManager).toString().lowercase()
+        val label =
+            context.applicationInfo
+                .loadLabel(context.packageManager)
+                .toString()
+                .lowercase()
         val generic = setOf("com", "org", "net", "android", "app", "apps", "ios", "qa", "debug", "dev", "staging")
-        val parts = context.packageName.lowercase().split('.').filter { it.length > 3 && it !in generic }
+        val parts =
+            context.packageName
+                .lowercase()
+                .split('.')
+                .filter { it.length > 3 && it !in generic }
         repeat(2) { press ->
             val wait = device.findObject(By.res("android", "aerr_wait")) ?: return press > 0
             val title = device.findObject(By.res("android", "alertTitle"))?.text?.lowercase() ?: return false

@@ -36,8 +36,8 @@ final class GestureCodegenTests: XCTestCase {
 
     func testEspressoCarriesItsGestureHelpersOnlyWhenUsed() throws {
         let gestures = try EspressoEmitter().generate(makeTest([drag, pinchIn], platform: .android)).source
-        XCTAssertTrue(gestures.contains(".perform(dragOnto("), gestures)
-        XCTAssertTrue(gestures.contains(", 600L, 1000L))"), gestures)
+        XCTAssertTrue(gestures.containsUnwrapped(".perform(dragOnto("), gestures)
+        XCTAssertTrue(gestures.containsUnwrapped(", 600L, 1000L))"), gestures)
         XCTAssertTrue(gestures.contains(".perform(pinch(2.0f, 1000L))"), gestures)
         XCTAssertTrue(gestures.contains("private fun injectTouch("), gestures)
         XCTAssertTrue(gestures.contains("import android.view.MotionEvent"), gestures)

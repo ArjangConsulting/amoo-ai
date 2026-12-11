@@ -8,6 +8,7 @@ extension EspressoEmitter {
                 override fun describeTo(description: Description) {
                     description.appendText("native stateDescription ").appendValue(expected)
                 }
+
                 override fun matchesSafely(view: View): Boolean {
                     val actual = view.stateDescription?.toString() ?: ""
                     return if (contains) actual.contains(expected) else actual == expected

@@ -54,20 +54,30 @@ extension EspressoEmitter {
         let raw = """
         // Presses the view, holds so a drag-and-drop interaction lifts it, moves it onto the first
         // displayed view matching `target`, and releases it there.
-        private fun dragOnto(target: Matcher<View>, holdMillis: Long, travelMillis: Long): ViewAction {
-            return object : ViewAction {
+        private fun dragOnto(
+            target: Matcher<View>,
+            holdMillis: Long,
+            travelMillis: Long,
+        ): ViewAction =
+            object : ViewAction {
                 override fun getConstraints(): Matcher<View> = isDisplayed()
 
                 override fun getDescription(): String = "drag onto a view matching $target"
 
-                override fun perform(uiController: UiController, view: View) {
-                    val drop = TreeIterables.breadthFirstViewTraversal(view.rootView)
-                        .firstOrNull { target.matches(it) && isDisplayed().matches(it) }
-                        ?: throw PerformException.Builder()
-                            .withActionDescription(description)
-                            .withViewDescription(HumanReadables.describe(view))
-                            .withCause(IllegalStateException("no displayed drop target matching $target"))
-                            .build()
+                override fun perform(
+                    uiController: UiController,
+                    view: View,
+                ) {
+                    val drop =
+                        TreeIterables
+                            .breadthFirstViewTraversal(view.rootView)
+                            .firstOrNull { target.matches(it) && isDisplayed().matches(it) }
+                            ?: throw PerformException
+                                .Builder()
+                                .withActionDescription(description)
+                                .withViewDescription(HumanReadables.describe(view))
+                                .withCause(IllegalStateException("no displayed drop target matching $target"))
+                                .build()
                     val start = screenCentre(view)
                     val end = screenCentre(drop)
                     val downTime = SystemClock.uptimeMillis()
@@ -76,10 +86,11 @@ extension EspressoEmitter {
                     val steps = (travelMillis / 10).coerceAtLeast(1)
                     for (step in 1..steps) {
                         val fraction = step.toFloat() / steps
-                        val point = floatArrayOf(
-                            start[0] + (end[0] - start[0]) * fraction,
-                            start[1] + (end[1] - start[1]) * fraction
-                        )
+                        val point =
+                            floatArrayOf(
+                                start[0] + (end[0] - start[0]) * fraction,
+                                start[1] + (end[1] - start[1]) * fraction,
+                            )
                         injectTouch(uiController, downTime, MotionEvent.ACTION_MOVE, listOf(point))
                         uiController.loopMainThreadForAtLeast(10)
                     }
@@ -87,17 +98,22 @@ extension EspressoEmitter {
                     injectTouch(uiController, downTime, MotionEvent.ACTION_UP, listOf(end))
                 }
             }
-        }
 
         // Two fingers either side of the view's centre spread apart (scale > 1, zoom in) or come
         // together (scale < 1, zoom out) over durationMillis.
-        private fun pinch(scale: Float, durationMillis: Long): ViewAction {
-            return object : ViewAction {
+        private fun pinch(
+            scale: Float,
+            durationMillis: Long,
+        ): ViewAction =
+            object : ViewAction {
                 override fun getConstraints(): Matcher<View> = isDisplayed()
 
                 override fun getDescription(): String = "pinch to scale $scale"
 
-                override fun perform(uiController: UiController, view: View) {
+                override fun perform(
+                    uiController: UiController,
+                    view: View,
+                ) {
                     val centre = screenCentre(view)
                     val density = view.resources.displayMetrics.density
                     val horizontal = view.width >= view.height
@@ -105,11 +121,20 @@ extension EspressoEmitter {
                     val outer = maxOf((if (horizontal) view.width else view.height) / 2f - 8 * density, minimum)
                     val from = if (scale > 1f) maxOf(minimum, outer / scale) else outer
                     val to = if (scale > 1f) outer else maxOf(minimum, outer * scale)
-                    fun fingers(radius: Float): List<FloatArray> = if (horizontal) {
-                        listOf(floatArrayOf(centre[0] - radius, centre[1]), floatArrayOf(centre[0] + radius, centre[1]))
-                    } else {
-                        listOf(floatArrayOf(centre[0], centre[1] - radius), floatArrayOf(centre[0], centre[1] + radius))
-                    }
+
+                    fun fingers(radius: Float): List<FloatArray> =
+                        if (horizontal) {
+                            listOf(
+                                floatArrayOf(centre[0] - radius, centre[1]),
+                                floatArrayOf(centre[0] + radius, centre[1]),
+                            )
+                        } else {
+                            listOf(
+                                floatArrayOf(centre[0], centre[1] - radius),
+                                floatArrayOf(centre[0], centre[1] + radius),
+                            )
+                        }
+
                     val secondFinger = 1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
                     val downTime = SystemClock.uptimeMillis()
                     var current = fingers(from)
@@ -127,7 +152,6 @@ extension EspressoEmitter {
                     injectTouch(uiController, downTime, MotionEvent.ACTION_UP, current.take(1))
                 }
             }
-        }
 
         private fun screenCentre(view: View): FloatArray {
             val location = IntArray(2)
@@ -136,25 +160,45 @@ extension EspressoEmitter {
         }
 
         // One touch event with a finger at each point, injected and recycled.
-        private fun injectTouch(uiController: UiController, downTime: Long, action: Int, points: List<FloatArray>) {
-            val properties = Array(points.size) { index ->
-                MotionEvent.PointerProperties().apply {
-                    id = index
-                    toolType = MotionEvent.TOOL_TYPE_FINGER
+        private fun injectTouch(
+            uiController: UiController,
+            downTime: Long,
+            action: Int,
+            points: List<FloatArray>,
+        ) {
+            val properties =
+                Array(points.size) { index ->
+                    MotionEvent.PointerProperties().apply {
+                        id = index
+                        toolType = MotionEvent.TOOL_TYPE_FINGER
+                    }
                 }
-            }
-            val coords = Array(points.size) { index ->
-                MotionEvent.PointerCoords().apply {
-                    x = points[index][0]
-                    y = points[index][1]
-                    pressure = 1f
-                    size = 1f
+            val coords =
+                Array(points.size) { index ->
+                    MotionEvent.PointerCoords().apply {
+                        x = points[index][0]
+                        y = points[index][1]
+                        pressure = 1f
+                        size = 1f
+                    }
                 }
-            }
-            val event = MotionEvent.obtain(
-                downTime, SystemClock.uptimeMillis(), action, points.size, properties, coords,
-                0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0
-            )
+            val event =
+                MotionEvent.obtain(
+                    downTime,
+                    SystemClock.uptimeMillis(),
+                    action,
+                    points.size,
+                    properties,
+                    coords,
+                    0,
+                    0,
+                    1f,
+                    1f,
+                    0,
+                    0,
+                    InputDevice.SOURCE_TOUCHSCREEN,
+                    0,
+                )
             try {
                 uiController.injectMotionEvent(event)
             } finally {

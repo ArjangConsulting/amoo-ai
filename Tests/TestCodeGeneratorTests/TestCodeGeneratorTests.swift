@@ -197,7 +197,7 @@ extension TestCodeGeneratorTests {
         XCTAssertTrue(result.source.contains("class SignInFlowTest"))
         XCTAssertTrue(result.source.contains("fun signInFlow()"))
         let matcher = #"anyOf(hasResourceEntryName("sign-in"), withContentDescription("sign-in"))"#
-        XCTAssertTrue(result.source.contains("waitUntilDisplayed(\(matcher), 5000L)"))
+        XCTAssertTrue(result.source.containsUnwrapped("waitUntilDisplayed(\(matcher), 5000L)"))
         XCTAssertTrue(result.source.contains("onView(\(matcher)).perform(click())"))
         XCTAssertTrue(result.source.contains("private fun hasResourceEntryName"))
         XCTAssertTrue(result.source.contains("ActivityScenario.launch<Activity>(launchIntent).use"))
@@ -223,10 +223,10 @@ extension TestCodeGeneratorTests {
         let result = try EspressoEmitter().generate(test)
 
         let matcher = #"anyOf(hasResourceEntryName("email"), withContentDescription("email"))"#
-        XCTAssertTrue(result.source.contains("waitUntilDisplayed(\(matcher), 5000L)"))
+        XCTAssertTrue(result.source.containsUnwrapped("waitUntilDisplayed(\(matcher), 5000L)"))
         XCTAssertTrue(
             result.source
-                .contains("onView(textInput(\(matcher))).perform(replaceText(\"user@example.com\"))")
+                .containsUnwrapped("onView(textInput(\(matcher))).perform(replaceText(\"user@example.com\"))")
         )
     }
 
@@ -316,7 +316,7 @@ extension TestCodeGeneratorTests {
             #"taggedNode(hasTestTag("submit"))"#
                 + ".assertIsDisplayed().performClick()"
         ), source)
-        XCTAssertTrue(source.contains(
+        XCTAssertTrue(source.containsUnwrapped(
             #"composeTestRule.onAllNodes((hasText("Loading") or hasContentDescription("Loading")))"#
                 + #".fetchSemanticsNodes().isEmpty() }"#
         ))
@@ -392,7 +392,7 @@ extension TestCodeGeneratorTests {
 
         // The recorded step polled up to timeout_ms; the generated code must wait the same way
         // instead of doing a single-shot check that races app load.
-        XCTAssertTrue(source.contains(
+        XCTAssertTrue(source.containsUnwrapped(
             #"composeTestRule.waitUntil(timeoutMillis = 10000L) { composeTestRule"#
                 + #".onAllNodes(hasText("Most Loved", substring = true))"#
                 + #".fetchSemanticsNodes().isNotEmpty() }"#
@@ -402,7 +402,7 @@ extension TestCodeGeneratorTests {
                 .contains(#"composeTestRule.onNode(hasText("Most Loved", substring = true)).assertIsEnabled()"#)
         )
         // No timeout_ms on the second step falls back to the shared default.
-        XCTAssertTrue(source.contains(
+        XCTAssertTrue(source.containsUnwrapped(
             #"composeTestRule.waitUntil(timeoutMillis = 5000L) { composeTestRule"#
                 + #".onAllNodes((hasText("New Videos") or hasContentDescription("New Videos")))"#
                 + #".fetchSemanticsNodes().isNotEmpty() }"#

@@ -53,7 +53,7 @@ final class AndroidTestCommonsTests: XCTestCase {
         XCTAssertTrue(shared.contains("import io.github.maniramezan.testcommons.device.withIndex"))
         XCTAssertTrue(shared.contains("import io.github.maniramezan.testcommons.device.launchTargetApp"))
         XCTAssertTrue(shared.contains("launchTargetApp().use {"))
-        XCTAssertTrue(shared.contains("        waitUntilNotDisplayed(anyOf("))
+        XCTAssertTrue(shared.containsUnwrapped("        waitUntilNotDisplayed(anyOf("))
         // KotlinTestCommons takes its wait budgets as a Duration.
         XCTAssertTrue(shared.contains("import kotlin.time.Duration.Companion.milliseconds"), shared)
         XCTAssertTrue(shared.contains(", 5000.milliseconds)"), shared)
@@ -141,15 +141,15 @@ final class AndroidTestCommonsTests: XCTestCase {
         XCTAssertTrue(shared.contains("import kotlin.time.Duration.Companion.milliseconds"), shared)
         XCTAssertFalse(standalone.contains("kotlin.time"), standalone)
         XCTAssertTrue(shared.contains("composeTestRule.scrollContainer(vertical = true).performScrollToNode("))
-        XCTAssertTrue(shared.contains("composeTestRule.scrollByViewport(vertical = true, forward = true)"))
+        XCTAssertTrue(shared.containsUnwrapped("composeTestRule.scrollByViewport(vertical = true, forward = true)"))
         let submit = #"(hasText("Submit") or hasContentDescription("Submit"))"#
         XCTAssertTrue(
-            shared.contains("composeTestRule.waitUntilDisplayed(\(submit), timeout = 5000.milliseconds)"),
+            shared.containsUnwrapped("composeTestRule.waitUntilDisplayed(\(submit), timeout = 5000.milliseconds)"),
             shared
         )
         let loading = #"(hasText("Loading") or hasContentDescription("Loading"))"#
         XCTAssertTrue(
-            shared.contains("composeTestRule.waitUntilGone(\(loading), timeout = 5000.milliseconds)"),
+            shared.containsUnwrapped("composeTestRule.waitUntilGone(\(loading), timeout = 5000.milliseconds)"),
             shared
         )
         // The helpers search one tree; a tagged node is waited for inline across both.

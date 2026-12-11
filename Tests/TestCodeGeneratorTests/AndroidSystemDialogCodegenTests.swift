@@ -44,8 +44,11 @@ final class AndroidSystemDialogCodegenTests: XCTestCase {
         return lines.indices.compactMap { index in
             let line = lines[index]
             let call = KotlinSystemDialog.espressoCalls.contains { line.hasPrefix($0) }
-            let inBlock = index > 0 && lines[index - 1] == KotlinSystemDialog.wrapperCall
-            return call && !inBlock ? line : nil
+            let previous = index > 0 ? lines[index - 1] : ""
+            let inBlock = previous == KotlinSystemDialog.wrapperCall
+            // An argument of a call wrapped over several lines is not a call of its own.
+            let continues = ["(", ",", "="].contains { previous.hasSuffix($0) }
+            return call && !inBlock && !continues ? line : nil
         }
     }
 
@@ -77,13 +80,22 @@ final class AndroidSystemDialogCodegenTests: XCTestCase {
         let source = try EspressoEmitter().generate(makeTest(viewsOperations, answering: true)).source
         let id = #"anyOf(hasResourceEntryName("sign_in.submit"), withContentDescription("sign_in.submit"))"#
 
-        XCTAssertTrue(source.contains(
-            "answeringSystemDialog { onView(isRoot()).perform(waitUntilDisplayed(\(id), 5000L)) }\n"
-                + "            answeringSystemDialog { onView(\(id)).perform(click()) }"
-        ), source)
-        XCTAssertTrue(source.contains(
-            "            answeringSystemDialog {\n                onView(isRoot()).perform(waitUntilDisplayed("
-        ), "a call over several lines is wrapped as a block\n\(source)")
+        let expected = """
+                    answeringSystemDialog {
+                        onView(isRoot())
+                            .perform(
+                                waitUntilDisplayed(
+                                    \(id),
+                                    5000L,
+                                ),
+                            )
+                    }
+                    answeringSystemDialog {
+                        onView(\(id))
+                            .perform(click())
+                    }
+        """
+        XCTAssertTrue(source.contains(expected), "a long call is wrapped inside its own block\n\(source)")
     }
 
     func testAComposeTestWrapsOnlyPressBack() throws {

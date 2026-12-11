@@ -91,8 +91,9 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
         .map(\.rawValue).contains($0.tool)
         }
             ? "\nimport androidx.compose.ui.semantics.getOrNull"
-            + "\nimport androidx.compose.ui.state.ToggleableState"
-            + "\nimport androidx.compose.ui.test.assert" : ""
+            + "\nimport androidx.compose.ui.test.assert"
+            + "\nimport androidx.compose.ui.test.isOn"
+            + "\nimport androidx.compose.ui.test.isToggleable" : ""
         let stateImport = operations
             .contains { ["assert_selected", "assert_checked", "assert_state_description"].contains($0.tool) }
             ? "\nimport androidx.compose.ui.test.assert" : ""
@@ -167,9 +168,7 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
         let finished = try KotlinSourceFinishing.applyingExtensionCode(test.extensionCode, to: source)
         return StudioTestExportResult(
             fileName: "\(className).kt",
-            source: packageLine + KotlinSourceFinishing.sortedImports(KotlinSourceFinishing.prunedImports(finished))
-                // A harness-owned rule leaves the class body's first line empty.
-                .replacingOccurrences(of: " {\n\n    @Test", with: " {\n    @Test")
+            source: KotlinSourceFinishing.styled(packageLine + finished)
         )
     }
 
@@ -370,9 +369,9 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
                 if tool == .assertSelected {
                     state = "SemanticsMatcher.expectValue(SemanticsProperties.Selected, \(expected))"
                 } else {
-                    state = "SemanticsMatcher(\(literal("native checked=" + String(expected)))) { "
-                        + "it.config.getOrNull(SemanticsProperties.ToggleableState)?.let { state -> "
-                        + "(state == ToggleableState.On) == \(expected) } == true }"
+                    // Checked is a toggle state of On; unchecked is any other toggle state, so a node
+                    // without one matches neither.
+                    state = expected ? "isOn()" : "isToggleable() and !isOn()"
                 }
             }
             return try """

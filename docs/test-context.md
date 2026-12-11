@@ -511,6 +511,16 @@ pass a strict SwiftLint configuration: lines of at most 100 characters, function
 `GeneratedHelperLintTests` runs that check when `swiftlint` is installed. The test body is not held
 to it yet.
 
+Generated Espresso and Compose tests, helpers and body alike, pass ktlint in its `ktlint_official`
+style as generated, with no `ktlint --format` step: imports pruned to those used and sorted, a call
+that does not fit 120 columns wrapped one argument per line with trailing commas, a multi-line value
+started on the line after its `=`, one parameter per line once a function has two, and a blank line
+between members. `GeneratedKotlinLintTests` checks both toolkits, standalone, with KotlinTestCommons
+and with a harness context, using the ktlint release `Tooling/ktlint/resolve.sh` pins and the
+`.editorconfig` in `Tooling/ktlint/editorconfig` (120 columns, `function-naming` off for test names); it
+skips when ktlint cannot be resolved. A class name the plan's name turns into, such as one that starts
+with a digit, is not adjusted for ktlint's `class-naming` rule.
+
 Export provenance is stored in a `provenance/` directory beside the input plan, outside the exported
 Swift/Kotlin directory. Keep input plans and recordings in tool storage. Compile and run generated
 source in the receiving target before treating it as validated.

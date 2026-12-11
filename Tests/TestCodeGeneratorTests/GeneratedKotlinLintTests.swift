@@ -1,0 +1,119 @@
+import Foundation
+import StudioProtocol
+@testable import TestCodeGenerator
+import TestCommons
+import XCTest
+
+/// Generated Kotlin passes ktlint in its `ktlint_official` style as generated, without `--format`:
+/// the pinned ktlint from `Tooling/ktlint/resolve.sh`, with the `.editorconfig` Android projects
+/// commonly use (`Tooling/ktlint/editorconfig`: 120 columns, `function-naming` off). Both toolkits,
+/// standalone and with the shared helper library, and a harness context with long mapped tags and a
+/// launch wrapper. Skips when ktlint cannot be resolved (no Java, or no network on first use).
+final class GeneratedKotlinLintTests: XCTestCase {
+    private static let repository = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+
+    private func ktlint() throws -> String {
+        let resolver = Self.repository.appendingPathComponent("Tooling/ktlint/resolve.sh")
+        let result = CompileVerification.run(resolver.path, [])
+        let path = result.output.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard result.exitCode == 0, !path.isEmpty else {
+            throw XCTSkip("ktlint could not be resolved (no Java, or no network on first use).")
+        }
+        return path
+    }
+
+    private static let operations: [StudioToolOperation] = [
+        ("tap_element", ["id": "search.button"]),
+        ("set_text", ["id": "search.field", "value": "milk"]),
+        ("dismiss_keyboard", ["method": "return"]),
+        ("scroll_to_element", ["id": "result.row", "direction": "down"]),
+        ("assert_visible", ["label": "Results"]),
+        ("assert_text", ["id": "result.title", "expected": "Milk"]),
+        ("assert_not_visible", ["id": "spinner"]),
+        ("tap_element", ["id": "result.row", "index": "1"]),
+        ("swipe_in_direction", ["direction": "left", "element_id": "card"]),
+        ("drag", ["id": "card", "to_id": "column.done"]),
+        ("pinch", ["id": "map", "scale": "0.5"]),
+        ("scroll", ["direction": "down"]),
+        ("assert_selected", ["id": "tab.home", "expected": "true"]),
+        ("assert_checked", ["id": "toggle", "expected": "false"]),
+        ("assert_state_description", ["id": "toggle", "expected": "On"]),
+        ("assert_enabled", ["id": "submit", "expected": "false"]),
+        ("set_text", ["label": "Email", "value": "user@example.com"]),
+        ("wait_for_element", ["contains_text": "Welcome back to the example application home screen"]),
+        ("dismiss_keyboard", [:]),
+        ("press_back", [:])
+    ].enumerated().map { index, step in
+        StudioToolOperation(id: "op-\(index + 1)", tool: step.0, arguments: step.1)
+    }
+
+    private static let harness = StudioTestContext(
+        imports: ["com.example.app.AppId", "com.example.support.AppUiTest"],
+        baseClass: "AppUiTest",
+        selectorExpressions: [
+            "search.button": "AppId.searchToolbarPrimaryActionButton",
+            "search.field": "AppId.searchToolbarQueryInputField",
+            "result.row": "AppId.searchResultsListPrimaryRowContainer",
+            "result.title": "AppId.searchResultsListPrimaryRowTitleText",
+            "spinner": "AppId.searchResultsLoadingSpinnerIndicator"
+        ],
+        harnessOwnsApp: true,
+        kotlinPackage: "com.example.app.generated",
+        classAnnotations: ["@MockedUiTest"],
+        launchWrapper: "launchApp(extras = mapOf({{extras}}))"
+    )
+
+    private func test(context: StudioTestContext?, answeringDialogs: Bool) -> StudioAuthoredTest {
+        StudioAuthoredTest(
+            formatVersion: 1,
+            name: "Search Results",
+            description: "",
+            platform: .android,
+            steps: [.init(id: "step-1", instruction: "Search", expected: "Found")],
+            requirements: StudioTestRequirements(launchEnvironment: [
+                "FEATURE_FLAG_A": "x",
+                "FEATURE_FLAG_B": "1",
+                "UI_TEST_MOCK_SERVER_URL": "http://api.example.test:8080",
+                "UI_TEST_PROFILE": "clean"
+            ]),
+            testContext: context,
+            compiledPlan: .init(compiler: "test", compilerVersion: "1", toolOperations: Self.operations)
+        ).answeringSystemDialogs(answeringDialogs)
+    }
+
+    private func findings(_ result: StudioTestExportResult, ktlint: String) throws -> String {
+        let scratch = try TemporaryDirectory()
+        defer { try? scratch.remove() }
+        try result.source.write(to: scratch.url.appending(path: result.fileName), atomically: true, encoding: .utf8)
+        try FileManager.default.copyItem(
+            at: Self.repository.appendingPathComponent("Tooling/ktlint/editorconfig"),
+            to: scratch.url.appending(path: ".editorconfig")
+        )
+        let run = CompileVerification.run(ktlint, ["--relative", scratch.url.appending(path: result.fileName).path])
+        return run.exitCode == 0 ? "" : run.output
+    }
+
+    func testGeneratedKotlinPassesKtlintWithoutFormatting() throws {
+        let ktlint = try ktlint()
+        let contexts: [(String, StudioTestContext?)] = [
+            ("standalone", nil),
+            ("shared library", StudioTestContext(useTestCommons: true)),
+            ("harness", Self.harness)
+        ]
+        for (name, context) in contexts {
+            for answeringDialogs in [false, true] {
+                let test = test(context: context, answeringDialogs: answeringDialogs)
+                for (toolkit, result) in try [
+                    ("Espresso", EspressoEmitter().generate(test)),
+                    ("Compose", ComposeEspressoEmitter().generate(test))
+                ] {
+                    let output = try findings(result, ktlint: ktlint)
+                    XCTAssertEqual(output, "", "\(toolkit), \(name), dialogs \(answeringDialogs):\n\(result.source)")
+                }
+            }
+        }
+    }
+}

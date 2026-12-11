@@ -243,7 +243,9 @@ final class SelectedStatePipelineTests: XCTestCase {
         """), xcui)
 
         let espresso = try EspressoEmitter().generate(compiled.studioTest).source
-        XCTAssertTrue(espresso.contains("allOf(anyOf(hasResourceEntryName(\"\(Self.dayID)\")"), espresso)
+        // Generated Kotlin wraps a call that does not fit its line, so compare without whitespace.
+        let unwrapped = espresso.filter { !$0.isWhitespace }
+        XCTAssertTrue(unwrapped.contains("allOf(anyOf(hasResourceEntryName(\"\(Self.dayID)\")"), espresso)
         XCTAssertTrue(espresso.contains("containsString(\"Range start\")"), espresso)
         let compose = try ComposeEspressoEmitter().generate(compiled.studioTest).source
         XCTAssertTrue(

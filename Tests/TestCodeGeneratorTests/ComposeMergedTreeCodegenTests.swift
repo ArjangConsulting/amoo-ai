@@ -60,7 +60,10 @@ final class ComposeMergedTreeCodegenTests: XCTestCase {
         let source = try generate(operations)
         let done = #"(hasText("Done") or hasContentDescription("Done"))"#
 
-        XCTAssertTrue(source.contains("composeTestRule.onNode(\(done)).assertIsDisplayed().performClick()"), source)
+        XCTAssertTrue(
+            source.containsUnwrapped("composeTestRule.onNode(\(done)).assertIsDisplayed().performClick()"),
+            source
+        )
         XCTAssertFalse(source.contains("\(done), useUnmergedTree"), source)
     }
 

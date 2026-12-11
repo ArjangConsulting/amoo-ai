@@ -52,6 +52,22 @@ enum KotlinSourceFinishing {
         line.hasSuffix("{") && (line.hasPrefix("class ") || line.contains(" class ")) && !line.hasPrefix(" ")
     }
 
+    /// The line limit generated Kotlin is wrapped to: ktlint's `max_line_length` that Android projects
+    /// commonly set.
+    static let lineLimit = 120
+
+    /// `source` in the layout ktlint's `ktlint_official` style accepts: only the imports it uses,
+    /// sorted; no run of blank lines and none opening the class body; long statements wrapped; and
+    /// one final newline.
+    static func styled(_ source: String) -> String {
+        var styled = sortedImports(prunedImports(source))
+            .replacingOccurrences(of: #"\n{3,}"#, with: "\n\n", options: .regularExpression)
+            .replacingOccurrences(of: #" \{\n\n+(    \S)"#, with: " {\n$1", options: .regularExpression)
+        styled = StatementWrapping.wrapping(styled, limit: lineLimit, language: .kotlin)
+        styled = KotlinLayout.applying(to: styled)
+        return styled.trimmingCharacters(in: .newlines) + "\n"
+    }
+
     /// Drops every `import a.b.Name` whose `Name` the file never uses. Emitters list the imports any of
     /// their statements could need; a test whose source set lacks one of those libraries (no
     /// espresso-core in a Compose-only `androidTest`) must not fail to compile over an import it does

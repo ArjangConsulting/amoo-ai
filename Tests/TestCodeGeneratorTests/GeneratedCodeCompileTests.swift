@@ -172,9 +172,10 @@ final class GeneratedCodeCompileTests: XCTestCase {
 
         XCTAssertFalse(source.contains("performScrollTo()"), source)
         XCTAssertTrue(source.contains("private fun scrollContainer(vertical: Boolean)"), source)
-        let scroll = try XCTUnwrap(source.range(of: "scrollContainer(vertical = true).performScrollToNode("), source)
+        let flat = source.unwrapped
+        let scroll = try XCTUnwrap(flat.range(of: "scrollContainer(vertical=true).performScrollToNode("), source)
         let wait = try XCTUnwrap(
-            source.range(of: "fetchSemanticsNodes().isNotEmpty()", range: scroll.upperBound ..< source.endIndex),
+            flat.range(of: "fetchSemanticsNodes().isNotEmpty()", range: scroll.upperBound ..< flat.endIndex),
             source
         )
         XCTAssertLessThan(scroll.lowerBound, wait.lowerBound)

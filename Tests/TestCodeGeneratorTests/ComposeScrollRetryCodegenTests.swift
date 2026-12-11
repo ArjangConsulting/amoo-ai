@@ -50,7 +50,10 @@ final class ComposeScrollRetryCodegenTests: XCTestCase {
         let source = try generate([.init(id: "1", tool: "scroll_to_element", arguments: ["label": "Row"])])
 
         XCTAssertTrue(
-            source.contains(retriedScroll(#"(hasText("Row") or hasContentDescription("Row"))"#, timeout: 5000)),
+            source.containsUnwrapped(retriedScroll(
+                #"(hasText("Row") or hasContentDescription("Row"))"#,
+                timeout: 5000
+            )),
             source
         )
     }
@@ -62,7 +65,11 @@ final class ComposeScrollRetryCodegenTests: XCTestCase {
         )
 
         XCTAssertTrue(
-            source.contains(retriedScroll(#"hasTestTag("row-42")"#, timeout: 5000, receiver: "composeTestRule.")),
+            source.containsUnwrapped(retriedScroll(
+                #"hasTestTag("row-42")"#,
+                timeout: 5000,
+                receiver: "composeTestRule."
+            )),
             source
         )
         XCTAssertTrue(source.contains("import io.github.maniramezan.testcommons.compose.scrollContainer"), source)
@@ -74,7 +81,7 @@ final class ComposeScrollRetryCodegenTests: XCTestCase {
             .init(id: "2", tool: "tap_element", arguments: ["id": "row-42", "timeout_ms": "7000"])
         ])
 
-        XCTAssertTrue(source.contains(retriedScroll(#"hasTestTag("row-42")"#, timeout: 7000)), source)
+        XCTAssertTrue(source.containsUnwrapped(retriedScroll(#"hasTestTag("row-42")"#, timeout: 7000)), source)
     }
 
     func testARecordedScrollWithItsOwnTimeoutKeepsIt() throws {
@@ -87,7 +94,11 @@ final class ComposeScrollRetryCodegenTests: XCTestCase {
         )
 
         XCTAssertTrue(
-            source.contains(retriedScroll(#"hasTestTag("row-42")"#, timeout: 3000, receiver: "composeTestRule.")),
+            source.containsUnwrapped(retriedScroll(
+                #"hasTestTag("row-42")"#,
+                timeout: 3000,
+                receiver: "composeTestRule."
+            )),
             source
         )
     }

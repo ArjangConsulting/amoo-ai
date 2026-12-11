@@ -46,22 +46,27 @@ public struct StudioGeneratedSource: Codable, Equatable, Sendable {
 /// through the final source, comparing without surrounding whitespace, recovers every span
 /// without changing what the emitter produces.
 public enum StudioSourceMapper {
+    /// Locates each statement's lines in `source`, in order. A finishing pass may wrap a statement
+    /// over several lines (adding line breaks, indentation and trailing commas), so lines are compared
+    /// without whitespace or commas, and one statement line may match a run of source lines.
     public static func map(statements: [String], operationIds: [String], in source: String) -> [StudioSourceMapEntry] {
-        let finalLines = source.split(separator: "\n", omittingEmptySubsequences: false).map(normalized)
+        let finalLines = source.split(separator: "\n", omittingEmptySubsequences: false).map(canonical)
         var cursor = 0
         var entries: [StudioSourceMapEntry] = []
         for (index, statement) in statements.enumerated() {
             var matched: [Int] = []
-            for line in statement.split(separator: "\n").map(normalized) where !line.isEmpty {
-                if cursor < finalLines.count, finalLines[cursor] == line {
-                    matched.append(cursor)
-                    cursor += 1
+            for line in statement.split(separator: "\n").map(canonical) where !line.isEmpty {
+                if let end = span(of: line, in: finalLines, from: cursor) {
+                    matched += Array(cursor ... end)
+                    cursor = end + 1
                 } else if isWait(line), cursor > 0, finalLines[cursor - 1] == line {
                     // Collapsed into the identical wait just before it.
                     continue
-                } else if let found = finalLines[cursor...].firstIndex(of: line) {
-                    matched.append(found)
-                    cursor = found + 1
+                } else if let start = finalLines.indices.dropFirst(cursor).first(where: {
+                    span(of: line, in: finalLines, from: $0) != nil
+                }), let end = span(of: line, in: finalLines, from: start) {
+                    matched += Array(start ... end)
+                    cursor = end + 1
                 }
             }
             if let first = matched.min(), let last = matched.max() {
@@ -72,8 +77,22 @@ public enum StudioSourceMapper {
         return entries
     }
 
-    private static func normalized(_ line: Substring) -> String {
-        line.trimmingCharacters(in: .whitespaces)
+    /// The last of the lines from `start` that together read as `line`, or nil.
+    private static func span(of line: String, in lines: [String], from start: Int) -> Int? {
+        guard start < lines.count, !lines[start].isEmpty else { return nil }
+        var read = ""
+        for index in start ..< lines.count {
+            read += lines[index]
+            if read == line {
+                return index
+            }
+            guard line.hasPrefix(read) else { return nil }
+        }
+        return nil
+    }
+
+    private static func canonical(_ line: Substring) -> String {
+        String(line.filter { !$0.isWhitespace && $0 != "," })
     }
 
     private static func isWait(_ line: String) -> Bool {

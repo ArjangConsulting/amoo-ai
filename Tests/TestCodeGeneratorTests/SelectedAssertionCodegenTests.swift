@@ -129,7 +129,7 @@ final class SelectedAssertionCodegenTests: XCTestCase {
         XCTAssertFalse(espresso.contains("withText("), espresso)
         try CompileVerification.verifyKotlinCompiles(espresso)
         let compose = try ComposeEspressoEmitter().generate(plan).source
-        XCTAssertTrue(compose.contains("SemanticsProperties.ToggleableState"), compose)
+        XCTAssertTrue(compose.contains("isToggleable() and !isOn()"), compose)
         XCTAssertTrue(compose.contains("SemanticsProperties.StateDescription"), compose)
         try CompileVerification.verifyKotlinCompiles(compose)
     }
@@ -253,7 +253,7 @@ final class SelectedAssertionCodegenTests: XCTestCase {
         let source = try EspressoEmitter().generate(test([
             operation("assert_visible", ["id": "day.10", "contains_text": "Range end", "parent_id": "month.oct"])
         ], platform: .android)).source
-        XCTAssertTrue(source.contains("allOf(anyOf(hasResourceEntryName(\"day.10\")"), source)
+        XCTAssertTrue(source.containsUnwrapped("allOf(anyOf(hasResourceEntryName(\"day.10\")"), source)
         XCTAssertTrue(source.contains("containsString(\"Range end\")"), source)
         XCTAssertTrue(source.contains("isDescendantOfA(anyOf(hasResourceEntryName(\"month.oct\")"), source)
         XCTAssertTrue(source.contains("import org.hamcrest.Matchers.allOf"), source)
@@ -275,7 +275,7 @@ final class SelectedAssertionCodegenTests: XCTestCase {
         ], platform: .android)).source
         XCTAssertTrue(
             source
-                .contains(
+                .containsUnwrapped(
                     // swiftlint:disable:next line_length
                     #"hasTestTag("day.10") and (hasText("Friday") or hasContentDescription("Friday")) and hasAnyAncestor(hasTestTag("month.oct"))"#
                 ),
