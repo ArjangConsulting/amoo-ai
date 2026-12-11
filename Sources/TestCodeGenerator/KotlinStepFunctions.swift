@@ -1,0 +1,121 @@
+import Foundation
+import StudioProtocol
+
+/// Splits a generated Espresso or Compose test whose method is longer than `codeStyle.maxBodyLines`:
+/// runs of whole steps move, in order, into private functions of the same class, which the test
+/// calls inside its launch block. Each step's statements are marked as the emitter writes them, so
+/// the split happens on step boundaries; the marks never reach the finished file. A context
+/// `launchWrapper` may give the body a receiver the functions would not have, so its tests stay whole.
+enum KotlinStepFunctions {
+    private static let marker = "// amoo-step "
+    /// The indentation of a member function's body.
+    private static let functionIndent = "        "
+
+    /// `statements` (one per operation) each preceded by its step mark, when the test may be split.
+    static func marking(_ statements: [String], _ test: StudioAuthoredTest) -> [String] {
+        guard test.testContext?.codeStyle?.maxBodyLines != nil, test.testContext?.launchWrapper == nil else {
+            return statements
+        }
+        return statements.enumerated().map { "\(functionIndent)\(marker)\($0)\n\($1)" }
+    }
+
+    private struct Chunk {
+        var operation: Int
+        var lines: [String]
+    }
+
+    /// `source` with its test method split into step functions when it is longer than the limit, and
+    /// with no step marks either way.
+    static func splitting(_ source: String, test: StudioAuthoredTest, wrapAt limit: Int) -> String {
+        var lines = source.components(separatedBy: "\n")
+        let marks = lines.indices.filter { isMark(lines[$0]) }
+        guard let maxBodyLines = test.testContext?.codeStyle?.maxBodyLines,
+              let firstMark = marks.first, let lastMark = marks.last,
+              let methodStart = lines[..<firstMark].lastIndex(where: { $0.hasPrefix("    fun ") }),
+              let methodEnd = lines[lastMark...].firstIndex(of: "    }")
+        else { return withoutMarks(lines) }
+        let indent = String(lines[firstMark].prefix { $0 == " " })
+        let bodyEnd = lines[lastMark ..< methodEnd].firstIndex { line in
+            !line.isEmpty && line.prefix { $0 == " " }.count < indent.count
+        } ?? methodEnd
+        let chunks = marks.enumerated().map { offset, mark in
+            let end = offset + 1 < marks.count ? marks[offset + 1] : bodyEnd
+            return Chunk(
+                operation: Int(lines[mark].trimmingCharacters(in: .whitespaces).dropFirst(marker.count)) ?? 0,
+                lines: Array(lines[(mark + 1) ..< end])
+            )
+        }
+        // Measured as the file will hold it, wrapped to the line limit.
+        let methodLines = StatementWrapping.wrapping(
+            withoutMarks(Array(lines[(methodStart + 1) ..< methodEnd])), limit: limit, language: .kotlin
+        ).split(separator: "\n", omittingEmptySubsequences: false).count
+        guard methodLines > maxBodyLines else { return withoutMarks(lines) }
+        let runs = grouping(chunks, indent: indent, limit: maxBodyLines, wrapAt: limit)
+        guard runs.count > 1 else { return withoutMarks(lines) }
+        let operations = test.compiledPlan?.toolOperations ?? []
+        var allocator = LocalNameAllocator()
+        let names = runs.enumerated().map { index, run in
+            allocator.next(StepFunctionNaming.name(
+                for: run.compactMap { operations.indices.contains($0.operation) ? operations[$0.operation] : nil },
+                index: index,
+                test: test
+            ))
+        }
+        let functions = zip(names, runs).map { name, run in
+            let body = dedented(run.flatMap(\.lines), from: indent).joined(separator: "\n")
+            return "\n    private fun \(name)() {\n\(body)\n    }"
+        }
+        let calls = names.map { "\(indent)\($0)()" }
+        lines.replaceSubrange(methodEnd ... methodEnd, with: ["    }"] + functions)
+        lines.replaceSubrange(firstMark ..< bodyEnd, with: calls)
+        return withoutMarks(lines)
+    }
+
+    /// Runs of whole steps, each as long as fits under `limit` once wrapped, one step alone when it
+    /// does not fit. A step that uses a `val` an earlier step of the run declared stays in that run.
+    private static func grouping(_ chunks: [Chunk], indent: String, limit: Int, wrapAt width: Int) -> [[Chunk]] {
+        var runs: [[Chunk]] = []
+        var current: [Chunk] = []
+        for chunk in chunks {
+            let next = current + [chunk]
+            let body = dedented(next.flatMap(\.lines), from: indent).joined(separator: "\n")
+            let length = StatementWrapping.wrapping(body, limit: width, language: .kotlin)
+                .split(separator: "\n", omittingEmptySubsequences: false).count
+            if !current.isEmpty, length > limit,
+               !uses(
+                   declaredIn: current.flatMap(\.lines).joined(separator: "\n"),
+                   by: chunk.lines.joined(separator: "\n")
+               ) {
+                runs.append(current)
+                current = [chunk]
+            } else {
+                current = next
+            }
+        }
+        if !current.isEmpty {
+            runs.append(current)
+        }
+        return runs
+    }
+
+    private static func uses(declaredIn body: String, by statement: String) -> Bool {
+        body.matches(of: #/\b(?:val|var) ([A-Za-z_][A-Za-z0-9_]*)/#).map { String($0.output.1) }.contains { name in
+            statement.range(of: "(?<![A-Za-z0-9_.])\(name)(?![A-Za-z0-9_])", options: .regularExpression) != nil
+        }
+    }
+
+    private static func dedented(_ lines: [String], from indent: String) -> [String] {
+        let shift = max(0, indent.count - functionIndent.count)
+        return lines.map { line in
+            line.prefix(shift).allSatisfy { $0 == " " } ? String(line.dropFirst(min(shift, line.count))) : line
+        }
+    }
+
+    private static func isMark(_ line: String) -> Bool {
+        line.trimmingCharacters(in: .whitespaces).hasPrefix(marker)
+    }
+
+    private static func withoutMarks(_ lines: [String]) -> String {
+        lines.filter { !isMark($0) }.joined(separator: "\n")
+    }
+}

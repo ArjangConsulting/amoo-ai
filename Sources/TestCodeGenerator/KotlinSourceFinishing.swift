@@ -66,7 +66,8 @@ enum KotlinSourceFinishing {
         let members = Set((test.extensionCode?.members ?? []).flatMap { member in
             member.matches(of: #/fun (?:<[^>]*> )?([A-Za-z_][A-Za-z0-9_]*)\(/#).map { String($0.output.1) }
         })
-        var styled = sortedImports(prunedImports(UnusedHelpers.removingKotlin(from: source, keeping: members)))
+        let split = KotlinStepFunctions.splitting(source, test: test, wrapAt: lineLimit(context))
+        var styled = sortedImports(prunedImports(UnusedHelpers.removingKotlin(from: split, keeping: members)))
             .replacingOccurrences(of: #"\n{3,}"#, with: "\n\n", options: .regularExpression)
             .replacingOccurrences(of: #" \{\n\n+(    \S)"#, with: " {\n$1", options: .regularExpression)
         styled = StatementWrapping.wrapping(styled, limit: lineLimit(context), language: .kotlin)

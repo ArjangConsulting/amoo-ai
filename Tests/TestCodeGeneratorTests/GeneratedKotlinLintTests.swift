@@ -72,6 +72,9 @@ final class GeneratedKotlinLintTests: XCTestCase {
         launchWrapper: "launchApp(extras = mapOf({{extras}}))"
     )
 
+    /// A body limit the operations pass, so the test method calls step functions.
+    private static let split = StudioTestContext(codeStyle: .init(maxBodyLines: 15))
+
     private func test(context: StudioTestContext?, answeringDialogs: Bool) -> StudioAuthoredTest {
         StudioAuthoredTest(
             formatVersion: 1,
@@ -107,7 +110,8 @@ final class GeneratedKotlinLintTests: XCTestCase {
         let contexts: [(String, StudioTestContext?)] = [
             ("standalone", nil),
             ("shared library", StudioTestContext(useTestCommons: true)),
-            ("harness", Self.harness)
+            ("harness", Self.harness),
+            ("split into step functions", Self.split)
         ]
         for (name, context) in contexts {
             for answeringDialogs in [false, true] {
@@ -121,6 +125,10 @@ final class GeneratedKotlinLintTests: XCTestCase {
                         [],
                         "\(toolkit), \(name):\n\(result.source)"
                     )
+                    if context == Self.split {
+                        XCTAssertTrue(result.source.contains("    private fun steps2() {"), result.source)
+                        XCTAssertFalse(result.source.contains("amoo-step"), result.source)
+                    }
                     let output = try findings(result, ktlint: ktlint)
                     XCTAssertEqual(output, "", "\(toolkit), \(name), dialogs \(answeringDialogs):\n\(result.source)")
                 }
@@ -131,7 +139,7 @@ final class GeneratedKotlinLintTests: XCTestCase {
     /// The same tests compile, wrapped as they are: a grouped `(a or b)` that wraps keeps no comma
     /// inside its parentheses. The harness context is left out, as it names the repository's own types.
     func testGeneratedKotlinCompilesAsWrapped() throws {
-        for context in [nil, StudioTestContext(useTestCommons: true)] {
+        for context in [nil, StudioTestContext(useTestCommons: true), Self.split] {
             for answeringDialogs in [false, true] {
                 let test = test(context: context, answeringDialogs: answeringDialogs)
                 try CompileVerification.verifyKotlinCompiles(EspressoEmitter().generate(test).source)

@@ -47,7 +47,7 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
                     )
                 }
                 let failing = UncompiledSteps.inserting(
-                    into: statements,
+                    into: KotlinStepFunctions.marking(statements, test),
                     operations: operations,
                     plan: test.compiledPlan
                 ) { "        org.junit.Assert.fail(\(Self.literal($0)))" }

@@ -36,7 +36,7 @@ public struct EspressoEmitter: StudioCodeEmitting {
         let methodName = pascalName.prefix(1).lowercased() + pascalName.dropFirst()
         let shared = usesSharedHelpers(test)
         let statements = try UncompiledSteps.inserting(
-            into: bodyStatements(test),
+            into: KotlinStepFunctions.marking(bodyStatements(test), test),
             operations: operations,
             plan: test.compiledPlan
         ) { "        org.junit.Assert.fail(\(Self.literal($0)))" }
