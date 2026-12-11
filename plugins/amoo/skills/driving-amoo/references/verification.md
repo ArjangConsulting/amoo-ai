@@ -22,7 +22,7 @@ not block independent navigation.
 **Assertion results.** A failed assertion says what it last observed (`[id] label visible=… value=…`).
 `tap_element` with `expect_*` reports `expected_effect_met` and `expectation_status` (`met`, `not_met`,
 `already_satisfied`, `unverified` with `expectation_error`); in a flow an unmet expectation fails the
-step. `set_text` reports `exact`, `masked_change` or `unverified`; a masked change cannot prove a
+step. A met one confirms the tap (`confirmed_by: "expectation"`, `outcome_status: "target_state_confirmed"`). `set_text` reports `exact`, `masked_change` or `unverified`; a masked change cannot prove a
 secret's value.
 
 **Cost.** Prefer `get_screen_context` and scoped `find_elements` to full trees or screenshots. Batch a

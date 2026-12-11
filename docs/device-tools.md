@@ -223,6 +223,9 @@ changes nothing visible waits out the 800ms settle window; pass `expect_id`, `ex
 `expect_contains_text` (`expect_absent=true` to wait for it to go away, `expect_timeout_ms`, default
 5000) and the call instead waits on the device for exactly that element and returns as soon as it
 shows (or, with `expect_absent`, is gone), reporting `expected_effect_met` and `expectation_status`.
+A met expectation confirms the tap: the result reads "confirmed by its expectation", with
+`confirmed_by: "expectation"`, `postcondition_verified: true` and `outcome_status:
+"target_state_confirmed"`.
 With `expect_absent`, the element is read before the tap; if it was already gone the status is
 `already_satisfied` and `expected_effect_met` is omitted, because waiting proves nothing. In a flow,
 a missed or unreadable expectation fails the step. A companion that does not

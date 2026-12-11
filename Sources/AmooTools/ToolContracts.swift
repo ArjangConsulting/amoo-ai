@@ -162,6 +162,11 @@ enum ToolContracts {
                     type: "boolean",
                     description: "Whether the tap point was checked against the hierarchy"
                 )
+                fields["confirmed_by"] = .init(
+                    type: "string",
+                    description: "expectation when a met expect_* confirmed the tap;"
+                        + " postcondition_verified is then true"
+                )
             case "describe_screen":
                 fields["actions"] = .init(type: "array", description: "First seven actionable elements")
                 fields["has_more"] = .init(type: "boolean", description: "Use find_elements for remaining elements")

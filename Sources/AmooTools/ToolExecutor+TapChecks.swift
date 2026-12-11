@@ -425,9 +425,6 @@ extension DriverToolExecutor {
         if let point = matched.hitPoint ?? matched.frame?.centre {
             fields["tap_point"] = .object(["x": .double(point.x), "y": .double(point.y)])
         }
-        if !context.hittabilityChecked {
-            notes.append("Hittability was not checked.")
-        }
         if let dismissed = context.dismissedBlock {
             fields["hit_test"] = .string(HitTestVerdict.hittable.rawValue)
             notes.append(
@@ -439,36 +436,35 @@ extension DriverToolExecutor {
             notes += note.map { [$0] } ?? []
         }
         var observed: ViewNode?
+        // A met expectation shows the tap reached its target, which a hit test before it could only predict.
+        var confirmation: String?
         if let expectation = context.expectation {
             let (expectationFields, note) = await expectationOutcome(context, expectation, driver: driver)
             fields.merge(expectationFields, uniquingKeysWith: { _, new in new })
             notes.append(note)
-        } else if let before = context.hierarchyBefore {
-            do {
-                let effect = try await tapEffect(
-                    since: before, check: context.effect, driver: driver, appID: context.appID
-                )
-                observed = effect.hierarchy
-                if let changed = effect.changed {
-                    fields["observable_change"] = .bool(changed)
-                    fields["semantic_change"] = .bool(changed)
-                    fields["visual_change"] = .string("unverified")
-                    if !changed {
-                        notes.append("Semantic snapshot unchanged; visual effect and app postcondition unverified.")
-                    }
-                }
-            } catch {
-                fields["semantic_change"] = .string("unverified")
-                fields["observation_error"] = .string(String(describing: error))
-                fields["companion_health"] = .string("unconfirmed")
-                fields["device_health"] = .string("unconfirmed")
-                notes.append("Tap dispatch completed; outcome observation failed. App postcondition unverified.")
+            if expectationFields["expected_effect_met"] == .bool(true) {
+                fields["postcondition_verified"] = .bool(true)
+                fields["confirmed_by"] = .string("expectation")
+                confirmation = expectation.summary
             }
+        } else if let before = context.hierarchyBefore {
+            let effect = await tapEffectOutcome(since: before, context: context, driver: driver)
+            fields.merge(effect.fields, uniquingKeysWith: { _, new in new })
+            notes += effect.note.map { [$0] } ?? []
+            observed = effect.observed
         }
         if context.effect != .off {
             fields["target_state"] = await observedTapState(matched, in: observed, driver: driver)
         }
-        let message = (["Tap dispatched to element \(name); target state unconfirmed."] + notes).joined(separator: "\n")
+        if confirmation == nil, !context.hittabilityChecked {
+            notes.insert("Hittability was not checked.", at: 0)
+        }
+        let headline = if let confirmation {
+            "Tap on element \(name) confirmed by its expectation (\(confirmation))."
+        } else {
+            "Tap dispatched to element \(name); target state unconfirmed."
+        }
+        let message = ([headline] + notes).joined(separator: "\n")
         return .success(message, structuredContent: .object(fields))
     }
 }
