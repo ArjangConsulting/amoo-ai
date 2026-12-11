@@ -43,9 +43,13 @@ extension EspressoEmitter {
         """
     }
 
-    /// Whether any operation needs the gesture helpers below.
+    /// Whether any operation needs the gesture helpers below: a drag, a pinch, or a swipe that
+    /// records its geometry.
     static func needsGestureHelpers(_ operations: [StudioToolOperation]) -> Bool {
-        operations.contains { [StudioTool.drag.rawValue, StudioTool.pinch.rawValue].contains($0.tool) }
+        operations.contains { operation in
+            [StudioTool.drag.rawValue, StudioTool.pinch.rawValue].contains(operation.tool)
+                || (try? SwipeGeometry(operation)) != nil
+        }
     }
 
     static let gestureImports = "\nimport android.view.InputDevice\nimport android.view.MotionEvent"
@@ -150,6 +154,37 @@ extension EspressoEmitter {
                     uiController.loopMainThreadForAtLeast(100)
                     injectTouch(uiController, downTime, MotionEvent.ACTION_POINTER_UP or secondFinger, current)
                     injectTouch(uiController, downTime, MotionEvent.ACTION_UP, current.take(1))
+                }
+            }
+
+        // One finger from the view's centre by (dx, dy) dp over durationMillis, as the flow's swipe did.
+        private fun swipeBy(
+            dx: Float,
+            dy: Float,
+            durationMillis: Long,
+        ): ViewAction =
+            object : ViewAction {
+                override fun getConstraints(): Matcher<View> = isDisplayed()
+
+                override fun getDescription(): String = "swipe by ($dx, $dy) dp"
+
+                override fun perform(
+                    uiController: UiController,
+                    view: View,
+                ) {
+                    val density = view.resources.displayMetrics.density
+                    val from = screenCentre(view)
+                    val downTime = SystemClock.uptimeMillis()
+                    var current = from
+                    injectTouch(uiController, downTime, MotionEvent.ACTION_DOWN, listOf(current))
+                    val steps = (durationMillis / 10).coerceAtLeast(1)
+                    for (step in 1..steps) {
+                        val fraction = step.toFloat() / steps
+                        current = floatArrayOf(from[0] + dx * density * fraction, from[1] + dy * density * fraction)
+                        injectTouch(uiController, downTime, MotionEvent.ACTION_MOVE, listOf(current))
+                        uiController.loopMainThreadForAtLeast(10)
+                    }
+                    injectTouch(uiController, downTime, MotionEvent.ACTION_UP, listOf(current))
                 }
             }
 

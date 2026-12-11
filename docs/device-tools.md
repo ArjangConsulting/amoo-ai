@@ -238,7 +238,15 @@ companion that predates the RPC) or it cannot resolve the element, the refusal s
 not receive" the tap. If it is drawn on top, retry with `check_hittable=false` and assert the
 intended outcome. An off-screen tap point is plain geometry and is refused without a hit test.
 `scroll`'s direction names where to scroll (`down` reveals content below; `swipe_in_direction`
-names the finger's direction instead). `scroll_to_element` scrolls until a target is on screen: a
+names the finger's direction instead). A `swipe_in_direction` that records `distance`, `duration_ms` or
+`from_x`/`from_y` exports them: from the element's centre, else the screen's (or that point), the
+finger travels `distance` (points on iOS, dp on Android; 300 when left out) over `duration_ms` (400
+when left out). XCUITest calls a pasted `swipe(from:by:milliseconds:)` helper on
+`press(forDuration:thenDragTo:withVelocity:thenHoldForDuration:)`, Espresso a `swipeBy` action that
+injects the touches (its own swipers have fixed durations), and Compose
+`performTouchInput { swipe(start, end, durationMillis) }`. Android exports refuse `from_x`/`from_y`,
+naming them, since density and window insets move a screen point; a step without any of these keeps
+the toolkit's own `swipeUp()` and the like. `scroll_to_element` scrolls until a target is on screen: a
 match whose frame lies wholly past the screen's edge is off screen whatever the platform's visible
 flag says. With the keyboard up, its drags stay inside the scroll area above it; right after a text
 step it waits up to 2.5 s for a keyboard that is still sliding in, and a drag that moves nothing

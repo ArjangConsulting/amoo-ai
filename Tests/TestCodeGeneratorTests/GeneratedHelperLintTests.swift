@@ -91,7 +91,12 @@ final class GeneratedHelperLintTests: XCTestCase {
             .init(id: "op-5", tool: "dismiss_keyboard", arguments: ["method": "return"]),
             .init(id: "op-6", tool: "assert_selected", arguments: ["id": "tab.home", "expected": "true"]),
             .init(id: "op-7", tool: "assert_not_visible", arguments: ["id": "spinner"]),
-            .init(id: "op-8", tool: "press_back", arguments: [:])
+            .init(id: "op-8", tool: "press_back", arguments: [:]),
+            .init(
+                id: "op-9",
+                tool: "swipe_in_direction",
+                arguments: ["direction": "up", "element_id": "result.list", "distance": "250", "duration_ms": "1500"]
+            )
         ])
         let helpers = try helpers(of: source)
         for name in ["scrollToElement", "textInput", "dismissKeyboard", "requireSingleMatch", "waitForSelection"] {
@@ -126,7 +131,12 @@ final class GeneratedHelperLintTests: XCTestCase {
             .init(id: "op-5", tool: "dismiss_keyboard", arguments: ["method": "return"]),
             .init(id: "op-6", tool: "assert_selected", arguments: ["id": "tab.home", "expected": "true"]),
             .init(id: "op-7", tool: "tap_element", arguments: ["id": "result.row", "index": "1"]),
-            .init(id: "op-8", tool: "press_back", arguments: [:])
+            .init(id: "op-8", tool: "press_back", arguments: [:]),
+            .init(
+                id: "op-9",
+                tool: "swipe_in_direction",
+                arguments: ["direction": "up", "element_id": "result.list", "distance": "250", "duration_ms": "1500"]
+            )
         ]
         let whole = Self.configuration.replacingOccurrences(
             of: "disabled_rules:\n  - type_body_length\n  - file_length\n",

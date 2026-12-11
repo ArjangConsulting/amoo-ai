@@ -240,7 +240,9 @@ extension SessionPlanCompiler {
             arguments["element_label"] = target.elementLabel
         }
         arguments["element_type"] = target.elementType
-        for key in ["from_x", "from_y", "to_x", "to_y"] {
+        // The point swipe's geometry goes with its points: the element gesture is the toolkit's own
+        // swipe on that element, not a timed one from its centre.
+        for key in ["from_x", "from_y", "to_x", "to_y", "duration_ms"] {
             arguments[key] = nil
         }
         return SessionAction(

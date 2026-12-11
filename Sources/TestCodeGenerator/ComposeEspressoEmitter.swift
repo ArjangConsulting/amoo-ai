@@ -271,7 +271,9 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
             return "\(wait)\n\(indent)composeTestRule.onNode(isFocused()).performTextInput(\(literal(text)))"
         case .swipeInDirection, .scroll:
             // GestureDirection inverts scroll for us — see its documentation for why.
+            let geometry = try SwipeGeometry.onAndroid(operation, target: "Compose")
             let gesture = try gesture(for: operation)
+            let touch = geometry?.composeTouchInput ?? "\(gesture)()"
             if operation.arguments["element_id"] != nil || operation.arguments["element_label"] != nil {
                 let target = try guardedNode(
                     operation,
@@ -280,7 +282,7 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
                     shared: useTestCommons
                 )
                 return "\(target.wait)\n\(indent)\(target.node)"
-                    + ".assertIsDisplayed().performTouchInput { \(gesture)() }"
+                    + ".assertIsDisplayed().performTouchInput { \(touch) }"
             }
             if tool == .scroll {
                 let receiver = useTestCommons ? "composeTestRule." : ""
@@ -300,7 +302,7 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
                 }
                 return "\(indent)\(receiver)scrollByViewport(vertical = \(vertical), forward = \(forward))"
             }
-            return "\(indent)composeTestRule.onRoot().performTouchInput { \(gesture)() }"
+            return "\(indent)composeTestRule.onRoot().performTouchInput { \(touch) }"
         case .drag:
             return try dragStatement(for: operation)
         case .pinch:

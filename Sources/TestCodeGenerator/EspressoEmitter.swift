@@ -291,7 +291,8 @@ public struct EspressoEmitter: StudioCodeEmitting {
             """
 
         case .swipeInDirection:
-            let action = try "\(gesture(for: operation))()"
+            let geometry = try SwipeGeometry.onAndroid(operation, target: "Espresso")
+            let action = try geometry?.espressoAction ?? "\(gesture(for: operation))()"
             let hasElement = operation.arguments["element_id"] != nil || operation.arguments["element_label"] != nil
             let target: String = if hasElement {
                 try matcher(operation, idKey: "element_id", labelKey: "element_label")

@@ -253,9 +253,10 @@ public struct XCUITestEmitter: StudioCodeEmitting {
             return "\(indent)app.typeText(\(literal(text)))"
 
         case .swipeInDirection:
+            let geometry = try SwipeGeometry(operation)
             let gesture = try gesture(for: operation)
             guard operation.arguments["element_id"] != nil || operation.arguments["element_label"] != nil else {
-                return "\(indent)app.\(gesture)()"
+                return "\(indent)" + (geometry?.xcuiTestCall(on: nil) ?? "app.\(gesture)()")
             }
             // Same lookup as every other element step, so a swipe on an element a previous step
             // already bound reuses that variable and honours the context's selector expressions.
@@ -270,7 +271,7 @@ public struct XCUITestEmitter: StudioCodeEmitting {
             return try """
             \(declaration)
             \(indent)\(waitCall("waitForHittability", variable, operation, context: context))
-            \(indent)\(variable).\(gesture)()
+            \(indent)\(geometry?.xcuiTestCall(on: variable) ?? "\(variable).\(gesture)()")
             """
 
         case .scrollToElement:

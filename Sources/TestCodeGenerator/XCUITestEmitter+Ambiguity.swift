@@ -49,6 +49,7 @@ extension XCUITestEmitter {
             + (body.contains("requireSingleMatch(") ? singleMatchHelper : "")
             + (body.contains("textInput(") ? textInputHelper : "")
             + KeyboardDismissal.xcuiTestHelper(body: body, context: context)
+            + (body.contains("swipe(from: ") ? SwipeGeometry.xcuiTestHelper : "")
     }
 
     /// Emitted only into a test that checks a label or text selector. It waits for a match first, so
