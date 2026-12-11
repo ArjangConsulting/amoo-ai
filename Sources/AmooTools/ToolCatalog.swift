@@ -172,14 +172,16 @@ extension ToolDefinition {
 extension ToolDefinition {
     /// Adds `dismiss_system_dialogs` to the steps a system dialog in front can make fail.
     func allowingSystemDialogDismissal() -> ToolDefinition {
-        guard DriverToolExecutor.dialogSensitiveTools.union(["device_launch_app"]).contains(name) else { return self }
+        let tools = DriverToolExecutor.dialogSensitiveTools.union(DriverToolExecutor.blindGestureTools)
+        guard tools.union(["device_launch_app"]).contains(name) else { return self }
         var copy = self
         copy.properties["dismiss_system_dialogs"] = .init(
             type: "boolean",
             description: "If the step fails behind a system dialog (another app's \"isn't responding\", iOS"
                 + " \"Save Password?\"), press its harmless button (Wait, Not Now, Cancel) and retry once. A tap that"
                 + " already landed is not repeated: its unmet expect_* is checked again instead, and tap_element"
-                + " answers a system dialog it finds in front before tapping."
+                + " answers a system dialog it finds in front before tapping, as a gesture with no element"
+                + " (tap, swipe, swipe_in_direction, scroll, drag, pinch) does before it is sent."
                 + " Never answers the target app's own ANR or alerts; on iOS only known Apple prompts."
                 + " Default false; a flow can set it for every step"
         )

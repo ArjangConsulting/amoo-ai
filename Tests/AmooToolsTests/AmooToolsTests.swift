@@ -47,7 +47,8 @@ final class AmooToolsTests: XCTestCase {
         let tap = defs.first(where: { $0.name == "tap" })
         XCTAssertNotNil(tap)
         XCTAssertEqual(tap?.required, ["x", "y"])
-        XCTAssertEqual(tap?.properties.count, 6)
+        XCTAssertEqual(tap?.properties.count, 7)
+        XCTAssertNotNil(tap?.properties["dismiss_system_dialogs"], "a blind gesture can answer a dialog first")
         XCTAssertNotNil(tap?.properties["session_id"], "session_id should be advertised on driver-routed tools")
         XCTAssertFalse(try XCTUnwrap(tap?.description.isEmpty))
     }

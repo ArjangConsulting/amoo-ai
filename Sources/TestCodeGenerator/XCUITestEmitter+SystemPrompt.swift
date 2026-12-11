@@ -42,7 +42,34 @@ extension XCUITestEmitter {
                 with: "        _ = \(answering(condition, binding: wait, indent: "        "))\n        \(call)(\n"
             )
         }
-        return source
+        return answeringBeforeBlindGestures(source, bindings: bindings)
+    }
+
+    /// Statements that send a gesture to a point or a direction, not to an element a wait found.
+    static let blindGesturePrefixes = ["app.swipe", "swipe(from: app.", "app.pinch(", "app.coordinate("]
+
+    /// `source` with a prompt answered before each gesture that names no element, as amoo does live:
+    /// no wait precedes such a gesture, so under "Save Password?" it would land on the sheet. With only
+    /// a bound wait and no bound answer, the harness owns prompts and nothing is added.
+    static func answeringBeforeBlindGestures(
+        _ source: String,
+        bindings: StudioTestContext.SystemDialogBindings?
+    ) -> String {
+        let answer: String
+        if let bound = bindings?.answerSystemPasswordPrompt {
+            answer = bound.replacingOccurrences(of: "{{onlyWhileItsServiceRuns}}", with: "true")
+                .replacingOccurrences(of: "{{app}}", with: "app")
+        } else if bindings?.waitAnsweringSystemPrompt == nil {
+            answer = "answerSystemPasswordPrompt(onlyWhileItsServiceRuns: true)"
+        } else {
+            return source
+        }
+        return source.components(separatedBy: "\n").map { line in
+            let statement = line.drop { $0 == " " }
+            guard line.hasPrefix("        "),
+                  blindGesturePrefixes.contains(where: statement.hasPrefix) else { return line }
+            return "\(line.prefix(line.count - statement.count))_ = \(answer)\n\(line)"
+        }.joined(separator: "\n")
     }
 
     /// The pasted prompt helpers; with `answer` bound, only the wait helper, calling the harness.

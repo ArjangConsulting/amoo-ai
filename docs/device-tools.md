@@ -530,6 +530,16 @@ again). Every tap the check runs for carries `system_dialog_precheck`: its `resu
 as with `check_hittable=false` and `check_effect=false`), where it `looked_in` (`hierarchy`, `host`,
 `foreground`), the sheet host's `host_state` and, when it was read, `host_elements` (how many elements
 its last read returned), with its time in `stage_ms.system_dialog_precheck`.
+
+A gesture that names no element (`tap`, `double_tap`, `long_press`, `swipe`, `swipe_in_direction`,
+`scroll`, `drag`, `pinch`) lands wherever it is sent and fails nowhere, so the same look runs before it
+is sent: a pull to refresh under "Save Password?" would land on the sheet and leave it in front for
+the next step. A gesture that starts inside the dialog is aimed at it and left alone. One answered
+first is reported as for a tap (`dismissed_dialog_when: before_gesture`); a dialog that stays after its
+presses refuses the gesture with `system_dialog_in_front`. The result carries the look's
+`system_dialog_precheck`, with its time in `ms` (about 100 ms on an iOS simulator with nothing in front). A generated XCUITest answers a prompt before
+each such gesture too; a generated Android test already retries each Espresso gesture past one, and
+Compose input reaches the app under a dialog.
 A dialog that stays in front after both presses, or that
 amoo could not press, refuses the tap with `system_dialog_in_front` and `not_dispatched` rather than
 sending it onto the dialog. A step that taps part of the dialog itself (Not Now, Save, a field inside

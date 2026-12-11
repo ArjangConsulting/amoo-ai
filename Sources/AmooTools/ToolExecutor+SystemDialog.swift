@@ -243,10 +243,15 @@ extension DriverToolExecutor {
         answered: inout BlockingSystemDialog?,
         failed: inout ContinuousClock.Instant?
     ) async throws -> ToolResult {
+        let precheck = await answeringSystemDialogBeforeGesture(tool: tool, arguments: arguments)
+        if let refusal = precheck.refusal {
+            return Self.reportingPrecheck(refusal, precheck)
+        }
         do {
-            return try await CredentialDispatch.$fieldClass.withValue(credentialClass) {
+            let result = try await CredentialDispatch.$fieldClass.withValue(credentialClass) {
                 try await self.dispatch(toolName: tool, arguments: arguments)
             }
+            return Self.reportingPrecheck(result, precheck)
         } catch {
             guard !FailureFollowUp.skipped, Self.dialogSensitiveTools.contains(tool),
                   Self.mayBeBehindSystemDialog(error),

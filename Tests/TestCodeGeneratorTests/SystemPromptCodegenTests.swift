@@ -6,8 +6,12 @@ import XCTest
 /// A flow that asked amoo to answer system prompts (`dismiss_system_dialogs`) generates a test that
 /// answers "Save Password?" the same way, so it does not depend on the simulator's AutoFill setting.
 final class SystemPromptCodegenTests: XCTestCase {
-    private func makeTest(platform: Platform = .ios, answering: Bool, context: StudioTestContext? = nil)
-        -> StudioAuthoredTest {
+    private func makeTest(
+        platform: Platform = .ios,
+        answering: Bool,
+        context: StudioTestContext? = nil,
+        extra: [StudioToolOperation] = []
+    ) -> StudioAuthoredTest {
         StudioAuthoredTest(
             formatVersion: 1,
             name: "Sign In",
@@ -21,7 +25,7 @@ final class SystemPromptCodegenTests: XCTestCase {
                 .init(id: "op-3", tool: "assert_not_visible", arguments: ["id": "sign_in.submit"]),
                 // Waits for existence, so each of the three waits is called and kept.
                 .init(id: "op-4", tool: "assert_enabled", arguments: ["id": "home.title", "expected": "true"])
-            ])
+            ] + extra)
         ).answeringSystemDialogs(answering)
     }
 
@@ -195,6 +199,26 @@ final class SystemPromptCodegenTests: XCTestCase {
         }
         """
         try CompileVerification.verifySwiftCompiles(source + base, swiftVersion: 6)
+    }
+
+    /// A gesture with no element has no wait before it to answer a prompt, so one is answered first,
+    /// as amoo does live; a pull to refresh under "Save Password?" would land on the sheet.
+    func testAPromptIsAnsweredBeforeAGestureWithNoElement() throws {
+        let gestures: [StudioToolOperation] = [
+            .init(id: "op-5", tool: "swipe_in_direction", arguments: ["direction": "down"]),
+            .init(id: "op-6", tool: "swipe_in_direction", arguments: [
+                "direction": "down", "distance": "400", "duration_ms": "800"
+            ])
+        ]
+        let source = try XCUITestEmitter().generate(makeTest(answering: true, extra: gestures)).source
+
+        let answer = "        _ = answerSystemPasswordPrompt(onlyWhileItsServiceRuns: true)\n"
+        XCTAssertTrue(source.contains(answer + "        app.swipeDown()"), source)
+        XCTAssertEqual(source.components(separatedBy: answer).count - 1, 2, source)
+        try CompileVerification.verifySwiftCompiles(source, swiftVersion: 6, extraArguments: ["-warnings-as-errors"])
+
+        let unasked = try XCUITestEmitter().generate(makeTest(answering: false, extra: gestures)).source
+        XCTAssertFalse(unasked.contains("answerSystemPasswordPrompt"), unasked)
     }
 
     func testATestWhoseFlowDidNotAskIsUnchanged() throws {

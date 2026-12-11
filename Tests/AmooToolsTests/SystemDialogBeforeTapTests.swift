@@ -21,7 +21,7 @@ final class SystemDialogBeforeTapTests: XCTestCase {
             XCTAssertNotNil(fields?["dismissed_dialog"], "\(mode): \(fields ?? [:])")
             XCTAssertEqual(fields?["dismissed_dialog_when"], .string("before_gesture"), mode)
             if mode == "full" {
-                XCTAssertTrue(result.content.contains("before the tap"), result.content)
+                XCTAssertTrue(result.content.contains("before the gesture"), result.content)
                 XCTAssertNotNil(fields?["stage_ms"]?.objectValue?["system_dialog_precheck"], "\(fields ?? [:])")
             }
         }

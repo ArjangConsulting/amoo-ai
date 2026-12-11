@@ -304,7 +304,7 @@ extension DriverToolExecutor {
             fields["dismissed_dialog_when"] = .string("before_and_after_gesture")
         }
         noted.structuredContent = .object(fields)
-        noted.content += "\n(Answered the system dialog \(dialog.shortDescription) before the tap.)"
+        noted.content += "\n(Answered the system dialog \(dialog.shortDescription) before the gesture.)"
         return noted
     }
 }
