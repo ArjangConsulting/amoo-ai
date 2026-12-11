@@ -266,7 +266,8 @@ whose travel should follow the element, such as pull to refresh or a carousel pa
 `distance_fraction: 0.7` down runs from 15% to 85% of its height. It needs `element_id` (or
 `element_label`) and takes neither `distance` nor `from_x`/`from_y`; `duration_ms` still applies
 (400 when left out). Live, the host finds the element and drags between those two points, reporting
-`distance` (the travel in points) with `from` and `to`. The export does the same: XCUITest swipes from
+`distance` (the travel in the unit `distance` takes: points on iOS, dp on Android, named in `unit`)
+with `from` and `to` in screen frame units. The export does the same: XCUITest swipes from
 the element's normalized point by `frame.height * fraction`, Compose
 `performTouchInput { swipe(start = percentOffset(…), end = percentOffset(…), durationMillis) }`, and
 Espresso a pasted `swipeAcross` action over shares of the view's bounds. A macOS export refuses it,

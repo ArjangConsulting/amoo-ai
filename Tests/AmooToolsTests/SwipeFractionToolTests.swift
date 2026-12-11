@@ -27,8 +27,26 @@ final class SwipeFractionToolTests: XCTestCase {
         XCTAssertEqual(swipes.first?.to, Point(x: 200, y: 610))
         let fields = try XCTUnwrap(result.structuredContent?.objectValue)
         XCTAssertEqual(fields["distance"], .double(420))
+        XCTAssertEqual(fields["unit"], .string("points"))
         XCTAssertEqual(fields["duration_ms"], .int(400))
         XCTAssertEqual(fields["distance_fraction"], .double(0.7))
+    }
+
+    /// Android frames are pixels; the result reports the travel in dp, as `distance` takes it, rounded.
+    func testTheTravelIsReportedInTheUnitDistanceTakes() async throws {
+        let driver = DuplicateElementsDriver([Self.list])
+        await driver.setGeometry(ElementGeometry(unit: "dp", framesPerUnit: 2.625))
+        let result = await ToolCatalog(executor: DriverToolExecutor(driver: driver)).execute(
+            toolName: "swipe_in_direction",
+            arguments: ["direction": "down", "element_id": "feed", "distance_fraction": "0.7"]
+        )
+        XCTAssertFalse(result.isError, result.content)
+        let fields = try XCTUnwrap(result.structuredContent?.objectValue)
+        XCTAssertEqual(fields["distance"], .double(160))
+        XCTAssertEqual(fields["unit"], .string("dp"))
+        XCTAssertTrue(result.content.contains("(160.0 dp)"), result.content)
+        let swipes = await driver.swipes
+        XCTAssertEqual(swipes.first?.to, Point(x: 200, y: 610), "the swipe itself stays in frame units")
     }
 
     func testLeftAndUpRunTheOtherWayAcrossTheWidthAndHeight() async {

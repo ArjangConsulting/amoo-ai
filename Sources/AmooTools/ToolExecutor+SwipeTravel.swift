@@ -77,12 +77,17 @@ extension DriverToolExecutor {
             )
         }
         let vertical = direction == .up || direction == .down
+        // Frames are in the device's frame units (pixels on Android); the travel is reported, and held
+        // to the minimum, in the unit `distance` takes: points on iOS, dp on Android.
+        let geometry = try? await driver.elementGeometry()
         let travel = fraction * (vertical ? frame.height : frame.width)
-        guard travel >= Self.minimumGestureDistance else {
+        let unitTravel = ((travel / (geometry?.framesPerUnit ?? 1)) * 10).rounded() / 10
+        let unit = geometry?.unit == "dp" ? "dp" : "pts"
+        guard unitTravel >= Self.minimumGestureDistance else {
             return .error(
                 "swipe_in_direction failed: distance_fraction \(raw) of the element's"
-                    + " \(vertical ? "height" : "width") is \(travel) pts, under the"
-                    + " \(Int(Self.minimumGestureDistance))-point minimum for a swipe."
+                    + " \(vertical ? "height" : "width") is \(unitTravel) \(unit), under the"
+                    + " \(Int(Self.minimumGestureDistance))-\(unit == "dp" ? "dp" : "point") minimum for a swipe."
             )
         }
         let (from, to) = Self.fractionEnds(direction, centre: frame.centre, travel: travel)
@@ -95,22 +100,23 @@ extension DriverToolExecutor {
         fractionLogger.info("Swiped by element fraction", context: "direction=\(direction.rawValue)")
         return .success(
             "Swiped \(direction.rawValue) across \(raw) of [\(matched.id)]'s \(vertical ? "height" : "width")"
-                + " (\(travel) pts) over \(milliseconds) ms",
+                + " (\(unitTravel) \(unit)) over \(milliseconds) ms",
             structuredContent: Self.fractionSwipeFields(
-                fraction: fraction, travel: travel, milliseconds: milliseconds, ends: (from, to)
+                fraction: fraction, travel: (unitTravel, unit), milliseconds: milliseconds, ends: (from, to)
             )
         )
     }
 
     private static func fractionSwipeFields(
         fraction: Double,
-        travel: Double,
+        travel: (distance: Double, unit: String),
         milliseconds: Int,
         ends: (from: Point, to: Point)
     ) -> Value {
         .object([
             "distance_fraction": .double(fraction),
-            "distance": .double(travel),
+            "distance": .double(travel.distance),
+            "unit": .string(travel.unit == "dp" ? "dp" : "points"),
             "duration_ms": .int(milliseconds),
             "from": .object(["x": .double(ends.from.x), "y": .double(ends.from.y)]),
             "to": .object(["x": .double(ends.to.x), "y": .double(ends.to.y)])

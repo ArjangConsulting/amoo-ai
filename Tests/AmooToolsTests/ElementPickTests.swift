@@ -227,6 +227,15 @@ actor DuplicateElementsDriver: PlatformDriver {
     }
 
     private(set) var swipes: [(from: Point, to: Point)] = []
+    private var geometry: ElementGeometry?
+
+    func setGeometry(_ geometry: ElementGeometry) {
+        self.geometry = geometry
+    }
+
+    func elementGeometry() async throws -> ElementGeometry? {
+        geometry
+    }
 
     func swipe(from: Point, to: Point, duration _: Duration) async throws {
         swipes.append((from, to))
