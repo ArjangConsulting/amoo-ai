@@ -28,13 +28,13 @@ final class GeneratePlanFromFlowTests: XCTestCase {
     }
     """
 
-    private func writeFlow(_ json: String) throws -> String {
+    func writeFlow(_ json: String) throws -> String {
         let url = try makeScratchDirectory().url.appendingPathComponent("flow.amoo.json")
         try Data(json.utf8).write(to: url)
         return url.path
     }
 
-    private func plan(from json: String, testName: String? = "Reports Flow") throws -> StudioAuthoredTest {
+    func plan(from json: String, testName: String? = "Reports Flow") throws -> StudioAuthoredTest {
         let result = try runGeneratePlanCommand(options: GeneratePlanOptions(
             flowPath: writeFlow(json), outputDirectory: nil, contextPath: nil,
             testName: testName, testDescription: nil
@@ -229,28 +229,6 @@ final class GeneratePlanFromFlowTests: XCTestCase {
     func testOnlyIdentifierReferencesCountAsUnresolvedVariables() {
         XCTAssertEqual(SessionPlanCompiler.unresolvedVariableNames(in: "${password} and ${_x1}"), ["password", "_x1"])
         XCTAssertEqual(SessionPlanCompiler.unresolvedVariableNames(in: "${} ${a b} ${1x} $ {y} {z}"), [])
-    }
-
-    /// The first launch configures the test; a later one that only drops the reset key is a
-    /// relaunch that keeps state, as a flow that checks a setting survives a relaunch needs.
-    func testASecondLaunchWithoutTheResetKeyCompilesToARelaunch() throws {
-        let test = try plan(from: """
-        {
-          "platform": "ios",
-          "steps": [
-            { "tool": "device_launch_app",
-              "arguments": { "app_id": "com.example.app", "environment": "AUTOMATED=1,RESET_STATE=1" } },
-            { "tool": "tap_element", "arguments": { "id": "layout.horizontal" } },
-            { "tool": "device_launch_app",
-              "arguments": { "app_id": "com.example.app", "environment": "AUTOMATED=1" } },
-            { "tool": "assert_selected", "arguments": { "id": "layout.horizontal", "expected": "true" } }
-          ]
-        }
-        """)
-        let operations = try XCTUnwrap(test.compiledPlan?.toolOperations)
-        XCTAssertEqual(operations.map(\.tool), ["tap_element", "relaunch_application", "assert_selected"])
-        XCTAssertEqual(operations[1].arguments["without_environment"], "RESET_STATE")
-        XCTAssertEqual(test.requirements?.launchEnvironment, ["AUTOMATED": "1", "RESET_STATE": "1"])
     }
 
     func testRejectsAnEmptyFlowAndAnUnknownPlatform() throws {

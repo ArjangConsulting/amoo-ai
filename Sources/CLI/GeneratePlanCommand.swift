@@ -149,9 +149,9 @@ func resolvingFlowVariables(in value: String, from variables: [String: String], 
 /// Turns a hand-written flow into the session report a recording of it would have produced, so the
 /// one deterministic compiler serves both. The first `device_launch_app` step becomes the report's app
 /// id and launch configuration (a recording keeps those on the report, not as a step); every other
-/// step, a later launch included, is an action. Steps are spaced apart so the compiler's retry-collapse never merges
-/// two deliberate,
-/// identical taps.
+/// step, a later launch included, is an action. A terminate of that app before its first launch is
+/// dropped, since a generated test's fresh launch already does it. Steps are spaced apart so the
+/// compiler's retry-collapse never merges two deliberate, identical taps.
 ///
 /// `${name}` references to the flow's own `vars` are resolved, as `amoo flow` resolves them, and a
 /// step with `repeat` contributes one action per run. References to anything else stay literal: the
@@ -182,20 +182,9 @@ func flowSession(
     var actionSteps: [Int] = []
     var writtenArguments: [Int: [String: String]] = [:]
     let start = Date(timeIntervalSince1970: 0)
-    let steps = flow.steps.enumerated().flatMap { index, step in
-        var resolved = step
-        var written = step
-        resolved.arguments = step.arguments.mapValues { resolvingFlowVariables(in: $0, from: flow.vars) }
-        if let arguments = step.extensionArguments {
-            // The extension that writes this step's code reads its arguments as JSON, as `amoo flow` sent them.
-            let filled = Value.object(arguments).mappingStrings { resolvingFlowVariables(in: $0, from: flow.vars) }
-            resolved.arguments = [StudioExtensionCode.argumentsJSONArgument: filled.jsonText]
-            written.arguments = [StudioExtensionCode.argumentsJSONArgument: Value.object(arguments).jsonText]
-        }
-        return Array(repeating: (index, resolved, written), count: max(1, step.repeatCount ?? 1))
-    }
     var launched = false
-    for (stepIndex, step, written) in steps {
+    for expanded in expandedSteps(of: flow) {
+        let step = expanded.step
         // The first launch is the session's configuration; a later one is a step, as in a recording,
         // so the compiler can tell a state-preserving relaunch from a reconfigured one.
         if (step.tool == "device_launch_app" && launched == false) || step.tool == "start_session" {
@@ -210,7 +199,7 @@ func flowSession(
         // Flow-only steps lower to what a recording would hold: waiting for an element is an
         // assertion, and pauses, idle waits and screenshots reproduce nothing in a test.
         guard let (tool, arguments) = flowStepForPlan(step) else { continue }
-        if written.arguments != step.arguments, let (_, writtenForm) = flowStepForPlan(written) {
+        if expanded.written.arguments != step.arguments, let (_, writtenForm) = flowStepForPlan(expanded.written) {
             writtenArguments[actions.count] = writtenForm
         }
         let at = start.addingTimeInterval(Double(actions.count) * flowStepSpacingSeconds)
@@ -219,9 +208,9 @@ func flowSession(
             arguments: arguments,
             at: at,
             flowName: name,
-            recorded: recordedTypes[stepIndex]
+            recorded: recordedTypes[expanded.index]
         ))
-        actionSteps.append(stepIndex)
+        actionSteps.append(expanded.index)
     }
     let report = SessionReport(
         sessionID: name,
