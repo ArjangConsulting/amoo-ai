@@ -93,6 +93,13 @@ stays strict otherwise. A selector an earlier step already resolved reuses that 
 `textInput(matcher)` takes the one `EditText`, and Compose's `textInputNode(...)` the one node with
 `hasSetTextAction()`; both count after the step's wait, so they see the screen the step acts on.
 
+On iOS, live typing and a generated test's `typeText` go through the field's on-screen keyboard. Under
+a non-Latin app language, a field that asks for no keyboard type opens that language's keyboard, and
+Latin text typed into it lands nothing or drops letters. An email or URL keyboard is always Latin; any
+other field that takes Latin input, such as a password `SecureField`, needs an ASCII-capable keyboard
+(`.keyboardType(.asciiCapable)` in SwiftUI, `keyboardType = .asciiCapable` in UIKit). That is the app's
+fix: the generator types what the step recorded and does not change the field's keyboard.
+
 ## Compose test tags and the merged tree
 
 Compose never merges a test tag into a parent that merges its children's semantics (`clickable`,
