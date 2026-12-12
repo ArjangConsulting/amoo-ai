@@ -585,7 +585,10 @@ name a `setUp` local:
 
 A helper without the placeholder for what the relaunch changes is refused with a message that names
 it. An Android relaunch cannot change launch arguments. A helper with placeholders receives the
-session's configuration on a plain relaunch too.
+session's configuration on a plain relaunch too. That configuration includes what the context's
+`launchArguments` and `launchEnvironment` gave the first launch, so a language pinned there comes
+back on every plain relaunch; when the test sets the language another way, such as through a test
+plan, leave it out of the context.
 
 An XCUITest whose class owns and launches `app` (neither `harnessOwnsApp` nor `harnessLaunchesApp`)
 needs no helper: without one, it terminates `app`, sets the relaunch's launch arguments and each
