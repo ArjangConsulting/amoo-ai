@@ -231,7 +231,7 @@ func runGenerateTestCommand(
     }
     var exportedTest = test
     var generated = try emitter.generate(exportedTest)
-    let launchWarning = generateWarnings(for: test)
+    let launchWarning = generateWarnings(for: test, toolkitFlag: options.uiToolkit)
 
     guard let outputDirectory = options.outputDirectory else {
         // The source is the output, so the warning goes to standard error.
@@ -257,8 +257,9 @@ func runGenerateTestCommand(
 }
 
 /// The warnings `generate test` prints for `test`, one per line, or `nil` when there are none.
-func generateWarnings(for test: StudioAuthoredTest) -> String? {
+func generateWarnings(for test: StudioAuthoredTest, toolkitFlag: UIToolkit? = nil) -> String? {
     let warnings = [
+        composeContextWarning(for: test, toolkitFlag: toolkitFlag),
         unplacedLaunchWarning(for: test),
         KotlinStepFunctions.wholeUnderWrapperWarning(for: test),
         StableSelectorWarning.warning(for: test)

@@ -626,7 +626,8 @@ rules, lifecycle, helper signatures, IDs and timeouts. A unique locally declared
 without rule/lifecycle conflicts is recorded with qualified Kotlin constructor syntax. Other base
 classes and helper bindings remain evidence for review, avoiding an extra app launch or conflicting
 Compose rules. Unit-test sources, generated build trees, dependencies and symlinks are excluded.
-Choose --ui-toolkit compose for Compose exports. Discovery does not run Gradle or modify test targets.
+Choose --ui-toolkit compose for Compose exports; without it, `generate test` emits Espresso and warns when
+the context's templates are Compose code (`composeTestRule`, `onNodeWithTag`, …). Discovery does not run Gradle or modify test targets.
 Re-running init preserves existing platform sections byte-for-byte and appends a missing discovered
 platform. Unscoped legacy contexts continue to apply to either platform; reviewed prose-only profiles
 are preserved.
