@@ -133,11 +133,14 @@ amoo generate context --platform ios --plan out/plan.json
   // Both the Compose and the Views emitter honour it. A plain name receives nothing, and
   // `generate test` warns with the keys it left out. (An XCUITest harness that launches the app needs
   // factoryOverride for the same reason.)
-  // The receiver the wrapper's trailing lambda gives the body, as a Kotlin type, or "none" for a
-  // lambda without one. Only `codeStyle.maxBodyLines` uses it: step functions of a split test are
-  // declared on it (`private fun LaunchedApp.signIn()`). Unset under a wrapper, a long test stays
-  // whole and `generate test` warns.
-  "launchWrapperReceiver": "LaunchedApp",
+  // The scope the wrapper gives the test body: the Kotlin type of `this` inside its block, as in
+  // `fun launchApp(extras: Map<String, String>, body: LaunchedApp.() -> Unit)` (Kotlin calls it the
+  // lambda's receiver), or "none" for a plain `body: () -> Unit` block. Only `codeStyle.maxBodyLines`
+  // uses it: the step functions of a split test are declared on that type
+  // (`private fun LaunchedApp.signIn()`), so lines moved out of the block keep their `this`; with
+  // "none" they are plain functions. Unset under a wrapper, amoo cannot tell which, so a long test
+  // stays whole and `generate test` warns.
+  "launchWrapperScope": "LaunchedApp",
 
   // iOS only: "phone" or "pad". The generated test skips itself on the other device class
   // (`import UIKit` plus an `XCTSkipUnless` on the user interface idiom, before the launch), so
@@ -156,7 +159,7 @@ amoo generate context --platform ios --plan out/plan.json
   // (60 → 59). A longer test method splits, and every step function stays within it. Runs of whole steps
   // move, in order, into private step functions of the same class, named after the called flow a
   // run lies in, else `steps1()`, `steps2()`, …; each looks up again the elements it uses. Under a
-  // Kotlin `launchWrapper`, it needs `launchWrapperReceiver`.
+  // Kotlin `launchWrapper`, it needs `launchWrapperScope`.
   // `typedLookups` (iOS, off by default) queries an element by the type the run proved:
   // `app.buttons["save"]` instead of `app.descendants(matching: .any)["save"]`. The proof is the
   // plan step's `toolkit_type`, the exact `XCUIElement.ElementType` the iOS companion reported (a

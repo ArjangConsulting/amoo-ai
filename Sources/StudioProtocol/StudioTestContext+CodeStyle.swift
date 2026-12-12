@@ -22,7 +22,7 @@ public extension StudioTestContext {
         /// order, into private step functions of the same class, named after the flow's called flow
         /// when a run lies in one, else `steps1()`, `steps2()`, …; each function looks up again the
         /// elements it uses. The body is counted as wrapped to the line limit. Under a Kotlin
-        /// `launchWrapper`, the split needs the context's `launchWrapperReceiver`.
+        /// `launchWrapper`, the split needs the context's `launchWrapperScope`.
         public var maxBodyLines: Int?
         /// iOS: an element lookup whose type the run proved queries that type (`app.buttons["save"]`)
         /// instead of every element (`app.descendants(matching: .any)["save"]`), so a name that says

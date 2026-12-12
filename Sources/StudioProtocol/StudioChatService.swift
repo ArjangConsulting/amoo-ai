@@ -355,12 +355,12 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
     /// flow's launch environment as `"KEY" to "value"` pairs; a plain name cannot, and generation
     /// warns about the keys it leaves out.
     public let launchWrapper: String?
-    /// Android: the receiver `launchWrapper`'s trailing lambda gives the test body, as a Kotlin type,
-    /// or `"none"` when the lambda has none. It lets a test longer than `codeStyle.maxBodyLines` be
-    /// split under the wrapper: each step function is declared on that receiver
-    /// (`private fun LaunchedApp.signIn()`), or as a plain member for `"none"`. Without it, such a
-    /// test stays whole and generation warns.
-    public let launchWrapperReceiver: String?
+    /// Android: the scope `launchWrapper` gives the test body, meaning the Kotlin type of `this` inside
+    /// its trailing block (the lambda's receiver), or `"none"` when the block has no `this` object. It
+    /// lets a test longer than `codeStyle.maxBodyLines` be split under the wrapper: each step function
+    /// is declared on that type (`private fun LaunchedApp.signIn()`), so the moved lines keep their
+    /// `this`, or as a plain member for `"none"`. Without it, such a test stays whole and generation warns.
+    public let launchWrapperScope: String?
     /// Flow variable name to a repository-owned expression that yields that value as a `String` in the
     /// generated language, e.g. `{"account_email": "account.email"}`. Where a flow argument holds
     /// `${account_email}`, the generated test uses the expression instead of the plan's literal value.
@@ -408,7 +408,7 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
         kotlinPackage: String? = nil,
         classAnnotations: [String] = [],
         launchWrapper: String? = nil,
-        launchWrapperReceiver: String? = nil,
+        launchWrapperScope: String? = nil,
         varExpressions: [String: String] = [:],
         systemDialogBindings: SystemDialogBindings? = nil,
         codeStyle: CodeStyle? = nil,
@@ -423,7 +423,7 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
         self.kotlinPackage = kotlinPackage
         self.classAnnotations = classAnnotations
         self.launchWrapper = launchWrapper
-        self.launchWrapperReceiver = launchWrapperReceiver
+        self.launchWrapperScope = launchWrapperScope
         self.targetPlatform = targetPlatform
         self.repo = repo
         self.launchArguments = launchArguments; self.launchEnvironment = launchEnvironment
@@ -479,7 +479,7 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
             kotlinPackage: kotlinPackage ?? self.kotlinPackage,
             classAnnotations: classAnnotations,
             launchWrapper: launchWrapper,
-            launchWrapperReceiver: launchWrapperReceiver,
+            launchWrapperScope: launchWrapperScope,
             varExpressions: varExpressions,
             systemDialogBindings: systemDialogBindings,
             codeStyle: codeStyle,
@@ -493,7 +493,7 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
         case requiredIdiom, harnessOwnsApp, factoryOverride, waitBindings, timeoutExpressions
         case assertionBindings, relaunchHelper, targetPlatform, repo, launchArguments, launchEnvironment
         case relaunchResetEnvironmentKeys, labelExpressions, synchronousLifecycle, useTestCommons, factoryOverrides
-        case kotlinPackage, classAnnotations, launchWrapper, launchWrapperReceiver, varExpressions, systemDialogBindings
+        case kotlinPackage, classAnnotations, launchWrapper, launchWrapperScope, varExpressions, systemDialogBindings
         case codeStyle, elementNaming, dismissKeyboardHelper
     }
 
@@ -529,7 +529,7 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
         kotlinPackage = try container.decodeIfPresent(String.self, forKey: .kotlinPackage)
         classAnnotations = try container.decodeIfPresent([String].self, forKey: .classAnnotations) ?? []
         launchWrapper = try container.decodeIfPresent(String.self, forKey: .launchWrapper)
-        launchWrapperReceiver = try container.decodeIfPresent(String.self, forKey: .launchWrapperReceiver)
+        launchWrapperScope = try container.decodeIfPresent(String.self, forKey: .launchWrapperScope)
         varExpressions = try container.decodeIfPresent([String: String].self, forKey: .varExpressions) ?? [:]
         systemDialogBindings = try container.decodeIfPresent(SystemDialogBindings.self, forKey: .systemDialogBindings)
         codeStyle = try container.decodeIfPresent(CodeStyle.self, forKey: .codeStyle)
@@ -583,7 +583,7 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
             try container.encode(classAnnotations, forKey: .classAnnotations)
         }
         try container.encodeIfPresent(launchWrapper, forKey: .launchWrapper)
-        try container.encodeIfPresent(launchWrapperReceiver, forKey: .launchWrapperReceiver)
+        try container.encodeIfPresent(launchWrapperScope, forKey: .launchWrapperScope)
         if !varExpressions.isEmpty {
             try container.encode(varExpressions, forKey: .varExpressions)
         }

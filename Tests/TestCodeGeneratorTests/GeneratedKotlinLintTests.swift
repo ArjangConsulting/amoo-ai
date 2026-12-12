@@ -79,7 +79,7 @@ final class GeneratedKotlinLintTests: XCTestCase {
     /// single step (a wait and a tap answering system dialogs), which no split can shorten.
     private static let split = StudioTestContext(codeStyle: .init(maxBodyLines: 40))
 
-    /// Launch wrappers whose lambda gives the body a receiver, and none, declared after the test so
+    /// Launch wrappers whose block gives the body a scope (a `this` object), and none, declared after the test so
     /// it compiles on its own.
     private struct Wrapper {
         let context: StudioTestContext
@@ -91,7 +91,7 @@ final class GeneratedKotlinLintTests: XCTestCase {
         Wrapper(
             context: StudioTestContext(
                 launchWrapper: "launchApp(extras = mapOf({{extras}}))",
-                launchWrapperReceiver: "LaunchedApp",
+                launchWrapperScope: "LaunchedApp",
                 codeStyle: .init(maxBodyLines: 40)
             ),
             stub: """
@@ -104,7 +104,7 @@ final class GeneratedKotlinLintTests: XCTestCase {
         Wrapper(
             context: StudioTestContext(
                 launchWrapper: "launchPlain(extras = mapOf({{extras}}))",
-                launchWrapperReceiver: "none",
+                launchWrapperScope: "none",
                 codeStyle: .init(maxBodyLines: 40)
             ),
             stub: "fun launchPlain(extras: Map<String, String>, body: () -> Unit) = body()",
@@ -191,9 +191,9 @@ final class GeneratedKotlinLintTests: XCTestCase {
         }
     }
 
-    /// Under a launch wrapper whose receiver the context names, a long test splits into functions on
-    /// that receiver, which pass ktlint and compile; with the receiver unknown it stays whole.
-    func testATestUnderALaunchWrapperSplitsOnTheNamedReceiver() throws {
+    /// Under a launch wrapper whose scope the context names, a long test splits into functions on
+    /// that type, which pass ktlint and compile; with the scope unknown it stays whole.
+    func testATestUnderALaunchWrapperSplitsOnTheNamedScope() throws {
         let ktlint = try ktlint()
         for wrapper in Self.wrappers {
             for result in try [

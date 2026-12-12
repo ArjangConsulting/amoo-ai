@@ -5,8 +5,9 @@ import StudioProtocol
 /// runs of whole steps move, in order, into private functions of the same class, which the test
 /// calls inside its launch block. Each step's statements are marked as the emitter writes them, so
 /// the split happens on step boundaries; the marks never reach the finished file. Under a context
-/// `launchWrapper`, functions are declared on its `launchWrapperReceiver`; with that key unset the
-/// receiver is unknown, so the test stays whole and `wholeUnderWrapperWarning` says why.
+/// `launchWrapper`, functions are declared on its `launchWrapperScope` (the type of `this` in the
+/// wrapper's block); with that key unset the type is unknown, so the test stays whole and
+/// `wholeUnderWrapperWarning` says why.
 public enum KotlinStepFunctions {
     private static let marker = "// amoo-step "
     /// The indentation of a member function's body.
@@ -14,17 +15,17 @@ public enum KotlinStepFunctions {
 
     /// `statements` (one per operation) each preceded by its step mark, when the test may be split.
     static func marking(_ statements: [String], _ test: StudioAuthoredTest) -> [String] {
-        guard test.testContext?.codeStyle?.maxBodyLines != nil, receiverPrefix(test) != nil else {
+        guard test.testContext?.codeStyle?.maxBodyLines != nil, scopePrefix(test) != nil else {
             return statements
         }
         return statements.enumerated().map { "\(functionIndent)\(marker)\($0)\n\($1)" }
     }
 
-    /// What a step function's name is prefixed with: `Type.` for a wrapper's receiver, nothing without
-    /// a wrapper or for a wrapper whose lambda has none, and `nil` when the wrapper's receiver is unknown.
-    private static func receiverPrefix(_ test: StudioAuthoredTest) -> String? {
+    /// What a step function's name is prefixed with: `Type.` for a wrapper's scope, nothing without a
+    /// wrapper or for a wrapper whose block has none, and `nil` when the wrapper's scope is unknown.
+    private static func scopePrefix(_ test: StudioAuthoredTest) -> String? {
         guard test.testContext?.launchWrapper != nil else { return "" }
-        switch test.testContext?.launchWrapperReceiver?.trimmingCharacters(in: .whitespaces) {
+        switch test.testContext?.launchWrapperScope?.trimmingCharacters(in: .whitespaces) {
         case nil, "": return nil
         case "none": return ""
         case let type?: return "\(type)."
@@ -34,9 +35,9 @@ public enum KotlinStepFunctions {
     /// Why an Android test with a body limit and a launch wrapper is never split, or `nil` when it can be.
     public static func wholeUnderWrapperWarning(for test: StudioAuthoredTest) -> String? {
         guard test.platform == .android, test.testContext?.codeStyle?.maxBodyLines != nil,
-              receiverPrefix(test) == nil else { return nil }
+              scopePrefix(test) == nil else { return nil }
         return "warning: codeStyle.maxBodyLines does not split a test launched through launchWrapper until"
-            + " launchWrapperReceiver names the receiver its lambda gives the body (\"none\" for no receiver);"
+            + " launchWrapperScope names the type of `this` in its block (\"none\" when the block has none);"
             + " a longer test stays whole"
     }
 
@@ -83,7 +84,7 @@ public enum KotlinStepFunctions {
         }
         let functions = zip(names, runs).map { name, run in
             let body = dedented(run.flatMap(\.lines), from: indent).joined(separator: "\n")
-            return "\n    private fun \(receiverPrefix(test) ?? "")\(name)() {\n\(body)\n    }"
+            return "\n    private fun \(scopePrefix(test) ?? "")\(name)() {\n\(body)\n    }"
         }
         let calls = names.map { "\(indent)\($0)()" }
         lines.replaceSubrange(methodEnd ... methodEnd, with: ["    }"] + functions)
