@@ -571,7 +571,11 @@ Any other later launch of the session app, with different launch arguments or an
 the session did not have (a feature flag switched on, another app language), relaunches with its own
 configuration. `relaunch_application` then carries all of it: `launch_args`, one argument per line,
 and `environment`, one `KEY=value` per line. The helper takes it through placeholders, each filled
-with the relaunch's whole configuration, plus the flow extensions' launch environment:
+with the relaunch's whole configuration, plus the flow extensions' setup keys
+([`launch_environment`](flow-extensions.md#launch-environment-from-setup-protocol-2)), so a mock
+session survives the relaunch. In Kotlin a setup key's code is repeated, as in `launchWrapper`; in
+Swift its value is read back from `app` (`app.launchEnvironment["KEY"] ?? ""`), since the code may
+name a `setUp` local:
 
 | Platform | Placeholder | Becomes |
 | --- | --- | --- |
@@ -586,7 +590,7 @@ session's configuration on a plain relaunch too.
 An XCUITest whose class owns and launches `app` (neither `harnessOwnsApp` nor `harnessLaunchesApp`)
 needs no helper: without one, it terminates `app`, sets the relaunch's launch arguments and each
 environment key on it, sets a key an earlier launch set and this one does not to `nil`, and calls
-`app.launch()`. Failed pairs and other app IDs remain excluded for review. Authored plans may also
+`app.launch()`. It leaves the flow extensions' setup keys as `setUp` set them. Failed pairs and other app IDs remain excluded for review. Authored plans may also
 use `relaunch_application`.
 
 `labelExpressions` maps an exact recorded label to the repository's own lookup, for controls the

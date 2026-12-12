@@ -123,6 +123,49 @@ final class RelaunchConfigurationCodegenTests: XCTestCase {
         XCTAssertThrowsError(try XCUITestEmitter().generate(test(platform: .ios, relaunch: language, context: harness)))
     }
 
+    /// A flow extension's setup key (a mock session's URL) stays through every relaunch. On iOS its
+    /// code may name a `setUp` local, out of scope in the test body, so the relaunch reads the value
+    /// `setUp` put on `app` instead of repeating the code; Kotlin's code names only members, so the
+    /// helper's `{{extras}}` repeats it, as the launch wrapper's does.
+    func testAnExtensionSetupKeySurvivesEveryRelaunch() throws {
+        var code = StudioExtensionCode(setUp: ["let moqSession = try MockSession.start()"])
+        code.launchEnvironment = ["MOCK_URL": "moqSession.url"]
+        func attached(_ test: StudioAuthoredTest) -> StudioAuthoredTest {
+            test.attachingExtensionCode(code, operations: test.compiledPlan?.toolOperations ?? [])
+        }
+        let language = RelaunchConfiguration(arguments: ["-AppleLanguages", "(fa)"], environment: ["AUTOMATED": "1"])
+
+        let owned = try XCUITestEmitter().generate(attached(test(platform: .ios, relaunch: language, context: nil)))
+            .source
+        let body = try XCTUnwrap(owned.components(separatedBy: "func testRelaunch()").last)
+        XCTAssertFalse(body.contains("moqSession"), body)
+        XCTAssertFalse(body.contains(#"app.launchEnvironment["MOCK_URL"] ="#), body)
+
+        let helper = StudioTestContext(
+            relaunchHelper: "relaunchApplication(arguments: [{{arguments}}], environment: [{{environment}}])"
+        )
+        let called = try XCUITestEmitter().generate(attached(test(platform: .ios, relaunch: language, context: helper)))
+            .source
+        XCTAssertTrue(called.contains(#""MOCK_URL": app.launchEnvironment["MOCK_URL"] ?? """#), called)
+        XCTAssertFalse(
+            try XCTUnwrap(called.components(separatedBy: "func testRelaunch()").last).contains("moqSession"), called
+        )
+
+        let extras = StudioTestContext(relaunchHelper: "relaunchApp(extras = mapOf({{extras}}))")
+        let android = try EspressoEmitter().generate(attached(test(
+            platform: .android,
+            relaunch: flagOn,
+            context: extras
+        ))).source
+        let stub = "\nstruct MockSession { let url = \"\"; static func start() throws -> Self { Self() } }\n"
+        try CompileVerification.verifySwiftCompiles(owned + stub, swiftVersion: 6)
+        try CompileVerification.verifySwiftCompiles(called + stub + """
+        @MainActor func relaunchApplication(arguments: [String], environment: [String: String]) {}
+        """, swiftVersion: 6)
+        let pairs = #""AUTOMATED" to "1", "FEATURE_X" to "1", "MOCK_URL" to moqSession.url"#
+        XCTAssertTrue(android.contains("relaunchApp(extras = mapOf(\(pairs)))"), android)
+    }
+
     func testTheRelaunchCompiles() throws {
         let language = RelaunchConfiguration(arguments: ["-AppleLanguages", "(fa)"], environment: ["AUTOMATED": "1"])
         let owned = try XCUITestEmitter().generate(test(platform: .ios, relaunch: language, context: nil)).source

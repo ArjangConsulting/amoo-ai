@@ -162,7 +162,10 @@ enum TestCodeGeneratorRelaunch {
     }
 
     /// `helper` with each placeholder filled in from `launch`. An empty environment fills
-    /// `{{environment}}` with `:`, so `[{{environment}}]` is the empty dictionary `[:]`.
+    /// `{{environment}}` with `:`, so `[{{environment}}]` is the empty dictionary `[:]`. In Swift, a
+    /// flow extension's setup key is read back from `app`, where `setUp` put it: its code may name a
+    /// `setUp` local, out of scope here. Kotlin's names only members, so it is repeated, as in the
+    /// launch wrapper.
     private static func rendering(
         _ helper: String,
         with launch: Launch,
@@ -177,8 +180,11 @@ enum TestCodeGeneratorRelaunch {
                 with: LaunchPlacement.kotlinPairs(launch.environment, literal: literal)
             )
         case .swift:
-            let entries = sorted.isEmpty
-                ? ":" : sorted.map { "\(literal($0.key)): \(literal($0.value))" }.joined(separator: ", ")
+            let entries = sorted.isEmpty ? ":" : sorted.map { key, value in
+                let code = isFromExtension(key, in: launch)
+                    ? "app.launchEnvironment[\(literal(key))] ?? \"\"" : literal(value)
+                return "\(literal(key)): \(code)"
+            }.joined(separator: ", ")
             return helper
                 .replacingOccurrences(of: environmentPlaceholder, with: entries)
                 .replacingOccurrences(
@@ -188,15 +194,20 @@ enum TestCodeGeneratorRelaunch {
         }
     }
 
+    /// Whether `launch` takes `key` from a flow extension's setup, not from a flow launch.
+    private static func isFromExtension(_ key: String, in launch: Launch) -> Bool {
+        scope.extensionEnvironment[key].map { $0 == launch.environment[key] } ?? false
+    }
+
     /// `app` terminated, configured for `launch` and launched again. The environment is set key by
     /// key, so what the app factory set stays, and a key an earlier launch set that this one does not
-    /// is cleared.
+    /// is cleared. A flow extension's setup key is left as `setUp` set it.
     private static func relaunchingApp(_ launch: Launch, literal: (String) -> String) -> [String] {
         var lines = ["app.terminate()"]
         if scope.setsArguments {
             lines.append("app.launchArguments = [\(launch.arguments.map(literal).joined(separator: ", "))]")
         }
-        for (key, value) in launch.environment.sorted(by: { $0.key < $1.key }) {
+        for (key, value) in launch.environment.sorted(by: { $0.key < $1.key }) where !isFromExtension(key, in: launch) {
             lines.append("app.launchEnvironment[\(literal(key))] = \(literal(value))")
         }
         for key in scope.environmentKeys.subtracting(launch.environment.keys).sorted() {
