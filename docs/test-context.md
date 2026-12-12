@@ -563,10 +563,31 @@ and cannot stop it, so there the terminate folds into the relaunch and the steps
 a running process, a later `device_launch_app` alone does too. A relaunch may also repeat the session's
 launch arguments and drop environment keys from its launch environment (a second launch without
 `APP_RESET_STATE`, to check persistence): it compiles to `relaunch_application` with
-`without_environment` naming the dropped keys. Generation requires `relaunchHelper` and emits that
-call, preserving harness state rules; a relaunch that dropped keys also needs each one listed in
-`relaunchResetEnvironmentKeys`, the keys that only reset stored state. Failed pairs, other app IDs, and
-any other launch change remain excluded for review. Authored plans may also use `relaunch_application`.
+`without_environment` naming the dropped keys. Generation emits the context's `relaunchHelper` call,
+preserving harness state rules; a relaunch that dropped keys also needs each one listed in
+`relaunchResetEnvironmentKeys`, the keys that only reset stored state.
+
+Any other later launch of the session app, with different launch arguments or an environment value
+the session did not have (a feature flag switched on, another app language), relaunches with its own
+configuration. `relaunch_application` then carries all of it: `launch_args`, one argument per line,
+and `environment`, one `KEY=value` per line. The helper takes it through placeholders, each filled
+with the relaunch's whole configuration, plus the flow extensions' launch environment:
+
+| Platform | Placeholder | Becomes |
+| --- | --- | --- |
+| Android | `{{extras}}` | `"KEY" to "value"` pairs, as in `launchWrapper`: `relaunchApp(extras = mapOf({{extras}}))` |
+| iOS, macOS | `{{environment}}` | Swift dictionary entries, `"KEY": "value"`, or `:` when empty, so `[{{environment}}]` is `[:]` |
+| iOS, macOS | `{{arguments}}` | Swift string literals separated by commas: `relaunchApplication(arguments: [{{arguments}}])` |
+
+A helper without the placeholder for what the relaunch changes is refused with a message that names
+it. An Android relaunch cannot change launch arguments. A helper with placeholders receives the
+session's configuration on a plain relaunch too.
+
+An XCUITest whose class owns and launches `app` (neither `harnessOwnsApp` nor `harnessLaunchesApp`)
+needs no helper: without one, it terminates `app`, sets the relaunch's launch arguments and each
+environment key on it, sets a key an earlier launch set and this one does not to `nil`, and calls
+`app.launch()`. Failed pairs and other app IDs remain excluded for review. Authored plans may also
+use `relaunch_application`.
 
 `labelExpressions` maps an exact recorded label to the repository's own lookup, for controls the
 repository finds by label through a helper, such as tab-bar buttons whose identifiers never reach the

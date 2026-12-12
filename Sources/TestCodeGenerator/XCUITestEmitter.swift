@@ -20,7 +20,11 @@ public struct XCUITestEmitter: StudioCodeEmitting {
         let shared = useTestCommons || test.testContext?.useTestCommons == true
             || TestHelperRendering.imports(for: test.testContext).contains("TestCommonsXCUI")
         return try Self.$usesTestCommons.withValue(shared) {
-            try VarExpressions.withScope(of: test) { try Self.withPromptScope(of: test) { try generateInScope(test) } }
+            try VarExpressions.withScope(of: test) {
+                try TestCodeGeneratorRelaunch.withScope(of: test) {
+                    try Self.withPromptScope(of: test) { try generateInScope(test) }
+                }
+            }
         }
     }
 
@@ -390,9 +394,11 @@ public struct XCUITestEmitter: StudioCodeEmitting {
             return try KeyboardDismissal.xcuiTestStatement(operation, indent: indent, context: context)
 
         case .relaunchApplication:
-            let call = try TestCodeGeneratorRelaunch.call(for: operation, context: context)
+            let lines = try TestCodeGeneratorRelaunch.statements(
+                for: operation, context: context, language: .swift, literal: literal
+            )
             lookups.removeAll()
-            return "\(indent)\(call)"
+            return lines.map { "\(indent)\($0)" }.joined(separator: "\n")
 
         case .terminateApplication:
             lookups.removeAll()

@@ -257,7 +257,9 @@ extension SessionPlanCompiler {
         case .takeScreenshot:
             return ("Take a screenshot.", "Screenshot is captured.")
         case .relaunchApplication:
-            return ("Relaunch the application preserving stored state.", "Stored state survives relaunch.")
+            return arguments[RelaunchConfiguration.environmentKey] == nil
+                ? ("Relaunch the application preserving stored state.", "Stored state survives relaunch.")
+                : ("Relaunch the application with a new launch configuration.", "The application runs again.")
         case .terminateApplication:
             return ("Terminate the application.", "The application is not running.")
         case .pressBack:

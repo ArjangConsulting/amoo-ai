@@ -68,14 +68,19 @@ final class HarnessOwnershipTests: XCTestCase {
         XCTAssertEqual(LaunchPlacement.unplacedEnvironmentKeys(in: test(StudioTestContext())), [])
     }
 
-    func testRelaunchRequiresTheHarnessHelper() throws {
+    /// A relaunch calls the harness's helper; with none, only a test that owns and launches `app`
+    /// can relaunch it itself.
+    func testRelaunchUsesTheHarnessHelperOrTheAppTheTestOwns() throws {
         let test = StudioAuthoredTest(
             formatVersion: 1, name: "Persistence", description: "", platform: .ios,
             steps: [], compiledPlan: .init(compiler: "test", compilerVersion: "1", toolOperations: [
                 .init(id: "1", tool: "relaunch_application", arguments: [:])
             ])
         )
-        XCTAssertThrowsError(try XCUITestEmitter().generate(test))
+        let owned = try XCUITestEmitter().generate(test).source
+        XCTAssertTrue(owned.contains("        app.terminate()\n        app.launch()"), owned)
+        let harness = StudioTestContext(harnessLaunchesApp: true, harnessOwnsApp: true)
+        XCTAssertThrowsError(try XCUITestEmitter().generate(test.replacingTestContext(harness)))
         let context = StudioTestContext(relaunchHelper: "relaunchApplication()")
         let source = try XCUITestEmitter().generate(test.replacingTestContext(context)).source
         XCTAssertTrue(source.contains("        relaunchApplication()"))

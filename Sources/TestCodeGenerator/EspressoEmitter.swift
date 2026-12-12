@@ -22,7 +22,9 @@ public struct EspressoEmitter: StudioCodeEmitting {
     }
 
     public func generate(_ test: StudioAuthoredTest) throws -> StudioTestExportResult {
-        try VarExpressions.withScope(of: test) { try generateInScope(test) }
+        try VarExpressions.withScope(of: test) {
+            try TestCodeGeneratorRelaunch.withScope(of: test) { try generateInScope(test) }
+        }
     }
 
     // SwiftLint measures the generated Kotlin template as Swift function body lines.
@@ -391,8 +393,10 @@ public struct EspressoEmitter: StudioCodeEmitting {
                 + "in an instrumented test if needed"
 
         case .relaunchApplication:
-            let call = try TestCodeGeneratorRelaunch.call(for: operation, context: context)
-            return "        \(call)"
+            let lines = try TestCodeGeneratorRelaunch.statements(
+                for: operation, context: context, language: .kotlin, literal: literal
+            )
+            return lines.map { "        \($0)" }.joined(separator: "\n")
 
         case .terminateApplication:
             throw TestCodeGeneratorRelaunch.terminateUnsupported

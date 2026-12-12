@@ -17,7 +17,9 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
     }
 
     public func generate(_ test: StudioAuthoredTest) throws -> StudioTestExportResult {
-        try VarExpressions.withScope(of: test) { try generateInScope(test) }
+        try VarExpressions.withScope(of: test) {
+            try TestCodeGeneratorRelaunch.withScope(of: test) { try generateInScope(test) }
+        }
     }
 
     // SwiftLint measures the generated Kotlin template as Swift function body lines.
@@ -382,8 +384,10 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
         case .takeScreenshot:
             return "\(indent)// take_screenshot: capture through the Android test runner when needed"
         case .relaunchApplication:
-            let call = try TestCodeGeneratorRelaunch.call(for: operation, context: context)
-            return "        \(call)"
+            let lines = try TestCodeGeneratorRelaunch.statements(
+                for: operation, context: context, language: .kotlin, literal: literal
+            )
+            return lines.map { "        \($0)" }.joined(separator: "\n")
         case .terminateApplication:
             throw TestCodeGeneratorRelaunch.terminateUnsupported
         case .pressBack:

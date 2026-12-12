@@ -307,7 +307,9 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
     public let timeoutExpressions: [String: String]
     /// Studio assertion tool to call template (`{{element}}`, `{{value}}`, `{{timeout}}`).
     public let assertionBindings: [String: String]
-    /// Repository-owned call that relaunches without resetting stored state.
+    /// Repository-owned call that relaunches without resetting stored state. A relaunch with its own
+    /// launch configuration fills `{{extras}}` (Kotlin) or `{{environment}}` and `{{arguments}}`
+    /// (Swift) with it; see ``RelaunchConfiguration``.
     public let relaunchHelper: String?
     /// Launch-environment keys that reset stored state on launch, such as `APP_UI_TEST_RESET_STATE`.
     /// A recorded later launch whose environment drops only these keys is a relaunch that keeps state,

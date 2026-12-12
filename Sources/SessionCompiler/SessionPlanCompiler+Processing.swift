@@ -100,7 +100,7 @@ extension SessionPlanCompiler {
     // swiftlint:enable function_body_length
 
     /// The `relaunch_application` that the action at `offset` (with the next one, for a
-    /// terminate/launch pair) amounts to, or `nil` when it is not a relaunch of the session's launch.
+    /// terminate/launch pair) amounts to, or `nil` when it is not a relaunch of the session's app.
     /// A launch alone counts only where launching replaces a running process (simctl's
     /// `--terminate-running-process`, devicectl's `--terminate-existing`); Android may resume it.
     static func relaunchAction(
@@ -111,7 +111,7 @@ extension SessionPlanCompiler {
         session: SessionLaunch
     ) -> SessionAction? {
         let action = actions[offset]
-        let dropped: [String]? = if offset + 1 < actions.count, action.toolName == "device_terminate_app" {
+        let arguments: [String: String]? = if offset + 1 < actions.count, action.toolName == "device_terminate_app" {
             safeRelaunch(action, actions[offset + 1], appID: appID, session: session)
         } else if let terminate = terminatePrecedingLaunch(at: offset, in: actions) {
             safeRelaunch(actions[terminate], action, appID: appID, session: session)
@@ -120,11 +120,11 @@ extension SessionPlanCompiler {
         } else {
             nil
         }
-        guard let dropped else { return nil }
+        guard let arguments else { return nil }
         return SessionAction(
             timestamp: action.timestamp,
             toolName: StudioTool.relaunchApplication.rawValue,
-            arguments: dropped.isEmpty ? [:] : [relaunchDroppedEnvironmentArgument: dropped.joined(separator: ",")],
+            arguments: arguments,
             result: action.result,
             isError: false
         )
@@ -226,15 +226,15 @@ extension SessionPlanCompiler {
     /// key a state reset (`relaunchResetEnvironmentKeys`).
     static let relaunchDroppedEnvironmentArgument = "without_environment"
 
-    /// The environment keys a successful, adjacent terminate/launch pair for the session app leaves
-    /// out, or `nil` when the pair is not a relaunch of the same configuration. Other lifecycle calls
-    /// remain excluded for explicit review.
+    /// The `relaunch_application` arguments for a successful terminate/launch pair of the session
+    /// app (see ``relaunchingLaunch(_:appID:session:)``), or `nil` when the pair is not a relaunch of
+    /// that app. Other lifecycle calls remain excluded for explicit review.
     static func safeRelaunch(
         _ terminate: SessionAction,
         _ launch: SessionAction,
         appID: String,
         session: SessionLaunch = SessionLaunch()
-    ) -> [String]? {
+    ) -> [String: String]? {
         let allowed: Set = ["app_id", "session_id", "device_id", "timeout_ms"]
         guard !appID.isEmpty, terminate.toolName == "device_terminate_app", !terminate.isError,
               terminate.intent == .testStep, terminate.arguments["app_id"] == appID,
@@ -243,20 +243,33 @@ extension SessionPlanCompiler {
         return relaunchingLaunch(launch, appID: appID, session: session)
     }
 
-    /// The environment keys a successful launch of the session app leaves out of the session's own
-    /// launch, or `nil` when it is not a relaunch of that configuration: different arguments, a key
-    /// with a different value, or one the session never set.
-    static func relaunchingLaunch(_ launch: SessionAction, appID: String, session: SessionLaunch) -> [String]? {
+    /// The `relaunch_application` arguments for a successful launch of the session app, or `nil`
+    /// when it is not one.
+    ///
+    /// A launch with the session's arguments and a subset of its environment relaunches with the
+    /// session's configuration, naming the keys it left out in `without_environment`. Any other
+    /// launch, with different arguments, a key with a different value or one the session never set,
+    /// carries its whole configuration (``RelaunchConfiguration``), so the generated test launches
+    /// the app as the flow did.
+    static func relaunchingLaunch(
+        _ launch: SessionAction,
+        appID: String,
+        session: SessionLaunch
+    ) -> [String: String]? {
         let allowed: Set = ["app_id", "session_id", "device_id", "timeout_ms", "launch_args", "environment"]
         guard !appID.isEmpty, launch.toolName == "device_launch_app", !launch.isError,
               launch.intent == .testStep, launch.arguments["app_id"] == appID,
               Set(launch.arguments.keys).isSubset(of: allowed)
         else { return nil }
         let arguments = launch.arguments["launch_args"].map { $0.split(separator: ",").map(String.init) } ?? []
-        guard arguments == session.arguments else { return nil }
         let environment = AppLaunchEnvironment.parse(launch.arguments["environment"])
-        guard environment.allSatisfy({ session.environment[$0.key] == $0.value }) else { return nil }
-        return session.environment.keys.filter { environment[$0] == nil }.sorted()
+        guard arguments == session.arguments,
+              environment.allSatisfy({ session.environment[$0.key] == $0.value })
+        else {
+            return RelaunchConfiguration(arguments: arguments, environment: environment).operationArguments
+        }
+        let dropped = session.environment.keys.filter { environment[$0] == nil }.sorted()
+        return dropped.isEmpty ? [:] : [relaunchDroppedEnvironmentArgument: dropped.joined(separator: ",")]
     }
 
     /// The assertion a tap's `expect_id` / `expect_label` / `expect_contains_text` amounts to.

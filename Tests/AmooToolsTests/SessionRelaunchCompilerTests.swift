@@ -46,13 +46,30 @@ final class SessionRelaunchCompilerTests: XCTestCase {
         XCTAssertEqual(operations?.first?.arguments["without_environment"], "RESET")
     }
 
-    func testALaterLaunchThatChangesAValueOrRunsOnAndroidStaysExcluded() throws {
+    /// A later launch that changes a value (a feature flag, say) is a relaunch with its own
+    /// configuration, carried whole so the generated test launches the app as the flow did.
+    func testALaterLaunchThatChangesAValueCarriesItsWholeConfiguration() throws {
         let changed = try compileLaunch(environment: "AUTOMATED=0,SKIP=1")
-        XCTAssertEqual(changed.studioTest.compiledPlan?.toolOperations?.map(\.tool), ["assert_visible"])
-        XCTAssertEqual(changed.studioTest.compiledPlan?.excludedWarnings.count, 1)
+        let operations = try XCTUnwrap(changed.studioTest.compiledPlan?.toolOperations)
+        XCTAssertEqual(operations.map(\.tool), ["relaunch_application", "assert_visible"])
+        XCTAssertEqual(
+            RelaunchConfiguration(of: operations[0]),
+            RelaunchConfiguration(arguments: [], environment: ["AUTOMATED": "0", "SKIP": "1"])
+        )
+        XCTAssertNil(operations[0].arguments["without_environment"])
+        XCTAssertEqual(changed.studioTest.compiledPlan?.excludedWarnings.count, 0)
+    }
 
+    /// Android may resume a running app on a launch alone, so only a terminate/launch pair is a
+    /// relaunch there, with a changed environment as on iOS.
+    func testAnAndroidLaunchAloneStaysExcludedAndAPairCarriesItsConfiguration() throws {
         let android = try compileLaunch(environment: "AUTOMATED=1,SKIP=1", platform: "android")
         XCTAssertEqual(android.studioTest.compiledPlan?.toolOperations?.map(\.tool), ["assert_visible"])
+
+        let pair = try compile(appID: "com.example.app", platform: "android", launchEnvironment: "FEATURE_X=1")
+        let operations = try XCTUnwrap(pair.studioTest.compiledPlan?.toolOperations)
+        XCTAssertEqual(operations.map(\.tool), ["relaunch_application", "assert_visible"])
+        XCTAssertEqual(RelaunchConfiguration(of: operations[0])?.environment, ["FEATURE_X": "1"])
     }
 
     func testRelaunchUsesTheSameEnvironmentSyntaxAsTheLiveTool() throws {
@@ -72,7 +89,8 @@ final class SessionRelaunchCompilerTests: XCTestCase {
 
     func testOmittingInitialLaunchArgumentsChangesTheConfiguration() throws {
         let result = try compileLaunch(environment: nil, initialArguments: ["-UITest"])
-        XCTAssertEqual(result.studioTest.compiledPlan?.excludedWarnings.count, 1)
+        let relaunch = try XCTUnwrap(result.studioTest.compiledPlan?.toolOperations?.first)
+        XCTAssertEqual(RelaunchConfiguration(of: relaunch), RelaunchConfiguration(arguments: [], environment: [:]))
     }
 
     private func compileLaunch(
@@ -104,7 +122,8 @@ final class SessionRelaunchCompilerTests: XCTestCase {
     private func compile(
         appID: String,
         platform: String = "ios",
-        between: [String] = []
+        between: [String] = [],
+        launchEnvironment: String? = nil
     ) throws -> CompileSessionToPlanResult {
         let now = Date()
         let extensionSteps = between.map {
@@ -122,7 +141,7 @@ final class SessionRelaunchCompilerTests: XCTestCase {
             .init(
                 timestamp: now,
                 toolName: "device_launch_app",
-                arguments: ["app_id": appID],
+                arguments: ["app_id": appID, "environment": launchEnvironment].compactMapValues { $0 },
                 result: "ok",
                 isError: false
             ),
