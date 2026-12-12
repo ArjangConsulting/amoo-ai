@@ -378,11 +378,15 @@ public enum SessionPlanCompiler {
     ///   `defaultRetryTapInterval`. See that property for why this is tunable and not a fixed
     ///   constant — every run of repeated taps reports its gaps in `retryRunObservations` so the
     ///   value can be chosen from real recordings.
+    /// - Parameter context: The app's test context, else the one the recording's codegen intent
+    ///   carries. Its `labelExpressions` decide which text selectors are the project's own localized
+    ///   lookups rather than visible copy.
     public static func compile(
         report: SessionReport,
         testName: String?,
         testDescription: String?,
-        retryTapInterval: TimeInterval? = nil
+        retryTapInterval: TimeInterval? = nil,
+        context: StudioTestContext? = nil
     ) throws -> CompileSessionToPlanResult {
         let interval = retryTapInterval ?? retryTapIntervalFromEnvironment()
         guard let platform = Platform(lenient: report.platform) else {
@@ -408,7 +412,8 @@ public enum SessionPlanCompiler {
         )
         let toolOperations = annotatePresetOptionTaps(processed.compactMap(\.operation))
         let steps = processed.compactMap(\.step)
-        var warnings = processed.flatMap(\.warnings) + SessionPlanQualityReview.warnings(for: report.actions)
+        let context = try context ?? recordedContext(of: report)
+        var warnings = processed.flatMap(\.warnings) + qualityWarnings(report.actions, toolOperations, context: context)
         if (report.launchArguments + Array(report.launchEnvironment.values))
             .contains(where: { $0.contains("<redacted") }) {
             warnings.append(SessionPlanWarning(
@@ -457,10 +462,7 @@ public enum SessionPlanCompiler {
             )
         )
 
-        if let json = report.codegenIntent?.contextJSON {
-            let context = try JSONDecoder().decode(StudioTestContext.self, from: Data(json.utf8))
-            studioTest = studioTest.replacingTestContext(context)
-        }
+        studioTest = context.map { studioTest.replacingTestContext($0) } ?? studioTest
         return CompileSessionToPlanResult(
             testFlow: testFlow,
             studioTest: studioTest,

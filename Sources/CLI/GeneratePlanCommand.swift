@@ -428,18 +428,19 @@ func runGeneratePlanCommand(options: GeneratePlanOptions) throws -> CLIResult {
     }
     let report = input.report
 
+    guard let platform = Platform(lenient: report.platform) else {
+        throw SessionPlanCompilerError.unsupportedPlatform(report.platform)
+    }
+    let context = try options.contextPath.map {
+        try RepositoryTestProfile.load(URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath), platform: platform)
+    } ?? RepositoryTestProfile.discover(platform: platform)
     var result = try SessionPlanCompiler.compile(
         report: report,
         testName: options.testName ?? options.flowPath.flatMap { testName(forFlowAt: URL(fileURLWithPath: $0)) },
-        testDescription: options.testDescription
+        testDescription: options.testDescription,
+        context: context
     )
-    let context = try options.contextPath.map {
-        try RepositoryTestProfile.load(
-            URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath),
-            platform: result.studioTest.platform
-        )
-    } ?? RepositoryTestProfile.discover(platform: result.studioTest.platform)
-    var studioTest = context.map { result.studioTest.replacingTestContext($0) } ?? result.studioTest
+    var studioTest = result.studioTest
     studioTest = declaringFlowOptions(studioTest, flow: input.flow, report: report).declaringGroups(input.groups)
     studioTest = SessionPlanCompiler.attachingReferences(
         to: studioTest, actions: report.actions, writtenArguments: input.writtenArguments

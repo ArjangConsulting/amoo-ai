@@ -331,6 +331,12 @@ heuristics, not proof that a test is incorrect, and do not block legitimate gues
 or other initial absence assertions. Retain the source report and plan with finalized
 tests so their action indexes remain traceable.
 
+A visible-copy warning marks a compiled step that acts on an element (`tap_element`, `set_text`,
+`fill_field`, `scroll_to_element`, `swipe_in_direction`, `drag` on either end, `pinch`) found by
+`label` or `contains_text` with no id. A label the test context maps through `labelExpressions`
+does not count. `generate test`'s "step(s) find their element by text" warning reads the same rule
+(`StudioToolOperation.textSelector`), so it never names a step the plan did not flag.
+
 Exports written with `--out` include a `<generated-file>.provenance.json` sidecar.
 It retains the effective plan after context/helper binding and name collision resolution,
 including warnings, plus the source plan path. Keep it with the input plan in tool storage; it is written under `provenance/` beside that plan.

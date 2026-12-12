@@ -196,6 +196,25 @@ extension SessionPlanCompiler {
         )
     }
 
+    /// The test context the recording's codegen intent carries, or `nil`.
+    static func recordedContext(of report: SessionReport) throws -> StudioTestContext? {
+        try report.codegenIntent?.contextJSON
+            .map { try JSONDecoder().decode(StudioTestContext.self, from: Data($0.utf8)) }
+    }
+
+    /// The plan's advisory warnings: visible copy in the compiled operations, then the recording's checks.
+    static func qualityWarnings(
+        _ actions: [SessionAction],
+        _ operations: [StudioToolOperation],
+        context: StudioTestContext?
+    ) -> [SessionPlanWarning] {
+        SessionPlanQualityReview.warnings(
+            for: actions,
+            operations: operations,
+            labelExpressions: context?.labelExpressions ?? [:]
+        )
+    }
+
     /// The launch configuration the session started with, which a later launch is compared against.
     struct SessionLaunch {
         var arguments: [String] = []
