@@ -218,6 +218,30 @@ final class GeneratedKotlinLintTests: XCTestCase {
         )))
     }
 
+    /// A test whose steps alone would fit one function but not together with its launch wrapper and
+    /// extras still moves them into a step function, so the test method stays within the limit too.
+    func testTheLaunchWrapperCountsTowardTheTestMethod() throws {
+        let context = StudioTestContext(
+            launchWrapper: "launchPlain(extras = mapOf({{extras}}))",
+            launchWrapperScope: "none",
+            codeStyle: .init(maxLineLength: 120, maxBodyLines: 20)
+        )
+        let stub = "fun launchPlain(extras: Map<String, String>, body: () -> Unit) = body()"
+        for count in 1 ... 18 {
+            let taps = (0 ..< count).map { index in
+                StudioToolOperation(id: "step-\(index)", tool: "tap_element", arguments: ["id": "row.item\(index)"])
+            }
+            var test = test(context: context, answeringDialogs: false)
+            test = test.replacingToolOperations(taps)
+            for result in try [EspressoEmitter().generate(test), ComposeEspressoEmitter().generate(test)] {
+                XCTAssertEqual(Self.longMethods(result.source, limit: 20), [], "\(count) taps:\n\(result.source)")
+                if count == 18 {
+                    try CompileVerification.verifyKotlinCompiles(result.source + "\n" + stub + "\n")
+                }
+            }
+        }
+    }
+
     /// The same tests compile, wrapped as they are: a grouped `(a or b)` that wraps keeps no comma
     /// inside its parentheses. The harness context is left out, as it names the repository's own types.
     func testGeneratedKotlinCompilesAsWrapped() throws {

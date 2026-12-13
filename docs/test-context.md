@@ -164,7 +164,8 @@ amoo generate context --platform ios --plan out/plan.json
   // and closing brace included and blank or comment lines left out, as detekt's `LongMethod` counts.
   // SwiftLint warns above its value and detekt reports at its threshold, so set it to SwiftLint's
   // `function_body_length` warning value (40 → 40) or to detekt's `LongMethod` threshold − 1
-  // (60 → 59). A longer test method splits, and every step function stays within it. Runs of whole steps
+  // (60 → 59). A longer test method splits, and every step function stays within it; a Kotlin test
+  // method's launch wrapper and extras count, so even steps that fit one function move into one. Runs of whole steps
   // move, in order, into private step functions of the same class, named after the called flow a
   // run lies in, else `steps1()`, `steps2()`, …; each looks up again the elements it uses. A local a
   // flow extension's step declares (`let mark = …`, `val mark = …`) stays in one function with every

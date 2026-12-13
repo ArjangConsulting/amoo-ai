@@ -76,8 +76,9 @@ public enum KotlinStepFunctions {
         let body = withoutMarks(Array(lines[(methodStart + 1) ..< methodEnd]))
         let methodLines = functionLength(laidOut(body, wrapAt: limit)) + 1
         guard methodLines > maxBodyLines else { return withoutMarks(lines) }
+        // The method is over the limit, so even steps that fit one function move into it: what else
+        // the method holds, such as a launch wrapper and its extras, is what made it too long.
         let runs = grouping(chunks, indent: indent, limit: maxBodyLines, wrapAt: limit)
-        guard runs.count > 1 else { return withoutMarks(lines) }
         // A local the method declares before its launch does not reach a step function.
         let operations = test.compiledPlan?.toolOperations ?? []
         for chunk in chunks {
