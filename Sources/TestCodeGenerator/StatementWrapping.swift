@@ -5,7 +5,8 @@
 /// or a declaration header. In order, a long statement breaks after its assignment's `=`, inside its
 /// trailing lambda, before each `.` of a call chain, and finally between its outermost call's
 /// arguments, one per line with the closing parenthesis on its own line (Kotlin adds a trailing
-/// comma). Each part that still does not fit is wrapped the same way. A line none of these shorten is
+/// comma); a Swift array or dictionary literal breaks between its entries the same way, without the
+/// trailing comma. Each part that still does not fit is wrapped the same way. A line none of these shorten is
 /// left as it is. Earlier passes read statements line by line, so they must all run before this one.
 enum StatementWrapping {
     enum Language {
@@ -104,10 +105,56 @@ private struct Wrapper {
             }
             return [indent + call.head + "("] + lines + [indent + ")" + call.tail]
         }
-        if language == .swift, let (head, value) = assignment(statement) {
-            return [indent + head] + wrap(value, indent: inner)
+        return wrappedCollection(statement, indent: indent)
+            ?? wrappedSwiftAssignment(statement, indent: indent)
+            ?? [indent + statement]
+    }
+
+    /// A Swift assignment broken after its `=`, the value wrapped below it; nil for anything else.
+    private func wrappedSwiftAssignment(_ statement: String, indent: String) -> [String]? {
+        guard language == .swift, let (head, value) = assignment(statement) else { return nil }
+        return [indent + head] + wrap(value, indent: indent + "    ")
+    }
+
+    /// `label: [a, b]` with one entry per line and the closing bracket on its own line, without the
+    /// trailing comma SwiftLint's default `trailing_comma` rejects; nil for anything else.
+    private func wrappedCollection(_ statement: String, indent: String) -> [String]? {
+        guard let literal = collection(statement) else { return nil }
+        let inner = indent + "    "
+        let last = literal.arguments.count - 1
+        let lines = literal.arguments.enumerated().flatMap { index, element in
+            wrap(element + (index < last ? "," : ""), indent: inner)
         }
-        return [indent + statement]
+        return [indent + literal.head + "["] + lines + [indent + "]" + literal.tail]
+    }
+
+    /// A Swift array or dictionary literal, alone, as a labelled argument or as an assigned value, and
+    /// followed by at most a comma: the text before its `[`, its elements, and what follows its `]`.
+    private func collection(_ statement: String) -> CallParts? {
+        guard language == .swift,
+              let open = SourceScanner.topLevel(statement).first(where: { "([{".contains($0.1) }),
+              open.1 == "[",
+              let close = SourceScanner.matchingClose(in: statement, from: open.0)
+        else { return nil }
+        let head = String(statement[..<open.0])
+        let tail = String(statement[statement.index(after: close)...])
+        // Nothing, an argument label, or an assignment to a property or a new constant or variable.
+        let heads = "^([A-Za-z_][A-Za-z0-9_]*: |[A-Za-z_][A-Za-z0-9_.]* = "
+            + "|(let|var) [A-Za-z_][A-Za-z0-9_]*(: [^=]+)? = )?$"
+        guard head.range(of: heads, options: .regularExpression) != nil,
+              tail.isEmpty || tail == ","
+        else { return nil }
+        let inside = String(statement[statement.index(after: open.0) ..< close])
+        var elements: [String] = []
+        var start = inside.startIndex
+        for (index, character) in SourceScanner.topLevel(inside) where character == "," {
+            elements.append(inside[start ..< index].trimmingCharacters(in: .whitespaces))
+            start = inside.index(after: index)
+        }
+        elements.append(inside[start...].trimmingCharacters(in: .whitespaces))
+        elements = elements.filter { !$0.isEmpty }
+        guard elements.count > 1 || elements.first.map({ $0 != ":" }) == true else { return nil }
+        return CallParts(head: head, arguments: elements, tail: tail)
     }
 
     /// `val x =` / `let x: T =` / `name =` and the value assigned, for a statement that assigns at top

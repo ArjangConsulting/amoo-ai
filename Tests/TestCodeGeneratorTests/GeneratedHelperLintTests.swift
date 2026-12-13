@@ -172,4 +172,55 @@ final class GeneratedHelperLintTests: XCTestCase {
         try assertLintClean(source, configuration: Self.configuration)
         try CompileVerification.verifySwiftCompiles(source)
     }
+
+    /// A relaunch helper's launch configuration too long for a line wraps one entry per line.
+    func testALongRelaunchConfigurationWrapsItsEntries() throws {
+        let context = StudioTestContext(
+            relaunchHelper: "relaunchApplication(arguments: [{{arguments}}], environment: [{{environment}}])",
+            codeStyle: .init(maxLineLength: 100, explicitTypes: true)
+        )
+        let test = StudioAuthoredTest(
+            formatVersion: 1,
+            name: "Relaunch",
+            description: "",
+            platform: .ios,
+            steps: [],
+            requirements: StudioTestRequirements(
+                launchArguments: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-UITestMode", "enabled"],
+                launchEnvironment: [
+                    "APP_MOCK_SERVER_URL": "http://127.0.0.1:8080", "APP_RESET_STATE": "1", "APP_UI_TEST_MODE": "on"
+                ]
+            ),
+            testContext: context,
+            compiledPlan: .init(compiler: "test", compilerVersion: "1", toolOperations: [
+                .init(id: "1", tool: "relaunch_application", arguments: [:]),
+                .init(id: "2", tool: "assert_visible", arguments: ["id": "home.title"])
+            ])
+        )
+        let source = try XCUITestEmitter().generate(test).source
+
+        XCTAssertTrue(source.contains("""
+                app.launchArguments = [
+                    "-AppleLanguages",
+        """), source)
+        XCTAssertTrue(source.contains("""
+                    environment: [
+                        "APP_MOCK_SERVER_URL": "http://127.0.0.1:8080",
+                        "APP_RESET_STATE": "1",
+                        "APP_UI_TEST_MODE": "on"
+                    ]
+                )
+        """), source)
+        let whole = Self.configuration.replacingOccurrences(
+            of: "disabled_rules:\n  - type_body_length\n  - file_length\n", with: "disabled_rules:\n  - file_length\n"
+        )
+        try assertLintClean(source, configuration: whole)
+        let helper = """
+
+        extension XCTestCase {
+            @MainActor func relaunchApplication(arguments _: [String], environment _: [String: String]) {}
+        }
+        """
+        try CompileVerification.verifySwiftCompiles(source + helper)
+    }
 }

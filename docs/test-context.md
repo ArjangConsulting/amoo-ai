@@ -155,7 +155,8 @@ amoo generate context --platform ios --plan out/plan.json
   "requiredIdiom": "phone",
 
   // Layout for a target whose lint is stricter than the defaults. `maxLineLength` wraps every
-  // generated statement longer than it, one argument per line, so it fits (Kotlin is otherwise
+  // generated statement longer than it, one argument per line (in Swift, one entry per line of an
+  // array or dictionary literal, as in a relaunch's launch configuration), so it fits (Kotlin is otherwise
   // wrapped at 120). `explicitTypes` (iOS) declares each element local as `let x: XCUIElement = …`,
   // for SwiftLint's `explicit_type_interface`. Absent, XCUITest output keeps one statement per line.
   // `maxBodyLines` is the most lines a generated function may have, counted as wrapped: in Swift
