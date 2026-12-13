@@ -32,6 +32,9 @@ public struct XCUITestEmitter: StudioCodeEmitting {
     // swiftlint:disable:next function_body_length
     private func generateInScope(_ planned: StudioAuthoredTest) throws -> StudioTestExportResult {
         let preLaunch = try PreLaunchSteps.emitterSplit(planned, target: "XCUITest")
+        if let use = preLaunch.crossingUse {
+            throw PreLaunchSteps.crossingRefusal(use, target: "XCUITest", scope: "setUp")
+        }
         let test = try SelectorPatterns.resolving(preLaunch.test, literal: Self.literal)
         let operations = test.compiledPlan?.toolOperations ?? []
         try Self.checkTarget(target, supports: test)

@@ -48,7 +48,12 @@ public enum KotlinStepFunctions {
 
     /// `source` with its test method split into step functions when it is longer than the limit, and
     /// with no step marks either way.
-    static func splitting(_ source: String, test: StudioAuthoredTest, wrapAt limit: Int) -> String {
+    static func splitting(
+        _ source: String,
+        test: StudioAuthoredTest,
+        wrapAt limit: Int,
+        preLaunchNames: [String: String] = [:]
+    ) throws -> String {
         var lines = source.components(separatedBy: "\n")
         let marks = lines.indices.filter { isMark(lines[$0]) }
         guard let maxBodyLines = test.testContext?.codeStyle?.maxBodyLines,
@@ -73,7 +78,20 @@ public enum KotlinStepFunctions {
         guard methodLines > maxBodyLines else { return withoutMarks(lines) }
         let runs = grouping(chunks, indent: indent, limit: maxBodyLines, wrapAt: limit)
         guard runs.count > 1 else { return withoutMarks(lines) }
+        // A local the method declares before its launch does not reach a step function.
         let operations = test.compiledPlan?.toolOperations ?? []
+        for chunk in chunks {
+            let code = withoutMarks(chunk.lines)
+            if let name = PreLaunchSteps.used(Set(preLaunchNames.keys), in: code) {
+                let user = operations.indices.contains(chunk.operation)
+                    ? PreLaunchSteps.stepName(of: operations[chunk.operation]) : name
+                throw PreLaunchSteps.crossingRefusal(
+                    .init(name: name, declaredBy: preLaunchNames[name] ?? name, usedBy: user),
+                    target: "Kotlin step functions (codeStyle.maxBodyLines)",
+                    scope: "the test method, before the launch"
+                )
+            }
+        }
         var allocator = LocalNameAllocator()
         let names = runs.enumerated().map { index, run in
             allocator.next(StepFunctionNaming.name(

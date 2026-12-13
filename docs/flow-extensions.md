@@ -158,7 +158,11 @@ extension's `setup` lines:
 - Espresso and Compose: in the test method, before `ActivityScenario.launch` or the context's
   `launchWrapper`.
 
-A step from a called flow counts where the call expands. Generation stops, naming the step, when a
+A step from a called flow counts where the call expands. A local such a step declares (`let mark = …`,
+`val mark = …`) lives where its code lands: a later step can use it in Espresso and Compose while the
+test method stays whole, but not in XCUITest, where it is in `setUp`, nor once `codeStyle.maxBodyLines`
+moves the later step into a step function. Generation stops there, naming both steps; an extension
+that needs a value across the launch keeps it in a member. Generation stops, naming the step, when a
 built-in step comes before the launch, or when the test context's harness launches the app
 (`harnessLaunchesApp`) before any generated code runs. `amoo capabilities` reports
 `"codegen": {"pre_launch_steps": true}` on an amoo that places these steps; an older one moved them

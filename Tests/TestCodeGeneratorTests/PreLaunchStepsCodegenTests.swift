@@ -238,6 +238,77 @@ final class PreLaunchStepsCodegenTests: XCTestCase {
             try CompileVerification.verifyKotlinCompiles(source)
         }
     }
+
+    /// A mark before the launch, taps, then a check against the mark after the launch.
+    private func markedTest(
+        platform: Platform,
+        mark: String,
+        check: String,
+        taps: Int,
+        maxBodyLines: Int?
+    ) -> StudioAuthoredTest {
+        let tapOperations = (0 ..< taps).map { index in
+            StudioToolOperation(id: "op-tap\(index)", tool: "tap_element", arguments: ["id": "row.item\(index)"])
+        }
+        let members = platform == .ios
+            ? ["private func mark() -> Int { 0 }", "private func check(since _: Int) {}"]
+            : ["private fun mark(): Int = 0", "private fun check(since: Int) = since"]
+        return makeTest(
+            platform: platform,
+            operations: [code(mark, step: "fixture.mark")] + tapOperations + [code(check, step: "fixture.check")],
+            preLaunch: 1,
+            context: maxBodyLines.map { StudioTestContext(codeStyle: .init(maxBodyLines: $0)) },
+            extensionCode: StudioExtensionCode(members: members)
+        )
+    }
+
+    func testXCUITestRefusesAPreLaunchLocalUsedAfterTheLaunch() {
+        let test = markedTest(
+            platform: .ios, mark: "let markStart = mark()", check: "check(since: markStart)", taps: 1, maxBodyLines: nil
+        )
+        XCTAssertThrowsError(try XCUITestEmitter().generate(test)) { error in
+            guard case let .unsupportedOnTarget(tool, _, reason) = error as? TestCodeGeneratorError else {
+                return XCTFail("\(error)")
+            }
+            XCTAssertEqual(tool, "fixture.mark")
+            XCTAssertTrue(reason.contains("`markStart`") && reason.contains("'fixture.check'"), reason)
+        }
+    }
+
+    func testAPreLaunchLocalNoLaterStepUsesIsKept() throws {
+        let test = markedTest(
+            platform: .ios, mark: "let markStart = mark()", check: "check(since: 0)", taps: 1, maxBodyLines: nil
+        )
+        let source = try XCUITestEmitter().generate(test).source
+        try assertInOrder(["let markStart = mark()", "app.launch()", "check(since: 0)"], in: source)
+    }
+
+    func testKotlinKeepsAPreLaunchLocalInTheWholeTestMethodAndRefusesASplitThatLosesIt() throws {
+        let whole = markedTest(
+            platform: .android, mark: "val markStart = mark()", check: "check(since = markStart)", taps: 1,
+            maxBodyLines: nil
+        )
+        let split = markedTest(
+            platform: .android, mark: "val markStart = mark()", check: "check(since = markStart)", taps: 12,
+            maxBodyLines: 12
+        )
+        for emitter in [EspressoEmitter() as any StudioCodeEmitting, ComposeEspressoEmitter()] {
+            let source = try emitter.generate(whole).source
+            try assertInOrder(
+                ["val markStart = mark()", "ActivityScenario.launch", "check(since = markStart)"],
+                in: source
+            )
+            try CompileVerification.verifyKotlinCompiles(source)
+
+            XCTAssertThrowsError(try emitter.generate(split)) { error in
+                guard case let .unsupportedOnTarget(tool, _, reason) = error as? TestCodeGeneratorError else {
+                    return XCTFail("\(error)")
+                }
+                XCTAssertEqual(tool, "fixture.mark")
+                XCTAssertTrue(reason.contains("`markStart`"), reason)
+            }
+        }
+    }
 }
 
 // swiftlint:enable multiline_arguments

@@ -168,9 +168,9 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
         """
         let packageLine = context?.kotlinPackage.map { "package \($0)\n\n" } ?? ""
         let finished = try KotlinSourceFinishing.applyingExtensionCode(test.extensionCode, to: source)
-        return StudioTestExportResult(
+        return try StudioTestExportResult(
             fileName: "\(className).kt",
-            source: KotlinSourceFinishing.styled(packageLine + finished, for: test)
+            source: KotlinSourceFinishing.styled(packageLine + finished, for: test, preLaunchNames: preLaunch.declared)
         )
     }
 
