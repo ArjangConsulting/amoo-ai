@@ -79,7 +79,8 @@ extension XCUITestEmitter {
     }
 
     /// Runs of whole steps, each as long as fits under `limit`, one step alone when it does not fit.
-    /// A step that uses a name an extension step of the current run declared stays in that run.
+    /// A run does not end while a name an extension step of it declared (`let mark = …`) is still used
+    /// by a later step, however far on, since a local does not reach another function.
     private static func splitRuns(
         _ items: [BodyItem],
         _ operations: [StudioToolOperation],
@@ -89,7 +90,15 @@ extension XCUITestEmitter {
     ) throws -> [Run] {
         var runs: [Run] = []
         var current = Run()
-        for item in items {
+        // Extension steps' lines are their code as written, so a later use of a name shows in them.
+        let extensionLines = operations.map { StudioExtensionCode.lines(of: $0)?.joined(separator: "\n") ?? "" }
+        func laterExtensionCode(after position: Int) -> [String] {
+            items[(position + 1)...].compactMap { item -> String? in
+                guard case let .operation(index) = item else { return nil }
+                return extensionLines[index]
+            }
+        }
+        for (position, item) in items.enumerated() {
             switch item {
             case let .failure(line):
                 current.statements.append(line)
@@ -107,7 +116,8 @@ extension XCUITestEmitter {
                         for: operations[index], context: test.testContext,
                         localNames: &fresh.localNames, lookups: &fresh.lookups, target: target
                     )
-                    if usesNameDeclared(in: current.body, by: alone) {
+                    let later = [alone] + laterExtensionCode(after: position)
+                    if later.contains(where: { usesNameDeclared(in: current.body, by: $0) }) {
                         current = next
                         continue
                     }
@@ -134,7 +144,7 @@ extension XCUITestEmitter {
     }
 
     /// Whether `statement` uses a name `body` declares (an extension step's `let mark = …`) that it
-    /// does not declare itself, so it cannot move to a function of its own.
+    /// does not declare itself, so the run cannot end before it.
     private static func usesNameDeclared(in body: String, by statement: String) -> Bool {
         let declared = declaredNames(in: body).subtracting(declaredNames(in: statement))
         return declared.contains { name in
@@ -142,12 +152,13 @@ extension XCUITestEmitter {
         }
     }
 
+    /// The names `source` declares at its outermost indent. A `let` inside a closure of a step is that
+    /// closure's own and never reaches another step.
     private static func declaredNames(in source: String) -> Set<String> {
-        guard let regex = try? NSRegularExpression(pattern: #"\b(?:let|var) ([A-Za-z_][A-Za-z0-9_]*)"#) else {
-            return []
-        }
-        return Set(regex.matches(in: source, range: NSRange(source.startIndex..., in: source)).compactMap { match in
-            Range(match.range(at: 1), in: source).map { String(source[$0]) }
+        let lines = source.split(separator: "\n").filter { !$0.allSatisfy(\.isWhitespace) }
+        let outermost = lines.map { $0.prefix { $0 == " " }.count }.min() ?? 0
+        return Set(lines.filter { $0.prefix { $0 == " " }.count == outermost }.compactMap { line in
+            line.firstMatch(of: #/^\s*(?:let|var) ([A-Za-z_][A-Za-z0-9_]*)/#).map { String($0.output.1) }
         })
     }
 }

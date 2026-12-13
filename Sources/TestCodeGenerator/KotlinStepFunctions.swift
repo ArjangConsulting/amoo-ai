@@ -109,19 +109,21 @@ public enum KotlinStepFunctions {
 
     /// Runs of whole steps, each as long as fits under `limit` once wrapped and counted as detekt does, one step alone
     /// when it
-    /// does not fit. A step that uses a `val` an earlier step of the run declared stays in that run.
+    /// does not fit. A run does not end while a `val` one of its steps declared is still used by a later
+    /// step, however far on, since a local does not reach another function.
     private static func grouping(_ chunks: [Chunk], indent: String, limit: Int, wrapAt width: Int) -> [[Chunk]] {
         var runs: [[Chunk]] = []
         var current: [Chunk] = []
-        for chunk in chunks {
+        for (position, chunk) in chunks.enumerated() {
             let next = current + [chunk]
             let body = dedented(next.flatMap(\.lines), from: indent).joined(separator: "\n")
             let length = functionLength(laidOut(body, wrapAt: width))
             if !current.isEmpty, length > limit,
-               !uses(
-                   declaredIn: current.flatMap(\.lines).joined(separator: "\n"),
-                   by: chunk.lines.joined(separator: "\n")
-               ) {
+               !chunks[position...].contains(where: { uses(
+                   declaredIn: current.flatMap(\.lines),
+                   by: $0.lines,
+                   at: indent
+               ) }) {
                 runs.append(current)
                 current = [chunk]
             } else {
@@ -134,10 +136,20 @@ public enum KotlinStepFunctions {
         return runs
     }
 
-    private static func uses(declaredIn body: String, by statement: String) -> Bool {
-        body.matches(of: #/\b(?:val|var) ([A-Za-z_][A-Za-z0-9_]*)/#).map { String($0.output.1) }.contains { name in
-            statement.range(of: "(?<![A-Za-z0-9_.])\(name)(?![A-Za-z0-9_])", options: .regularExpression) != nil
+    /// Whether `statement` uses a name `body` declares at the statements' own `indent` (an extension
+    /// step's `val mark = …`) that it does not declare itself. A `val` inside a block of a step is that
+    /// block's own and never reaches another step.
+    private static func uses(declaredIn body: [String], by statement: [String], at indent: String) -> Bool {
+        let declared = Set(declaredNames(in: body, at: indent)).subtracting(declaredNames(in: statement, at: indent))
+        let text = statement.joined(separator: "\n")
+        return declared.contains { name in
+            text.range(of: "(?<![A-Za-z0-9_.])\(name)(?![A-Za-z0-9_])", options: .regularExpression) != nil
         }
+    }
+
+    private static func declaredNames(in lines: [String], at indent: String) -> [String] {
+        lines.filter { $0.hasPrefix(indent) && $0.dropFirst(indent.count).first?.isWhitespace == false }
+            .compactMap { $0.firstMatch(of: #/^\s*(?:val|var) ([A-Za-z_][A-Za-z0-9_]*)/#).map { String($0.output.1) } }
     }
 
     private static func dedented(_ lines: [String], from indent: String) -> [String] {

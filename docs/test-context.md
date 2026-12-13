@@ -158,7 +158,10 @@ amoo generate context --platform ios --plan out/plan.json
   // `function_body_length` warning value (40 → 40) or to detekt's `LongMethod` threshold − 1
   // (60 → 59). A longer test method splits, and every step function stays within it. Runs of whole steps
   // move, in order, into private step functions of the same class, named after the called flow a
-  // run lies in, else `steps1()`, `steps2()`, …; each looks up again the elements it uses. Under a
+  // run lies in, else `steps1()`, `steps2()`, …; each looks up again the elements it uses. A local a
+  // flow extension's step declares (`let mark = …`, `val mark = …`) stays in one function with every
+  // later step that uses it, so that function may run over the limit; an extension that needs a
+  // name across a long stretch can keep it in a member instead. Under a
   // Kotlin `launchWrapper`, it needs `launchWrapperScope`.
   // `typedLookups` (iOS, off by default) queries an element by the type the run proved:
   // `app.buttons["save"]` instead of `app.descendants(matching: .any)["save"]`. The proof is the
