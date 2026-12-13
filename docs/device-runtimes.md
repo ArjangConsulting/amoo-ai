@@ -34,6 +34,28 @@ new runtime retires expired records under the device access lock. Cleanup verifi
 before sending signals, so a stale PID cannot terminate an unrelated process. Stopping by device
 also finds orphaned companion processes when their runtime record is missing.
 
+## An Android device adb cannot reach
+
+Cleanup inside an Android device runs only while adb lists it as `device`. When adb reports it
+`offline`, `unauthorized` or does not list it at all, `env down` skips that step and lists it in
+`skipped`, each entry with its `step` and `reason`. Without a shutdown the command then fails and
+names the one that recovers the device:
+
+```bash
+amoo env down --device emulator-5554 --shutdown --force --json
+```
+
+This works with or without a runtime record. With no record, `--shutdown` needs `--force`, since no
+runtime booted the device; without it the shutdown is skipped and reported. The shutdown asks the
+emulator console to exit, then stops the emulator's own process if the console does not answer, and
+succeeds only once the process has exited and adb no longer lists the serial. Shutting the emulator
+down also ends the companion inside it.
+
+`env up --avd <name> --cold-boot` never stops an emulator itself: one that amoo did not boot may
+belong to another session. When an emulator of that AVD is still running, whatever adb reports, it
+refuses and names the `env down` command above. `amoo doctor` reports every device adb lists in
+another state as an issue, in `unavailable_devices`, with its recovery.
+
 Several `env up` calls can start at once. Choosing a device (including booting an AVD and finding
 which emulator it became) and recording the runtime happen under one host-wide lock per platform, and
 choosing and recording a companion port under another, so each call gets its own device and port; a

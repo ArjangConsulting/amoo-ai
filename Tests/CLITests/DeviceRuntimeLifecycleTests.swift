@@ -294,7 +294,7 @@ final class DeviceRuntimeLifecycleTests: XCTestCase {
         let failed = await runEnvDown(
             EnvDownOptions(runtimeID: runtime.id, json: true),
             store: store,
-            dependencies: EnvDownDependencies(stopAndroid: { _ in false })
+            dependencies: EnvDownDependencies(stopAndroid: { _ in false }, androidState: { _ in .device })
         )
         XCTAssertEqual(failed.exitCode, 1)
         XCTAssertNotNil(store.runtime(id: runtime.id))
@@ -303,7 +303,7 @@ final class DeviceRuntimeLifecycleTests: XCTestCase {
         let retried = await runEnvDown(
             EnvDownOptions(runtimeID: runtime.id),
             store: store,
-            dependencies: EnvDownDependencies(stopAndroid: { _ in true })
+            dependencies: EnvDownDependencies(stopAndroid: { _ in true }, androidState: { _ in .device })
         )
         XCTAssertEqual(retried.exitCode, 0, retried.output)
         XCTAssertNil(store.runtime(id: runtime.id))

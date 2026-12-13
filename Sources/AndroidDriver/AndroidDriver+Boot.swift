@@ -61,11 +61,13 @@ public extension AndroidDriver {
 extension AndroidDriver {
     private func resolveRegisteredEmulator(devices: inout [(serial: String, state: String)]) async throws -> Bool {
         guard let registration = try await requestedRegistration() else { return false }
-        if devices.contains(where: { $0.serial == registration.serial }) {
+        if let listed = devices.first(where: { $0.serial == registration.serial }) {
             guard !emulator.coldBootRequested else {
                 throw AmooError.commandFailed(
                     command: "device_boot",
-                    output: "AVD is still running; verify shutdown before cold boot."
+                    output: "AVD \(registration.avdID) is still running as \(registration.serial)"
+                        + " (pid \(registration.pid), adb state: \(listed.state)). Shut that emulator down"
+                        + " before a cold boot; no duplicate was launched."
                 )
             }
             if !devices.contains(where: { $0.serial == registration.serial && $0.state == "device" }) {

@@ -37,6 +37,15 @@ struct DoctorDevice: Encodable, Equatable {
     }
 }
 
+/// A device adb lists in a state other than `device`, so nothing can drive it.
+struct DoctorUnavailableDevice: Encodable, Equatable {
+    var platform = "android"
+    var id: String
+    /// adb's state, such as `offline` or `unauthorized`.
+    var state: String
+    var avd: String?
+}
+
 struct DoctorCompanion: Encodable, Equatable {
     var port: Int
     var pid: Int32?
@@ -62,10 +71,13 @@ struct DoctorReport: Encodable {
     var notes: [String]
     /// Devices whose session lock is held, with the process holding it.
     var deviceLocks: [DoctorDeviceLock] = []
+    /// Devices adb lists but cannot reach. Each is an issue.
+    var unavailableDevices: [DoctorUnavailableDevice] = []
 
     enum CodingKeys: String, CodingKey {
         case ok, cli, devices, companions, runtimes, issues, notes
         case deviceLocks = "device_locks"
+        case unavailableDevices = "unavailable_devices"
         case adbServerRunning = "adb_server_running"
     }
 }
@@ -108,6 +120,7 @@ func runDoctor(
     async let ios = iosDoctorDevices(runtimeByDevice: runtimeByDevice)
     async let companions = companionListeners(processRunner: processRunner)
     async let runtimeProblems = simulatorRuntimeProblems(processRunner: processRunner)
+    async let unavailable = androidUnavailableDoctorDevices(processRunner: processRunner)
 
     var report = await DoctorReport(
         ok: true,
@@ -123,7 +136,8 @@ func runDoctor(
         runtimes: runtimes,
         issues: [],
         notes: [],
-        deviceLocks: doctorDeviceLocks(store: store)
+        deviceLocks: doctorDeviceLocks(store: store),
+        unavailableDevices: unavailable
     )
     let unavailableSimulators = await runtimeProblems
     applyDoctorDiagnostics(&report, simulatorRuntimeProblems: unavailableSimulators)
@@ -140,7 +154,7 @@ func applyDoctorDiagnostics(_ report: inout DoctorReport, simulatorRuntimeProble
 }
 
 func doctorIssues(_ report: DoctorReport) -> [String] {
-    var issues: [String] = []
+    var issues = report.unavailableDevices.map(unavailableDeviceIssue)
     for runtime in report.runtimes where runtime.state == .stale || runtime.state == .unresponsive {
         issues.append(
             "Runtime on \(runtime.deviceName ?? runtime.deviceID) is \(runtime.state.rawValue); "
@@ -148,6 +162,22 @@ func doctorIssues(_ report: DoctorReport) -> [String] {
         )
     }
     return issues
+}
+
+func unavailableDeviceIssue(_ device: DoctorUnavailableDevice) -> String {
+    let unreachable = "adb reports \(device.id) as \(device.state), so amoo cannot drive it."
+    guard device.id.hasPrefix("emulator-") else {
+        let recovery = switch device.state {
+        case AndroidDevice.State.unauthorized.rawValue: " Accept the USB debugging prompt on the device."
+        case AndroidDevice.State.offline.rawValue: " Reconnect it (`adb reconnect offline`, or unplug and replug it)."
+        default: " Reconnect it, and check adb has permission to use it."
+        }
+        return unreachable + recovery
+    }
+    let restart = device.avd.map {
+        "; `amoo env up --platform android --avd \($0) --cold-boot` starts it again."
+    } ?? "."
+    return unreachable + " `\(emulatorStopCommand(serial: device.id))` stops it" + restart
 }
 
 func humanDoctorSummary(_ report: DoctorReport) -> String {

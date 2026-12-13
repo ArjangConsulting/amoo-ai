@@ -21,19 +21,39 @@ struct EnvDownReport: Codable {
     /// Processes found running with no runtime (`env down --device`), all stopped when `ok`.
     var orphansStopped: [Int32]?
     var state: DeviceRuntimeState?
+    /// Steps not run, each with why: cleanup inside a device adb cannot reach, or a shutdown the
+    /// options did not allow.
+    var skipped: [EnvDownSkippedStep]?
 
     enum CodingKeys: String, CodingKey {
-        case ok, device, shutdown, error, state
+        case ok, device, shutdown, error, state, skipped
         case runtimeID = "runtime_id"
         case orphansStopped = "orphans_stopped"
         case companionStopped = "companion_stopped"
     }
 }
 
+struct EnvDownSkippedStep: Codable, Equatable {
+    static let onDeviceCleanup = "on_device_cleanup"
+    static let shutdown = "shutdown"
+
+    var step: String
+    var reason: String
+}
+
+extension EnvDownReport {
+    mutating func skip(_ step: String, because reason: String) {
+        skipped = (skipped ?? []) + [EnvDownSkippedStep(step: step, reason: reason)]
+    }
+}
+
 struct EnvDownDependencies {
     var stop: (DeviceRuntime) -> Bool = stopRuntimeCompanion
     var stopAndroid: (String) async -> Bool = forceStopAndroidCompanion
-    var shutdown: (DeviceRuntime) async -> Bool = shutDownDevice
+    /// adb's connection state for a serial, nil when adb does not list it. Cleanup inside the
+    /// device runs only in state `device`.
+    var androidState: (String) async -> AndroidDevice.State? = adbConnectionState
+    var shutdown: (Platform, String) async -> Bool = shutDownDevice
 }
 
 private let envDownLogger = AmooLogger.forType(EnvDownDependencies.self)
@@ -89,12 +109,7 @@ func runEnvDown(
         report.error = failure
         return finish(1)
     }
-    if options.shutdown, runtime.bootedByRuntime || options.force {
-        report.shutdown = await dependencies.shutdown(runtime)
-        if !report.shutdown {
-            report.error = "Companion stopped, but device shutdown failed."
-        }
-    }
+    await shutDownRuntimeDevice(runtime, options: options, dependencies: dependencies, report: &report)
     report.state = .stopped
     let removed = store.stop(runtime)
     report.ok = removed && report.error == nil
@@ -102,6 +117,29 @@ func runEnvDown(
         report.error = "Could not remove the runtime record."
     }
     return finish(report.ok ? 0 : 1)
+}
+
+/// `--shutdown` for a runtime: always for a device the runtime booted, otherwise only with `--force`.
+private func shutDownRuntimeDevice(
+    _ runtime: DeviceRuntime,
+    options: EnvDownOptions,
+    dependencies: EnvDownDependencies,
+    report: inout EnvDownReport
+) async {
+    if options.shutdown, runtime.bootedByRuntime || options.force {
+        report.shutdown = await dependencies.shutdown(runtime.platform, runtime.deviceID)
+        if !report.shutdown {
+            report.error = "Companion stopped, but device shutdown failed."
+            if report.skipped?.contains(where: { $0.step == EnvDownSkippedStep.onDeviceCleanup }) == true {
+                report.companionStopped = false
+            }
+        }
+    } else if options.shutdown {
+        report.skip(
+            EnvDownSkippedStep.shutdown,
+            because: "amoo did not boot \(runtime.deviceID); pass --force to shut it down."
+        )
+    }
 }
 
 private func logEnvDownStart(_ options: EnvDownOptions) {
@@ -144,7 +182,20 @@ private func stopCompanions(
     guard report.companionStopped || options.force else {
         return "Could not stop the companion process." + retry
     }
-    if runtime.platform == .android, await !dependencies.stopAndroid(runtime.deviceID) {
+    guard runtime.platform == .android else { return nil }
+    if let unreachable = await unreachableAndroidDevice(runtime.deviceID, dependencies: dependencies) {
+        report.skip(EnvDownSkippedStep.onDeviceCleanup, because: unreachable)
+        // Shutting the device down ends the companion inside it too.
+        let shutsDown = options.shutdown && (runtime.bootedByRuntime || options.force)
+        if !shutsDown {
+            report.companionStopped = false
+        }
+        guard shutsDown || options.force else {
+            return unreachable + " " + androidRecoveryHint(runtime.deviceID) + retry
+        }
+        return nil
+    }
+    if await !dependencies.stopAndroid(runtime.deviceID) {
         report.companionStopped = false
         if !options.force {
             return "Could not stop the on-device companion; runtime record retained for cleanup." + retry
@@ -153,12 +204,26 @@ private func stopCompanions(
     return nil
 }
 
-private func shutDownDevice(_ runtime: DeviceRuntime) async -> Bool {
+/// Why cleanup inside the Android device `serial` cannot run, nil when adb reports it ready.
+func unreachableAndroidDevice(_ serial: String, dependencies: EnvDownDependencies) async -> String? {
+    let state = await dependencies.androidState(serial)
+    guard state != .device else { return nil }
+    return adbStateClause(serial: serial, state: state) + ", so the companion inside it could not be stopped."
+}
+
+/// What recovers an Android device adb cannot reach.
+func androidRecoveryHint(_ serial: String) -> String {
+    serial.hasPrefix("emulator-")
+        ? "`\(emulatorStopCommand(serial: serial))` stops the emulator."
+        : "Reconnect the device (`adb reconnect offline`, or unplug and replug it) and retry."
+}
+
+private func shutDownDevice(_ platform: Platform, _ deviceID: String) async -> Bool {
     let context = ShellContext(executor: ProcessRunnerCommandExecutor(processRunner: SystemProcessRunner()))
     do {
-        switch runtime.platform {
-        case .android: try await ADBRunner(context: context).killEmulator(serial: runtime.deviceID)
-        case .ios: try await SimulatorManager(shell: context).shutdown(runtime.deviceID)
+        switch platform {
+        case .android: try await ADBRunner(context: context).killEmulator(serial: deviceID)
+        case .ios: try await SimulatorManager(shell: context).shutdown(deviceID)
         // `env up` never leases the Mac, and amoo never shuts it down.
         case .macos: return false
         }
@@ -242,11 +307,13 @@ func handleEnvCommand(remaining: [String]) async -> CLIResult {
 }
 
 private func envDownSummary(_ report: EnvDownReport) -> String {
-    guard report.ok else { return "env down failed: \(report.error ?? "unknown error")" }
+    let skipped = (report.skipped ?? []).map { "\nSkipped \($0.step): \($0.reason)" }.joined()
+    guard report.ok else { return "env down failed: \(report.error ?? "unknown error")" + skipped }
     if report.runtimeID == nil {
         let processes = report.orphansStopped?.map { String($0) }.joined(separator: ", ") ?? "none"
-        return "No runtime on \(report.device ?? "?"); stopped orphaned companion process(s): \(processes)."
+        return "No runtime on \(report.device ?? "?"); stopped orphaned companion process(s): \(processes)"
+            + (report.shutdown ? "; device shut down." : ".") + skipped
     }
     return "Stopped amoo on \(report.device ?? "?")"
-        + (report.shutdown ? "; device shut down." : ".")
+        + (report.shutdown ? "; device shut down." : ".") + skipped
 }

@@ -195,11 +195,20 @@ private func resolveEnvAndroidDevice(
         )
     }
     if let avd = options.avd {
+        if options.coldBoot, let refusal = await coldBootRefusal(
+            avd: avd,
+            registrations: runningEmulatorRegistrations(),
+            states: adbConnectionStates()
+        ) {
+            throw EnvError.noDevice(refusal)
+        }
         switch await selector.resolve(hint: avd) {
         case let .running(serial, _) where serial.hasPrefix("emulator-"):
             guard !options.coldBoot else {
-                throw EnvError
-                    .noDevice("AVD '\(avd)' is already running. Verify device_shutdown before using --cold-boot.")
+                throw EnvError.noDevice(
+                    "AVD '\(avd)' is already running as \(serial). --cold-boot does not stop a running emulator."
+                        + " Stop it with `\(emulatorStopCommand(serial: serial))`, then retry."
+                )
             }
             return EnvDeviceReport(id: serial, name: nil, os: nil, avd: avd, bootedByEnv: false)
         case .bootAVD:

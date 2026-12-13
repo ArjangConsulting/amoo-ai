@@ -79,7 +79,9 @@ it still identifies the selected emulator. It still verifies both process exit a
 
 For a snapshot-related emulator failure, stop its runtime, verify `device_shutdown`, then use
 `amoo env up --platform android --avd <name> --cold-boot`. This bypasses snapshot loading and
-saving while preserving installed apps and their data. The flag rejects already running AVDs.
+saving while preserving installed apps and their data. The flag rejects already running AVDs,
+including one adb reports as offline, and names the command that stops it
+([An Android device adb cannot reach](device-runtimes.md#an-android-device-adb-cannot-reach)).
 
 `set_posture posture=closed|half_opened|opened` changes a foldable emulator's hinge posture
 and waits for Android's committed device state. `set_display_preset preset=phone|unfolded|tablet`

@@ -39,6 +39,22 @@ func androidDoctorDevices(runtimeByDevice: [String: String]) async -> [DoctorRep
     return devices
 }
 
+/// Devices adb lists in any state but `device`, with the AVD of a running emulator among them.
+func androidUnavailableDoctorDevices(processRunner: any ProcessRunner) async -> [DoctorUnavailableDevice] {
+    let unavailable = await adbConnectionStates(processRunner: processRunner)
+        .filter { $0.value != .device }
+        .sorted { $0.key < $1.key }
+    guard !unavailable.isEmpty else { return [] }
+    let registrations = await runningEmulatorRegistrations()
+    return unavailable.map { serial, state in
+        DoctorUnavailableDevice(
+            id: serial,
+            state: state.rawValue,
+            avd: registrations.first { $0.serial == serial }?.avdID
+        )
+    }
+}
+
 func iosDoctorDevices(runtimeByDevice: [String: String]) async -> [DoctorReport.Device] {
     #if os(macOS)
     await DeviceSelector().listBootedDevices().map { device in
