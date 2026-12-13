@@ -110,6 +110,15 @@ final class CompanionNoBuildStartTests: XCTestCase {
         XCTAssertTrue(commands.isEmpty, "\(commands)")
     }
 
+    func testNoAndroidBuildIsNotReportedAsAStaleOne() throws {
+        let scratch = try TemporaryDirectory()
+        defer { try? scratch.remove() }
+        let companion = try companionLayout(scratch, platform: "Android", checkout: true)
+        try write(companion.appending(path: "app/src/main/Companion.kt"), modified: 1)
+        let config = AndroidCompanionConfig(companionDir: companion.path, serial: nil)
+        XCTAssertFalse(AndroidCompanionManager().isBuildStale(config: config), "no build has no build date to compare")
+    }
+
     func testAMakeBuiltCompanionNewerThanItsSourcesIsCurrentWithoutAFingerprint() throws {
         let scratch = try TemporaryDirectory()
         defer { try? scratch.remove() }

@@ -27,6 +27,9 @@ extension AndroidCompanionManager {
             // edit is current even without one.
             guard !sourceFingerprintMatches(config: config) else { return false }
             let local = apkPaths(companionDir: config.companionDir, useBundled: false)
+            // No build at all is not a stale one: the start fails naming the build command instead.
+            guard FileManager.default.fileExists(atPath: local.app), FileManager.default.fileExists(atPath: local.test)
+            else { return false }
             let sources = newestSourceModification(config: config) ?? .distantPast
             return sources > max(modified(local.app), modified(local.test))
         }
