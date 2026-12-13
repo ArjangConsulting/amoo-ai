@@ -154,6 +154,26 @@ extension XCUITestEmitter {
             """
     }
 
+    /// Refuses steps the flow ran before its first launch when they need `async` and `setUp` is
+    /// XCTest's synchronous `setUpWithError`, where they would run.
+    static func checkPreLaunchLifecycle(
+        _ test: StudioAuthoredTest,
+        code: StudioExtensionCode,
+        asyncLifecycle: Bool
+    ) throws {
+        guard code.requiresAsync, !asyncLifecycle, let plan = test.compiledPlan,
+              let count = plan.preLaunchOperations, count > 0,
+              let first = plan.toolOperations?.first
+        else { return }
+        throw TestCodeGeneratorError.unsupportedOnTarget(
+            tool: PreLaunchSteps.stepName(of: first),
+            target: "XCUITest synchronous setUpWithError",
+            reason: "the flow runs this step before the app's first launch, so it goes in setUp, and its"
+                + " extension's code needs async; set synchronousLifecycle to false with a custom base class,"
+                + " or have the extension emit blocking calls"
+        )
+    }
+
     /// Refuses extension code the generated lifecycle cannot hold, rather than dropping it: `async`
     /// setup or teardown in XCTest's synchronous pair, or teardown where the harness owns teardown.
     static func checkExtensionLifecycle(

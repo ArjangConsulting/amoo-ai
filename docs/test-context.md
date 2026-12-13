@@ -420,7 +420,9 @@ Points the emitter guarantees for this context:
 - `import MyUITestSupport` is added (helper-level `imports` would be merged in too).
 - the class subclasses `MyAppUITestCase`, not `XCTestCase`.
 - `harnessLaunchesApp: true` suppresses the emitter's own `app.launch()` — exactly once; omit the
-  key and the emitter launches.
+  key and the emitter launches. A flow with an extension step before its first launch is refused
+  under it, since the harness launches before any generated code runs
+  (see [steps before the launch](flow-extensions.md#steps-before-the-launch)).
 - the lifecycle overrides always chain to `super`, so the base class's own
   setup/teardown still runs.
 - `idLookupTemplate: null` and empty `selectorExpressions` keep the portable

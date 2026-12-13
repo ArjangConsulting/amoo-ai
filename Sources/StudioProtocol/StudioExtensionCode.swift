@@ -12,6 +12,9 @@ public struct StudioExtensionCode: Codable, Equatable, Sendable {
     /// The argument holding an extension step's arguments as written in the flow, as a JSON object,
     /// so `emit` receives numbers, booleans and nested objects rather than their text.
     public static let argumentsJSONArgument = "arguments_json"
+    /// The argument naming the flow step (`prefix.step`) an extension operation's lines were written
+    /// for, so a diagnostic about the operation can name the step.
+    public static let stepArgument = "step"
 
     /// Modules (Swift) or fully qualified names (Kotlin) to import.
     public var imports: [String]

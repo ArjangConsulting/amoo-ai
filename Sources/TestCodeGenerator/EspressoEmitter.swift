@@ -29,10 +29,11 @@ public struct EspressoEmitter: StudioCodeEmitting {
 
     // SwiftLint measures the generated Kotlin template as Swift function body lines.
     // swiftlint:disable:next function_body_length
-    private func generateInScope(_ test: StudioAuthoredTest) throws -> StudioTestExportResult {
-        guard let operations = test.compiledPlan?.toolOperations, operations.isEmpty == false else {
-            throw TestCodeGeneratorError.missingCompiledPlan
-        }
+    private func generateInScope(_ planned: StudioAuthoredTest) throws -> StudioTestExportResult {
+        // Steps the flow ran before its first launch go before the launch, after the @Before setup.
+        let preLaunch = try PreLaunchSteps.emitterSplit(planned, target: "Espresso")
+        let test = preLaunch.test
+        let operations = test.compiledPlan?.toolOperations ?? []
         let (className, pascalName) = TestIdentifierNaming.testClass(test.name)
         let methodName = pascalName.prefix(1).lowercased() + pascalName.dropFirst()
         let shared = usesSharedHelpers(test)
@@ -46,7 +47,8 @@ public struct EspressoEmitter: StudioCodeEmitting {
             bindings: test.testContext?.systemDialogBindings
         )
         let body = dialogs.body
-        let launchedBody = body.split(separator: "\n", omittingEmptySubsequences: false)
+        // Every step ran before the launch: the launch block closes with nothing inside.
+        let launchedBody = body.isEmpty ? "" : "\n" + body.split(separator: "\n", omittingEmptySubsequences: false)
             .map { "    \($0)" }
             .joined(separator: "\n")
         let needsIndexMatcher = body.contains("withIndex(")
@@ -121,8 +123,7 @@ public struct EspressoEmitter: StudioCodeEmitting {
         class \(className)\(baseClass) {\(helperBlock)
             @Test
             fun \(methodName)() {
-        \(launchBlock)
-        \(launchedBody)
+        \(preLaunch.statements)\(launchBlock)\(launchedBody)
                 }
             }
         }

@@ -114,7 +114,7 @@ The reply needs `protocol: 1` and may carry:
 | --- | --- |
 | `imports` | Module (Swift) or fully qualified (Kotlin) imports, deduplicated. |
 | `members` | Declarations on the test class. XCUITest: the class is not main-actor isolated (its members are, one by one), so amoo writes `@MainActor` on each `func`, `var`, `let` or `subscript` at the member's top level, as the class used to imply, unless it already states an isolation (`@MainActor`, another global actor, `nonisolated`, `@concurrent`). Nested types are left as written. |
-| `lines` | The phase's statements. XCUITest: `setup` before `app.launch()` in `setUp`, `teardown` after the failure attachments in `tearDown`. Espresso and Compose: an `@Before` and an `@After` method. `step`: where the step was in the flow. |
+| `lines` | The phase's statements. XCUITest: `setup` before `app.launch()` in `setUp`, `teardown` after the failure attachments in `tearDown`. Espresso and Compose: an `@Before` and an `@After` method. `step`: where the step was in the flow; see [Steps before the launch](#steps-before-the-launch). |
 | `requires` | `"throws"` and/or `"async"`: what the test function needs. `async` makes an XCUITest method `async throws`; it is refused for setup or teardown in XCTest's synchronous lifecycle and for Kotlin, whose JUnit tests cannot suspend. |
 
 | `launch_environment` | Protocol 2, `setup` only: launch environment key to the code for its value. See below. |
@@ -146,6 +146,23 @@ typed JSON value) is the extension's to wrap or refuse with `ok: false`. A mappe
 key stops generation. A step whose request carried `expressions` and whose reply says `protocol: 1` is
 counted as a refusal, since a version-1 extension would have written the reference as text. Without
 `varExpressions`, requests carry no `expressions` and a version-1 reply works as before.
+
+### Steps before the launch
+
+A step written before the flow's first `device_launch_app` or `start_session` (preparing a fixture or a
+server response the app reads at startup) runs before the launch in the generated test too, after every
+extension's `setup` lines:
+
+- XCUITest: in `setUp`, right before `app.launch()`. Under `synchronousLifecycle` that is
+  `setUpWithError`, so code that needs `async` is refused.
+- Espresso and Compose: in the test method, before `ActivityScenario.launch` or the context's
+  `launchWrapper`.
+
+A step from a called flow counts where the call expands. Generation stops, naming the step, when a
+built-in step comes before the launch, or when the test context's harness launches the app
+(`harnessLaunchesApp`) before any generated code runs. `amoo capabilities` reports
+`"codegen": {"pre_launch_steps": true}` on an amoo that places these steps; an older one moved them
+after the launch.
 
 ### Launch environment from setup (protocol 2)
 

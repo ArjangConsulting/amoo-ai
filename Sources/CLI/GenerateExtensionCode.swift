@@ -217,7 +217,10 @@ private func codeOperations(
         return StudioToolOperation(
             id: operation.id,
             tool: StudioExtensionCode.operationTool,
-            arguments: [StudioExtensionCode.codeArgument: lines.joined(separator: "\n")]
+            arguments: [
+                StudioExtensionCode.codeArgument: lines.joined(separator: "\n"),
+                StudioExtensionCode.stepArgument: operation.tool
+            ]
         )
     }
 }

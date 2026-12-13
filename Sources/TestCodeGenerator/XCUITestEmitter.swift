@@ -30,11 +30,10 @@ public struct XCUITestEmitter: StudioCodeEmitting {
 
     // SwiftLint measures the generated XCTest helper template as Swift function body lines.
     // swiftlint:disable:next function_body_length
-    private func generateInScope(_ test: StudioAuthoredTest) throws -> StudioTestExportResult {
-        let test = try SelectorPatterns.resolving(test, literal: Self.literal)
-        guard let operations = test.compiledPlan?.toolOperations, operations.isEmpty == false else {
-            throw TestCodeGeneratorError.missingCompiledPlan
-        }
+    private func generateInScope(_ planned: StudioAuthoredTest) throws -> StudioTestExportResult {
+        let preLaunch = try PreLaunchSteps.emitterSplit(planned, target: "XCUITest")
+        let test = try SelectorPatterns.resolving(preLaunch.test, literal: Self.literal)
+        let operations = test.compiledPlan?.toolOperations ?? []
         try Self.checkTarget(target, supports: test)
         let (className, baseName) = TestIdentifierNaming.testClass(test.name)
         let methodName = "test\(baseName)"
@@ -61,9 +60,10 @@ public struct XCUITestEmitter: StudioCodeEmitting {
         let baseClass = test.testContext?.baseClass ?? "XCTestCase"
         let appFactory = test.testContext?.appFactory ?? "XCUIApplication()"
         let launchConfiguration = Self.launchConfiguration(for: test)
+        // Steps the flow ran before its first launch go right before it, after the extensions' setup.
         let launch =
             test.testContext?.harnessLaunchesApp == true
-                ? "" : "\n\(launchConfiguration)        app.launch()"
+                ? "" : "\n\(launchConfiguration)\(preLaunch.statements)        app.launch()"
 
         let (idiomImport, idiomGuard) = Self.idiomGuard(for: test.testContext)
         // XCTest's synchronous `setUpWithError` / `tearDownWithError` are nonisolated, and an override
@@ -75,6 +75,7 @@ public struct XCUITestEmitter: StudioCodeEmitting {
         // `synchronousLifecycle` (a harness whose async teardown traps) gets the synchronous pair.
         let asyncLifecycle = test.testContext?.synchronousLifecycle != true
         try Self.checkExtensionLifecycle(extensionCode, asyncLifecycle: asyncLifecycle, context: test.testContext)
+        try Self.checkPreLaunchLifecycle(planned, code: extensionCode, asyncLifecycle: asyncLifecycle)
         // Extension setup runs before the launch, so the app starts against what it set up.
         let extensionSetUp = extensionCode.setUp.map { "\n        \($0)" }.joined()
         let setUpBody = "        continueAfterFailure = false\(idiomGuard)\(extensionSetUp)\(launch)"

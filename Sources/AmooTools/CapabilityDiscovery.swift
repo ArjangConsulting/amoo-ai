@@ -46,6 +46,11 @@ public enum CapabilityDiscovery {
                 "coverage": .string("assertions with timeout_ms; tap_element expect_*; flow report.json"),
                 "profiles": .array(ToolProfile.allCases.map { .string($0.rawValue) })
             ])
+            // What `amoo generate plan` and `generate test` carry over from a flow, for a tool that
+            // decides which flows to hand them.
+            fields["codegen"] = .object([
+                "pre_launch_steps": .bool(true)
+            ])
             fields["binary"] = .object([
                 "path": AmooBuildInfo.current.executablePath.map(Value.string) ?? .null,
                 "sha256": AmooBuildInfo.current.binarySHA256.map(Value.string) ?? .null,

@@ -24,11 +24,11 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
 
     // SwiftLint measures the generated Kotlin template as Swift function body lines.
     // swiftlint:disable:next function_body_length
-    private func generateInScope(_ test: StudioAuthoredTest) throws -> StudioTestExportResult {
-        let test = try SelectorPatterns.resolving(test, literal: Self.literal)
-        guard let operations = test.compiledPlan?.toolOperations, operations.isEmpty == false else {
-            throw TestCodeGeneratorError.missingCompiledPlan
-        }
+    private func generateInScope(_ planned: StudioAuthoredTest) throws -> StudioTestExportResult {
+        // Steps the flow ran before its first launch go before the launch, after the @Before setup.
+        let preLaunch = try PreLaunchSteps.emitterSplit(planned, target: "Compose")
+        let test = try SelectorPatterns.resolving(preLaunch.test, literal: Self.literal)
+        let operations = test.compiledPlan?.toolOperations ?? []
         let (className, baseName) = TestIdentifierNaming.testClass(test.name)
         let methodName = "test\(baseName)"
         let shared = useTestCommons || test.testContext?.useTestCommons == true
@@ -62,7 +62,7 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
             .map { "\n\($0)" }.joined()
         // Statements sit inside `ActivityScenario.launch { }`, one level deeper than they are
         // emitted. Mirrors EspressoEmitter's launchedBody.
-        let launchedBody = KotlinSourceFinishing.withoutRepeatedWaits(
+        let launchedBody = body.isEmpty ? "" : KotlinSourceFinishing.withoutRepeatedWaits(
             body.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         )
         .map { "    \($0)" }
@@ -162,7 +162,7 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
         )
             @Test
             fun \(methodName)() {
-        \(launch)
+        \(preLaunch.statements)\(launch)
             }
         }
         """

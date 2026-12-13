@@ -794,6 +794,11 @@ public struct StudioCompiledPlan: Codable, Equatable, Sendable {
     /// The flows the test's flow called, each over the range of actions it produced. `nil` when the
     /// flow called none.
     public var groups: [StudioPlanGroup]?
+    /// How many leading `toolOperations` the flow ran before the app's first launch, such as a flow
+    /// extension preparing a fixture the app reads at startup. A generated test runs them before it
+    /// launches the app. `nil` or `0` when the flow launched first, as every plan written before this
+    /// field did.
+    public var preLaunchOperations: Int?
 
     /// Every extension the test needs: declared ones, then the prefixes its operations use.
     public var extensionPrefixes: [String] {
@@ -829,6 +834,7 @@ public struct StudioCompiledPlan: Codable, Equatable, Sendable {
         plan.vars = vars
         plan.dismissSystemDialogs = dismissSystemDialogs
         plan.groups = groups
+        plan.preLaunchOperations = preLaunchOperations
         return plan
     }
 

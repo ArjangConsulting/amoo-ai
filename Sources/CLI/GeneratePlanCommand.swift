@@ -168,6 +168,8 @@ struct FlowSession {
     var actionSteps: [Int]
     /// For each action whose step held a `${name}` reference, its arguments as written, by action index.
     var writtenArguments: [Int: [String: String]]
+    /// How many actions came from steps before the flow's first launch.
+    var preLaunchActions = 0
 }
 
 func flowSession(
@@ -183,11 +185,15 @@ func flowSession(
     var writtenArguments: [Int: [String: String]] = [:]
     let start = Date(timeIntervalSince1970: 0)
     var launched = false
+    var preLaunchActions = 0
     for expanded in expandedSteps(of: flow) {
         let step = expanded.step
         // The first launch is the session's configuration; a later one is a step, as in a recording,
         // so the compiler can tell a state-preserving relaunch from a reconfigured one.
         if (step.tool == "device_launch_app" && launched == false) || step.tool == "start_session" {
+            if !launched {
+                preLaunchActions = actions.count
+            }
             launched = true
             appID = step.arguments["app_id"] ?? appID
             launchArguments = step.arguments["launch_args"]
@@ -227,7 +233,12 @@ func flowSession(
         launchArguments: launchArguments,
         launchEnvironment: launchEnvironment
     )
-    return FlowSession(report: report, actionSteps: actionSteps, writtenArguments: writtenArguments)
+    return FlowSession(
+        report: report,
+        actionSteps: actionSteps,
+        writtenArguments: writtenArguments,
+        preLaunchActions: preLaunchActions
+    )
 }
 
 /// One flow step as the recorded action a plan compiles, with the types a run recorded for it.
@@ -386,6 +397,7 @@ private struct PlanInput {
     var flow: TestFlow?
     var groups: [StudioPlanGroup] = []
     var writtenArguments: [Int: [String: String]] = [:]
+    var preLaunchActions = 0
 }
 
 private func planInput(_ options: GeneratePlanOptions) throws -> PlanInput {
@@ -406,7 +418,8 @@ private func planInput(_ options: GeneratePlanOptions) throws -> PlanInput {
             report: planned.session.report,
             flow: flow,
             groups: planned.groups,
-            writtenArguments: planned.session.writtenArguments
+            writtenArguments: planned.session.writtenArguments,
+            preLaunchActions: planned.session.preLaunchActions
         )
     }
     guard let reportPath = options.reportPath else {
@@ -446,6 +459,7 @@ func runGeneratePlanCommand(options: GeneratePlanOptions) throws -> CLIResult {
         to: studioTest, actions: report.actions, writtenArguments: input.writtenArguments
     )
     studioTest = studioTest.declaringVars(referencedVars(of: studioTest, in: input.flow?.vars ?? [:]))
+    studioTest = SessionPlanCompiler.launching(studioTest, afterActions: input.preLaunchActions)
     result = CompileSessionToPlanResult(
         testFlow: result.testFlow,
         studioTest: studioTest,
