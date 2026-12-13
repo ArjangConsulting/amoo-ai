@@ -52,6 +52,20 @@ final class WarmRelaunchWarningTests: XCTestCase {
         XCTAssertTrue(warning.contains("Check the steps after it."), warning)
     }
 
+    func testEachRelaunchHasItsOwnWarningWithTheChecksBeforeTheNext() throws {
+        let warnings = try XCTUnwrap(WarmRelaunchWarning.warning(for: test([
+            operation(0, "relaunch_application"),
+            operation(1, "example.assert_request"),
+            operation(2, "relaunch_application"),
+            operation(3, "example.assert_event")
+        ]))).split(separator: "\n").map(String.init)
+        XCTAssertEqual(warnings.count, 2, "\(warnings)")
+        XCTAssertTrue(warnings[0].contains("relaunch at step 1 recreates"), warnings[0])
+        XCTAssertTrue(warnings[0].hasSuffix("after it: step 2 example.assert_request."), warnings[0])
+        XCTAssertTrue(warnings[1].contains("relaunch at step 3 recreates"), warnings[1])
+        XCTAssertTrue(warnings[1].hasSuffix("after it: step 4 example.assert_event."), warnings[1])
+    }
+
     func testIOSAndTestsWithoutARelaunchRaiseNoWarning() {
         XCTAssertNil(WarmRelaunchWarning.warning(for: test(steps, platform: .ios)))
         XCTAssertNil(WarmRelaunchWarning.warning(for: test([operation(0, "tap_element", ["id": "a"])])))

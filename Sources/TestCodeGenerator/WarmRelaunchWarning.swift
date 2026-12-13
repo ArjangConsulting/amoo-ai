@@ -6,24 +6,26 @@ import StudioProtocol
 /// process is not redone in the generated test. `amoo generate test` names such relaunches, and the
 /// extension checks after them, whose results amoo cannot see into.
 public enum WarmRelaunchWarning {
-    /// A warning naming the relaunch steps of an Android `test` and the extension steps after them,
-    /// or `nil`.
+    /// One warning per relaunch of an Android `test`, naming its step and the extension steps between
+    /// it and the next relaunch, one per line, or `nil` when there is no relaunch.
     public static func warning(for test: StudioAuthoredTest) -> String? {
         guard test.platform == .android else { return nil }
         let operations = test.compiledPlan?.toolOperations ?? []
         let relaunches = operations.indices.filter { operations[$0].tool == StudioTool.relaunchApplication.rawValue }
-        guard let first = relaunches.first else { return nil }
-        let checks = operations.indices.dropFirst(first + 1).compactMap { index in
-            extensionTool(operations[index]).map { "step \(index + 1) \($0)" }
-        }
-        let steps = relaunches.map { "step \($0 + 1)" }.joined(separator: ", ")
-        let review = checks.isEmpty
-            ? "Check the steps after it."
-            : "Check the extension steps after it: " + checks.joined(separator: ", ") + "."
-        return "warning: the relaunch at \(steps) recreates the Activity but keeps the app's process, since an"
-            + " Android instrumentation test runs inside it; `amoo flow` starts a new process. What the app"
-            + " does once per process (a request at start-up, in-memory state) is not redone, so a check that"
-            + " needs it passes in the flow and fails in this test. \(review)"
+        guard !relaunches.isEmpty else { return nil }
+        return relaunches.enumerated().map { position, relaunch in
+            let end = position + 1 < relaunches.count ? relaunches[position + 1] : operations.count
+            let checks = (relaunch + 1 ..< end).compactMap { index in
+                extensionTool(operations[index]).map { "step \(index + 1) \($0)" }
+            }
+            let review = checks.isEmpty
+                ? "Check the steps after it."
+                : "Check the extension steps after it: " + checks.joined(separator: ", ") + "."
+            return "warning: the relaunch at step \(relaunch + 1) recreates the Activity but keeps the app's process,"
+                + " since an Android instrumentation test runs inside it; `amoo flow` starts a new process. What"
+                + " the app does once per process (a request at start-up, in-memory state) is not redone, so a"
+                + " check that needs it passes in the flow and fails in this test. \(review)"
+        }.joined(separator: "\n")
     }
 
     /// The flow extension tool `operation` records, before or after its code is attached.

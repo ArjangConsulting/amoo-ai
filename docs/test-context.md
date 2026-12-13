@@ -648,7 +648,8 @@ An Android relaunch recreates the Activity but keeps the app's process, since th
 test runs inside it, while `amoo flow` starts a new process. What the app does once per process (a
 request at start-up, state held in memory) is therefore not redone, and a check after the relaunch
 that needs it passes in the flow and fails in the generated test. `generate test` warns about every
-Android relaunch, naming its step and the flow extension steps after it, such as a request check
+Android relaunch, one warning each, naming its step and the flow extension steps between it and the
+next relaunch, such as a request check
 since a mark set before the relaunch.
 
 An XCUITest whose class owns and launches `app` (neither `harnessOwnsApp` nor `harnessLaunchesApp`)
