@@ -131,6 +131,8 @@ final class GenerateExtensionCodeTests: XCTestCase {
         )
 
         XCTAssertEqual(result.output.components(separatedBy: "private var lastMark: Int?").count, 2, result.output)
+        let capabilities = try JSONDecoder().decode(Value.self, from: Data(runCapabilitiesCommand([]).output.utf8))
+        XCTAssertEqual(capabilities.objectValue?["codegen"]?.objectValue?["member_dedupe"], .bool(true))
     }
 
     func testAStepTheExtensionCannotExpressRefusesTheTestUnlessIncompleteIsAllowed() throws {

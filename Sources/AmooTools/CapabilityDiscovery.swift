@@ -50,7 +50,8 @@ public enum CapabilityDiscovery {
             // decides which flows to hand them.
             fields["codegen"] = .object([
                 "pre_launch_steps": .bool(true),
-                "pre_launch_hook": .bool(true)
+                "pre_launch_hook": .bool(true),
+                "member_dedupe": .bool(true)
             ])
             fields["binary"] = .object([
                 "path": AmooBuildInfo.current.executablePath.map(Value.string) ?? .null,
