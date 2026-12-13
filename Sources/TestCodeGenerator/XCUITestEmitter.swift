@@ -31,10 +31,8 @@ public struct XCUITestEmitter: StudioCodeEmitting {
     // SwiftLint measures the generated XCTest helper template as Swift function body lines.
     // swiftlint:disable:next function_body_length
     private func generateInScope(_ planned: StudioAuthoredTest) throws -> StudioTestExportResult {
-        let preLaunch = try PreLaunchSteps.emitterSplit(planned, target: "XCUITest")
-        if let use = preLaunch.crossingUse {
-            throw PreLaunchSteps.crossingRefusal(use, target: "XCUITest", scope: "setUp")
-        }
+        let placement = try Self.preLaunchPlacement(planned)
+        let preLaunch = placement.split
         let test = try SelectorPatterns.resolving(preLaunch.test, literal: Self.literal)
         let operations = test.compiledPlan?.toolOperations ?? []
         try Self.checkTarget(target, supports: test)
@@ -77,12 +75,12 @@ public struct XCUITestEmitter: StudioCodeEmitting {
         // custom base class's own synchronous pair keeps running untouched. A context that declares
         // `synchronousLifecycle` (a harness whose async teardown traps) gets the synchronous pair.
         let asyncLifecycle = test.testContext?.synchronousLifecycle != true
-        try Self.checkExtensionLifecycle(extensionCode, asyncLifecycle: asyncLifecycle, context: test.testContext)
-        try Self.checkPreLaunchLifecycle(planned, code: extensionCode, asyncLifecycle: asyncLifecycle)
+        let lifecycleCode = try placement.lifecycleCode(extensionCode, test: planned, asyncLifecycle: asyncLifecycle)
+        try Self.checkExtensionLifecycle(lifecycleCode, asyncLifecycle: asyncLifecycle, context: test.testContext)
         // Extension setup runs before the launch, so the app starts against what it set up.
-        let extensionSetUp = extensionCode.setUp.map { "\n        \($0)" }.joined()
+        let extensionSetUp = lifecycleCode.setUp.map { "\n        \($0)" }.joined()
         let setUpBody = "        continueAfterFailure = false\(idiomGuard)\(extensionSetUp)\(launch)"
-        let lifecycle = Self.lifecycleSource(
+        let lifecycle = placement.hookOverride(setUpLines: extensionCode.setUp) + Self.lifecycleSource(
             asyncLifecycle: asyncLifecycle,
             context: test.testContext,
             setUpBody: setUpBody,
@@ -191,7 +189,9 @@ public struct XCUITestEmitter: StudioCodeEmitting {
         }
         source = Self.answeringSystemPrompts(source, test: test)
         source = Self.applyingHarness(to: source, context: test.testContext, requirements: test.requirements)
-        source = Self.applyingIsolation(to: source, context: test.testContext, members: members)
+        source = Self.applyingIsolation(
+            to: source, context: test.testContext, members: members, preLaunchHook: placement.hook
+        )
         let keptInClass = members + (steps?.names ?? []).map { "func \($0)(" }.joined(separator: "\n")
         source = Self.movingHelpersToExtension(source, className: className, members: keptInClass)
         source = UnusedHelpers.removingSwift(from: source)

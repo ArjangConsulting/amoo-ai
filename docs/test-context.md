@@ -56,6 +56,13 @@ amoo generate context --platform ios --plan out/plan.json
   // generated `makeApplication()` override instead, since the harness launches what it returns.
   "harnessLaunchesApp": true,
 
+  // The method the harness calls right before it launches the app: "NAME() throws" or
+  // "NAME() async throws", no parameters, as the base class declares it (@MainActor). Read only with
+  // harnessLaunchesApp, and only when a flow runs extension steps before its first launch: amoo then
+  // overrides it, calling super, then the extensions' setup lines, then those steps, and leaves them
+  // out of setUp. XCUITest only.
+  "preLaunchHook": "prepareLaunch() throws",
+
   // Recorded launch-environment key -> the makeApplication() expression to use when the flow
   // launched with it, instead of factoryOverride. The chosen factory owns that key, so the
   // generated override does not assign it again.
@@ -424,8 +431,9 @@ Points the emitter guarantees for this context:
 - the class subclasses `MyAppUITestCase`, not `XCTestCase`.
 - `harnessLaunchesApp: true` suppresses the emitter's own `app.launch()` — exactly once; omit the
   key and the emitter launches. A flow with an extension step before its first launch is refused
-  under it, since the harness launches before any generated code runs
-  (see [steps before the launch](flow-extensions.md#steps-before-the-launch)).
+  under it, since the harness launches before any generated code runs, unless the context names the
+  harness's `preLaunchHook` (see [steps before the launch](flow-extensions.md#steps-before-the-launch)
+  and [the pre-launch hook](#the-pre-launch-hook)).
 - the lifecycle overrides always chain to `super`, so the base class's own
   setup/teardown still runs.
 - `idLookupTemplate: null` and empty `selectorExpressions` keep the portable
@@ -548,6 +556,43 @@ For a harness that owns and launches its application, add these bindings:
 
 Use the actual catalog IDs, helper signatures, and timeout constants from the receiving repository.
 `harnessOwnsApp` suppresses the property; the base class provides `app`.
+
+### The pre-launch hook
+
+A harness that launches the app in its own `setUp` gives generated code no place before that launch.
+For a flow whose extension steps run first (seeding a mock server, say), declare a method the harness
+calls between building the app and launching it, and name it in `preLaunchHook`:
+
+```swift
+class AppUITestCase: XCTestCase {
+    @MainActor var app: XCUIApplication!
+
+    @MainActor func makeApplication() -> XCUIApplication { XCUIApplication() }
+
+    @MainActor func prepareLaunch() throws {}
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        nonisolated(unsafe) let testCase = self
+        try MainActor.assumeIsolated {
+            testCase.app = testCase.makeApplication()
+            try testCase.prepareLaunch()
+            testCase.app.launch()
+        }
+    }
+}
+```
+
+With `"preLaunchHook": "prepareLaunch() throws"`, a test whose flow runs extension steps before its
+launch gets `@MainActor override func prepareLaunch() throws`, which calls `super` and then runs the
+extensions' setup lines and those steps, in flow order; `setUp` then holds neither. The base method
+must be `@MainActor`, like `makeApplication()`, or the override does not compile. Async extension
+code needs `"prepareLaunch() async throws"` and a base that awaits it. Locals the hook's code declares
+stay in it, so generation stops when a step after the launch uses one. `amoo generate context` lists
+a malformed value as a problem, and generation refuses it whether or not a flow needs the hook. Tests
+without steps before the launch are generated as before. `amoo capabilities` reports
+`codegen.pre_launch_hook: true` on a build that reads the key.
+
 `factoryOverride` supplies the expression returned by `@MainActor override func makeApplication()`;
 customization runs before the base class launches during setup. Wait bindings replace generated
 wait calls and remove their equivalent private implementations. Templates receive Swift expressions

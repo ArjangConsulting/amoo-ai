@@ -49,7 +49,8 @@ public enum CapabilityDiscovery {
             // What `amoo generate plan` and `generate test` carry over from a flow, for a tool that
             // decides which flows to hand them.
             fields["codegen"] = .object([
-                "pre_launch_steps": .bool(true)
+                "pre_launch_steps": .bool(true),
+                "pre_launch_hook": .bool(true)
             ])
             fields["binary"] = .object([
                 "path": AmooBuildInfo.current.executablePath.map(Value.string) ?? .null,

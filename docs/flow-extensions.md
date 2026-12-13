@@ -164,7 +164,10 @@ test method stays whole, but not in XCUITest, where it is in `setUp`, nor once `
 moves the later step into a step function. Generation stops there, naming both steps; an extension
 that needs a value across the launch keeps it in a member. Generation stops, naming the step, when a
 built-in step comes before the launch, or when the test context's harness launches the app
-(`harnessLaunchesApp`) before any generated code runs. `amoo capabilities` reports
+(`harnessLaunchesApp`) before any generated code runs. On XCUITest, a harness that calls a method of
+its own right before its launch can name it in the context's
+[`preLaunchHook`](test-context.md#the-pre-launch-hook); the steps, after every extension's setup lines,
+then go in an override of it. `amoo capabilities` reports
 `"codegen": {"pre_launch_steps": true}` on an amoo that places these steps; an older one moved them
 after the launch.
 

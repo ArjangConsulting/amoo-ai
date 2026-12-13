@@ -101,8 +101,12 @@ extension XCUITestEmitter {
         }
         let keyed = context.factoryOverrides.keys.sorted()
             .first { requirements?.launchEnvironment[$0] != nil }
+        // Before the pre-launch hook's override when there is one: the harness builds, prepares, launches.
+        let hook = context.preLaunchHook.flatMap { try? StudioTestContext.PreLaunchHook.parse($0).get() }
+        let anchor = hook.flatMap { source.range(of: "    override func \($0.name)()") }
+            ?? source.range(of: "    override func setUp")
         if let expression = keyed.flatMap({ context.factoryOverrides[$0] }) ?? context.factoryOverride,
-           let insertion = source.range(of: "    override func setUp") {
+           let insertion = anchor {
             source.insert(
                 contentsOf: Self.factoryOverrideSource(
                     expression, context: context, requirements: requirements, ownedKey: keyed

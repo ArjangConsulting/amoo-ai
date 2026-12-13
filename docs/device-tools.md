@@ -45,7 +45,8 @@ amoo env down --runtime-id <runtime> --json
 `amoo device` and `amoo flow`. `amoo device` with no tool lists every tool and its arguments, and
 `amoo capabilities --tool <tool>` prints one schema. Without `--tool`, its `codegen` object says what
 `amoo generate` carries over from a flow (`pre_launch_steps`: extension steps before the first launch
-run before it in a generated test). Both companions bind IPv4 loopback; remote network
+run before it in a generated test; `pre_launch_hook`: the XCUITest context's `preLaunchHook` holds them
+under a harness that launches the app). Both companions bind IPv4 loopback; remote network
 exposure is not a supported deployment mode. Physical devices need USB forwarding; see
 [prerequisites](prerequisites.md).
 

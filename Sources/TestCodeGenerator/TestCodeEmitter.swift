@@ -17,6 +17,8 @@ public enum TestCodeGeneratorError: Error, CustomStringConvertible, Equatable {
     case unsupportedOnTarget(tool: String, target: String, reason: String)
     /// A pattern entry in `selectorExpressions` that cannot be used as written.
     case invalidSelectorPattern(key: String, reason: String)
+    /// A test context value that cannot be used as written, such as a malformed `preLaunchHook`.
+    case invalidContextValue(key: String, reason: String)
     /// A recorded id that several equally specific `selectorExpressions` patterns match.
     case ambiguousSelectorPattern(id: String, keys: [String])
     /// A `varExpressions` variable in an argument that is not text, such as `timeout_ms`.
@@ -34,6 +36,8 @@ public enum TestCodeGeneratorError: Error, CustomStringConvertible, Equatable {
             "Tool '\(tool)' has invalid argument '\(argument)': '\(value)'."
         case let .invalidSelectorPattern(key, reason):
             "The selectorExpressions pattern '\(key)' is invalid: \(reason)."
+        case let .invalidContextValue(key, reason):
+            "The test context's \(key) is invalid: \(reason)"
         case let .ambiguousSelectorPattern(id, keys):
             "The recorded id '\(id)' matches equally specific selectorExpressions patterns"
                 + " \(keys.map { "'\($0)'" }.joined(separator: " and ")). Add an exact entry for it,"

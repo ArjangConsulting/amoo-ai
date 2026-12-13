@@ -29,8 +29,10 @@ Entry points for compiling and exporting tests:
   Since that first launch is not a step, the plan records where it stood: `preLaunchOperations` counts
   the leading `toolOperations` the flow ran before it (absent when the flow launched first, as in
   every older plan). Only flow-extension steps may run there; the emitters place their code before
-  the launch and refuse a built-in step there, or a context whose harness launches the app.
-  `amoo capabilities` reports `codegen.pre_launch_steps: true` on a build that does this.
+  the launch and refuse a built-in step there, or a context whose harness launches the app, unless
+  an XCUITest context names the harness's `preLaunchHook`, whose override then holds them
+  (`XCUITestEmitter+PreLaunchHook.swift`). `amoo capabilities` reports
+  `codegen.pre_launch_steps: true` and `codegen.pre_launch_hook: true` on a build that does this.
   `--types-from <run>/report.json` adds the element types a run of that flow recorded
   (`FlowRecordedTypes.swift`), matched by flat step number; a step whose tool or written `selector`
   differs from the flow's refuses the report.

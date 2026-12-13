@@ -45,14 +45,16 @@ enum PreLaunchSteps {
     }
 
     /// `split(_:target:)` for an emitter, which first requires the test to have compiled operations.
-    static func emitterSplit(_ test: StudioAuthoredTest, target: String) throws -> Split {
+    static func emitterSplit(_ test: StudioAuthoredTest, target: String, hookDeclared: Bool = false) throws -> Split {
         guard test.compiledPlan?.toolOperations?.isEmpty == false else {
             throw TestCodeGeneratorError.missingCompiledPlan
         }
-        return try split(test, target: target)
+        return try split(test, target: target, hookDeclared: hookDeclared)
     }
 
-    static func split(_ test: StudioAuthoredTest, target: String) throws -> Split {
+    /// - Parameter hookDeclared: The context names a method its harness calls right before it launches
+    ///   the app (XCUITest's `preLaunchHook`), so a harness that launches the app leaves a place for them.
+    static func split(_ test: StudioAuthoredTest, target: String, hookDeclared: Bool = false) throws -> Split {
         guard var plan = test.compiledPlan, let count = plan.preLaunchOperations, count > 0,
               let operations = plan.toolOperations
         else { return Split(lines: [], test: test) }
@@ -73,13 +75,15 @@ enum PreLaunchSteps {
                 declared[name] = stepName(of: operation)
             }
         }
-        if test.testContext?.harnessLaunchesApp == true {
+        if test.testContext?.harnessLaunchesApp == true, !hookDeclared {
+            let hookAdvice = target == "XCUITest"
+                ? " declare the harness's pre-launch method in the context's preLaunchHook," : ""
             throw TestCodeGeneratorError.unsupportedOnTarget(
                 tool: stepName(of: before[before.startIndex]),
                 target: "a test context whose harness launches the app (harnessLaunchesApp)",
                 reason: "the flow runs this step before the app's first launch, but the harness launches the"
-                    + " app before any generated code runs; prepare it in the harness, or move the step"
-                    + " after the flow's launch"
+                    + " app before any generated code runs; prepare it in the harness,\(hookAdvice) or move"
+                    + " the step after the flow's launch"
             )
         }
         plan = plan.replacingToolOperations(Array(operations.dropFirst(count)))

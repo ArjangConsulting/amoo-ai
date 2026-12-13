@@ -189,7 +189,8 @@ func resolvedContext(
         unsetBindings: unset,
         staleKeys: stale,
         problems: SelectorPatternCheck.problems(in: context?.selectorExpressions ?? [:])
-            + (context?.systemDialogBindings?.problems ?? []),
+            + (context?.systemDialogBindings?.problems ?? [])
+            + (platform == .android ? [] : (context?.preLaunchHookProblems ?? []).map { "preLaunchHook: \($0)" }),
         notes: sharedHelperNotes(context)
     )
 }

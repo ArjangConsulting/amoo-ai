@@ -110,6 +110,20 @@ extension XCUITestEmitter {
         return lines.isEmpty ? "" : lines.joined(separator: "\n") + "\n"
     }
 
+    /// The override of the context's `preLaunchHook`, which the harness calls right before it launches
+    /// the app: `super` first, then the extensions' setup lines, then the steps the flow ran before its
+    /// first launch. It ends with the blank line and indent that the `setUp` override after it needs.
+    static func preLaunchHookSource(
+        _ hook: StudioTestContext.PreLaunchHook,
+        setUpLines: [String],
+        preLaunchLines: [String]
+    ) -> String {
+        let call = hook.isAsync ? "try await" : "try"
+        return "override func \(hook.signature) {\n        \(call) super.\(hook.name)()\n"
+            + PreLaunchSteps.statements(setUpLines + preLaunchLines, indent: "        ")
+            + "    }\n\n    "
+    }
+
     /// The setUp / tearDown overrides for the generated class; see `generate` for why the async pair
     /// is the default. `tearDownLines` (from flow extensions) run after the failure attachments,
     /// which still need the app as the test left it.

@@ -18,7 +18,12 @@ extension XCUITestEmitter {
     ///
     /// A class that owns `app` under `synchronousLifecycle` keeps the class-level annotation: its
     /// synchronous hooks touch `app`, and with no class annotation they would be nonisolated and fail.
-    static func applyingIsolation(to source: String, context: StudioTestContext?, members: String) -> String {
+    static func applyingIsolation(
+        to source: String,
+        context: StudioTestContext?,
+        members: String,
+        preLaunchHook: StudioTestContext.PreLaunchHook? = nil
+    ) -> String {
         if context?.synchronousLifecycle == true, context?.harnessOwnsApp != true {
             return source
         }
@@ -35,9 +40,10 @@ extension XCUITestEmitter {
             "private func ",
             "func test",
             "override func makeApplication()",
+            preLaunchHook.map { "override func \($0.name)()" },
             "override func setUp() async throws",
             "override func tearDown() async throws"
-        ] {
+        ].compactMap(\.self) {
             annotated = annotated.replacingOccurrences(of: "\n    \(member)", with: "\n    @MainActor \(member)")
         }
         return members.isEmpty

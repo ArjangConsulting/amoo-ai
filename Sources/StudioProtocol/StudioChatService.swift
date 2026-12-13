@@ -296,6 +296,11 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
     /// Expression returned by an override of `makeApplication()` before harness setup launches it. The
     /// override is `@MainActor`, so the base class's hook must be main-actor isolated.
     public let factoryOverride: String?
+    /// XCUITest: the signature of a base-class method the harness calls right before it launches the
+    /// app, `name() throws` or `name() async throws`. With `harnessLaunchesApp`, a flow's steps before
+    /// its first launch are generated as a `@MainActor` override of it, so the base class's method must
+    /// be main-actor isolated. See ``PreLaunchHook``.
+    public let preLaunchHook: String?
     /// Recorded launch-environment key → the `makeApplication()` expression that sets it up, used
     /// instead of `factoryOverride` when the flow launched with that key, e.g.
     /// `{"APP_MOCK_SERVER_URL": "XCUIApplication().withMockServer()"}`. The chosen factory owns that
@@ -395,6 +400,7 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
         requiredIdiom: Idiom? = nil,
         harnessOwnsApp: Bool = false,
         factoryOverride: String? = nil,
+        preLaunchHook: String? = nil,
         waitBindings: [String: String] = [:],
         timeoutExpressions: [String: String] = [:],
         assertionBindings: [String: String] = [:],
@@ -438,6 +444,7 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
         self.labelExpressions = labelExpressions
         self.requiredIdiom = requiredIdiom
         self.harnessOwnsApp = harnessOwnsApp; self.factoryOverride = factoryOverride
+        self.preLaunchHook = preLaunchHook
         self.waitBindings = waitBindings; self.timeoutExpressions = timeoutExpressions
         self.assertionBindings = assertionBindings; self.relaunchHelper = relaunchHelper
         self.relaunchResetEnvironmentKeys = relaunchResetEnvironmentKeys
@@ -466,6 +473,7 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
             requiredIdiom: requiredIdiom,
             harnessOwnsApp: harnessOwnsApp,
             factoryOverride: factoryOverride,
+            preLaunchHook: preLaunchHook,
             waitBindings: waitBindings,
             timeoutExpressions: timeoutExpressions,
             assertionBindings: assertionBindings,
@@ -496,7 +504,7 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
         case assertionBindings, relaunchHelper, targetPlatform, repo, launchArguments, launchEnvironment
         case relaunchResetEnvironmentKeys, labelExpressions, synchronousLifecycle, useTestCommons, factoryOverrides
         case kotlinPackage, classAnnotations, launchWrapper, launchWrapperScope, varExpressions, systemDialogBindings
-        case codeStyle, elementNaming, dismissKeyboardHelper
+        case codeStyle, elementNaming, dismissKeyboardHelper, preLaunchHook
     }
 
     /// `harnessLaunchesApp` was added after context files were already checked in. Absence decodes
@@ -516,6 +524,7 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
         requiredIdiom = try container.decodeIfPresent(Idiom.self, forKey: .requiredIdiom)
         harnessOwnsApp = try container.decodeIfPresent(Bool.self, forKey: .harnessOwnsApp) ?? false
         factoryOverride = try container.decodeIfPresent(String.self, forKey: .factoryOverride)
+        preLaunchHook = try container.decodeIfPresent(String.self, forKey: .preLaunchHook)
         waitBindings = try container.decodeIfPresent([String: String].self, forKey: .waitBindings) ?? [:]
         timeoutExpressions = try container.decodeIfPresent([String: String].self, forKey: .timeoutExpressions) ?? [:]
         assertionBindings = try container.decodeIfPresent([String: String].self, forKey: .assertionBindings) ?? [:]
@@ -555,6 +564,7 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
         try container.encodeIfPresent(requiredIdiom, forKey: .requiredIdiom)
         try container.encode(harnessOwnsApp, forKey: .harnessOwnsApp)
         try container.encodeIfPresent(factoryOverride, forKey: .factoryOverride)
+        try container.encodeIfPresent(preLaunchHook, forKey: .preLaunchHook)
         try container.encode(waitBindings, forKey: .waitBindings)
         try container.encode(timeoutExpressions, forKey: .timeoutExpressions)
         try container.encode(assertionBindings, forKey: .assertionBindings)

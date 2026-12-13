@@ -43,7 +43,7 @@ final class PreLaunchExtensionOrderTests: XCTestCase {
         return out.appending(path: "plan.json")
     }
 
-    private func generate(_ planURL: URL, toolkit: UIToolkit? = nil) throws -> CLIResult {
+    private func generate(_ planURL: URL, toolkit: UIToolkit? = nil, contextPath: String? = nil) throws -> CLIResult {
         var emitters = StudioCodeEmitters(ios: XCUITestEmitter(), android: EspressoEmitter())
         emitters.register(ComposeEspressoEmitter(), for: .init(platform: .android, toolkit: .compose))
         return try runGenerateTestCommand(
@@ -51,6 +51,7 @@ final class PreLaunchExtensionOrderTests: XCTestCase {
                 planPath: planURL.path,
                 outputDirectory: nil,
                 uiToolkit: toolkit,
+                contextPath: contextPath,
                 testName: "Example"
             ),
             emitters: emitters,
@@ -185,10 +186,45 @@ final class PreLaunchExtensionOrderTests: XCTestCase {
         }
     }
 
+    /// Under a harness that launches the app, the context's `preLaunchHook` takes the steps before the
+    /// launch, after the extensions' setup, and `generate context` reports a malformed one.
+    func testAHarnessThatLaunchesTheAppRunsThemInThePreLaunchHook() throws {
+        let directory = try flowDirectory()
+        let profile = directory.appending(path: "amoo.md")
+        let context: (String) throws -> Void = { hook in
+            try """
+            ```amoo-context
+            {"targetPlatform": "ios", "baseClass": "PreparingUITestCase", "harnessLaunchesApp": true,
+             "synchronousLifecycle": true, "preLaunchHook": "\(hook)"}
+            ```
+            """.write(to: profile, atomically: true, encoding: .utf8)
+        }
+        try context("prepareLaunch() throws")
+        let result = try generate(plan([prepare, launch], in: directory), contextPath: profile.path)
+        XCTAssertEqual(result.exitCode, 0, result.output)
+        try assertInOrder(
+            [
+                "override func prepareLaunch() throws",
+                #"print("fixture setup")"#,
+                #"print("fixture.prepare")"#,
+                "override func setUpWithError()"
+            ],
+            in: result.output
+        )
+
+        try context("prepareLaunch()")
+        let report = try runGenerateContextCommand(
+            options: GenerateContextOptions(platform: .ios, contextPath: profile.path, json: true), directory: directory
+        )
+        XCTAssertTrue(report.output.contains("preLaunchHook"), report.output)
+        XCTAssertTrue(report.output.contains("throws"), report.output)
+    }
+
     func testCapabilitiesSayPreLaunchStepsAreGenerated() throws {
         let result = runCapabilitiesCommand([])
         let fields = try JSONDecoder().decode(Value.self, from: Data(result.output.utf8)).objectValue
 
         XCTAssertEqual(fields?["codegen"]?.objectValue?["pre_launch_steps"], .bool(true))
+        XCTAssertEqual(fields?["codegen"]?.objectValue?["pre_launch_hook"], .bool(true))
     }
 }
