@@ -132,16 +132,24 @@ public enum KotlinStepFunctions {
     private static func grouping(_ chunks: [Chunk], indent: String, limit: Int, wrapAt width: Int) -> [[Chunk]] {
         var runs: [[Chunk]] = []
         var current: [Chunk] = []
+        func length(_ run: [Chunk]) -> Int {
+            functionLength(laidOut(dedented(run.flatMap(\.lines), from: indent).joined(separator: "\n"), wrapAt: width))
+        }
         for (position, chunk) in chunks.enumerated() {
+            // Whether a step from here on still needs a local the open function declares.
+            let open = current.flatMap(\.lines)
+            let pending = chunks[position...].contains { later in
+                uses(declaredIn: open, by: later.lines, at: indent)
+            }
+            // A step declaring a local for later steps starts a function when the open one and that
+            // span would not fit together, so the span takes no steps from before it.
+            if !current.isEmpty, !pending, let end = spanEnd(of: position, in: chunks, at: indent),
+               length(current + chunks[position ... end]) > limit {
+                runs.append(current)
+                current = []
+            }
             let next = current + [chunk]
-            let body = dedented(next.flatMap(\.lines), from: indent).joined(separator: "\n")
-            let length = functionLength(laidOut(body, wrapAt: width))
-            if !current.isEmpty, length > limit,
-               !chunks[position...].contains(where: { uses(
-                   declaredIn: current.flatMap(\.lines),
-                   by: $0.lines,
-                   at: indent
-               ) }) {
+            if !current.isEmpty, length(next) > limit, !pending {
                 runs.append(current)
                 current = [chunk]
             } else {
@@ -152,6 +160,13 @@ public enum KotlinStepFunctions {
             runs.append(current)
         }
         return runs
+    }
+
+    /// The position of the last chunk that uses a local the chunk at `position` declares, or nil.
+    private static func spanEnd(of position: Int, in chunks: [Chunk], at indent: String) -> Int? {
+        chunks.indices.dropFirst(position + 1).last { later in
+            uses(declaredIn: chunks[position].lines, by: chunks[later].lines, at: indent)
+        }
     }
 
     /// Whether `statement` uses a name `body` declares at the statements' own `indent` (an extension

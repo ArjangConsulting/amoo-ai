@@ -169,7 +169,10 @@ func attachingExtensionCode(
         for item in strings(reply["imports"]) where !code.imports.contains(item) {
             code.imports.append(item)
         }
-        code.members += strings(reply["members"])
+        // A member several replies declare alike (a step's mark property) is declared once.
+        for item in strings(reply["members"]) where !code.members.contains(item) {
+            code.members.append(item)
+        }
         let requires = strings(reply["requires"])
         code.requiresThrows = code.requiresThrows || requires.contains("throws")
         code.requiresAsync = code.requiresAsync || requires.contains("async")

@@ -168,8 +168,10 @@ amoo generate context --platform ios --plan out/plan.json
   // move, in order, into private step functions of the same class, named after the called flow a
   // run lies in, else `steps1()`, `steps2()`, …; each looks up again the elements it uses. A local a
   // flow extension's step declares (`let mark = …`, `val mark = …`) stays in one function with every
-  // later step that uses it, so that function may run over the limit; an extension that needs a
-  // name across a long stretch can keep it in a member instead. Under a
+  // later step that uses it: a function starts at that step when it would not fit after the steps
+  // before it, and splitting resumes after the last use. A span longer than the limit still runs
+  // over it; an extension that needs a name across a long stretch keeps it in a member instead
+  // (`private var mark: Mark?`, set by the step), which leaves nothing to keep together. Under a
   // Kotlin `launchWrapper`, it needs `launchWrapperScope`.
   // `typedLookups` (iOS, off by default) queries an element by the type the run proved:
   // `app.buttons["save"]` instead of `app.descendants(matching: .any)["save"]`. The proof is the

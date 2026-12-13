@@ -99,6 +99,18 @@ extension XCUITestEmitter {
             }
         }
         for (position, item) in items.enumerated() {
+            // A step declaring a local for later steps starts a function when the open one and that
+            // span would not fit together, so the span takes no steps from before it.
+            if !current.statements.isEmpty, case let .operation(index) = item,
+               !laterExtensionCode(after: position - 1).contains(where: { usesNameDeclared(in: current.body, by: $0) }),
+               let end = spanEnd(of: position, index, items, extensionLines) {
+                var span = current
+                try append(items[position ... end], to: &span, operations, test, target)
+                if lineCount(span.body, wrappedAt: test) > limit {
+                    runs.append(current)
+                    current = Run()
+                }
+            }
             switch item {
             case let .failure(line):
                 current.statements.append(line)
@@ -134,6 +146,43 @@ extension XCUITestEmitter {
             runs.append(current)
         }
         return runs
+    }
+
+    /// The position of the last step that uses a local the extension step at `position` declares, or nil.
+    private static func spanEnd(
+        of position: Int,
+        _ index: Int,
+        _ items: [BodyItem],
+        _ extensionLines: [String]
+    ) -> Int? {
+        guard !declaredNames(in: extensionLines[index]).isEmpty else { return nil }
+        return items.indices.dropFirst(position + 1).last { later in
+            guard case let .operation(other) = items[later] else { return false }
+            return usesNameDeclared(in: extensionLines[index], by: extensionLines[other])
+        }
+    }
+
+    /// `run` with `items`' statements added, as the split adds them.
+    private static func append(
+        _ items: ArraySlice<BodyItem>,
+        to run: inout Run,
+        _ operations: [StudioToolOperation],
+        _ test: StudioAuthoredTest,
+        _ target: Target
+    ) throws {
+        for item in items {
+            switch item {
+            case let .failure(line):
+                run.statements.append(line)
+            case let .operation(index):
+                let statement = try statement(
+                    for: operations[index], context: test.testContext,
+                    localNames: &run.localNames, lookups: &run.lookups, target: target
+                )
+                run.statements.append(statement)
+                run.operations.append(index)
+            }
+        }
     }
 
     /// The lines `body` takes once wrapped to the context's `maxLineLength`, as the file will be.

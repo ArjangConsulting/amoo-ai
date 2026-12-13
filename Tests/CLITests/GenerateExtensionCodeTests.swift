@@ -14,6 +14,7 @@ final class GenerateExtensionCodeTests: XCTestCase {
         private(set) var requests: [(prefix: String, request: [String: Value])] = []
         var refuse: Set<String> = []
         var refusePhases: Set<String> = []
+        var stepMembers: [String] = []
 
         func emit(prefix: String, request: Value) throws -> Value {
             let fields = request.objectValue ?? [:]
@@ -37,7 +38,8 @@ final class GenerateExtensionCodeTests: XCTestCase {
                 let arguments = fields["step"]?.objectValue?["arguments"] ?? .null
                 return .object([
                     "protocol": .int(1),
-                    "lines": .array([.string("try mock.\(tool ?? "?")(\(arguments.jsonText))")])
+                    "lines": .array([.string("try mock.\(tool ?? "?")(\(arguments.jsonText))")]),
+                    "members": .array(stepMembers.map(Value.string))
                 ])
             }
         }
@@ -116,6 +118,19 @@ final class GenerateExtensionCodeTests: XCTestCase {
         let tap = try XCTUnwrap(source.range(of: "profile.refresh"))
         XCTAssertLessThan(variant.lowerBound, tap.lowerBound, "step code keeps its place in the flow")
         XCTAssertTrue(source.contains(#"try mock.assert_request({"claims":{"sub":"uid-7"},"times":1})"#), source)
+    }
+
+    /// A member each step's reply declares alike, a property a step stores a value in, is declared once.
+    func testAMemberSeveralStepsDeclareIsDeclaredOnce() throws {
+        let emitter = FakeEmitter()
+        emitter.stepMembers = ["private var lastMark: Int?"]
+        let result = try runGenerateTestCommand(
+            options: GenerateTestOptions(planPath: plan(fromFlow: flow), outputDirectory: nil),
+            emitters: emitters,
+            extensionEmitter: emitter
+        )
+
+        XCTAssertEqual(result.output.components(separatedBy: "private var lastMark: Int?").count, 2, result.output)
     }
 
     func testAStepTheExtensionCannotExpressRefusesTheTestUnlessIncompleteIsAllowed() throws {

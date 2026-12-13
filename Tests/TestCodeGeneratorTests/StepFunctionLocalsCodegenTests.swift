@@ -29,7 +29,7 @@ final class StepFunctionLocalsCodegenTests: XCTestCase {
                 compiler: "test",
                 compilerVersion: "1",
                 toolOperations: taps(0 ..< 8) + [code(mark, id: "step-8")] + taps(9 ..< 17)
-                    + [code(check, id: "step-17")]
+                    + [code(check, id: "step-17")] + taps(18 ..< 22)
             )
         )
         test.extensionCode = StudioExtensionCode(members: members)
@@ -59,7 +59,43 @@ final class StepFunctionLocalsCodegenTests: XCTestCase {
         XCTAssertTrue(source.contains("try steps1()"), "the body is split:\n\(source)")
         let holder = try function(holding: "assertRequest(since: markRelaunch)", in: source, keyword: "func ")
         XCTAssertTrue(holder.contains("let markRelaunch = mark()"), "declared where it is used:\n\(source)")
+        XCTAssertFalse(holder.contains("row.item7"), "the function starts at the mark:\n\(source)")
+        XCTAssertFalse(holder.contains("row.item18"), "and ends after its last use:\n\(source)")
         try CompileVerification.verifySwiftCompiles(source, swiftVersion: 6)
+    }
+
+    /// A mark kept in a member leaves no local to keep, so the test splits at the limit as any other.
+    func testAMarkInAMemberSplitsAtTheLimit() throws {
+        let ios = try XCUITestEmitter().generate(makeTest(
+            platform: .ios,
+            mark: "markRelaunch = mark()",
+            check: "assertRequest(since: markRelaunch)",
+            members: [
+                "private var markRelaunch = 0",
+                "private func mark() -> Int { 0 }",
+                "private func assertRequest(since _: Int) {}"
+            ]
+        )).source
+        let holder = try function(holding: "assertRequest(since: markRelaunch)", in: ios, keyword: "func ")
+        XCTAssertFalse(holder.contains("markRelaunch = mark()"), ios)
+        try CompileVerification.verifySwiftCompiles(ios, swiftVersion: 6)
+
+        let android = makeTest(
+            platform: .android,
+            mark: "markRelaunch = mark()",
+            check: "assertRequest(since = markRelaunch)",
+            members: [
+                "private var markRelaunch = 0",
+                "private fun mark(): Int = 0",
+                "private fun assertRequest(since: Int) = since"
+            ]
+        )
+        for emitter in [EspressoEmitter() as any StudioCodeEmitting, ComposeEspressoEmitter()] {
+            let source = try emitter.generate(android).source
+            let holder = try function(holding: "assertRequest(since = markRelaunch)", in: source, keyword: "fun ")
+            XCTAssertFalse(holder.contains("markRelaunch = mark()"), source)
+            try CompileVerification.verifyKotlinCompiles(source)
+        }
     }
 
     func testEspressoAndComposeKeepAMarkWithItsLaterUse() throws {
@@ -75,6 +111,8 @@ final class StepFunctionLocalsCodegenTests: XCTestCase {
             XCTAssertTrue(source.contains("steps1()"), "the body is split:\n\(source)")
             let holder = try function(holding: "assertRequest(since = markRelaunch)", in: source, keyword: "fun ")
             XCTAssertTrue(holder.contains("val markRelaunch = mark()"), "declared where it is used:\n\(source)")
+            XCTAssertFalse(holder.contains("row.item7"), "the function starts at the mark:\n\(source)")
+            XCTAssertFalse(holder.contains("row.item18"), "and ends after its last use:\n\(source)")
             try CompileVerification.verifyKotlinCompiles(source)
         }
     }
