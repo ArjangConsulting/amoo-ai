@@ -128,7 +128,7 @@ private struct Wrapper {
         return [indent + literal.head + "["] + lines + [indent + "]" + literal.tail]
     }
 
-    /// A Swift array or dictionary literal, alone, as a labelled argument or as an assigned value, and
+    /// A Swift array or dictionary literal, alone, as a labelled argument or as an assigned or appended value, and
     /// followed by at most a comma: the text before its `[`, its elements, and what follows its `]`.
     private func collection(_ statement: String) -> CallParts? {
         guard language == .swift,
@@ -138,8 +138,8 @@ private struct Wrapper {
         else { return nil }
         let head = String(statement[..<open.0])
         let tail = String(statement[statement.index(after: close)...])
-        // Nothing, an argument label, or an assignment to a property or a new constant or variable.
-        let heads = "^([A-Za-z_][A-Za-z0-9_]*: |[A-Za-z_][A-Za-z0-9_.]* = "
+        // Nothing, an argument label, an assignment or `+=` to a property, or a new constant or variable.
+        let heads = "^([A-Za-z_][A-Za-z0-9_]*: |[A-Za-z_][A-Za-z0-9_.]* \\+?= "
             + "|(let|var) [A-Za-z_][A-Za-z0-9_]*(: [^=]+)? = )?$"
         guard head.range(of: heads, options: .regularExpression) != nil,
               tail.isEmpty || tail == ","

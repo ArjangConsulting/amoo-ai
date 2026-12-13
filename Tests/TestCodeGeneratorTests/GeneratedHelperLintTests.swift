@@ -223,4 +223,33 @@ final class GeneratedHelperLintTests: XCTestCase {
         """
         try CompileVerification.verifySwiftCompiles(source + helper)
     }
+
+    /// A long `+=` of a literal wraps its entries as an assignment's does.
+    func testALongAppendedLiteralWrapsItsEntries() throws {
+        var test = StudioAuthoredTest(
+            formatVersion: 1,
+            name: "Pinned Language",
+            description: "",
+            platform: .ios,
+            steps: [],
+            testContext: StudioTestContext(codeStyle: .init(maxLineLength: 100, explicitTypes: true)),
+            compiledPlan: .init(compiler: "test", compilerVersion: "1", toolOperations: [
+                .init(id: "1", tool: "assert_visible", arguments: ["id": "home.title"])
+            ])
+        )
+        test.extensionCode = StudioExtensionCode(setUp: [
+            #"app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-FixtureMode", "on"]"#
+        ])
+        let source = try XCUITestEmitter().generate(test).source
+
+        XCTAssertTrue(source.contains("""
+                app.launchArguments += [
+                    "-AppleLanguages",
+        """), source)
+        let whole = Self.configuration.replacingOccurrences(
+            of: "disabled_rules:\n  - type_body_length\n  - file_length\n", with: "disabled_rules:\n  - file_length\n"
+        )
+        try assertLintClean(source, configuration: whole)
+        try CompileVerification.verifySwiftCompiles(source)
+    }
 }
