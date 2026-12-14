@@ -1,5 +1,5 @@
 {
-  "originHash" : "43568e19d05546107d11e2d97dfa481a6136d5c1271c27bc98a91b11f3f13350",
+  "originHash" : "4a6ff018355e218f54468417407b2b371cbff029072e921fb03bb98b6e8756e9",
   "pins" : [
     {
       "identity" : "cli-wrappers",
@@ -114,8 +114,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-distributed-tracing.git",
       "state" : {
-        "revision" : "9f982a7ec8dd815bf57024e39de592813ca14399",
-        "version" : "1.7.4"
+        "revision" : "d9acf0253296504eb10d8f961ed79b8dddf83ac2",
+        "version" : "1.8.0"
       }
     },
     {
