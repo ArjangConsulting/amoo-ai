@@ -60,6 +60,8 @@ func flowCompanionPort(
         try await resolveAndroidCompanionPort(deviceID: flow.deviceID, explicitPort: flow.port)
     } else if let explicit = flow.port {
         explicit
+    } else if platform == .macos {
+        CompanionConfig.defaultMacPort
     } else if !overrides.devices.isEmpty || overrides.variables["device"] != nil, let udid = flow.deviceID {
         IOSCompanionPort.derived(forUDID: udid)
     } else {
