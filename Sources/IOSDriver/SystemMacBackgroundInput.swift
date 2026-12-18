@@ -47,7 +47,7 @@ public struct SystemMacBackgroundInput: MacBackgroundInputting {
         return missing
     }
 
-    public func press(at point: Point, appID: String) async -> MacBackgroundResult {
+    public func press(at point: Point, appID: String) async throws -> MacBackgroundResult {
         guard let app = MacTargetApp(appID: appID) else {
             return .needsForeground(reason: "\(appID) is not running")
         }
@@ -76,7 +76,7 @@ public struct SystemMacBackgroundInput: MacBackgroundInputting {
             if MacAX.actions(element).contains(kAXPressAction as String) {
                 let status = AXUIElementPerformAction(element, kAXPressAction as CFString)
                 guard status == .success else {
-                    return .needsForeground(reason: "pressing \(role) failed (AXError \(status.rawValue))")
+                    return try Self.pressFailed(status, role: role, appID: appID)
                 }
                 Self.logger.debug(
                     "Pressed in the background",
@@ -91,7 +91,7 @@ public struct SystemMacBackgroundInput: MacBackgroundInputting {
         return .needsForeground(reason: "the \(role) at \(Self.describe(point)) has no accessibility press action")
     }
 
-    public func typeText(_ text: String, appID: String) async -> MacBackgroundResult {
+    public func typeText(_ text: String, appID: String) async throws -> MacBackgroundResult {
         guard let app = MacTargetApp(appID: appID) else {
             return .needsForeground(reason: "\(appID) is not running")
         }
@@ -106,7 +106,7 @@ public struct SystemMacBackgroundInput: MacBackgroundInputting {
         return .done
     }
 
-    public func replaceText(at point: Point, with text: String, appID: String) async -> MacBackgroundResult {
+    public func replaceText(at point: Point, with text: String, appID: String) async throws -> MacBackgroundResult {
         guard let app = MacTargetApp(appID: appID) else {
             return .needsForeground(reason: "\(appID) is not running")
         }
@@ -136,7 +136,7 @@ public struct SystemMacBackgroundInput: MacBackgroundInputting {
         return .done
     }
 
-    public func clearText(characterCount: Int?, appID: String) async -> MacBackgroundResult {
+    public func clearText(characterCount: Int?, appID: String) async throws -> MacBackgroundResult {
         guard let app = MacTargetApp(appID: appID) else {
             return .needsForeground(reason: "\(appID) is not running")
         }
@@ -156,7 +156,11 @@ public struct SystemMacBackgroundInput: MacBackgroundInputting {
         return .done
     }
 
-    public func pressKey(_ key: KeyboardKey, modifiers: Set<KeyModifier>, appID: String) async -> MacBackgroundResult {
+    public func pressKey(
+        _ key: KeyboardKey,
+        modifiers: Set<KeyModifier>,
+        appID: String
+    ) async throws -> MacBackgroundResult {
         guard modifiers.isEmpty else {
             return .needsForeground(reason: "keyboard shortcuts go through the menu bar, which needs \(appID) in front")
         }

@@ -8,7 +8,7 @@ public extension IOSDriver {
     func tap(at point: Point) async throws {
         try await macStep(
             "tap",
-            background: { input, appID in await input.press(at: point, appID: appID) },
+            background: { input, appID in try await input.press(at: point, appID: appID) },
             foreground: { try await companion.tap(at: point) }
         )
     }
@@ -95,7 +95,7 @@ public extension IOSDriver {
     func typeText(_ text: String) async throws {
         try await macStep(
             "type_text",
-            background: { input, appID in await input.typeText(text, appID: appID) },
+            background: { input, appID in try await input.typeText(text, appID: appID) },
             foreground: { try await companion.typeText(text) }
         )
     }
@@ -103,7 +103,7 @@ public extension IOSDriver {
     func clearText(characterCount: Int?) async throws {
         try await macStep(
             "clear_text",
-            background: { input, appID in await input.clearText(characterCount: characterCount, appID: appID) },
+            background: { input, appID in try await input.clearText(characterCount: characterCount, appID: appID) },
             foreground: { try await companion.clearText(characterCount: characterCount) }
         )
     }
@@ -143,7 +143,7 @@ public extension IOSDriver {
     func pressKey(_ key: KeyboardKey, modifiers: Set<KeyModifier>) async throws {
         try await macStep(
             "press_key",
-            background: { input, appID in await input.pressKey(key, modifiers: modifiers, appID: appID) },
+            background: { input, appID in try await input.pressKey(key, modifiers: modifiers, appID: appID) },
             foreground: { try await companion.pressKey(key, modifiers: modifiers) }
         )
     }

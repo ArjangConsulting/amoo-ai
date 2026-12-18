@@ -20,7 +20,9 @@ extension IOSDriver {
     ///
     /// `background` is nil for a step with no background form (a drag, a double click). A step that
     /// runs in the foreground in background mode adds a ``DriverNotes`` warning naming why, since
-    /// it moved the cursor and brought the app in front.
+    /// it moved the cursor and brought the app in front. An error from `background` ends the step
+    /// without the foreground: part of it may have reached the app, and doing it again could repeat
+    /// it.
     func macStep(
         _ name: String,
         background: ((any MacBackgroundInputting, String) async throws -> MacBackgroundResult)?,
@@ -84,7 +86,7 @@ extension IOSDriver {
         guard let point = try await macUniquePoint(of: selector, appID: appID) else {
             return .needsForeground(reason: "the selector does not match exactly one element")
         }
-        return await input.press(at: point, appID: appID)
+        return try await input.press(at: point, appID: appID)
     }
 
     /// Replaces the text of the one field `selector` matches.
@@ -97,7 +99,7 @@ extension IOSDriver {
         guard let point = try await macUniquePoint(of: selector, appID: appID) else {
             return .needsForeground(reason: "the selector does not match exactly one field")
         }
-        return await input.replaceText(at: point, with: text, appID: appID)
+        return try await input.replaceText(at: point, with: text, appID: appID)
     }
 
     /// Where a click on the one element `selector` matches lands, or nil when it matches none or

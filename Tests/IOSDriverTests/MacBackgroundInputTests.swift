@@ -39,6 +39,30 @@ final class MacBackgroundInputTests: XCTestCase {
         XCTAssertEqual(input.cursorMoves, [FakeBackgroundInput.userCursor])
     }
 
+    /// A background step that throws may have partly reached the app (a press with no answer) or
+    /// was cancelled: it stops there, and the companion never repeats it.
+    func testABackgroundStepThatThrowsIsNotRepeatedInTheForeground() async throws {
+        let input = FakeBackgroundInput(stepError: CancellationError())
+        let companion = MockCompanionClient()
+        let driver = try await launchedDriver(input: input, companion: companion)
+
+        var thrown: (any Error)?
+        let notes = try await collectingNotes {
+            do {
+                try await driver.typeText("hello")
+            } catch {
+                thrown = error
+            }
+        }
+
+        XCTAssertTrue(thrown is CancellationError, "\(String(describing: thrown))")
+        XCTAssertEqual(input.typed, ["\(appID):hello"])
+        let typed = await companion.actionCalls().typedTexts
+        XCTAssertEqual(typed, [])
+        XCTAssertEqual(notes, [])
+        XCTAssertEqual(input.cursorMoves, [])
+    }
+
     func testAStepWithNoBackgroundFormRunsInTheForegroundEveryTime() async throws {
         let input = FakeBackgroundInput()
         let companion = MockCompanionClient()
@@ -169,12 +193,14 @@ private final class FakeBackgroundInput: MacBackgroundInputting, @unchecked Send
 
     private let lock = NSLock()
     private let result: MacBackgroundResult
+    private let stepError: (any Error)?
     private var log: [String: [String]] = [:]
     private var moves: [Point] = []
     private var failure: (any Error)?
 
-    init(result: MacBackgroundResult = .done) {
+    init(result: MacBackgroundResult = .done, stepError: (any Error)? = nil) {
         self.result = result
+        self.stepError = stepError
     }
 
     var presses: [String] {
@@ -202,24 +228,28 @@ private final class FakeBackgroundInput: MacBackgroundInputting, @unchecked Send
         []
     }
 
-    func press(at point: Point, appID: String) async -> MacBackgroundResult {
-        record("press", "\(appID)@\(Int(point.x)),\(Int(point.y))")
+    func press(at point: Point, appID: String) async throws -> MacBackgroundResult {
+        try record("press", "\(appID)@\(Int(point.x)),\(Int(point.y))")
     }
 
-    func typeText(_ text: String, appID: String) async -> MacBackgroundResult {
-        record("type", "\(appID):\(text)")
+    func typeText(_ text: String, appID: String) async throws -> MacBackgroundResult {
+        try record("type", "\(appID):\(text)")
     }
 
-    func replaceText(at point: Point, with text: String, appID: String) async -> MacBackgroundResult {
-        record("replace", "\(appID)@\(Int(point.x)),\(Int(point.y)):\(text)")
+    func replaceText(at point: Point, with text: String, appID: String) async throws -> MacBackgroundResult {
+        try record("replace", "\(appID)@\(Int(point.x)),\(Int(point.y)):\(text)")
     }
 
-    func clearText(characterCount: Int?, appID: String) async -> MacBackgroundResult {
-        record("clear", "\(appID):\(characterCount.map(String.init) ?? "all")")
+    func clearText(characterCount: Int?, appID: String) async throws -> MacBackgroundResult {
+        try record("clear", "\(appID):\(characterCount.map(String.init) ?? "all")")
     }
 
-    func pressKey(_ key: KeyboardKey, modifiers _: Set<KeyModifier>, appID: String) async -> MacBackgroundResult {
-        record("key", "\(appID):\(key.name)")
+    func pressKey(
+        _ key: KeyboardKey,
+        modifiers _: Set<KeyModifier>,
+        appID: String
+    ) async throws -> MacBackgroundResult {
+        try record("key", "\(appID):\(key.name)")
     }
 
     func screenshot(appID _: String, options: ScreenshotRequestOptions) async throws -> ScreenshotData {
@@ -237,8 +267,11 @@ private final class FakeBackgroundInput: MacBackgroundInputting, @unchecked Send
         lock.withLock { moves.append(point) }
     }
 
-    private func record(_ kind: String, _ entry: String) -> MacBackgroundResult {
+    private func record(_ kind: String, _ entry: String) throws -> MacBackgroundResult {
         lock.withLock { log[kind, default: []].append(entry) }
+        if let stepError {
+            throw stepError
+        }
         return result
     }
 

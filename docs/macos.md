@@ -78,6 +78,9 @@ another app's floating panel). Those run in the foreground as they always have, 
 back; the app stays in front. The step's result carries a warning saying why it ran in the
 foreground.
 
+A step falls back only when nothing of it reached the app. A press the app did not answer may
+still have gone through, so it is not clicked again: the step fails and says so.
+
 Background input needs Accessibility and Screen Recording for the app amoo runs in: your terminal,
 or the app hosting your agent. `amoo preflight --platform macos` reports both as
 `macos.background-input`, and the companion refuses to start in background mode without them.
