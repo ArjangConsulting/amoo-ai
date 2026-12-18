@@ -80,7 +80,8 @@ foreground.
 
 A step falls back only when nothing of it reached the app. A press the app did not answer may
 still have gone through, so it is not clicked again: the step fails and says so. Cancelling a step
-stops its typing at the next key.
+stops its typing at the next key. `set_text` on a field that hides the length of its contents
+runs in the foreground, since selecting a guessed range could leave old text in place.
 
 Background input needs Accessibility and Screen Recording for the app amoo runs in: your terminal,
 or the app hosting your agent. `amoo preflight --platform macos` reports both as

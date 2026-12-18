@@ -125,8 +125,7 @@ public struct SystemMacBackgroundInput: MacBackgroundInputting {
         } else {
             try await postText(text, to: app.pid)
         }
-        let readBack = MacAX.isSecure(field) ? true : await Self.reads(field, text)
-        guard readBack else {
+        guard await Self.reads(field, text) else {
             return .needsForeground(reason: "the text field did not read back what was typed")
         }
         Self.logger.debug(
@@ -206,10 +205,14 @@ public struct SystemMacBackgroundInput: MacBackgroundInputting {
         return .done
     }
 
-    /// Whether `field` shows `text` within ``readBackTimeout``.
+    /// Whether `field` shows `text` within ``readBackTimeout``. A secure field hides its value, so
+    /// there only the length is compared: old text left in place shows up as a longer field.
     private static func reads(_ field: AXUIElement, _ text: String) async -> Bool {
+        let secure = MacAX.isSecure(field)
         let deadline = ContinuousClock.now + readBackTimeout
-        while MacAX.string(field, kAXValueAttribute) != text {
+        while secure
+            ? MacAX.textLength(field) != text.utf16.count
+            : MacAX.string(field, kAXValueAttribute) != text {
             guard ContinuousClock.now < deadline else { return false }
             try? await Task.sleep(for: .milliseconds(50))
         }

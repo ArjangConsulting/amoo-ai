@@ -138,12 +138,24 @@ enum MacAX {
         string(element, kAXSubroleAttribute) == kAXSecureTextFieldSubrole as String
     }
 
-    /// Selects all of a text element's contents, so what is typed next replaces them.
+    /// Selects all of a text element's contents, so what is typed next replaces them. False when
+    /// the length of the contents cannot be read: a guessed range could leave old text in place.
     static func selectAll(_ element: AXUIElement) -> Bool {
-        let length = (copy(element, kAXNumberOfCharactersAttribute) as? Int)
-            ?? string(element, kAXValueAttribute)?.utf16.count
-            ?? 0
+        guard let length = textLength(element) else { return false }
         return setSelectedRange(element, CFRange(location: 0, length: length))
+    }
+
+    /// The length of a text element's contents in UTF-16 units, as text ranges count them, or nil
+    /// when the element exposes neither its character count nor its value.
+    static func textLength(_ element: AXUIElement) -> Int? {
+        contentLength(
+            numberOfCharacters: copy(element, kAXNumberOfCharactersAttribute) as? Int,
+            value: string(element, kAXValueAttribute)
+        )
+    }
+
+    static func contentLength(numberOfCharacters: Int?, value: String?) -> Int? {
+        numberOfCharacters ?? value?.utf16.count
     }
 
     /// Puts the caret before the character under `point`, else at the end of the text.

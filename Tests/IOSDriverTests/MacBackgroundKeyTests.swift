@@ -49,6 +49,14 @@ final class MacBackgroundKeyTests: XCTestCase {
         let sent = await posted.all
         XCTAssertEqual(sent, Array(strokes.prefix(2)))
     }
+
+    /// Selecting a field's contents needs their length; a guess could leave old text in place.
+    func testAFieldWhoseLengthCannotBeReadHasNoLength() {
+        XCTAssertEqual(MacAX.contentLength(numberOfCharacters: 4, value: nil), 4)
+        XCTAssertEqual(MacAX.contentLength(numberOfCharacters: nil, value: "héllo"), 5)
+        XCTAssertEqual(MacAX.contentLength(numberOfCharacters: 0, value: nil), 0)
+        XCTAssertNil(MacAX.contentLength(numberOfCharacters: nil, value: nil))
+    }
 }
 
 private actor PostedStrokes {
