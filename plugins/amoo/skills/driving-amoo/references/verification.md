@@ -26,7 +26,7 @@ step. A met one confirms the tap (`confirmed_by: "expectation"`, `outcome_status
 secret's value.
 
 **Cost.** Prefer `get_screen_context` and scoped `find_elements` to full trees or screenshots. Batch a
-known sequence of actions and assertions with `run_steps` (up to 20 steps, stops on failure); keep
+known sequence of actions and assertions in one `amoo flow` (stops on failure); keep
 decision-dependent steps separate. Keep one `run_id` (or `AMOO_RUN_ID`) across attempts; `amoo usage
 report` aggregates calls, bytes and timings. Report measured values; do not infer token savings.
 

@@ -17,7 +17,7 @@ public enum ToolCategory: String, Sendable, CaseIterable {
 }
 
 /// Catalog facts kept in one table instead of on each tool declaration: value hints for
-/// enumerated arguments and the MCP read-only/destructive annotations.
+/// enumerated arguments and the read-only/destructive annotations.
 ///
 /// Value hints list only canonical spellings the executor already accepts, so publishing an
 /// exhaustive set as a JSON Schema `enum` never rejects an input that worked before.

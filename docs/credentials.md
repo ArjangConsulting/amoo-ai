@@ -122,7 +122,7 @@ amoo device --runtime-id <rt> fill_field id=login.name     credential=mock-user#
 amoo device --runtime-id <rt> fill_field id=login.password credential=mock-user#password
 ```
 
-`credential` is accepted by `fill_field`, `set_text` and `type_text` (and inside `run_steps`), and
+`credential` is accepted by `fill_field`, `set_text` and `type_text` (and inside flow steps), and
 replaces `text`/`value`. `type_text` takes only `identifier` fields, because amoo cannot check that
 the focused field is secure.
 

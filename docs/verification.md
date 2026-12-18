@@ -117,6 +117,11 @@ leased again with `amoo env up`.
 
 ## Required coverage
 
+Required coverage lives in a session, and only a long-lived process such as `amoo studio serve`
+holds one. `amoo device` and `amoo flow` run one call per process and take no session, so they
+accept neither `session_id` nor `check_id`; there, an assertion's own result (`passed`,
+`failure_kind`) is its verdict.
+
 Declare every required check at managed startup:
 
 ```json

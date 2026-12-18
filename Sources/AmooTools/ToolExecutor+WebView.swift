@@ -90,7 +90,7 @@ extension DriverToolExecutor {
     /// Resolves the client for the device this call targets: the session's device when a
     /// `session_id` is given, otherwise the executor's default driver (`--device`). The explicit
     /// `platform` argument wins; without one, the device's own platform is used, so an Android
-    /// MCP server no longer defaults WebView calls to iOS.
+    /// device no longer defaults WebView calls to iOS.
     private func webInspectorClient(
         arguments: [String: String],
         bundleID: String?

@@ -404,7 +404,7 @@ func renderChatHelp() -> String {
     """
     Usage: amoo chat [options]
 
-    Start an interactive AI chat session that can control devices via MCP tools.
+    Start an interactive AI chat session that can control devices through amoo's tools.
 
     Options:
       --model, -m <name>       Ollama model to use (default: qwen3.6:latest)

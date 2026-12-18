@@ -21,7 +21,7 @@ extension FlowPseudoTool {
     /// The arguments of each flow-only step, in the form `amoo capabilities --tool` reports for a
     /// device tool. `wait_for` without `idle` runs `assert_visible`, so it takes that tool's arguments.
     static let definitions: [String: ToolDefinition] = {
-        let assertVisible = ToolCatalog().toolDefinitions().first { $0.name == "assert_visible" }
+        let assertVisible = ToolCatalog().cliToolDefinition(named: "assert_visible")
         var waitForProperties = assertVisible?.properties ?? [:]
         waitForProperties["idle"] = ToolInputProperty(
             type: "boolean", description: "Wait until the screen stops changing instead of for an element"

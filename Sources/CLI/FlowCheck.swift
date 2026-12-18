@@ -57,7 +57,9 @@ extension FlowCheckContext {
 let flowBuiltInVariables: Set = ["device", "output_dir"]
 
 private let deviceToolDefinitions = Dictionary(
-    ToolCatalog().toolDefinitions().map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first }
+    ToolCatalog().toolDefinitions().compactMap { definition in
+        ToolCatalog().cliToolDefinition(named: definition.name).map { (definition.name, $0) }
+    }, uniquingKeysWith: { first, _ in first }
 )
 
 /// Every problem in the flow `data` that a run would refuse it for or fail a step on, found without a

@@ -485,7 +485,7 @@ bounds or centroids, and view only a small crop when visual interpretation is ne
 control, pass its `id`, `label` or `contains_text` (with `parent_id`, `index` or `first` as for a tap):
 the saved image is cut to that element plus `padding` points (default 8), and `crop_origin_points`
 maps a position in the crop back to gesture points. For a transient state, batch the action and an immediate
-`take_screenshot` with `settle_timeout_ms=0` in one `run_steps` call. Set `check_effect=false` on
+`take_screenshot` with `settle_timeout_ms=0` in one `amoo flow`. Set `check_effect=false` on
 a triggering `tap_element` to skip its post-tap hierarchy reads. For tighter timing, use a
 coordinate `tap` from freshly queried geometry to avoid its foreground-app observation too.
 Capture before asserting the eventual outcome, and use a cold fixture when cached data would
@@ -506,7 +506,7 @@ appropriate fixture data. Do not put secrets in test names or app-owned context 
 Audit results describe the inspected screen and include per-rule evidence coverage. No findings
 is not a whole-app security certification; deep-link validation requires scenario evidence.
 
-For a short known sequence, `run_steps` accepts an array of up to 20
+For a short known sequence, use `amoo flow`. Inside a session (`amoo studio serve`), `run_steps` accepts an array of up to 20
 `{"tool":"…","arguments":{…}}` objects, including `take_screenshot` observations. Actions,
 assertions and observations execute in order under the same device queue, stop at the first failure,
 and each attempted step is recorded once. Screenshot steps save to a file
@@ -669,8 +669,9 @@ A runtime holds its device for the `env up --ttl <minutes>` lease (60 by default
 `flow` call on the runtime renews it by that same lease; `env up --runtime-id <id> --ttl <minutes>`
 sets a new one.
 
-Explicit assertions accept `precondition=true`. A mismatch records `preconditionFailed`, which
-leaves that requirement incomplete and derives blocked/partial coverage. A passing setup assertion
+Explicit assertions accept `precondition=true`. Inside a session that declared required checks
+(`amoo studio serve`; see [verification](verification.md#required-coverage)), a mismatch records
+`preconditionFailed`, which leaves that requirement incomplete and derives blocked/partial coverage. A passing setup assertion
 alone does not complete a requirement. A later behavior assertion supplies its actual verdict.
 
 

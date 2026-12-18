@@ -93,7 +93,7 @@ extension SessionTools {
         outputSchema: ToolOutputSchema(
             properties: [
                 "session_id": .init(type: "string", description: "Identifier for the new session"),
-                "owner": .init(type: "object", description: "Owning MCP process; live IDs cannot cross processes"),
+                "owner": .init(type: "object", description: "Owning amoo process; live IDs cannot cross processes"),
                 "app_id": .init(type: "string", description: "Bundle/package id"),
                 "device_id": .init(type: "string", description: "Resolved device UDID or serial"),
                 "platform": .init(type: "string", description: "ios or android"),

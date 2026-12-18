@@ -4,7 +4,7 @@ import Foundation
 import Tracing
 
 extension DriverToolExecutor {
-    /// Runs one tool call for every surface (MCP, CLI, flows) inside an OpenTelemetry
+    /// Runs one tool call for every surface (CLI, flows, Studio) inside an OpenTelemetry
     /// `execute_tool <name>` span, and records the run-level cost entry.
     public func execute(toolName: String, arguments: [String: String]) async -> ToolResult {
         await withSpan("execute_tool \(toolName)", ofKind: .internal) { span in

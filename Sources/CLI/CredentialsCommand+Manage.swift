@@ -134,7 +134,7 @@ private func fieldStatus(
     case let .environment(variable):
         return environment[variable]?.isEmpty == false
             ? ("\(variable) is set here", true)
-            : ("\(variable) is not set here; set it where amoo runs (the MCP server's env or the shell)", false)
+            : ("\(variable) is not set here; set it in the shell that runs amoo", false)
     case let .keychain(service, account):
         do {
             _ = try await store.load(service: service, account: account)

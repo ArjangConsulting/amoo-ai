@@ -317,8 +317,8 @@ public actor DriverToolExecutor: ToolExecutor {
     /// Parses `KEY=VALUE` pairs separated by newlines or commas.
     ///
     /// Newlines take precedence when present: the CLI joins repeated `--env` flags that way so a
-    /// value is free to contain a comma, which the comma form — still accepted, and what MCP
-    /// clients send — cannot express.
+    /// value is free to contain a comma, which the comma form — still accepted, and what flows
+    /// and `run_steps` send — cannot express.
     /// Resolves the `scope` argument to the process a query should run against.
     ///
     /// `app` keeps each driver's own resolution (the bound app under test, else frontmost).
@@ -466,8 +466,9 @@ extension DriverToolExecutor {
         return "\nThe device did not answer in time. If the screen is large or dense (accessibility text sizes,"
             + " long lists), the accessibility snapshot can take longer than the 12s default: scope the next"
             + " query (find_elements with id or parent_id, not an unfiltered one), relaunch the app to"
-            + " reset a stuck snapshot, or raise the deadline by starting the MCP server with"
-            + " AMOO_RPC_TIMEOUT_SECONDS=<seconds> (1-600)."
+            + " reset a stuck snapshot, or raise the deadline by setting"
+            + " AMOO_RPC_TIMEOUT_SECONDS=<seconds> (1-600) in the environment of the amoo env up, amoo device"
+            + " or amoo flow command."
     }
 }
 
@@ -478,10 +479,10 @@ extension DriverToolExecutor {
         guard let manager = sessionManager, let session = await manager.session(sessionID) else {
             throw ToolExecutionError(
                 code: "session_not_found",
-                message: "Session not found in this MCP server process. Live session IDs cannot attach across"
-                    + " server processes or agent contexts using separate servers. Continue in the owning context,"
-                    + " or call start_session here on an available device; release the owner's session first"
-                    + " if reusing its device. Never drop session_id to bypass this error."
+                message: "Session not found in this amoo process. Session IDs only exist inside the process that"
+                    + " started them (`amoo studio serve`); `amoo device` and `amoo flow` run one call per process"
+                    + " and take no session. Lease a device with `amoo env up --json` and pass"
+                    + " `--runtime-id <id>` instead."
             )
         }
         guard await session.isActive else {

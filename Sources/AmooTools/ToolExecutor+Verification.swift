@@ -18,7 +18,7 @@ enum VerificationTools {
             name: "get_run_telemetry",
             description: "Aggregate calls, failed startup/recovery, unfinished requests, text payload,"
                 + " image bytes and pixels across every session sharing a run_id. Model token usage is unavailable."
-                + " Set run_id or AMOO_RUN_ID across processes; MCP sessions inherit it.",
+                + " Set run_id or AMOO_RUN_ID across processes.",
             properties: ["session_id": .init(type: "string", description: "Optional session whose run to aggregate")]
         )
     ]

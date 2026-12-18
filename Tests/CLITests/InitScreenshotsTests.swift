@@ -87,6 +87,6 @@ final class InitScreenshotsTests: XCTestCase {
             screenshots: ScreenshotPolicy(scale: 0.5, returnImage: true)
         )
         XCTAssertTrue(block.contains("- Screenshots: 0.5 × 1 pixel per point, returned inline"), block)
-        XCTAssertTrue(block.contains("Batch independent assertions in one `run_steps`"), block)
+        XCTAssertTrue(block.contains("Batch independent assertions in one `amoo flow`"), block)
     }
 }

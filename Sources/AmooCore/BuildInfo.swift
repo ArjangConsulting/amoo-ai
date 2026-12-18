@@ -78,7 +78,7 @@ public struct AmooBuildInfo: Sendable, Codable, Equatable {
         let format = ISO8601DateFormatter()
         return "⚠️ Stale amoo: this process (pid \(pid), started \(format.string(from: startedAt))) runs a binary "
             + "that was rebuilt at \(format.string(from: replaced)) (\(executablePath ?? "?")). Fixes made since "
-            + "are not active here — restart it (for MCP: reconnect/restart the amoo MCP server)."
+            + "are not active here — restart it (stop the amoo process, then run the command again)."
     }
 
     static func modificationDate(path: String) -> Date? {

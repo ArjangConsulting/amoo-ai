@@ -10,7 +10,7 @@ fill_field id=login.password credential=mock-user#password
 ```
 
 `credential` replaces `text` / `value`; passing both, or adding `record_value`, is an error. It
-works inside `run_steps` steps too.
+works inside flow steps too.
 
 ## What amoo enforces
 

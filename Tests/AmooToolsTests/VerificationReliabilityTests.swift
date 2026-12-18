@@ -104,7 +104,7 @@ final class VerificationReliabilityTests: XCTestCase {
         ])
         XCTAssertFalse(result.isError, result.content)
         let fields = try XCTUnwrap(result.structuredContent?.objectValue)
-        let schema = try XCTUnwrap(ToolCatalog().toolDefinitions().first { $0.name == "find_elements" })
+        let schema = try XCTUnwrap(ToolCatalog().cliToolDefinition(named: "find_elements"))
         XCTAssertEqual(fields["arguments"], schema.inputSchemaValue())
         XCTAssertEqual(fields["assertions"]?.objectValue?["assert_checked"], .string("unsupported"))
         XCTAssertEqual(fields["version"], .string(AmooVersion.current))

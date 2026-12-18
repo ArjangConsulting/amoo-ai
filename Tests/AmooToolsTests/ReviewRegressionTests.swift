@@ -48,9 +48,10 @@ final class ReviewRegressionTests: XCTestCase {
 
         XCTAssertTrue(result.isError)
         XCTAssertEqual(result.structuredContent?.objectValue?["code"]?.stringValue, "session_not_found")
-        XCTAssertTrue(result.content.contains("this MCP server process"))
-        XCTAssertTrue(result.content.contains("owning context"))
-        XCTAssertTrue(result.content.contains("start_session"))
+        XCTAssertTrue(result.content.contains("this amoo process"))
+        XCTAssertFalse(result.content.contains("MCP"))
+        XCTAssertTrue(result.content.contains("amoo env up"))
+        XCTAssertTrue(result.content.contains("--runtime-id"))
         let defaultCalls = await defaultDriver.calls
         let ownerCalls = await ownerDriver?.calls
         XCTAssertTrue(defaultCalls.isEmpty)

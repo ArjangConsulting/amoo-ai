@@ -148,7 +148,7 @@ public struct CredentialResolver: Sendable {
             throw Self.blocked(
                 "no_credentials",
                 "blocked: no credentials. '\(reference)' reads the environment variable \(name), which is not set "
-                    + "for amoo. A person sets it in the shell that runs amoo, or in the MCP client's amoo server env."
+                    + "for amoo. A person sets it in the shell that runs amoo env up, amoo device or amoo flow."
             )
         }
         return value

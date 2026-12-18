@@ -34,14 +34,23 @@ public struct ToolCatalog: Sendable {
 
     /// The tools one `amoo device` call can use: everything except those that keep state in a
     /// long-lived process (sessions, warm companions), which only `amoo studio serve` provides.
+    /// Each definition is the command-line view, without the arguments that name a session.
     public func cliToolDefinitions() -> [ToolDefinition] {
-        definitions.filter { !Self.longLivedOnlyTools.contains($0.name) }
+        definitions.filter { !Self.longLivedOnlyTools.contains($0.name) }.map { $0.withoutSessionArguments() }
     }
 
-    /// Tools whose state outlives one call: a session, its report and checks, a warm companion.
+    /// The definition of one tool as the command line shows and validates it: a long-lived-only tool
+    /// as it is (its callers are told it is unavailable), any other without the session arguments.
+    public func cliToolDefinition(named name: String) -> ToolDefinition? {
+        guard let definition = definitions.first(where: { $0.name == name }) else { return nil }
+        return Self.longLivedOnlyTools.contains(name) ? definition : definition.withoutSessionArguments()
+    }
+
+    /// Tools whose state outlives one call: a session, its report and checks, a batch that runs inside one,
+    /// a warm companion.
     public static let longLivedOnlyTools: Set<String> = [
         "start_session", "end_session", "list_sessions", "get_session_report", "compile_session_to_plan",
-        "session_startup_status", "get_verification_report", "companion_warm", "companion_status"
+        "session_startup_status", "get_verification_report", "companion_warm", "companion_status", "run_steps"
     ]
 
     /// What a one-call CLI process says instead of running a long-lived-only tool.
@@ -76,9 +85,9 @@ public struct ToolCatalog: Sendable {
     }
 
     private static func makeDefinitions(profile: ToolProfile) -> [ToolDefinition] {
-        // All driver-routed tools advertise an optional session_id so MCP
-        // clients that honor schema (additionalProperties: false) can route
-        // calls to a specific session created by start_session.
+        // All driver-routed tools advertise an optional session_id so the in-process callers that
+        // honor the schema (Studio) can route calls to a session created by start_session. The
+        // command line hides it: see `withoutSessionArguments`.
         let driverRouted = (
             DeviceTools.definitions.map { $0.categorized(.device) }
                 + ActionTools.definitions.map { $0.categorized(.action) }
@@ -110,8 +119,22 @@ extension ToolDefinition {
         "assert_state_description"
     ]
 
+    /// The arguments that only mean something inside a process that holds a session.
+    private static let sessionArguments: Set<String> = ["session_id", "check_id"]
+
+    /// A copy without the arguments that name a session or a check declared in one. `amoo device`
+    /// and `amoo flow` run without a session, so these can never be satisfied there. A tool that
+    /// requires one of them is returned unchanged: dropping a required argument would misdescribe it.
+    func withoutSessionArguments() -> ToolDefinition {
+        var copy = self
+        for key in Self.sessionArguments where !required.contains(key) {
+            copy.properties[key] = nil
+        }
+        return copy
+    }
+
     /// Returns a copy of the definition with `session_id` added as an optional
-    /// property. Driver-routed tools opt in to this so AI clients can scope
+    /// property. Driver-routed tools opt in to this so in-process callers can scope
     /// calls to a session created by `start_session`.
     func allowingSessionID() -> ToolDefinition {
         var copy = self

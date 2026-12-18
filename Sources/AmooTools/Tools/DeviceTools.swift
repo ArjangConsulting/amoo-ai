@@ -44,8 +44,8 @@ public enum DeviceTools {
         ),
         ToolDefinition(
             name: "device_shutdown",
-            description: "Shut down the simulator/emulator device of session_id, or the server's default device"
-                + " when none is given. Pass device_id to name the device you expect; the call refuses"
+            description: "Shut down the simulator/emulator device the call targets (`--runtime-id`, `--device` or the"
+                + " default). Pass device_id to name the device you expect; the call refuses"
                 + " when the targeted device is a different one, so it never shuts down the wrong emulator.",
             properties: [
                 "device_id": .init(
@@ -254,7 +254,7 @@ public enum DeviceTools {
         ToolDefinition(
             name: "list_apps",
             title: "List Apps",
-            description: "List apps installed on the current session's device (or the default driver's device).",
+            description: "List apps installed on the device the call targets.",
             properties: [
                 "session_id": .init(
                     type: "string",

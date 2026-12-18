@@ -38,15 +38,15 @@ extension DriverToolExecutor {
                 throw ToolExecutionError(
                     code: "device_mismatch",
                     message: "device_shutdown targets \(target?.id ?? "an unidentified device"), not \(expected)."
-                        + " Pass the session_id that owns \(expected), or omit device_id. Nothing was shut down."
+                        + " Target the runtime that owns \(expected), or omit device_id. Nothing was shut down."
                 )
             }
             try await driver.shutdown()
             guard let target else { return .success("Device shut down") }
             return .success(
                 "Shut down \(target.platform.rawValue) device \(target.id)."
-                    + " Pass session_id to target a session's device;"
-                    + " without one this acts on the server's default \(target.platform.rawValue) device.",
+                    + " It acts on the device the call targets: --runtime-id, --device, or the default"
+                    + " \(target.platform.rawValue) device.",
                 structuredContent: .object([
                     "platform": .string(target.platform.rawValue), "device_id": .string(target.id)
                 ])
@@ -582,7 +582,7 @@ extension DriverToolExecutor {
         case "audit_security":
             return try await executeAudit(driver: driver, arguments: arguments, rulePacks: RulePacks.security)
 
-        // Assistant-facing MCP tools
+        // Assistant-facing tools
         case "describe_screen":
             return try await executeDescribeScreen(driver: driver)
 
