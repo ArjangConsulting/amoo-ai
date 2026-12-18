@@ -218,10 +218,10 @@ final class DeviceRuntimeTests: XCTestCase {
         XCTAssertNil(store.runtime(forDevice: "emulator-5554"))
     }
 
-    func testPresentedRuntimePrefersTheFlag() {
-        XCTAssertEqual(presentedRuntime(flag: "a", environment: ["AMOO_RUNTIME_ID": "b"]), "a")
-        XCTAssertEqual(presentedRuntime(flag: nil, environment: ["AMOO_RUNTIME_ID": "b"]), "b")
-        XCTAssertNil(presentedRuntime(flag: nil, environment: [:]))
+    func testPresentedRuntimePrefersTheFlag() throws {
+        XCTAssertEqual(try presentedRuntime(flag: "a", environment: ["AMOO_RUNTIME_ID": "b"]), "a")
+        XCTAssertEqual(try presentedRuntime(flag: nil, environment: ["AMOO_RUNTIME_ID": "b"]), "b")
+        XCTAssertNil(try presentedRuntime(flag: nil, environment: [:]))
     }
 
     func testAutoSelectionSkipsRuntimeAndPhysicalDevices() async throws {
@@ -329,17 +329,62 @@ final class DeviceRuntimeEndpointTests: XCTestCase {
         }
     }
 
-    func testStaleEnvironmentRuntimeIsIgnoredButStaleFlagIsRefused() throws {
+    func testStaleEnvironmentRuntimeIsRefusedWithTheFix() throws {
         let store = DeviceRuntimeStore.temporary()
         let parsed = try options(args: ["--platform", "ios", "current_app"])
+        let environment = ["AMOO_RUNTIME_ID": "runtime-gone"]
+
+        guard case let .failure(error) = parsed.applyingRuntime(store: store, environment: environment) else {
+            return XCTFail("A stale AMOO_RUNTIME_ID must not fall back to a booted device")
+        }
+        XCTAssertEqual(error, .staleAmbientRuntime("runtime-gone"))
+        XCTAssertTrue(error.description.contains("amoo env up"), error.description)
+        XCTAssertTrue(error.description.contains("unset AMOO_RUNTIME_ID"), error.description)
+        XCTAssertThrowsError(try presentedRuntime(flag: nil, environment: environment, store: store))
+    }
+
+    func testStaleEnvironmentRuntimeIsToleratedWhereAReplacementIsBeingCreated() {
+        let store = DeviceRuntimeStore.temporary()
+        let environment = ["AMOO_RUNTIME_ID": "runtime-gone"]
+
+        XCTAssertNil(presentedRuntimeToleratingStale(flag: nil, environment: environment, store: store))
+        XCTAssertEqual(presentedRuntimeToleratingStale(flag: "mine", environment: environment, store: store), "mine")
+    }
+
+    func testExplicitFlagWinsOverAStaleEnvironmentRuntime() throws {
+        let store = DeviceRuntimeStore.temporary()
+        let runtime = try store.start(platform: .android, deviceID: "emulator-5554", deviceName: "Medium", owner: "a")
+        let parsed = try options(args: ["--runtime-id", runtime.id, "current_app"])
 
         let adopted = try parsed.applyingRuntime(store: store, environment: ["AMOO_RUNTIME_ID": "runtime-gone"]).get()
-        XCTAssertEqual(adopted.port, parsed.port)
-        XCTAssertNil(presentedRuntime(flag: nil, environment: ["AMOO_RUNTIME_ID": "runtime-gone"], store: store))
-        XCTAssertEqual(
-            presentedRuntime(flag: "runtime-typo", environment: ["AMOO_RUNTIME_ID": "runtime-gone"], store: store),
-            "runtime-typo"
+        XCTAssertEqual(adopted.deviceID, "emulator-5554")
+        let typo = try presentedRuntime(
+            flag: "runtime-typo",
+            environment: ["AMOO_RUNTIME_ID": "runtime-gone"],
+            store: store
         )
+        XCTAssertEqual(typo, "runtime-typo")
+    }
+
+    func testEnvUpToleratesAStaleEnvironmentRuntime() async throws {
+        setenv("AMOO_RUNTIME_ID", "runtime-gone", 1)
+        addTeardownBlock { unsetenv("AMOO_RUNTIME_ID") }
+        let store = try DeviceRuntimeStore(directory: makeScratchDirectory().url)
+        var dependencies = EnvUpDependencies()
+        dependencies.resolve = { _, _ in
+            EnvDeviceReport(id: "SIM", name: nil, os: nil, avd: nil, bootedByEnv: false)
+        }
+        dependencies.start = { _, runtime, store in
+            var running = runtime
+            running.port = 22093
+            return try store.refresh(running)
+        }
+
+        let result = await runEnvUp(
+            EnvUpOptions(platform: .ios, deviceID: "SIM", json: true), store: store, dependencies: dependencies
+        )
+
+        XCTAssertEqual(result.exitCode, 0, result.output)
     }
 
     /// The runtime's platform used to reset the port to that platform's default, discarding an

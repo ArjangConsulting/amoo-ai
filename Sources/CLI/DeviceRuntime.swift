@@ -47,6 +47,7 @@ enum DeviceAccessError: Error, CustomStringConvertible, Equatable {
     case controlledByOther(DeviceRuntime)
     case unknownRuntime(String)
     case wrongPlatform(DeviceRuntime, requested: Platform)
+    case staleAmbientRuntime(String)
 
     var description: String {
         switch self {
@@ -58,28 +59,48 @@ enum DeviceAccessError: Error, CustomStringConvertible, Equatable {
         case let .wrongPlatform(runtime, requested):
             "Runtime \(runtime.id) is for \(runtime.platform.rawValue), not \(requested.rawValue). "
                 + "Pass --platform \(runtime.platform.rawValue)."
+        case let .staleAmbientRuntime(id):
+            "AMOO_RUNTIME_ID is set to '\(id)', but no active runtime has that id (it expired or was stopped). "
+                + "Run `amoo env up` again and use the new id, or unset AMOO_RUNTIME_ID. "
+                + "Amoo will not fall back to another device."
         }
     }
 }
 
 /// The runtime a CLI call presents: `--runtime-id`, else `AMOO_RUNTIME_ID`.
 ///
-/// An explicit flag is always returned, so a mistyped id is reported. An id that only came from the
-/// environment is a standing default that outlives its runtime (runtimes expire after an idle hour);
-/// when a `store` is given and no longer knows it, it is dropped instead of failing every call.
+/// An explicit flag is always returned, so a mistyped id is reported by the caller's lookup. An id
+/// that only came from the environment is a standing default that outlives its runtime (runtimes
+/// expire after an idle hour). When a `store` is given and no longer knows it, the call throws
+/// ``DeviceAccessError/staleAmbientRuntime(_:)`` instead of quietly proceeding against whatever
+/// device happens to be booted. Without a `store` the id is returned unchecked.
 func presentedRuntime(
     flag: String?,
     environment: [String: String] = ProcessInfo.processInfo.environment,
     store: DeviceRuntimeStore? = nil
-) -> String? {
+) throws -> String? {
     if let flag, !flag.isEmpty {
         return flag
     }
     guard let ambient = environment["AMOO_RUNTIME_ID"], !ambient.isEmpty else { return nil }
     if let store, store.runtime(id: ambient) == nil {
-        return nil
+        throw DeviceAccessError.staleAmbientRuntime(ambient)
     }
     return ambient
+}
+
+/// Like ``presentedRuntime(flag:environment:store:)``, but an ambient id the store no longer knows
+/// is dropped instead of refused.
+///
+/// For callers that create or select a device themselves (`amoo env up`, session bootstrap, the
+/// device picker): the runtime id only decides which devices count as the caller's own, and a stale
+/// one owns nothing, so it must not block creating its replacement.
+func presentedRuntimeToleratingStale(
+    flag: String?,
+    environment: [String: String] = ProcessInfo.processInfo.environment,
+    store: DeviceRuntimeStore
+) -> String? {
+    try? presentedRuntime(flag: flag, environment: environment, store: store)
 }
 
 private let accessLogger = AmooLogger.forType(DeviceAccessError.self)

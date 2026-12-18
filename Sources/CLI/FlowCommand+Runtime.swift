@@ -27,7 +27,7 @@ func adoptPresentedRuntime(
     store: DeviceRuntimeStore = DeviceRuntimeStore(),
     environment: [String: String] = ProcessInfo.processInfo.environment
 ) throws -> DeviceRuntime? {
-    guard let presented = presentedRuntime(flag: overrides.runtimeID, environment: environment, store: store) else {
+    guard let presented = try presentedRuntime(flag: overrides.runtimeID, environment: environment, store: store) else {
         return nil
     }
     guard let held = store.runtime(id: presented) else {

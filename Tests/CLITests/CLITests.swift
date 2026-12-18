@@ -140,11 +140,44 @@ final class CLITests: XCTestCase {
 
     func testFlagsStillConfigureTheREPL() async {
         let launches = CallRecorder<[String]>()
-        let app = CLIApp(launchREPL: { await launches.record($0) })
+        let app = CLIApp(launchREPL: { await launches.record($0) }, isInteractiveTerminal: { true })
         let result = await app.run(args: ["--platform", "ios"])
         XCTAssertEqual(result.exitCode, 0)
         let recorded = await launches.values()
         XCTAssertEqual(recorded, [["--platform", "ios"]])
+    }
+
+    /// The incident: `amoo --json device --runtime-id X …` fell into the REPL, dropped the runtime
+    /// and drove a booted device nobody had given it.
+    func testGlobalFlagBeforeDeviceIsAUsageErrorAndStartsNothing() async {
+        let launches = CallRecorder<[String]>()
+        let app = CLIApp(launchREPL: { await launches.record($0) }, isInteractiveTerminal: { true })
+        for args in [
+            ["--json", "device", "--runtime-id", "runtime-abc", "current_app"],
+            ["--json", "--runtime-id", "runtime-abc"],
+            ["--platform", "ios", "device", "current_app"],
+            ["--runtime-id=runtime-abc"],
+            ["--json"]
+        ] {
+            let result = await app.run(args: args)
+            XCTAssertEqual(result.exitCode, 64, "\(args)")
+            XCTAssertTrue(
+                result.output.contains("amoo device --json --runtime-id <id> <tool>"),
+                "\(args): \(result.output)"
+            )
+        }
+        let recorded = await launches.values()
+        XCTAssertTrue(recorded.isEmpty, "a misplaced flag must never start the REPL")
+    }
+
+    func testFlagsOnlyInvocationWithoutATerminalIsAUsageError() async {
+        let launches = CallRecorder<[String]>()
+        let app = CLIApp(launchREPL: { await launches.record($0) }, isInteractiveTerminal: { false })
+        let result = await app.run(args: ["--platform", "ios"])
+        XCTAssertEqual(result.exitCode, 64)
+        XCTAssertTrue(result.output.contains("needs a terminal"), result.output)
+        let recorded = await launches.values()
+        XCTAssertTrue(recorded.isEmpty)
     }
 
     func testToolsOutput() async {

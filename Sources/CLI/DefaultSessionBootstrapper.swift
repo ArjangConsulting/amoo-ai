@@ -75,7 +75,7 @@ struct DefaultSessionBootstrapper: SessionBootstrapper {
         runtimeStore.reapIfExpired(deviceID: available.deviceID)
         try enforceDeviceAccess(
             deviceID: available.deviceID,
-            runtime: presentedRuntime(flag: nil, store: runtimeStore),
+            runtime: presentedRuntimeToleratingStale(flag: nil, store: runtimeStore),
             store: runtimeStore
         )
         let installAndroidBuild = try await androidBuild

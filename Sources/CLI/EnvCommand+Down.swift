@@ -162,7 +162,7 @@ private func logEnvDownFinish(_ report: EnvDownReport, exitCode: Int32) {
 /// Why the caller may not stop `runtime`, nil when it may. Stopping someone else's live runtime
 /// needs `--force`; an expired runtime reads as free, so anyone may clean it up.
 private func envDownRefusal(_ options: EnvDownOptions, runtime: DeviceRuntime) -> String? {
-    let presented = (options.runtimeID ?? presentedRuntime(flag: nil)).map(DeviceRuntimeStore.normalizedID)
+    let presented = (options.runtimeID ?? (try? presentedRuntime(flag: nil))).map(DeviceRuntimeStore.normalizedID)
     guard presented == runtime.id || options.force || runtime.isExpired() else {
         return DeviceAccessError.controlledByOther(runtime).description + " Use --force to stop it anyway."
     }

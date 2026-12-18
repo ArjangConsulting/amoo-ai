@@ -93,14 +93,23 @@ extension DeviceCommandOptions {
     /// Fills the port and device from the presented runtime (`--runtime-id` / `AMOO_RUNTIME_ID`), so a runtime id
     /// alone reaches the companion `amoo env up` started. An explicit `--port` / `--device` wins, and so does
     /// an explicit `--platform`; without one, the runtime's platform is used instead of the iOS default.
-    /// An unknown, expired or mismatched runtime passed with the flag is an error; a stale
-    /// `AMOO_RUNTIME_ID` is ignored. `enforceDeviceAccess` still refuses a device another session holds.
+    /// An unknown, expired or mismatched runtime passed with the flag is an error, and so is a stale
+    /// `AMOO_RUNTIME_ID`: the call would otherwise run against whatever device is booted.
+    /// `enforceDeviceAccess` still refuses a device another session holds.
     func applyingRuntime(
         store: DeviceRuntimeStore = DeviceRuntimeStore(),
         environment: [String: String] = ProcessInfo.processInfo.environment
     ) -> Result<Self, DeviceAccessError> {
-        guard let presented = presentedRuntime(flag: runtimeID, environment: environment, store: store) else {
-            return .success(self)
+        let presented: String
+        do {
+            guard let found = try presentedRuntime(flag: runtimeID, environment: environment, store: store) else {
+                return .success(self)
+            }
+            presented = found
+        } catch let error as DeviceAccessError {
+            return .failure(error)
+        } catch {
+            return .failure(.unknownRuntime(runtimeID ?? ""))
         }
         guard let held = store.runtime(id: presented) else {
             return .failure(.unknownRuntime(presented))

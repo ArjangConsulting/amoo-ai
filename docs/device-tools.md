@@ -42,7 +42,8 @@ amoo env down --runtime-id <runtime> --json
 
 `env up` leases a simulator or emulator, starts its companion on a free port, and prints the
 `runtime_id`; `--runtime-id` (or `AMOO_RUNTIME_ID`) then supplies the platform, device and port to
-`amoo device` and `amoo flow`. `amoo device` with no tool lists every tool and its arguments, and
+`amoo device` and `amoo flow`; a stale `AMOO_RUNTIME_ID` is an error, not a silent fallback to a booted
+device, and the flags go after the subcommand. `amoo device` with no tool lists every tool and its arguments, and
 `amoo capabilities --tool <tool>` prints one schema. Without `--tool`, its `codegen` object says what
 `amoo generate` carries over from a flow (`pre_launch_steps`: extension steps before the first launch
 run before it in a generated test; `pre_launch_hook`: the XCUITest context's `preLaunchHook` holds them

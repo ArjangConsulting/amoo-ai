@@ -102,7 +102,10 @@ public struct CLIApp {
             )
         }
 
-        // Default: interactive REPL mode
+        // The REPL picks a device and builds a companion, so it starts only for flags it understands,
+        // at a terminal. A misplaced global flag or `--runtime-id` must never end up here.
+        let interactive = isInteractiveTerminal()
+        if let refusal = replStartRefusal(args: args, isInteractiveTerminal: interactive) { return refusal }
         await launchREPL(args)
         return CLIResult(output: "", exitCode: 0)
     }

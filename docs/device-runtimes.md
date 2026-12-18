@@ -3,8 +3,15 @@
 `amoo env up` starts amoo on a simulator or emulator and returns its `runtime_id`, device and
 companion port. `amoo env down --runtime-id <id>` stops it. Runtime IDs are optional routing and ownership
 credentials for later commands, supplied through `--runtime-id` or `AMOO_RUNTIME_ID`. An id given with
-`--runtime-id` that is unknown or expired is an error; a stale `AMOO_RUNTIME_ID` from the environment
-is ignored, since it outlives its runtime.
+`--runtime-id` that is unknown or expired is an error, and so is a stale `AMOO_RUNTIME_ID` from the
+environment (runtimes expire after an idle hour): the call stops with "run `amoo env up` again, or unset
+`AMOO_RUNTIME_ID`" instead of proceeding against whatever device is booted. An explicit `--runtime-id`
+wins over `AMOO_RUNTIME_ID`. `amoo env up` and the interactive device picker tolerate a stale id, since
+they create the replacement and only use the id to tell the caller's own devices from other sessions'.
+
+Global flags belong after the subcommand: `amoo device --json --runtime-id <id> <tool>`. A word or flag
+placed before the subcommand (`amoo --json device …`) is a usage error (exit 64), never an interactive
+session on an arbitrary device.
 
 A runtime record tracks a companion's lifecycle. Device access coordination is separate: a kernel
 lock prevents simultaneous sessions from controlling the same device and is released automatically
