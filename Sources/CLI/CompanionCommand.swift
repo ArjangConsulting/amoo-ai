@@ -36,6 +36,8 @@ struct CompanionCommandOptions {
     var detach = false
     /// `stop` only: stop every registered companion instead of one matched by `--port` / `--device`.
     var all = false
+    /// `start --platform macos` only: how input reaches the app. `nil` is foreground.
+    var macInput: MacInputMode?
 }
 
 enum CompanionAction {
@@ -60,6 +62,8 @@ enum CompanionCommandParseError: Error, CustomStringConvertible {
     case unknownPlatform(String)
     case invalidReadyTimeout(String)
     case invalidPort(String)
+    case invalidMacInput(String)
+    case macInputNeedsMac
 
     var description: String {
         switch self {
@@ -73,6 +77,10 @@ enum CompanionCommandParseError: Error, CustomStringConvertible {
             "--ready-timeout expects a positive number of seconds, got '\(value)'."
         case let .invalidPort(value):
             "--port expects a port number between 1 and 65535, got '\(value)'."
+        case let .invalidMacInput(value):
+            "--mac-input expects 'foreground' or 'background', got '\(value)'."
+        case .macInputNeedsMac:
+            "--mac-input applies to 'companion start --platform macos' only."
         }
     }
 }
@@ -112,6 +120,13 @@ func renderCompanionHelp() -> String {
                    --port <port>           Port to listen on; pass the same to 'amoo device --port'
                    --companion-dir <path>  Override companion app directory
                    --force                 Restart and reinstall before starting
+                   --mac-input foreground|background
+                                           macOS only. background clicks, types and captures
+                                           from the host (Accessibility, ScreenCaptureKit), so
+                                           your cursor and the app you are using stay put;
+                                           steps it cannot do run in the foreground with a
+                                           warning. Needs Accessibility and Screen Recording
+                                           for the app amoo runs in. Default: foreground.
                    --detach                Start the companion in the background and return once
                                            it is ready, printing its pid, port and log path.
                                            Stop it later with `kill <pid>`. Without it, start
@@ -156,6 +171,7 @@ private struct CompanionCommandFlags {
     var port: Int?
     var detach = false
     var all = false
+    var macInput: MacInputMode?
 }
 
 /// Consumes and returns the next token in `remaining`, if any, without failing when absent
@@ -191,6 +207,11 @@ private func applyValidatedCompanionFlag(
             return .invalidPort(value)
         }
         flags.port = port
+    case "--mac-input":
+        guard let mode = MacInputMode(rawValue: value) else {
+            return .invalidMacInput(value)
+        }
+        flags.macInput = mode
     default:
         break
     }
@@ -205,7 +226,7 @@ private func applyCompanionFlag(
     flags: inout CompanionCommandFlags
 ) -> CompanionCommandParseError? {
     switch flag {
-    case "--platform", "--ready-timeout", "--port":
+    case "--platform", "--ready-timeout", "--port", "--mac-input":
         guard let value = consumeOptionalValue(remaining: &remaining) else { return nil }
         return applyValidatedCompanionFlag(flag, value: value, flags: &flags)
     case "--device":
@@ -265,6 +286,9 @@ func parseCompanionCommandOptions(
     case let .success(parsed): flags = parsed
     case let .failure(error): return .failure(error)
     }
+    if flags.macInput != nil, action != .start || flags.platform != .macos {
+        return .failure(.macInputNeedsMac)
+    }
 
     return .success(
         CompanionCommandOptions(
@@ -277,7 +301,8 @@ func parseCompanionCommandOptions(
             readyTimeoutSeconds: flags.readyTimeoutSeconds,
             port: flags.port,
             detach: flags.detach,
-            all: flags.all
+            all: flags.all,
+            macInput: flags.macInput
         )
     )
 }
@@ -373,9 +398,16 @@ func runIOSCompanionStart(
         readyTimeoutSeconds: options.readyTimeoutSeconds ?? CompanionConfig.readyTimeoutFromEnvironment(),
         targetAppID: options.appID
     )
+    if let missing = macInputPermissionProblem(options) {
+        return CLIResult(output: missing, exitCode: 1)
+    }
     let manager = CompanionManager(processRunner: processRunner)
     let unregister = registerCompanionProcess(
-        platform: options.platform, deviceID: options.deviceID, port: config.port, appID: options.appID
+        platform: options.platform,
+        deviceID: options.deviceID,
+        port: config.port,
+        appID: options.appID,
+        macInput: options.macInput
     )
     defer { unregister() }
 
@@ -384,7 +416,8 @@ func runIOSCompanionStart(
             start: { try await manager.ensureRunning(config: config, force: options.force) },
             announce: {
                 let target = options.appID.map { " driving \($0)" } ?? ""
-                print("Companion ready on port \(config.port)\(target).")
+                let input = options.macInput == .background ? " with background input" : ""
+                print("Companion ready on port \(config.port)\(target)\(input).")
                 print("Holding it open — Ctrl-C to stop, or run this in the background.")
             },
             shutdown: { await manager.shutdown() },
@@ -440,6 +473,19 @@ func runAndroidCompanionStart(
     } catch {
         return CLIResult(output: "Android companion start failed: \(error)", exitCode: 1)
     }
+}
+
+/// Why `--mac-input background` cannot start: the permissions background input lacks, or nil.
+func macInputPermissionProblem(
+    _ options: CompanionCommandOptions,
+    input: any MacBackgroundInputting = SystemMacBackgroundInput()
+) -> String? {
+    guard options.macInput == .background else { return nil }
+    let missing = input.missingPermissions()
+    guard !missing.isEmpty else { return nil }
+    return "--mac-input background needs \(missing.joined(separator: " and ")) for the app amoo runs in"
+        + " (your terminal, or the app hosting your agent). Grant it in System Settings > Privacy & Security,"
+        + " restart that app, and start the companion again; or start it without --mac-input."
 }
 
 extension CompanionCommandOptions {

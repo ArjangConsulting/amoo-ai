@@ -109,6 +109,8 @@ struct DefaultSessionBootstrapper: SessionBootstrapper {
             )
         }
 
+        try Self.checkMacInputPermissions(request)
+
         var tunnelHandle: USBTunnelHandle?
         let deviceID: String
         let port: Int
@@ -159,7 +161,12 @@ struct DefaultSessionBootstrapper: SessionBootstrapper {
         do {
             // Unlike a TCP dial, this proves the companion application is serving its API.
             try await waitForCompanionReady(companion)
-            platformDriver = await makePlatformDriver(for: available, companion: companion, deviceID: deviceID)
+            platformDriver = await makePlatformDriver(
+                for: available,
+                companion: companion,
+                deviceID: deviceID,
+                macInput: request.macInput
+            )
             (appArtifactSHA256, launchReceipt) = try await installAndLaunch(request, driver: platformDriver)
         } catch {
             await cleanup()
@@ -200,7 +207,8 @@ struct DefaultSessionBootstrapper: SessionBootstrapper {
     private func makePlatformDriver(
         for available: AvailableDevice,
         companion: GRPCCompanionClient,
-        deviceID: String
+        deviceID: String,
+        macInput: MacInputMode
     ) async -> any PlatformDriver {
         switch available {
         case .ios:
@@ -212,7 +220,7 @@ struct DefaultSessionBootstrapper: SessionBootstrapper {
                 serial: deviceID
             )
         case .macos:
-            IOSDriver(companion: companion, backend: MacHostBackend(), deviceID: MacHostBackend.deviceID)
+            IOSDriver.mac(companion: companion, input: macInput)
         }
     }
 

@@ -13,6 +13,9 @@ struct CompanionRegistration: Codable, Equatable, Sendable {
     var port: Int
     var appID: String?
     var startedAt: Date
+    /// macOS only: how input reaches the app (`MacInputMode`), for every `amoo device` and `amoo flow`
+    /// call that drives through this companion. Absent means foreground.
+    var macInput: String?
 }
 
 /// Files under `~/Library/Application Support/Amoo/companions` (or `AMOO_COMPANIONS_DIR`), one per
@@ -72,6 +75,12 @@ struct CompanionRegistry: Sendable {
             }
         }
         return live.sorted { ($0.port, $0.platform) < ($1.port, $1.platform) }
+    }
+
+    /// The live registration for the companion on `port` of `platform`, if one was started with
+    /// `amoo companion start`.
+    func registration(platform: String, port: Int) -> CompanionRegistration? {
+        entries().first { $0.platform == platform && $0.port == port }
     }
 
     private func read(_ url: URL) -> CompanionRegistration? {

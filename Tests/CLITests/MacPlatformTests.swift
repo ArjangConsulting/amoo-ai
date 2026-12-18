@@ -119,6 +119,16 @@ final class MacPlatformTests: XCTestCase {
         XCTAssertEqual(missing.status, .fail)
     }
 
+    /// Only background input needs the two permissions, so their absence warns instead of failing.
+    func testBackgroundInputCheckWarnsWithoutItsPermissions() {
+        let ready = DefaultPreflightChecker.backgroundInputCheck(missing: [])
+        let lacking = DefaultPreflightChecker.backgroundInputCheck(missing: ["Screen Recording"])
+
+        XCTAssertEqual(ready.status, .pass)
+        XCTAssertEqual(lacking.status, .warn)
+        XCTAssertTrue(lacking.message.contains("needs Screen Recording"), lacking.message)
+    }
+
     func testEnvUpRefusesToLeaseTheMac() {
         XCTAssertTrue(EnvError.macNotLeased.description.contains("only leases simulators and emulators"))
     }

@@ -2,6 +2,7 @@ import AdbKit
 import AmooCore
 import Foundation
 import GradleKit
+import IOSDriver
 import ProcessRunner
 import SwiftyShell
 import SwiftyTerminal
@@ -187,7 +188,27 @@ public struct DefaultPreflightChecker: PreflightChecking {
             try await Command("xcode-select").args(["-p"]).run(in: shellContext).processResult
         }
         let output = try? await Command("automationmodetool").run(in: shellContext).processResult
-        return [xcodeCheck, Self.automationModeCheck(output: output.map { $0.stdout + $0.stderr })]
+        return [
+            xcodeCheck,
+            Self.automationModeCheck(output: output.map { $0.stdout + $0.stderr }),
+            Self.backgroundInputCheck(missing: SystemMacBackgroundInput().missingPermissions())
+        ]
+    }
+
+    /// `--mac-input background` presses, types and captures from the host, which macOS allows only
+    /// with Accessibility and Screen Recording for the app amoo runs in. Foreground input needs
+    /// neither, so a missing permission is a warning.
+    static func backgroundInputCheck(missing: [String]) -> PreflightCheck {
+        PreflightCheck(
+            id: "macos.background-input",
+            status: missing.isEmpty ? .pass : .warn,
+            message: missing.isEmpty
+                ? "`--mac-input background` can drive apps without moving your cursor or taking focus."
+                :
+                "`--mac-input background` needs \(missing.joined(separator: " and ")); foreground input works without.",
+            remediation: "Grant Accessibility and Screen Recording to the app amoo runs in (your terminal, or the app"
+                + " hosting your agent) in System Settings > Privacy & Security, then restart that app."
+        )
     }
 
     /// Reads `automationmodetool`'s status. Passing means UI tests can enable Automation Mode

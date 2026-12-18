@@ -399,7 +399,7 @@ private func runFlowOnce(path: String, overrides: FlowOverrides) async -> FlowOu
             connection: CompanionConnection(host: "127.0.0.1", port: port)
         )
         openCompanion = companion
-        let driver = await makeFlowDriver(platform: platform, deviceID: flow.deviceID, companion: companion)
+        let driver = await makeFlowDriver(platform: platform, deviceID: flow.deviceID, port: port, companion: companion)
 
         var context = FlowRunContext(flow: flow, overrides: overrides)
         context.extensions = flowExtensionSession(for: flow, at: fileURL, platform: platform, overrides: overrides)
@@ -462,30 +462,6 @@ private func flowExtensionSession(
             deviceID: flow.deviceID
         )
     )
-}
-
-private func makeFlowDriver(
-    platform: Platform,
-    deviceID: String?,
-    companion: GRPCCompanionClient
-) async -> any PlatformDriver {
-    switch platform {
-    case .ios:
-        await makeIOSDriver(companion: companion, deviceID: deviceID ?? "booted")
-    case .android:
-        AndroidDriver(
-            companion: companion,
-            inspectionMode: .productionDefault(),
-            serial: normalizedAndroidDeviceID(deviceID)
-        )
-    case .macos:
-        IOSDriver(companion: companion, backend: MacHostBackend(), deviceID: MacHostBackend.deviceID)
-    }
-}
-
-private func normalizedAndroidDeviceID(_ deviceID: String?) -> String? {
-    guard let deviceID, !deviceID.isEmpty, deviceID != "booted" else { return nil }
-    return deviceID
 }
 
 /// Parses `--devices a,b:22112` into targets, rejecting an entry that is not `id` or `id:port`.

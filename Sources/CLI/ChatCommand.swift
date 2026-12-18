@@ -333,11 +333,7 @@ private func makeChatDriver(
                 serial: resolvedDeviceID
             ))
         case .macos:
-            return .success(IOSDriver(
-                companion: companion,
-                backend: MacHostBackend(),
-                deviceID: MacHostBackend.deviceID
-            ))
+            return .success(IOSDriver.mac(companion: companion, input: .foreground))
         }
     } catch {
         return .failure(CLIResult(output: "Failed to create driver: \(error)", exitCode: 1))

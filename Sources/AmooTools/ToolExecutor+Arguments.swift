@@ -56,6 +56,13 @@ struct InvalidCompanionPortError: Error, CustomStringConvertible {
 
 extension DriverToolExecutor {
     /// The optional `port` argument of `start_session`; `nil` when absent or empty.
+    /// Why `start_session` cannot take `mac_input` as given, or nil when it can.
+    nonisolated static func macInputProblem(_ raw: String?, platform: Platform) -> String? {
+        guard let raw else { return nil }
+        guard let mode = MacInputMode(rawValue: raw) else { return "mac_input must be foreground or background." }
+        return mode == .foreground || platform == .macos ? nil : "mac_input applies to platform macos only."
+    }
+
     nonisolated static func parseCompanionPort(_ raw: String?) throws -> Int? {
         guard let raw, !raw.isEmpty else { return nil }
         guard let port = Int(raw), InvalidCompanionPortError.allowed.contains(port) else {

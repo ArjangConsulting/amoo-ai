@@ -75,7 +75,9 @@ extension DriverToolExecutor {
     func executeOrdered(toolName: String, arguments: [String: String]) async -> ToolResult {
         await SystemDialogActivity.$current.withValue(SystemDialogActivity()) {
             await ResolvedTargetType.$current.withValue(ResolvedTargetType()) {
-                await executeOrderedCall(toolName: toolName, arguments: arguments)
+                await DriverNotes.$current.withValue(DriverNotes()) {
+                    await executeOrderedCall(toolName: toolName, arguments: arguments)
+                }
             }
         }
     }

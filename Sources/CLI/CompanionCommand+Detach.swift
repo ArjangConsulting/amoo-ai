@@ -33,6 +33,9 @@ func detachedCompanionStartArguments(
     if options.force {
         arguments.append("--force")
     }
+    if let macInput = options.macInput {
+        arguments += ["--mac-input", macInput.rawValue]
+    }
     return arguments
 }
 
@@ -74,6 +77,9 @@ func runDetachedCompanionStart(
     options: CompanionCommandOptions,
     hooks: DetachedCompanionHooks = .live
 ) async -> CLIResult {
+    if let missing = macInputPermissionProblem(options) {
+        return CLIResult(output: missing, exitCode: 1)
+    }
     let platform = options.platform
     let defaultPort = switch platform {
     case .ios: CompanionConfig.defaultPort

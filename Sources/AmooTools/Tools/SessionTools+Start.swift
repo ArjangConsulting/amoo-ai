@@ -32,6 +32,14 @@ extension SessionTools {
                     + "reuse: never compile; fail if products are missing. "
                     + "rebuild: force companion compilation."
             ),
+            "mac_input": .init(
+                type: "string",
+                description: "platform macos only. foreground (default): clicks and keys through XCUITest,"
+                    + " which move the cursor and bring the app to the front. background: presses,"
+                    + " typing and screenshots from the host (Accessibility, ScreenCaptureKit), so the"
+                    + " user's cursor and frontmost app stay put; a step it cannot do runs in the"
+                    + " foreground with a warning. Needs Accessibility and Screen Recording."
+            ),
             "build_path": .init(
                 type: "string",
                 description: "Optional path to an .app bundle or .apk to install before launching."

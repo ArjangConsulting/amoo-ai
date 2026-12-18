@@ -1,5 +1,6 @@
 import AmooCore
 import Foundation
+import IOSDriver
 #if canImport(Darwin)
 import Darwin
 #else
@@ -118,11 +119,18 @@ func registerCompanionProcess(
     deviceID: String,
     port: Int,
     appID: String?,
+    macInput: MacInputMode? = nil,
     registry: CompanionRegistry = CompanionRegistry()
 ) -> @Sendable () -> Void {
     let pid = getpid()
     registry.register(CompanionRegistration(
-        pid: pid, platform: platform.rawValue, deviceID: deviceID, port: port, appID: appID, startedAt: Date()
+        pid: pid,
+        platform: platform.rawValue,
+        deviceID: deviceID,
+        port: port,
+        appID: appID,
+        startedAt: Date(),
+        macInput: macInput?.rawValue
     ))
     return { registry.unregister(platform: platform.rawValue, port: port, pid: pid) }
 }

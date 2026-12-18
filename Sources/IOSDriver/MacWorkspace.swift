@@ -12,7 +12,8 @@ public protocol MacWorkspace: Sendable {
     func register(appAt url: URL) throws
     /// The app Launch Services resolves `bundleID` to, or nil when none is installed.
     func applicationURL(bundleID: String) -> URL?
-    func launch(appAt url: URL, arguments: [String], environment: [String: String]) async throws
+    /// Opens the app; `activates` brings it in front of the user's windows.
+    func launch(appAt url: URL, arguments: [String], environment: [String: String], activates: Bool) async throws
     /// Quits every running instance of `bundleID`, forcing any that has not quit within a few seconds.
     func terminate(bundleID: String) async throws
     func runningApps() -> [AppInfo]
@@ -42,12 +43,20 @@ public struct SystemMacWorkspace: MacWorkspace {
         NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
     }
 
-    public func launch(appAt url: URL, arguments: [String], environment: [String: String]) async throws {
+    public func launch(
+        appAt url: URL,
+        arguments: [String],
+        environment: [String: String],
+        activates: Bool
+    ) async throws {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.arguments = arguments
         configuration.environment = environment
-        configuration.activates = true
-        Self.logger.info("Launching Mac app", context: "feature=macos action=launch app=\(url.lastPathComponent)")
+        configuration.activates = activates
+        Self.logger.info(
+            "Launching Mac app",
+            context: "feature=macos action=launch app=\(url.lastPathComponent) activates=\(activates)"
+        )
         do {
             _ = try await NSWorkspace.shared.openApplication(at: url, configuration: configuration)
             Self.logger.info("Launched Mac app", context: "feature=macos action=launch app=\(url.lastPathComponent)")
@@ -133,7 +142,12 @@ public struct SystemMacWorkspace: MacWorkspace {
         nil
     }
 
-    public func launch(appAt _: URL, arguments _: [String], environment _: [String: String]) async throws {
+    public func launch(
+        appAt _: URL,
+        arguments _: [String],
+        environment _: [String: String],
+        activates _: Bool
+    ) async throws {
         throw Self.unavailable
     }
 

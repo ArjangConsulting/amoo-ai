@@ -1,7 +1,10 @@
 import AmooCore
 import AmooLogging
 import AmooTools
+import AndroidDriver
+import CompanionProtocol
 import Foundation
+import IOSDriver
 import ProcessRunner
 import SessionCompiler
 import TestSession
@@ -251,4 +254,30 @@ func finishFlowRecordings(start: ToolResult?, executor: DriverToolExecutor, into
             result.lines.append("✗ Recording was not saved: \(error)")
         }
     }
+}
+
+/// The driver a flow runs on, over `companion` (listening on `port`).
+func makeFlowDriver(
+    platform: Platform,
+    deviceID: String?,
+    port: Int,
+    companion: GRPCCompanionClient
+) async -> any PlatformDriver {
+    switch platform {
+    case .ios:
+        await makeIOSDriver(companion: companion, deviceID: deviceID ?? "booted")
+    case .android:
+        AndroidDriver(
+            companion: companion,
+            inspectionMode: .productionDefault(),
+            serial: normalizedAndroidDeviceID(deviceID)
+        )
+    case .macos:
+        IOSDriver.mac(companion: companion, input: registeredMacInput(port: port))
+    }
+}
+
+private func normalizedAndroidDeviceID(_ deviceID: String?) -> String? {
+    guard let deviceID, !deviceID.isEmpty, deviceID != "booted" else { return nil }
+    return deviceID
 }

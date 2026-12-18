@@ -12,9 +12,11 @@ public actor IOSDriver: PlatformDriver {
     let companion: any CompanionClient
     let backend: any IOSHostBackend
     let deviceID: String
+    /// Background input for this Mac's desktop; nil drives through the companion alone.
+    let macBackground: (any MacBackgroundInputting)?
     // sessionID → recording
     private var activeRecordings: [String: ActiveRecording] = [:]
-    private var currentAppID: String?
+    private(set) var currentAppID: String?
 
     /// Creates a driver for an iOS *simulator*.
     public init(
@@ -31,16 +33,20 @@ public actor IOSDriver: PlatformDriver {
 
     /// Creates a driver over an explicit host backend.
     ///
-    /// Use ``physicalDevice(companion:devicectl:deviceID:)`` for a real device; this
-    /// initializer exists so callers can inject a custom or fake backend.
+    /// Use ``physicalDevice(companion:devicectl:deviceID:)`` for a real device and
+    /// ``mac(companion:input:)`` for this Mac; this initializer exists so callers can inject a
+    /// custom or fake backend. `macBackground`, for the Mac only, sends what input it can from the
+    /// host and leaves the rest to the companion.
     public init(
         companion: any CompanionClient,
         backend: any IOSHostBackend,
-        deviceID: String = "booted"
+        deviceID: String = "booted",
+        macBackground: (any MacBackgroundInputting)? = nil
     ) {
         self.companion = companion
         self.backend = backend
         self.deviceID = deviceID
+        self.macBackground = macBackground
     }
 
     /// Creates a driver for a *physical* iOS device.
@@ -129,87 +135,6 @@ public actor IOSDriver: PlatformDriver {
         case "notRunning": .notRunning
         default: .unknown
         }
-    }
-
-    // MARK: - Touch Actions (delegate to companion)
-
-    public func tap(at point: Point) async throws {
-        try await companion.tap(at: point)
-    }
-
-    public func doubleTap(at point: Point) async throws {
-        try await companion.doubleTap(at: point)
-    }
-
-    public func longPress(at point: Point, duration: Duration) async throws {
-        try await companion.longPress(at: point, duration: duration)
-    }
-
-    public func tapElement(_ selector: ElementSelector) async throws {
-        let context = try await appQueryContext()
-        try await companion.tapElement(selector, appID: context.appID, candidateBundleIDs: context.candidateBundleIDs)
-    }
-
-    public func tapElement(_ selector: ElementSelector, appID: String?) async throws {
-        guard let appID, !appID.isEmpty else { return try await tapElement(selector) }
-        try await companion.tapElement(selector, appID: appID, candidateBundleIDs: [])
-    }
-
-    // MARK: - Gesture Actions (delegate to companion)
-
-    public func swipe(from: Point, to: Point, duration: Duration) async throws {
-        try await companion.swipe(from: from, to: to, duration: duration)
-    }
-
-    public func swipe(direction: Direction, distance: Double, duration: Duration) async throws {
-        try await companion.swipeInDirection(direction, distance: distance, duration: duration, element: nil)
-    }
-
-    public func swipe(
-        direction: Direction,
-        distance: Double,
-        duration: Duration,
-        element: ElementSelector?
-    ) async throws {
-        try await companion.swipeInDirection(direction, distance: distance, duration: duration, element: element)
-    }
-
-    public func scroll(direction: Direction, distance: Double) async throws {
-        try await companion.scroll(direction: direction, distance: distance)
-    }
-
-    public func drag(from: Point, to: Point, duration: Duration, holdDuration: Duration) async throws {
-        try await companion.drag(from: from, to: to, duration: duration, holdDuration: holdDuration)
-    }
-
-    public func pinch(center: Point, scale: Double, velocity: Double, bounds: Rect?) async throws {
-        try await companion.pinch(center: center, scale: scale, velocity: velocity, bounds: bounds)
-    }
-
-    // MARK: - Text Actions (delegate to companion)
-
-    public func typeText(_ text: String) async throws {
-        try await companion.typeText(text)
-    }
-
-    public func clearText(characterCount: Int?) async throws {
-        try await companion.clearText(characterCount: characterCount)
-    }
-
-    public func setText(_ selector: ElementSelector, text: String, appID: String?) async throws {
-        guard let appID else { return try await setText(selector, text: text) }
-        try await companion.setText(selector, text: text, appID: appID, candidateBundleIDs: [])
-    }
-
-    public func setText(_ selector: ElementSelector, text: String) async throws {
-        let focusSelector = try await resolvedTextFieldSelector(selector)
-        let context = try await appQueryContext()
-        try await companion.setText(
-            focusSelector,
-            text: text,
-            appID: context.appID,
-            candidateBundleIDs: context.candidateBundleIDs
-        )
     }
 
     // MARK: - Navigation Actions
@@ -342,10 +267,6 @@ public actor IOSDriver: PlatformDriver {
         try await companion.setTargetApp(bundleID: bundleID)
     }
 
-    public func pressKey(_ key: KeyboardKey, modifiers: Set<KeyModifier>) async throws {
-        try await companion.pressKey(key, modifiers: modifiers)
-    }
-
     /// Companion-side: `simctl` has no rotation command, and XCUITest's `XCUIDevice` rotates
     /// simulators and physical devices alike.
     public func setOrientation(_ orientation: DeviceOrientation) async throws -> DeviceOrientation {
@@ -412,7 +333,7 @@ public actor IOSDriver: PlatformDriver {
 // MARK: - Helpers
 
 extension IOSDriver {
-    private func resolvedTextFieldSelector(_ selector: ElementSelector) async throws -> ElementSelector {
+    func resolvedTextFieldSelector(_ selector: ElementSelector) async throws -> ElementSelector {
         guard selector.id == nil,
               selector.label == nil,
               selector.containsText == nil,

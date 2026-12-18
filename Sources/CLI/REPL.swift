@@ -29,7 +29,7 @@ func runREPL(device: AvailableDevice, port: Int) async {
             config: CompanionConfig(port: port, deviceUDID: MacHostBackend.deviceID),
             displayName: device.displayName
         ) { companion in
-            IOSDriver(companion: companion, backend: MacHostBackend(), deviceID: MacHostBackend.deviceID)
+            IOSDriver.mac(companion: companion, input: .foreground)
         }
     }
 }
