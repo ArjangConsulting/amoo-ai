@@ -20,5 +20,46 @@ final class MacBackgroundKeyTests: XCTestCase {
             }
         }
     }
+
+    func testTextIsTypedCharacterByCharacterWithReturnAndTabByKey() {
+        XCTAssertEqual(SystemMacBackgroundInput.strokes(for: "a\nb\t"), [
+            MacKeyStroke(code: MacKeyCode.unicodeCarrier, characters: "a"),
+            MacKeyStroke(code: MacKeyCode.returnKey),
+            MacKeyStroke(code: MacKeyCode.unicodeCarrier, characters: "b"),
+            MacKeyStroke(code: MacKeyCode.tab)
+        ])
+    }
+
+    /// A cancelled step stops between strokes instead of typing the rest at full speed.
+    func testCancellingStopsTypingAtTheNextStroke() async {
+        let posted = PostedStrokes()
+        let strokes = SystemMacBackgroundInput.strokes(for: "hello")
+
+        let typing = Task {
+            try await SystemMacBackgroundInput.send(strokes) { stroke in
+                await posted.append(stroke)
+                if await posted.count == 2 {
+                    withUnsafeCurrentTask { $0?.cancel() }
+                }
+            }
+        }
+
+        let result = await typing.result
+        XCTAssertThrowsError(try result.get()) { XCTAssertTrue($0 is CancellationError, "\($0)") }
+        let sent = await posted.all
+        XCTAssertEqual(sent, Array(strokes.prefix(2)))
+    }
+}
+
+private actor PostedStrokes {
+    private(set) var all: [MacKeyStroke] = []
+
+    var count: Int {
+        all.count
+    }
+
+    func append(_ stroke: MacKeyStroke) {
+        all.append(stroke)
+    }
 }
 #endif

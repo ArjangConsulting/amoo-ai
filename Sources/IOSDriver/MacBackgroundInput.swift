@@ -16,7 +16,8 @@ public enum MacBackgroundResult: Equatable, Sendable {
 ///
 /// An input step returns ``MacBackgroundResult/needsForeground(reason:)`` only when nothing of it
 /// reached the app, so running it again in the foreground does it once. It throws when the app may
-/// have acted on part of it (a press that got no answer): the step then stops and is not repeated.
+/// have acted on part of it (a press that got no answer) or when the task is cancelled: the step
+/// then stops and is not repeated.
 public protocol MacBackgroundInputting: Sendable {
     /// The privacy permissions background input lacks, by their System Settings names. Empty when
     /// it can run.

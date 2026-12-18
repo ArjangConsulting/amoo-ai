@@ -79,7 +79,8 @@ back; the app stays in front. The step's result carries a warning saying why it 
 foreground.
 
 A step falls back only when nothing of it reached the app. A press the app did not answer may
-still have gone through, so it is not clicked again: the step fails and says so.
+still have gone through, so it is not clicked again: the step fails and says so. Cancelling a step
+stops its typing at the next key.
 
 Background input needs Accessibility and Screen Recording for the app amoo runs in: your terminal,
 or the app hosting your agent. `amoo preflight --platform macos` reports both as

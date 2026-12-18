@@ -98,7 +98,7 @@ public struct SystemMacBackgroundInput: MacBackgroundInputting {
         guard app.focusedElement() != nil else {
             return .needsForeground(reason: "nothing in \(appID) has keyboard focus")
         }
-        await postText(text, to: app.pid)
+        try await postText(text, to: app.pid)
         Self.logger.debug(
             "Typed in the background",
             context: "feature=macos-background action=type app=\(appID) characters=\(text.count)"
@@ -121,9 +121,9 @@ public struct SystemMacBackgroundInput: MacBackgroundInputting {
             return .needsForeground(reason: "the text field's contents could not be selected")
         }
         if text.isEmpty {
-            await postKey(MacKeyCode.delete, to: app.pid)
+            try await postKey(MacKeyCode.delete, to: app.pid)
         } else {
-            await postText(text, to: app.pid)
+            try await postText(text, to: app.pid)
         }
         let readBack = MacAX.isSecure(field) ? true : await Self.reads(field, text)
         guard readBack else {
@@ -145,14 +145,14 @@ public struct SystemMacBackgroundInput: MacBackgroundInputting {
         }
         if let characterCount {
             for _ in 0 ..< max(characterCount, 0) {
-                await postKey(MacKeyCode.delete, to: app.pid)
+                try await postKey(MacKeyCode.delete, to: app.pid)
             }
             return .done
         }
         guard MacAX.selectAll(focused) else {
             return .needsForeground(reason: "the focused element's contents could not be selected")
         }
-        await postKey(MacKeyCode.delete, to: app.pid)
+        try await postKey(MacKeyCode.delete, to: app.pid)
         return .done
     }
 
@@ -168,9 +168,9 @@ public struct SystemMacBackgroundInput: MacBackgroundInputting {
             return .needsForeground(reason: "\(appID) is not running")
         }
         if let code = MacKeyCode.code(for: key) {
-            await postKey(code, to: app.pid)
+            try await postKey(code, to: app.pid)
         } else if case let .character(character) = key {
-            await postText(String(character), to: app.pid)
+            try await postText(String(character), to: app.pid)
         }
         return .done
     }
@@ -227,35 +227,6 @@ public struct SystemMacBackgroundInput: MacBackgroundInputting {
             walked += 1
         }
         return nil
-    }
-
-    private func postText(_ text: String, to pid: pid_t) async {
-        for character in text {
-            switch character {
-            case "\n", "\r", "\r\n":
-                await postKey(MacKeyCode.returnKey, to: pid)
-            case "\t":
-                await postKey(MacKeyCode.tab, to: pid)
-            default:
-                await postKey(MacKeyCode.unicodeCarrier, characters: String(character), to: pid)
-            }
-        }
-    }
-
-    /// Posts a key down and up straight to `pid`, from a private event source so keys the user is
-    /// holding down are not mixed in.
-    private func postKey(_ code: CGKeyCode, characters: String? = nil, to pid: pid_t) async {
-        let source = CGEventSource(stateID: .privateState)
-        for isDown in [true, false] {
-            guard let event = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: isDown) else { continue }
-            event.flags = []
-            if let characters {
-                let units = Array(characters.utf16)
-                event.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
-            }
-            event.postToPid(pid)
-            try? await Task.sleep(for: Self.keyEventInterval)
-        }
     }
 
     static func describe(_ point: Point) -> String {
