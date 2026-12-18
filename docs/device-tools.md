@@ -468,8 +468,12 @@ The description is in the device's language or the app's own: the Android compan
 node whose description matches with the attribute `composeSelection` (`selected` / `not_selected`),
 so any language is recognised. With a companion that does not send the mark, only the English pair is.
 
-`find_elements` prints each element's `selected` state, but that is an observation: it is never
-compiled into an assertion. When a recorded observation read a selected state, the plan carries a
+`find_elements` prints each element's selected state, but that is an observation: it is never
+compiled into an assertion. Structured rows carry `selected: true` or `selected: false` (both kept in
+the default compact rows), and the key is absent only when the platform did not report the state, so
+"not selected" and "not reported" are never alike. Each text line ends its identity and value with
+`selected` or `not selected` the same way, and shows nothing for an unreported state. The text kept
+for the session report and the code generators never includes it. When a recorded observation read a selected state, the plan carries a
 `selected_state_not_asserted` warning naming the action and the state, so the gap is visible.
 
 `find_elements` and `list_apps` default to 50 results;

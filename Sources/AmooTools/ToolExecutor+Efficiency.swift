@@ -153,7 +153,8 @@ extension DriverToolExecutor {
 
     /// Shapes a result for the model. Clients such as Claude Code hand the model `structuredContent`,
     /// so element rows there are compacted by default: no semantics or bounds, default-valued fields
-    /// (`id: ""`, `visible: true`, `enabled: true`, `selected: false`) omitted, coordinates rounded.
+    /// (`id: ""`, `visible: true`, `enabled: true`) omitted, coordinates rounded. `selected` is kept whether true or
+    /// false and is absent only when the platform did not report it.
     /// `response_mode=full` keeps everything; `response_mode=compact` also shortens the text summary.
     func compactResult(_ original: ToolResult, tool: String, arguments: [String: String]) -> ToolResult {
         let mode = arguments["response_mode"] ?? "default"
@@ -239,7 +240,7 @@ extension DriverToolExecutor {
             switch (key, value) {
             case ("semantics", _), ("bounds", _),
                  ("id", .string("")), ("visible", .bool(true)), ("enabled", .bool(true)),
-                 ("selected", .bool(false)), ("checkable", .bool(false)):
+                 ("checkable", .bool(false)):
                 continue
             case let ("x", .double(number)), let ("y", .double(number)):
                 compact[key] = .double((number * 10).rounded() / 10)

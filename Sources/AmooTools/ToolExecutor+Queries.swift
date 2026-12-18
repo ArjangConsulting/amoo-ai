@@ -115,7 +115,7 @@ extension DriverToolExecutor {
         }
         let selected = Array(elements.dropFirst(page.offset).prefix(page.limit))
         let rows = selected.map { elementFields($0, includeValue: true) }
-        let descriptions = selected.map { Self.describe($0, includeValue: true) }
+        let descriptions = selected.map { Self.describe($0, includeValue: true, includeSelection: true) }
         let recordedDescriptions = selected.map { Self.describe($0, includeValue: false) }
         let next = page.offset + selected.count
         var fields: [String: Value] = [
@@ -148,8 +148,12 @@ extension DriverToolExecutor {
         )
     }
 
-    /// One line per element: identity, then the current value, then where it is.
-    static func describe(_ element: ElementInfo, includeValue: Bool) -> String {
+    /// One line per element: identity, then the current value, then the selected state, then where it is.
+    ///
+    /// `includeSelection` adds `selected` or `not selected` only when the platform reported the state, and
+    /// only the text shown to the caller sets it: recorded descriptions feed the session report and the
+    /// code generators, and an observation must never reach them.
+    static func describe(_ element: ElementInfo, includeValue: Bool, includeSelection: Bool = false) -> String {
         let point = element.hitPoint ?? element.frame?.centre
         let position = point.map { " hitPoint: (\(geometryNumber($0.x)),\(geometryNumber($0.y))) pts" } ?? ""
         let size = element.frame.map { " \(geometryNumber($0.width))x\(geometryNumber($0.height))" } ?? ""
@@ -157,7 +161,8 @@ extension DriverToolExecutor {
             ? "[unlabeled] \(element.type?.rawValue ?? "element")"
             : "[\(element.id.prefix(240))] \(element.label.prefix(240))"
         let value = includeValue ? displayValue(of: element).map { " value=\"\($0)\"" } ?? "" : ""
-        return identity + value + position + size
+        let selection = includeSelection ? element.isSelected.map { $0 ? " selected" : " not selected" } ?? "" : ""
+        return identity + value + selection + position + size
     }
 
     /// The element's current value as one line, or `nil` when there is none to show. Secure fields
