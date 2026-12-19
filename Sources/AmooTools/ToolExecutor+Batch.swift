@@ -58,7 +58,7 @@ extension DriverToolExecutor {
     /// Batch steps that observe without changing the app: an assertion-only batch continues past failures.
     static let readOnlyBatchTools: Set = [
         "assert_visible", "assert_absent", "assert_enabled", "assert_value", "assert_selected", "assert_checked",
-        "assert_state_description", "assert_screen_changed", "take_screenshot"
+        "assert_selected_count", "assert_state_description", "assert_screen_changed", "take_screenshot"
     ]
 
     private func prepareBatch(_ steps: [BatchStep], sessionID: String) throws -> [(String, [String: String])] {
@@ -66,7 +66,7 @@ extension DriverToolExecutor {
             "tap", "tap_element", "double_tap", "long_press", "type_text", "set_text", "fill_field",
             "clear_text", "swipe", "swipe_in_direction", "scroll", "drag", "pinch", "press_back",
             "assert_visible", "assert_absent", "assert_enabled", "assert_value", "assert_selected", "assert_checked",
-            "assert_state_description", "take_screenshot",
+            "assert_selected_count", "assert_state_description", "take_screenshot",
             "assert_screen_changed"
         ]
         return try steps.map { step -> (String, [String: String]) in

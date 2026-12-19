@@ -309,7 +309,7 @@ public enum ToolProfile: String, Sendable, CaseIterable {
             "assert_visible",
             "assert_absent",
             "assert_value",
-            "assert_selected", "assert_checked", "assert_state_description",
+            "assert_selected", "assert_selected_count", "assert_checked", "assert_state_description",
             "assert_enabled",
             "list_devices",
             "run_steps"

@@ -21,6 +21,9 @@ extension ToolRequest {
         if selecting.contains(name) {
             try validateSelector(arguments)
         }
+        if name == "assert_selected_count" {
+            try validateSelectedCount(arguments)
+        }
         if ["assert_checked", "assert_selected", "assert_enabled"].contains(name), let expected = arguments["expected"],
            !["true", "false"].contains(expected.lowercased()) {
             throw invalidArgument("expected", example: "expected=true")
@@ -32,6 +35,22 @@ extension ToolRequest {
         if ["assert_value", "assert_state_description"].contains(name), arguments["credential"] == nil,
            (arguments["expected"] != nil) == (arguments["contains"] != nil) {
             throw invalidArgument("expected", example: "Provide expected=Ready or contains=Ready, exactly one")
+        }
+    }
+
+    /// `assert_selected_count` counts a set, so it needs a scope, a non-negative `expected`, and none
+    /// of the arguments that guess or pick one element.
+    private static func validateSelectedCount(_ arguments: [String: String]) throws {
+        let scoped = ["id", "label", "contains_text", "parent_id"].contains { arguments[$0]?.isEmpty == false }
+        if !scoped {
+            throw invalidArgument("parent_id", example: "parent_id=calendar.grid or id=day.cell")
+        }
+        for key in ["description", "field_description", "index", "first"] where arguments[key] != nil {
+            throw invalidArgument(key, example: "Omit \(key): a count has no single element to guess or pick")
+        }
+        guard let raw = arguments["expected"],
+              Int(raw.trimmingCharacters(in: .whitespaces)).map({ $0 >= 0 }) == true else {
+            throw invalidArgument("expected", example: "expected=0")
         }
     }
 

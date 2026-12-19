@@ -316,7 +316,7 @@ extension DriverToolExecutor {
     static let dialogSensitiveTools: Set = [
         "tap_element", "set_text", "fill_field", "type_text", "scroll_to_element", "scroll", "swipe_in_direction",
         "assert_visible", "assert_enabled", "assert_value", "assert_selected", "assert_checked",
-        "assert_state_description", "assert_screen_changed", "find_elements", "navigate_to"
+        "assert_selected_count", "assert_state_description", "assert_screen_changed", "find_elements", "navigate_to"
     ]
 
     /// A failed element step names the system dialog in front of the app, so the cause is in the

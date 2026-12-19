@@ -21,7 +21,9 @@ passes twice → `amoo generate plan --from-flow <flow> --out <dir>` → read `p
    compile to element-scoped steps only when every end was an element. Assert the outcome afterwards.
 4. **Verify every mutation explicitly.** After a delete, `assert_absent`; after an add,
    `assert_visible`. A selection is asserted with `assert_selected expected=true|false`, the only step
-   that becomes an `.isSelected` check: an observation is never turned into an assertion. A tap's
+   that becomes an `.isSelected` check: an observation is never turned into an assertion. `assert_selected_count parent_id=… expected=N` checks how many of a set are selected (it
+   waits for the scope first, so `expected=0` never passes on an unloaded screen), but it has no generated-test
+   translation yet: it is `assertion_unsupported` and generation stops, so use it for live checks only. A tap's
    `expect_id` / `expect_label` is a postcondition too: keep it, and check the generated test waits for it.
 5. **Read the plan warnings before generating.** Each `compiledPlan.warnings` entry carries a
    `category` (`inspection_omitted`, `observation_approximated`, `selected_state_not_asserted`,

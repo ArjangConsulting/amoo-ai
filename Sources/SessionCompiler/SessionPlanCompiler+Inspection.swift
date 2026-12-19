@@ -127,6 +127,9 @@ extension SessionPlanCompiler {
     /// what to do about it — "no Studio tool equivalent" points the reader nowhere.
     static func excludedReason(for action: SessionAction) -> String {
         switch action.toolName {
+        case "assert_selected_count":
+            return "assert_selected_count cannot be compiled into a generated test yet; the count would not be"
+                + " asserted. Remove it, or assert each element with assert_selected."
         case "drag":
             return "drag recorded with coordinates for at least one end; a generated test needs both the "
                 + "dragged element and the drop target. Re-record with id/label for the source and "

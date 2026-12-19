@@ -182,6 +182,59 @@ public enum IntentTools {
             )
         ),
         ToolDefinition(
+            name: "assert_selected_count",
+            title: "Assert Selected Count",
+            description: "Assert that exactly `expected` of the elements matching the selector (id, label,"
+                + " contains_text, all must match) or inside parent_id are selected. First waits, within"
+                + " timeout_ms, for those elements to be present, and fails saying the scope never appeared"
+                + " when it does not, even for expected=0. Then polls until the count equals expected or the"
+                + " timeout expires. Elements are counted as the device reports them: nothing is merged or"
+                + " de-duplicated, so name the selectable items with a selector or parent_id. A candidate that"
+                + " reports no selected state is an error, never counted as unselected. parent_id may be the"
+                + " only selector. description, index and first are not accepted.",
+            properties: [
+                "id": .init(type: "string", description: "Exact accessibility identifier of the candidates"),
+                "label": .init(type: "string", description: "Exact accessibility label of the candidates"),
+                "contains_text": .init(type: "string", description: "Substring of the candidates' label"),
+                "expected": .init(
+                    type: "integer", description: "How many candidates must be selected; 0 or more"
+                ),
+                "timeout_ms": .init(
+                    type: "string",
+                    description: "Maximum wait for the candidates to appear and the count to match, default 5000ms"
+                ),
+                "session_id": .init(type: "string", description: "Optional session id")
+            ],
+            required: ["expected"],
+            outputSchema: ToolOutputSchema(
+                properties: [
+                    "passed": .init(type: "boolean", description: "Whether the count matched in time"),
+                    "expected": .init(type: "integer", description: "The selected count that was required"),
+                    "observed_count": .init(type: "integer", description: "Selected candidates at the last query"),
+                    "candidates": .init(type: "integer", description: "Candidates in scope at the last query"),
+                    "observed": .init(
+                        type: "string", description: "no_candidates or no_observation when nothing was counted"
+                    ),
+                    "selected": .init(
+                        type: "array",
+                        description: "At most 12 selected candidates, as id and label",
+                        items: .scalar(type: "object")
+                    ),
+                    "selected_truncated": .init(type: "boolean", description: "True when more than 12 were selected"),
+                    "decided_by": .init(
+                        type: "array",
+                        description: "What decided the state of each candidate",
+                        items: .scalar(type: "string")
+                    ),
+                    "failure_kind": .init(
+                        type: "string", description: "selector_miss, assertion_mismatch or observation_failed"
+                    ),
+                    "selector": .init(type: "string", description: "The exact constraints that were applied")
+                ],
+                required: ["passed"]
+            )
+        ),
+        ToolDefinition(
             name: "assert_screen_changed",
             title: "Assert Screen Changed",
             description: "Assert that the screen differs from a token returned by get_screen_context.",

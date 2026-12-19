@@ -42,7 +42,7 @@ extension DriverToolExecutor {
     /// assertions about what is on it.
     static let screenFailureTools: Set<String> = screenChangingTools.union([
         "assert_visible", "assert_enabled", "assert_absent", "assert_value", "assert_selected",
-        "assert_checked", "assert_state_description", "assert_screen_changed"
+        "assert_selected_count", "assert_checked", "assert_state_description", "assert_screen_changed"
     ])
 
     /// With `screenshots=actions`, saves the screen before an action that can change it. The agent's

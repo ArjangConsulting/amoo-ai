@@ -80,6 +80,15 @@ public extension CommandCoverageMatrix {
             expectedAssertion: "an existing element's selected state equals expected; an absent element fails"
         ),
         .init(
+            name: "assert_selected_count",
+            channel: .tool,
+            kind: .deterministic,
+            releaseTier: .informational,
+            platforms: allPlatforms,
+            fixtureScreen: .home,
+            expectedAssertion: "the number of selected elements under a scope equals expected; an absent scope fails"
+        ),
+        .init(
             name: "scroll_to_element",
             channel: .tool,
             kind: .deterministic,

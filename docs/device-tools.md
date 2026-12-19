@@ -468,6 +468,37 @@ The description is in the device's language or the app's own: the Android compan
 node whose description matches with the attribute `composeSelection` (`selected` / `not_selected`),
 so any language is recognised. With a companion that does not send the mark, only the English pair is.
 
+#### Counting selected elements
+
+`assert_selected_count` (`expected=<N>`, an integer of 0 or more, required; `id`/`label`/`contains_text`
+and/or `parent_id`, at least one of them; `timeout_ms`, default 5000, which you can raise or lower)
+asserts how many of a set of elements are selected, for example "no day in this grid is selected":
+`assert_selected_count parent_id=calendar.grid expected=0`. `parent_id` may be the only selector,
+and every descendant of that one element is then a candidate. `description`, `index` and `first` are
+refused, since a guess or a pick has no meaning for a count.
+
+Like a hand-written UI test that waits for visibility before it checks anything, the tool first waits,
+within `timeout_ms`, for its scope to be present: at least one element must match the selector
+inside `parent_id`. A scope that never appears fails, even for `expected=0`, with
+`failure_kind: selector_miss`, `observed: no_candidates` and a `scope_status` of `parent_not_found`
+or `no_candidates`; an unloaded screen is never read as "nothing is selected". Once candidates are
+present it polls (every 200 ms, to the same deadline) until the count equals `expected`, then fails
+with `assertion_mismatch`.
+
+Elements are counted as the device reports them. Nothing is merged or de-duplicated, so a control the
+system exposes twice counts twice; name the selectable items with a selector or `parent_id`. A
+`parent_id` matching several elements is `ambiguous_selector` and one that cannot be resolved because
+the hierarchy is unreadable is `scope_unavailable`, as for every scoped query. Selection is read as
+`assert_selected` reads it (including Compose's checked-with-selection-state reading). If any
+candidate reports no selected state the call fails with `selected_state_unsupported`: an unreported
+state is never counted as unselected, so narrow the selector to elements that report one.
+
+The result carries `expected`, `observed_count`, `candidates`, `decided_by`, `selected` (at most 12
+elements, `id` and `label` only), `selected_truncated`, `selector` and `timeout_ms`. It accepts
+`precondition` like every assertion. A flow using it runs, but it has no generated-test translation
+yet: `amoo generate` reports it as `assertion_unsupported` and stops rather than weaken it. Assert each
+element with `assert_selected` when a flow must become a generated test.
+
 `find_elements` prints each element's selected state, but that is an observation: it is never
 compiled into an assertion. Structured rows carry `selected: true` or `selected: false` (both kept in
 the default compact rows), and the key is absent only when the platform did not report the state, so

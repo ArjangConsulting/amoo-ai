@@ -42,7 +42,7 @@ every action to `run_dir`, for walking back a failure.
 | Orient on a screen | get_screen_context; describe_screen for more |
 | Locate a target | find_elements with id, label or contains_text |
 | Act and confirm | tap_element with expect_id / expect_label (expect_absent=true for one that goes) |
-| Verify a postcondition | assert_visible, assert_absent, assert_enabled, assert_value, assert_selected, assert_checked, assert_state_description |
+| Verify a postcondition | assert_visible, assert_absent, assert_enabled, assert_value, assert_selected, assert_selected_count (`parent_id` + `expected=N`; waits for the scope first), assert_checked, assert_state_description |
 | Compare screens | get_screen_context, then assert_screen_changed from_token=… |
 | Reach a row below the fold | scroll_to_element |
 | Inspect layout or an image | take_screenshot |

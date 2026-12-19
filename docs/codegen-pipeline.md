@@ -283,6 +283,8 @@ checks became:
 | `action_excluded` | `excluded` | A required action has no plan equivalent; blocks generation. |
 | `selector_constraint_discarded` | `approximate` | A recorded selector field is not part of the compiled selector. |
 
+`assert_selected_count` has no translation yet, so a flow using it is reported as `assertion_unsupported` and generation stops.
+
 An explicit assertion is never rewritten into a weaker one: `assert_selected` with an unreadable
 `expected` is `assertion_unsupported`, an emitter that cannot express an assertion throws instead
 of substituting visibility, and `assertionBindings` / helpers that drop the expectation are rejected.

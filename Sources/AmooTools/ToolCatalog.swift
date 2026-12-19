@@ -152,7 +152,7 @@ extension ToolDefinition {
             "assert_enabled",
             "assert_absent",
             "assert_value",
-            "assert_selected", "assert_checked", "assert_state_description"
+            "assert_selected", "assert_selected_count", "assert_checked", "assert_state_description"
         ].contains(name) {
             copy.properties["parent_id"] = .init(
                 type: "string",

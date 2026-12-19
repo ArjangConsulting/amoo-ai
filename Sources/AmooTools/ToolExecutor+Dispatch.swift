@@ -733,6 +733,9 @@ extension DriverToolExecutor {
         case "assert_selected":
             return try await executeAssertSelected(arguments: arguments, driver: driver)
 
+        case "assert_selected_count":
+            return try await executeAssertSelectedCount(arguments: arguments, driver: driver)
+
         case "assert_screen_changed":
             guard let baseline = arguments["from_token"] else {
                 return .error("Missing required argument: from_token")
