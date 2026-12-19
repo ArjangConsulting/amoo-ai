@@ -40,6 +40,10 @@ public enum StudioTool: String, CaseIterable, Codable, Sendable, Hashable {
     /// (`"true"` or `"false"`). Not interchangeable with visibility or `assert_value`: an unselected
     /// element is present and visible, so neither of those can observe the state at all.
     case assertSelected = "assert_selected"
+    /// Waits for the candidates (`id` / `label` / `contains_text`, all must match, inside `parent_id`
+    /// when given; `parent_id` may stand alone) to appear, then for exactly `expected` of them
+    /// (a non-negative integer) to be selected. No candidates never passes, even for `expected` 0.
+    case assertSelectedCount = "assert_selected_count"
     /// Checks the native checked property of a checkable control.
     case assertChecked = "assert_checked"
     /// Checks native stateDescription independently of editable text/value.

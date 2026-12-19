@@ -242,6 +242,43 @@ final class GeneratedKotlinLintTests: XCTestCase {
         }
     }
 
+    /// The selected-count steps, a count of zero and above, scoped and not, in both modes as wrapped.
+    func testSelectedCountStepsPassKtlintWithoutFormatting() throws {
+        let ktlint = try ktlint()
+        let counts: [StudioToolOperation] = [
+            .init(id: "c1", tool: "assert_selected_count", arguments: ["parent_id": "calendar.grid", "expected": "0"]),
+            .init(
+                id: "c2",
+                tool: "assert_selected_count",
+                arguments: ["parent_id": "calendar.grid", "contains_text": "Day", "expected": "0"]
+            ),
+            .init(id: "c3", tool: "assert_selected_count", arguments: ["label": "Tab", "expected": "0"])
+        ]
+        let above = StudioToolOperation(
+            id: "c4", tool: "assert_selected_count", arguments: ["id": "day.cell", "expected": "2"]
+        )
+        func test(_ operations: [StudioToolOperation], context: StudioTestContext?) -> StudioAuthoredTest {
+            StudioAuthoredTest(
+                formatVersion: 1,
+                name: "Selected Count",
+                description: "",
+                platform: .android,
+                steps: [],
+                testContext: context,
+                compiledPlan: .init(compiler: "test", compilerVersion: "1", toolOperations: operations)
+            )
+        }
+        for context in [nil, StudioTestContext(useTestCommons: true)] {
+            for result in try [
+                EspressoEmitter().generate(test(counts, context: context)),
+                ComposeEspressoEmitter().generate(test(counts + [above], context: context))
+            ] {
+                XCTAssertEqual(result.source.unreferencedKotlinHelpers, [], result.source)
+                XCTAssertEqual(try findings(result, ktlint: ktlint), "", result.source)
+            }
+        }
+    }
+
     /// The same tests compile, wrapped as they are: a grouped `(a or b)` that wraps keeps no comma
     /// inside its parentheses. The harness context is left out, as it names the repository's own types.
     func testGeneratedKotlinCompilesAsWrapped() throws {

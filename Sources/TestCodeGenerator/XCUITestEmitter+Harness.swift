@@ -8,6 +8,15 @@ extension XCUITestEmitter {
         lookups: inout [String: String]
     ) throws -> String? {
         guard let template = context?.assertionBindings[operation.tool] else { return nil }
+        // A binding names one element through `{{element}}`; a count needs the candidates as a query,
+        // which no placeholder carries, so binding it would drop the count.
+        if operation.tool == StudioTool.assertSelectedCount.rawValue {
+            throw TestCodeGeneratorError.invalidArgument(
+                tool: operation.tool,
+                argument: "assertionBindings",
+                value: "a binding names one element, so it cannot carry a selected count"
+            )
+        }
         // `expected` of a selection check is a state, not text; it has its own placeholder below.
         let isSelection = operation.tool == StudioTool.assertSelected.rawValue
         let value = operation.arguments["value"] ?? (isSelection ? nil : operation.arguments["expected"])
@@ -55,7 +64,8 @@ extension XCUITestEmitter {
         _ helper: String,
         _ variable: String,
         _ operation: StudioToolOperation,
-        context: StudioTestContext? = nil
+        context: StudioTestContext? = nil,
+        named name: String? = nil
     ) throws -> String {
         let timeout = try timeoutExpression(operation, context: context)
         if let template = context?.waitBindings[helper] {
@@ -63,7 +73,7 @@ extension XCUITestEmitter {
                 .replacingOccurrences(of: "{{timeout}}", with: timeout)
         }
         return
-            "\(helper)(\(variable), named: \(literal(variable)), timeout: \(timeout))"
+            "\(helper)(\(variable), named: \(literal(name ?? variable)), timeout: \(timeout))"
     }
 
     static func timeoutExpression(_ operation: StudioToolOperation, context: StudioTestContext?) throws -> String {

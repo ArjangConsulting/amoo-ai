@@ -115,7 +115,8 @@ enum TestHelperRendering {
 
         // A helper that does not take the expectation cannot tell selected from unselected, or a
         // disabled control from an enabled one.
-        let statesExpectation = [StudioTool.assertSelected, .assertChecked].map(\.rawValue).contains(operation.tool)
+        let statesExpectation = [StudioTool.assertSelected, .assertSelectedCount, .assertChecked].map(\.rawValue)
+            .contains(operation.tool)
             || (operation.tool == StudioTool.assertEnabled.rawValue && operation.arguments["expected"] != nil)
         if statesExpectation, !helper.callTemplate.contains("{{expected}}") {
             throw TestCodeGeneratorError.invalidArgument(

@@ -56,6 +56,7 @@ public struct EspressoEmitter: StudioCodeEmitting {
             .contains("scrollTo()") ? "\nimport androidx.test.espresso.action.ViewActions.scrollTo" : ""
         let nativeStateImports = operations.contains { [
             StudioTool.assertSelected,
+            .assertSelectedCount,
             .assertChecked,
             .assertStateDescription
         ]
@@ -368,6 +369,9 @@ public struct EspressoEmitter: StudioCodeEmitting {
             \(indent)onView(\(target)).check(matches(\(state)))
             """
 
+        case .assertSelectedCount:
+            return try selectedCountStatement(for: operation, shared: useTestCommons)
+
         case .assertStateDescription:
             let exact = operation.arguments["value"] ?? operation.arguments["expected"]
             guard let expected = exact ?? operation.arguments["contains"] else {
@@ -460,7 +464,7 @@ public struct EspressoEmitter: StudioCodeEmitting {
         return "withIndex(\(base), \(pick.position))"
     }
 
-    private static func identityMatcher(_ id: String) -> String {
+    static func identityMatcher(_ id: String) -> String {
         "anyOf(hasResourceEntryName(\(literal(id))), withContentDescription(\(literal(id))))"
     }
 

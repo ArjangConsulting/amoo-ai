@@ -130,10 +130,14 @@ enum ComposeNodeHelpers {
 extension ComposeEspressoEmitter {
     /// The shared-library imports for the helpers the generated body actually calls.
     static func sharedImports(body: String) -> [String] {
-        ["scrollByViewport", "scrollContainer", "waitUntilDisplayed", "waitUntilGone", "onTextInputNode"]
-            .filter { body.contains("\($0)(") }
-            .map { "import io.github.maniramezan.testcommons.compose.\($0)" }
-            // KotlinTestCommons takes its wait budgets as a Duration.
-            + (body.contains(".milliseconds)") ? ["import kotlin.time.Duration.Companion.milliseconds"] : [])
+        [
+            "assertSelectedCount", "scrollByViewport", "scrollContainer", "waitUntilDisplayed", "waitUntilGone",
+            "onTextInputNode"
+        ]
+        .filter { body.contains("\($0)(") }
+        .map { "import io.github.maniramezan.testcommons.compose.\($0)" }
+        // KotlinTestCommons takes its wait budgets as a Duration.
+        + (body.contains(".milliseconds)") || body.contains(".milliseconds,")
+            ? ["import kotlin.time.Duration.Companion.milliseconds"] : [])
     }
 }

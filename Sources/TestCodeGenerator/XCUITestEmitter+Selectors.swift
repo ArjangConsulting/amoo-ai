@@ -128,7 +128,7 @@ extension XCUITestEmitter {
 
     /// The query the constraints run against: every element, or the descendants of `parent_id`; of
     /// the `typed` element type when there is one (`app.buttons`). `isAny` says it is unscoped.
-    private static func scopeQuery(
+    static func scopeQuery(
         _ operation: StudioToolOperation,
         context: StudioTestContext?,
         typed: TypedQuery? = nil
@@ -162,7 +162,7 @@ extension XCUITestEmitter {
     /// The single element with identifier `id`, through the context's lookup template when mapped. A
     /// template's `{{elementType}}` is the typed query's `XCUIElement.ElementType` (`.button`), else
     /// `.any`.
-    private static func lookupByID(
+    static func lookupByID(
         _ id: String,
         context: StudioTestContext?,
         scope: String,

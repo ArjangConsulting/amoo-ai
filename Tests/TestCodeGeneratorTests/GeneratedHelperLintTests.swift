@@ -92,6 +92,7 @@ final class GeneratedHelperLintTests: XCTestCase {
             .init(id: "op-6", tool: "assert_selected", arguments: ["id": "tab.home", "expected": "true"]),
             .init(id: "op-7", tool: "assert_not_visible", arguments: ["id": "spinner"]),
             .init(id: "op-8", tool: "press_back", arguments: [:]),
+            .init(id: "op-8b", tool: "assert_selected_count", arguments: ["parent_id": "tab.bar", "expected": "1"]),
             .init(
                 id: "op-9",
                 tool: "swipe_in_direction",
@@ -99,7 +100,10 @@ final class GeneratedHelperLintTests: XCTestCase {
             )
         ])
         let helpers = try helpers(of: source)
-        for name in ["scrollToElement", "textInput", "dismissKeyboard", "requireSingleMatch", "waitForSelection"] {
+        for name in [
+            "scrollToElement", "textInput", "dismissKeyboard", "requireSingleMatch", "waitForSelection",
+            "waitForSelectedCount"
+        ] {
             XCTAssertTrue(helpers.contains("func \(name)("), "\(name) missing:\n\(helpers)")
         }
         try assertLintClean(helpers)

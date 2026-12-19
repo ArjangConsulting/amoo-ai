@@ -159,6 +159,7 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
         \(annotations)class \(className)\(baseClass) {
         \(ruleDeclaration)\(needsScrollHelper ? Self.scrollHelper + "\n" : "")\(
             (dialogs.helpers.map { $0 + "\n" } ?? "") + ComposeNodeHelpers.source(body: body)
+                + (shared ? "" : Self.selectedCountHelper(body: body))
         )
             @Test
             fun \(methodName)() {
@@ -378,6 +379,8 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
             \(indent)}
             \(indent)\(target.node).assert(\(state))
             """
+        case .assertSelectedCount:
+            return try selectedCountStatement(for: operation, shared: useTestCommons)
         case .assertEnabled:
             let target = try guardedNode(operation)
             return try "\(target.wait)\n\(indent)\(target.node).\(EnabledAssertion.composeAssertion(operation))"
@@ -434,7 +437,7 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
 
     /// A mapped tag is emitted as the repository's expression, so a renamed tag breaks the build
     /// instead of the test run. An unmapped one stays the recorded string literal.
-    private static func testTag(_ id: String) -> String {
+    static func testTag(_ id: String) -> String {
         tagExpressions[id] ?? literal(id)
     }
 

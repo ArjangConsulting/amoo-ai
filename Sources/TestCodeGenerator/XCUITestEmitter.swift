@@ -350,6 +350,9 @@ public struct XCUITestEmitter: StudioCodeEmitting {
             \(indent)\(selectionWait)
             """
 
+        case .assertSelectedCount:
+            return try selectedCountStatement(for: operation, context: context, localNames: &localNames)
+
         case .assertText:
             guard let expected = operation.arguments["value"] ?? operation.arguments["expected"] else {
                 throw TestCodeGeneratorError.missingArgument(tool: operation.tool, argument: "value")

@@ -128,8 +128,9 @@ extension SessionPlanCompiler {
     static func excludedReason(for action: SessionAction) -> String {
         switch action.toolName {
         case "assert_selected_count":
-            return "assert_selected_count cannot be compiled into a generated test yet; the count would not be"
-                + " asserted. Remove it, or assert each element with assert_selected."
+            return "assert_selected_count needs expected as a non-negative integer and a scope (id, label,"
+                + " contains_text or parent_id) without description, index or first; this call cannot be"
+                + " carried into the plan, so the count would not be asserted."
         case "drag":
             return "drag recorded with coordinates for at least one end; a generated test needs both the "
                 + "dragged element and the drop target. Re-record with id/label for the source and "

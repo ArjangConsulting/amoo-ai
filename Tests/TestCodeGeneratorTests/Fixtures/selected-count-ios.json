@@ -1,0 +1,18 @@
+{
+  "formatVersion": 1,
+  "name": "Selected Count",
+  "description": "Counts the selected days in a calendar grid",
+  "platform": "iOS",
+  "steps": [
+    { "id": "step-1", "instruction": "Check the selection", "expected": "The expected days are selected" }
+  ],
+  "compiledPlan": {
+    "compiler": "amoo-session",
+    "compilerVersion": "1",
+    "toolOperations": [
+      { "id": "op-1", "tool": "assert_selected_count", "arguments": { "parent_id": "calendar.grid", "expected": "0" } },
+      { "id": "op-2", "tool": "assert_selected_count", "arguments": { "id": "day.cell", "expected": "2", "timeout_ms": "3000" } },
+      { "id": "op-3", "tool": "assert_selected_count", "arguments": { "parent_id": "calendar.grid", "contains_text": "Day", "expected": "1" } }
+    ]
+  }
+}

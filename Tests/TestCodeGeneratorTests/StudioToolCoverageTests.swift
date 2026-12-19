@@ -28,6 +28,9 @@ final class StudioToolCoverageTests: XCTestCase {
             ["id": "greeting", "value": "hi"]
         case .assertSelected, .assertChecked:
             ["id": "day", "expected": "true"]
+        case .assertSelectedCount:
+            // Zero, the one count every emitter, Espresso Views included, can express.
+            ["parent_id": "calendar.grid", "expected": "0"]
         case .takeScreenshot, .pressBack, .relaunchApplication, .terminateApplication, .dismissKeyboard:
             [:]
         }
@@ -74,6 +77,38 @@ final class StudioToolCoverageTests: XCTestCase {
                 "ComposeEspressoEmitter cannot emit \(tool.rawValue)"
             )
         }
+    }
+
+    /// Views pass selection on to their children, so a count above zero is refused rather than weakened.
+    func testEspressoViewsRefuseASelectedCountAboveZero() throws {
+        let test = StudioAuthoredTest(
+            formatVersion: 1,
+            name: "Coverage",
+            description: "",
+            platform: .android,
+            steps: [],
+            compiledPlan: .init(
+                compiler: "test",
+                compilerVersion: "1",
+                toolOperations: [.init(
+                    id: "op-1", tool: "assert_selected_count", arguments: [
+                        "parent_id": "calendar.grid",
+                        "expected": "1"
+                    ]
+                )]
+            )
+        )
+        XCTAssertThrowsError(try EspressoEmitter().generate(test)) {
+            XCTAssertEqual(
+                $0 as? TestCodeGeneratorError,
+                .unsupportedAssertion(
+                    tool: "assert_selected_count",
+                    emitter: "Espresso",
+                    reason: EspressoEmitter.selectedCountAboveZeroReason
+                )
+            )
+        }
+        XCTAssertNoThrow(try ComposeEspressoEmitter().generate(test))
     }
 
     /// A terminate kept in place by the compiler is the ordinary XCUITest call.

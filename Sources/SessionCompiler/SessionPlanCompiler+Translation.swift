@@ -51,6 +51,8 @@ extension SessionPlanCompiler {
             return translateAssertStateDescription(arguments)
         case "assert_selected":
             return translateAssertSelected(arguments)
+        case "assert_selected_count":
+            return translateAssertSelectedCount(arguments)
         default:
             return nil
         }
@@ -196,6 +198,25 @@ extension SessionPlanCompiler {
         )
     }
 
+    /// A count keeps every scope and constraint field and its wait, and states `expected` in canonical
+    /// decimal. An `expected` that is not a non-negative integer, a pick (`index` / `first`) or a
+    /// free-text `description` has no meaning for a count, so the assertion is reported as unsupported
+    /// rather than guessed.
+    static func translateAssertSelectedCount(_ arguments: [String: String]) -> TranslatedAction? {
+        guard let raw = arguments["expected"], let expected = Int(raw.trimmingCharacters(in: .whitespaces)),
+              expected >= 0 else { return nil }
+        let guessing = ["description", "field_description", "index", "first"]
+        guard !guessing.contains(where: { arguments[$0] != nil }) else { return nil }
+        let scoped = ["id", "label", "contains_text", "parent_id"].contains { arguments[$0]?.isEmpty == false }
+        guard scoped else { return nil }
+        var mapped: [String: String] = [:]
+        for key in ["id", "label", "contains_text", "parent_id", "timeout_ms"] {
+            mapped[key] = arguments[key]
+        }
+        mapped["expected"] = String(expected)
+        return TranslatedAction(studioTool: .assertSelectedCount, studioArguments: mapped, approximate: false)
+    }
+
     static func translateAssertChecked(_ arguments: [String: String]) -> TranslatedAction? {
         guard let selected = translateAssertSelected(arguments) else { return nil }
         return TranslatedAction(
@@ -289,6 +310,14 @@ extension SessionPlanCompiler {
         case .assertSelected:
             let state = arguments[.expected]?.lowercased() == "false" ? "not selected" : "selected"
             return ("Assert element\(selector.map { " '\($0)'" } ?? "") is \(state).", "Element is \(state).")
+        case .assertSelectedCount:
+            let count = arguments[.expected] ?? "?"
+            let scope = arguments["parent_id"].map { " inside '\($0)'" } ?? ""
+            let candidates = selector.map { " matching '\($0)'" } ?? ""
+            return (
+                "Assert \(count) element(s)\(candidates)\(scope) are selected.",
+                "\(count) element(s) are selected."
+            )
         case .assertText:
             return ("Assert element\(selector.map { " '\($0)'" } ?? "") has expected text.", "Text matches.")
         case .assertValue:

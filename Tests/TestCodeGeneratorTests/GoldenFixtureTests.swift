@@ -24,7 +24,11 @@ final class GoldenFixtureTests: XCTestCase {
         // The documented app-owned test context from docs/test-context.md — pins the full
         // generated scaffold (import, base class, no duplicate app.launch(), super chaining) so
         // the doc's "Complete XCUITest example" cannot silently drift from the emitter.
-        Fixture(name: "context-example-ios", emitter: XCUITestEmitter(), expectedExtension: "swift")
+        Fixture(name: "context-example-ios", emitter: XCUITestEmitter(), expectedExtension: "swift"),
+        // `assert_selected_count`: a query local, a wait for its first element, then the count.
+        Fixture(name: "selected-count-ios", emitter: XCUITestEmitter(), expectedExtension: "swift"),
+        Fixture(name: "selected-count-compose", emitter: ComposeEspressoEmitter(), expectedExtension: "kt"),
+        Fixture(name: "selected-count-android", emitter: EspressoEmitter(), expectedExtension: "kt")
     ]
 
     private var fixturesDirectory: URL {

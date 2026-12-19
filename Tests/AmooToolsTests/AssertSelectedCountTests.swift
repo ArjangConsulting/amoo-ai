@@ -231,24 +231,73 @@ final class AssertSelectedCountTests: XCTestCase {
 
     // MARK: - Code generation
 
-    func testAFlowUsingTheToolIsReportedAssertionUnsupportedAndBlocksGeneration() throws {
+    private func compile(_ arguments: [String: String]) throws -> CompileSessionToPlanResult {
         let action = SessionAction(
             timestamp: Date(), toolName: "assert_selected_count",
-            arguments: ["parent_id": Self.gridID, "expected": "0"], result: "ok", isError: false, intent: .assertion
+            arguments: arguments, result: "ok", isError: false, intent: .assertion
         )
         let report = SessionReport(
             sessionID: "s", appID: "com.example", deviceID: "d", platform: "ios",
             startedAt: Date(), endedAt: Date(), durationSeconds: 1, actionCount: 1, errorCount: 0,
             isActive: false, actions: [action]
         )
-        let compiled = try SessionPlanCompiler.compile(report: report, testName: "Count", testDescription: nil)
-        XCTAssertTrue((compiled.studioTest.compiledPlan?.toolOperations ?? []).isEmpty, "never a weaker operation")
-        let warning = try XCTUnwrap(compiled.warnings.first)
-        XCTAssertEqual(warning.kind, .excluded)
-        XCTAssertEqual(warning.category, .assertionUnsupported)
-        XCTAssertEqual(warning.selector, "parent_id=\(Self.gridID)")
-        XCTAssertTrue(warning.reason.contains("assert_selected_count"), warning.reason)
-        XCTAssertFalse(compiled.studioTest.compiledPlan?.excludedWarnings.isEmpty ?? true, "blocks generation")
+        return try SessionPlanCompiler.compile(report: report, testName: "Count", testDescription: nil)
+    }
+
+    func testTheCountCompilesIntoAPlanStepWithEveryConstraintAndItsWait() throws {
+        let compiled = try compile([
+            "parent_id": Self.gridID, "contains_text": "Day", "expected": " 02", "timeout_ms": "3000"
+        ])
+        let operation = try XCTUnwrap(compiled.studioTest.compiledPlan?.toolOperations?.first)
+        XCTAssertEqual(operation.tool, "assert_selected_count")
+        XCTAssertEqual(
+            operation.arguments,
+            ["parent_id": Self.gridID, "contains_text": "Day", "expected": "2", "timeout_ms": "3000"]
+        )
+        XCTAssertTrue(compiled.studioTest.compiledPlan?.excludedWarnings.isEmpty ?? false, "generation is not blocked")
+        let preserved = try XCTUnwrap(compiled.warnings.first { $0.category == .assertionPreserved })
+        XCTAssertEqual(preserved.kind, .preserved)
+        XCTAssertEqual(preserved.state, "expected selected_count=2")
+        XCTAssertEqual(preserved.selector, "contains_text=Day, parent_id=\(Self.gridID)")
+        XCTAssertEqual(
+            preserved.reason,
+            "explicit assertion carried into the plan as 'assert_selected_count' (expected selected_count=2)"
+                + " with every selector constraint"
+        )
+        let step = try XCTUnwrap(compiled.studioTest.steps.first)
+        XCTAssertEqual(step.instruction, "Assert 2 element(s) matching 'Day' inside '\(Self.gridID)' are selected.")
+    }
+
+    func testAParentAloneIsAScopeAndZeroIsKept() throws {
+        let compiled = try compile(["parent_id": Self.gridID, "expected": "0"])
+        let operation = try XCTUnwrap(compiled.studioTest.compiledPlan?.toolOperations?.first)
+        XCTAssertEqual(operation.arguments, ["parent_id": Self.gridID, "expected": "0"])
+    }
+
+    /// Nothing that would make the count mean something else reaches the plan: it is reported as an
+    /// unsupported assertion, which blocks generation, never weakened.
+    func testAnUnreadableCountOrAGuessIsReportedAssertionUnsupported() throws {
+        let invalid: [[String: String]] = [
+            ["parent_id": Self.gridID],
+            ["parent_id": Self.gridID, "expected": "-1"],
+            ["parent_id": Self.gridID, "expected": "two"],
+            ["parent_id": Self.gridID, "expected": "0", "description": "days"],
+            ["parent_id": Self.gridID, "expected": "0", "index": "1"],
+            ["parent_id": Self.gridID, "expected": "0", "first": "true"],
+            ["expected": "0"]
+        ]
+        for arguments in invalid {
+            let compiled = try compile(arguments)
+            XCTAssertTrue(
+                (compiled.studioTest.compiledPlan?.toolOperations ?? []).isEmpty,
+                "never a weaker operation: \(arguments)"
+            )
+            let warning = try XCTUnwrap(compiled.warnings.first, "\(arguments)")
+            XCTAssertEqual(warning.kind, .excluded, "\(arguments)")
+            XCTAssertEqual(warning.category, .assertionUnsupported, "\(arguments)")
+            XCTAssertTrue(warning.reason.contains("assert_selected_count"), warning.reason)
+            XCTAssertFalse(compiled.studioTest.compiledPlan?.excludedWarnings.isEmpty ?? true, "blocks generation")
+        }
     }
 }
 
