@@ -9,8 +9,31 @@ import ProcessRunner
 /// Only which of them is active is decided on; backlight and orientation are recorded as evidence.
 /// A field this build does not find is never read as `false`, because a one-display device omits
 /// `active` altogether.
+///
+/// `active` names the display of the last layout the device published, and after some Open to
+/// Closed transitions no new layout is published, so a closed device can keep reporting its inner
+/// display active. An active cover display therefore means closed, but an active inner display rules
+/// nothing out. On a simulator ``IOSHingeLog`` decides and this read is only supporting evidence.
 enum IOSDisplayPosture {
     static let source = "devicectl_displays"
+
+    /// Which display a decoded read named active.
+    enum ActiveDisplay: Equatable {
+        /// The cover display is active and the inner one is not: what a closed device reports.
+        case cover
+        /// The inner display is active and the cover one is not: open, or closed with a stale layout.
+        case inner
+    }
+
+    /// The display `observation` (from this type) found active, or `nil` when the read failed or
+    /// named both or neither.
+    static func activeDisplay(in observation: PostureObservation) -> ActiveDisplay? {
+        switch (observation.evidence["cover_display_active"], observation.evidence["inner_display_active"]) {
+        case ("true", "false"): .cover
+        case ("false", "true"): .inner
+        default: nil
+        }
+    }
 
     /// Longest error text kept as evidence.
     static let maxErrorLength = 200
@@ -112,12 +135,7 @@ enum IOSDisplayPosture {
         case (true, false):
             return .determined(.closed, source: source, evidence: evidence)
         case (false, true):
-            return PostureObservation(
-                candidates: [.halfOpened, .opened],
-                indeterminacy: .indistinguishable,
-                source: source,
-                evidence: evidence
-            )
+            return .undetermined(.indistinguishable, source: source, evidence: evidence)
         default:
             return .undetermined(.transitional, source: source, evidence: evidence)
         }

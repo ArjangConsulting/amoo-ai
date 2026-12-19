@@ -73,6 +73,9 @@ extension DriverToolExecutor {
         if let reason = observation.indeterminacy {
             fields["reason"] = .string(reason.rawValue)
         }
+        if let stale = observation.activeDisplayStale {
+            fields["active_display_stale"] = .bool(stale)
+        }
         return ToolResult(content: postureSummary(observation), structuredContent: .object(fields))
     }
 
@@ -81,27 +84,43 @@ extension DriverToolExecutor {
         if let posture = observation.known {
             let basis = if observation.source == "devicectl_displays", posture == .closed {
                 "cover display active, inner display off; devicectl"
+            } else if let state = evidence["hinge_state"] {
+                "simulator hinge state \(state)"
             } else if let state = evidence["committed_state"] {
                 "committed device state \(state)"
             } else {
                 observation.source
             }
-            return "Posture: \(posture.rawValue) (\(basis))."
+            let stale = observation.activeDisplayStale == true
+                ? " devicectl still names the other display active; that display read is stale."
+                : ""
+            return "Posture: \(posture.rawValue) (\(basis)).\(stale)"
         }
         let names = observation.orderedCandidates.map(\.rawValue).joined(separator: " or ")
         let detail = switch observation.indeterminacy ?? .readFailed {
         case .indistinguishable:
-            "The inner display is active, so the device is \(names); this host cannot tell which."
+            "The inner display is active, which a closed device can also report, so the device is \(names);"
+                + " this host cannot tell which."
         case .transitional:
-            "Both displays are active, or both are off: the device is mid-fold or asleep. Read again once it settles."
+            "The device was mid-fold or asleep when read (\(transitionalBasis(evidence))). Read again once it settles."
         case .readFailed:
             "The posture read failed: \(evidence["error"] ?? evidence["layout"] ?? "no usable answer")."
         case .unrecognizedState:
-            "The device committed state \(evidence["committed_state"] ?? "unknown"), which is none of"
-                + " closed, half_opened or opened."
+            if let hinge = evidence["hinge_state"], evidence["committed_state"] == nil {
+                "The simulator reported hinge state \(hinge), which is none of closed, half_opened or opened."
+            } else {
+                "The device committed state \(evidence["committed_state"] ?? "unknown"), which is none of"
+                    + " closed, half_opened or opened."
+            }
         case .deviceNotResolved:
             "No device was named and the host could not pick exactly one; pass --runtime-id or --device."
         }
         return "Posture: unknown. " + detail
+    }
+
+    private static func transitionalBasis(_ evidence: [String: String]) -> String {
+        guard let after = evidence["hinge_state"] else { return "both displays active, or both off" }
+        guard let before = evidence["hinge_state_before"] else { return "hinge state \(after)" }
+        return "hinge state \(before), then \(after)"
     }
 }

@@ -21,12 +21,15 @@ final class IOSDisplayPostureTests: XCTestCase {
         XCTAssertEqual(observation.evidence["display_count"], "2")
     }
 
-    func testInnerDisplayActiveIsHalfOpenedOrOpened() throws {
+    /// A closed device can keep reporting its inner display active when no new layout was
+    /// published, so an active inner display must not rule out closed.
+    func testInnerDisplayActiveRulesNothingOut() throws {
         let observation = try IOSDisplayPosture.observation(json: Self.foldable(cover: false, inner: true))
         XCTAssertNil(observation.known)
-        XCTAssertEqual(observation.candidates, [.halfOpened, .opened])
+        XCTAssertEqual(observation.candidates, Set(DevicePosture.allCases))
         XCTAssertEqual(observation.indeterminacy, .indistinguishable)
         XCTAssertFalse(try XCTUnwrap(observation.indeterminacy).isTransient)
+        XCTAssertEqual(IOSDisplayPosture.activeDisplay(in: observation), .inner)
     }
 
     func testCoverAndInnerAreDecidedBySizeNotListOrder() throws {

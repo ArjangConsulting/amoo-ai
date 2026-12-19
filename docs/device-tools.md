@@ -113,8 +113,10 @@ Its `structured` result:
 
 ```json
 { "posture": "closed", "posture_status": "known", "candidates": ["closed"],
-  "source": "devicectl_displays", "settable": false, "read_attempts": 1,
-  "evidence": { "display_count": "2", "cover_display_active": "true", "inner_display_active": "false" } }
+  "source": "simulator_hinge_log", "settable": false, "read_attempts": 1, "active_display_stale": true,
+  "evidence": { "hinge_state": "Closed", "hinge_line_time": "2026-12-18 23:47:17.511",
+                "hinge_read_window": "2m", "hinge_reads": "1",
+                "display_count": "2", "cover_display_active": "false", "inner_display_active": "true" } }
 ```
 
 It never guesses. When the source cannot settle on one posture, `posture` is `"unknown"`,
@@ -124,11 +126,18 @@ says why. That is still a successful read (exit 0); only a device with no postur
 
 | Platform | Source | What it can tell |
 | --- | --- | --- |
-| iOS simulator or device | `xcrun devicectl device info displays` | Cover display active, inner off: `closed`. Inner active, cover off: `half_opened` or `opened`, `reason: indistinguishable`; the host cannot tell those two apart. Both or neither active: all three, `reason: transitional`. One display: unsupported. |
+| iOS simulator | SpringBoard's hinge line, `xcrun simctl spawn <udid> log show --predicate 'process == "SpringBoard" AND eventMessage CONTAINS "Sending MagicPose event to client"'` | The last line's `hingeState`: `Closed`, `PartiallyOpen`, `OpenFlat` give `closed`, `half_opened`, `opened`. The last 2 minutes are read first (10 s deadline), then the whole boot (30 s). A line under 1 s old is read once more; two such reads that disagree give all three, `reason: transitional`. No line since boot, a line this build cannot parse, or a failed or timed-out read: all three, `reason: read_failed`. Another `hingeState` value: all three, `reason: unrecognized_state`. `devicectl device info displays` is read too, only to refuse a one-display simulator and as evidence. |
+| Physical iOS foldable | `xcrun devicectl device info displays` | Cover display active, inner off: `closed`. Anything else rules nothing out: inner active is `reason: indistinguishable` (a closed device can keep reporting its inner display active), both or neither active is `reason: transitional`. One display: unsupported. Not tested on hardware. |
 | Android emulator or device | `adb shell cmd device_state state` | The committed state `CLOSED`, `HALF_OPENED` or `OPENED`. Another committed state on a device that offers fold states: all three, `reason: unrecognized_state`. A device without fold states, or without the `device_state` service: unsupported. |
 
+`devicectl`'s `active` flag names the display of the last layout the device published, and after
+some Open to Closed transitions none is published, so a closed simulator can go on reporting its
+inner display active until an app comes to the front. On a simulator the hinge line decides and the
+display read never overrides it: `active_display_stale` is `true` when the two disagree, `false` when
+they agree, and absent when either named no posture (or on Android and physical iOS devices).
+
 A failed or timed-out host read gives all three candidates with `reason: read_failed` and the error
-in `evidence.error`. `transitional` and `read_failed` are read once more after a second
+in `evidence.error` (a failed simulator display read is kept as `evidence.displays_error`). `transitional` and `read_failed` are read once more after a second
 (`read_attempts: 2`). `reason: device_not_resolved` means no device was named and the host saw none or
 several, so it read nothing: pass `--runtime-id`. `settable` is `true` only where `set_posture` works,
 an Android emulator. On iOS the posture can be read but not set.

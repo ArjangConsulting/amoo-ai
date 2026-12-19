@@ -10,10 +10,17 @@ public struct SimulatorHostBackend: IOSHostBackend {
     private let simctl: any SimctlRunning
     /// `simctl` has no display query; `devicectl device info displays` answers for simulators too.
     private let devicectl: any DeviceCtlRunning
+    /// Time source for the hinge log's settle re-read.
+    private let hingeLogClock: IOSHingeLog.Clock
 
     public init(simctl: any SimctlRunning = SimctlRunner(), devicectl: any DeviceCtlRunning = DeviceCtlRunner()) {
+        self.init(simctl: simctl, devicectl: devicectl, hingeLogClock: .system)
+    }
+
+    init(simctl: any SimctlRunning, devicectl: any DeviceCtlRunning, hingeLogClock: IOSHingeLog.Clock) {
         self.simctl = simctl
         self.devicectl = devicectl
+        self.hingeLogClock = hingeLogClock
     }
 
     public var recordingFileExtension: String {
@@ -165,11 +172,14 @@ public struct SimulatorHostBackend: IOSHostBackend {
         return try await displaySetting(device: device, setting: setting)
     }
 
+    /// The hinge state SpringBoard logs decides; `devicectl device info displays` tells a one-display
+    /// simulator (no posture) apart and is kept as evidence, never overriding the hinge line.
+    ///
     /// devicectl does not accept `booted`, so that alias resolves to the one booted simulator. With
     /// none or several booted it reads nothing rather than pick one.
     public func posture(device: String) async throws -> PostureObservation {
         guard device == "booted" else {
-            return try await IOSDisplayPosture.read(device: device, devicectl: devicectl)
+            return try await posture(udid: device)
         }
         let booted: [String]
         do {
@@ -178,13 +188,20 @@ public struct SimulatorHostBackend: IOSHostBackend {
         } catch is CancellationError {
             throw CancellationError()
         } catch {
-            return IOSDisplayPosture.observation(readError: error)
+            let evidence = IOSDisplayPosture.observation(readError: error).evidence
+            return .undetermined(.readFailed, source: IOSHingeLog.source, evidence: evidence)
         }
         guard booted.count == 1, let udid = booted.first else {
             let evidence = ["booted_simulators": String(booted.count)]
-            return .undetermined(.deviceNotResolved, source: IOSDisplayPosture.source, evidence: evidence)
+            return .undetermined(.deviceNotResolved, source: IOSHingeLog.source, evidence: evidence)
         }
-        return try await IOSDisplayPosture.read(device: udid, devicectl: devicectl)
+        return try await posture(udid: udid)
+    }
+
+    private func posture(udid: String) async throws -> PostureObservation {
+        let displays = try await IOSDisplayPosture.read(device: udid, devicectl: devicectl)
+        let hinge = try await IOSHingeLog.read(device: udid, simctl: simctl, clock: hingeLogClock)
+        return IOSHingeLog.combining(hinge: hinge, displays: displays)
     }
 }
 

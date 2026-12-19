@@ -9,26 +9,126 @@ import XCTest
 final class IOSPostureReadTests: XCTestCase {
     func testSimulatorReadsTheNamedDevice() async throws {
         let devicectl = PostureDeviceCtl(answers: [.success(IOSDisplayPostureTests.recordedClosed)])
-        let backend = SimulatorHostBackend(simctl: MockSimctlRunner(), devicectl: devicectl)
+        let simctl = try await Self.simctl(hinge: "Closed")
 
-        let observation = try await backend.posture(device: "SIM-A")
+        let observation = try await Self.backend(simctl, devicectl).posture(device: "SIM-A")
 
         XCTAssertEqual(observation.known, .closed)
+        XCTAssertEqual(observation.source, "simulator_hinge_log")
+        XCTAssertEqual(observation.activeDisplayStale, false)
         let devices = await devicectl.devices
         XCTAssertEqual(devices, ["SIM-A"])
+        let reads = await simctl.logReads()
+        XCTAssertEqual(reads.map(\.device), ["SIM-A"])
     }
 
     func testBootedResolvesToTheOnlyBootedSimulator() async throws {
-        let simctl = MockSimctlRunner()
+        let simctl = try await Self.simctl(hinge: "Closed")
         await simctl.setDevicesJSON(Self.simulators(booted: ["SIM-B"], shutdown: ["SIM-A"]))
         let devicectl = PostureDeviceCtl(answers: [.success(IOSDisplayPostureTests.recordedClosed)])
 
-        let observation = try await SimulatorHostBackend(simctl: simctl, devicectl: devicectl)
-            .posture(device: "booted")
+        let observation = try await Self.backend(simctl, devicectl).posture(device: "booted")
 
         XCTAssertEqual(observation.known, .closed)
         let devices = await devicectl.devices
         XCTAssertEqual(devices, ["SIM-B"])
+        let reads = await simctl.logReads()
+        XCTAssertEqual(reads.map(\.device), ["SIM-B"])
+    }
+
+    /// The stale case: the hinge says closed while devicectl still names the inner display active.
+    func testHingeLineDecidesAndAStaleDisplayReadIsFlagged() async throws {
+        let devicectl = PostureDeviceCtl(answers: [
+            .success(IOSDisplayPostureTests.foldable(cover: false, inner: true))
+        ])
+        let simctl = try await Self.simctl(hinge: "Closed")
+
+        let observation = try await Self.backend(simctl, devicectl).posture(device: "SIM-A")
+
+        XCTAssertEqual(observation.known, .closed)
+        XCTAssertEqual(observation.activeDisplayStale, true)
+        XCTAssertEqual(observation.evidence["hinge_state"], "Closed")
+        XCTAssertEqual(observation.evidence["inner_display_active"], "true")
+    }
+
+    func testHingeLineSeparatesHalfOpenedFromOpened() async throws {
+        for (state, posture) in [("PartiallyOpen", DevicePosture.halfOpened), ("OpenFlat", .opened)] {
+            let devicectl = PostureDeviceCtl(answers: [
+                .success(IOSDisplayPostureTests.foldable(cover: false, inner: true))
+            ])
+            let simctl = try await Self.simctl(hinge: state)
+
+            let observation = try await Self.backend(simctl, devicectl).posture(device: "SIM-A")
+
+            XCTAssertEqual(observation.known, posture, state)
+            XCTAssertEqual(observation.activeDisplayStale, false, state)
+        }
+    }
+
+    func testOpenHingeWithTheCoverDisplayActiveIsFlaggedNotOverridden() async throws {
+        let devicectl = PostureDeviceCtl(answers: [.success(IOSDisplayPostureTests.recordedClosed)])
+        let simctl = try await Self.simctl(hinge: "OpenFlat")
+
+        let observation = try await Self.backend(simctl, devicectl).posture(device: "SIM-A")
+
+        XCTAssertEqual(observation.known, .opened)
+        XCTAssertEqual(observation.activeDisplayStale, true)
+    }
+
+    func testDisplaysNeverDecideWhenTheHingeReadFails() async throws {
+        let devicectl = PostureDeviceCtl(answers: [.success(IOSDisplayPostureTests.recordedClosed)])
+        let simctl = MockSimctlRunner()
+        await simctl.setLogAnswers([
+            .failure(ProcessRunnerError.deviceUnresponsive(operation: "simctl spawn log show", seconds: 10))
+        ])
+
+        let observation = try await Self.backend(simctl, devicectl).posture(device: "SIM-A")
+
+        XCTAssertNil(observation.known, "an active cover display must not stand in for the hinge")
+        XCTAssertEqual(observation.candidates, Set(DevicePosture.allCases))
+        XCTAssertEqual(observation.indeterminacy, .readFailed)
+        XCTAssertNil(observation.activeDisplayStale)
+        XCTAssertEqual(observation.evidence["cover_display_active"], "true")
+    }
+
+    func testAFailedDisplayReadLeavesTheHingeInCharge() async throws {
+        let devicectl = PostureDeviceCtl(answers: [
+            .failure(ProcessRunnerError.deviceUnresponsive(operation: "devicectl device info displays", seconds: 15))
+        ])
+        let simctl = try await Self.simctl(hinge: "PartiallyOpen")
+
+        let observation = try await Self.backend(simctl, devicectl).posture(device: "SIM-A")
+
+        XCTAssertEqual(observation.known, .halfOpened)
+        XCTAssertNil(observation.activeDisplayStale)
+        XCTAssertTrue(observation.evidence["displays_error"]?.contains("did not respond") == true)
+    }
+
+    func testOneDisplaySimulatorIsUnsupportedWithoutReadingTheLog() async throws {
+        let devicectl = PostureDeviceCtl(answers: [.success(IOSDisplayPostureTests.singleDisplay)])
+        let simctl = try await Self.simctl(hinge: "Closed")
+        do {
+            _ = try await Self.backend(simctl, devicectl).posture(device: "SIM-A")
+            XCTFail("A one-display simulator has no posture")
+        } catch let AmooError.unsupportedCapability(key, _) {
+            XCTAssertEqual(key, "device.posture")
+        }
+        let reads = await simctl.logReads()
+        XCTAssertTrue(reads.isEmpty)
+    }
+
+    func testPhysicalFoldableKeepsTheDisplayReadAndItsSource() async throws {
+        let closed = try await PhysicalDeviceHostBackend(
+            devicectl: PostureDeviceCtl(answers: [.success(IOSDisplayPostureTests.recordedClosed)])
+        ).posture(device: "DEVICE-1")
+        XCTAssertEqual(closed.known, .closed)
+        XCTAssertEqual(closed.source, "devicectl_displays")
+        XCTAssertNil(closed.activeDisplayStale)
+
+        let inner = try await PhysicalDeviceHostBackend(
+            devicectl: PostureDeviceCtl(answers: [.success(IOSDisplayPostureTests.foldable(cover: false, inner: true))])
+        ).posture(device: "DEVICE-1")
+        XCTAssertEqual(inner.candidates, Set(DevicePosture.allCases), "an active inner display rules nothing out")
     }
 
     func testBootedWithNoneOrSeveralBootedReadsNothing() async throws {
@@ -85,16 +185,16 @@ final class IOSPostureReadTests: XCTestCase {
         let devicectl = PostureDeviceCtl(answers: [
             .success(IOSDisplayPostureTests.foldable(cover: false, inner: true))
         ])
-        let driver = IOSDriver(
+        let driver = try await IOSDriver(
             companion: MockCompanionClient(),
-            backend: SimulatorHostBackend(simctl: MockSimctlRunner(), devicectl: devicectl),
+            backend: Self.backend(Self.simctl(hinge: "OpenFlat"), devicectl),
             deviceID: "SIM-A"
         )
 
         let observation = try await driver.posture()
 
-        XCTAssertEqual(observation.candidates, [.halfOpened, .opened])
-        XCTAssertEqual(observation.indeterminacy, .indistinguishable)
+        XCTAssertEqual(observation.known, .opened)
+        XCTAssertEqual(observation.source, "simulator_hinge_log")
     }
 
     func testMacHasNoPosture() async {
@@ -126,6 +226,17 @@ final class IOSPostureReadTests: XCTestCase {
                 XCTFail("Unexpected error: \(error)")
             }
         }
+    }
+
+    /// A simulator whose recent log holds one settled hinge line in `hinge`.
+    private static func simctl(hinge: String) async throws -> MockSimctlRunner {
+        let simctl = MockSimctlRunner()
+        await simctl.setLogAnswers([.success(IOSHingeLogTests.log([IOSHingeLogTests.line(hinge)]))])
+        return simctl
+    }
+
+    private static func backend(_ simctl: MockSimctlRunner, _ devicectl: PostureDeviceCtl) -> SimulatorHostBackend {
+        SimulatorHostBackend(simctl: simctl, devicectl: devicectl, hingeLogClock: IOSHingeLogTests.clock())
     }
 
     private static func simulators(booted: [String], shutdown: [String]) -> String {

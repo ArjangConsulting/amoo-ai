@@ -21,6 +21,10 @@ public struct PostureObservation: Sendable, Equatable {
     public let evidence: [String: String]
     /// Whether the host can change this device's posture (an Android emulator).
     public let settable: Bool
+    /// Whether a supporting display read disagreed with the deciding source, such as an iOS
+    /// simulator whose hinge reports closed while `devicectl` still names the inner display active.
+    /// `nil` when no supporting read was compared.
+    public let activeDisplayStale: Bool?
 
     /// Creates an observation. An empty `candidates` set means nothing was learned, so it becomes
     /// every posture.
@@ -29,13 +33,15 @@ public struct PostureObservation: Sendable, Equatable {
         indeterminacy: PostureIndeterminacy?,
         source: String,
         evidence: [String: String] = [:],
-        settable: Bool = false
+        settable: Bool = false,
+        activeDisplayStale: Bool? = nil
     ) {
         self.candidates = candidates.isEmpty ? Set(DevicePosture.allCases) : candidates
         self.indeterminacy = self.candidates.count == 1 ? nil : indeterminacy ?? .readFailed
         self.source = source
         self.evidence = evidence
         self.settable = settable
+        self.activeDisplayStale = activeDisplayStale
     }
 
     /// An observation that settled on one posture.
@@ -79,7 +85,8 @@ public struct PostureObservation: Sendable, Equatable {
 public enum PostureIndeterminacy: String, Sendable, CaseIterable {
     /// The source cannot separate the candidates; reading again changes nothing.
     case indistinguishable
-    /// Both displays or neither are active: mid-transition or asleep. Worth one more read.
+    /// The device was mid-fold when read: both displays or neither active, or two hinge reports
+    /// inside the settle window that disagree. Worth one more read.
     case transitional
     /// The host tool failed, timed out, or answered in a shape this build does not know.
     case readFailed = "read_failed"

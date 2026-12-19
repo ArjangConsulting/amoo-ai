@@ -26,6 +26,36 @@ final class GetPostureToolTests: XCTestCase {
         XCTAssertEqual(calls, 1)
     }
 
+    func testSimulatorHingeReadReportsAStaleDisplayRead() async throws {
+        let evidence = ["hinge_state": "Closed", "cover_display_active": "false", "inner_display_active": "true"]
+        let observation = PostureObservation(
+            candidates: [.closed],
+            indeterminacy: nil,
+            source: "simulator_hinge_log",
+            evidence: evidence,
+            activeDisplayStale: true
+        )
+        let driver = ScriptedPostureDriver([.success(observation)])
+
+        let result = await DriverToolExecutor(driver: driver).execute(toolName: "get_posture", arguments: [:])
+
+        XCTAssertFalse(result.isError, result.content)
+        let fields = try XCTUnwrap(result.structuredContent?.objectValue)
+        XCTAssertEqual(fields["posture"], .string("closed"))
+        XCTAssertEqual(fields["source"], .string("simulator_hinge_log"))
+        XCTAssertEqual(fields["active_display_stale"], .bool(true))
+        XCTAssertTrue(result.content.hasPrefix("Posture: closed (simulator hinge state Closed)."), result.content)
+        XCTAssertTrue(result.content.contains("stale"), result.content)
+    }
+
+    func testActiveDisplayStaleIsAbsentWhenNothingWasCompared() async {
+        let driver = ScriptedPostureDriver([
+            .success(.determined(.opened, source: "android_device_state", settable: true))
+        ])
+        let result = await DriverToolExecutor(driver: driver).execute(toolName: "get_posture", arguments: [:])
+        XCTAssertNil(result.structuredContent?.objectValue?["active_display_stale"])
+    }
+
     func testIndistinguishableReadSucceedsAsUnknownWithoutARetry() async throws {
         let driver = ScriptedPostureDriver([.success(PostureObservation(
             candidates: [.halfOpened, .opened], indeterminacy: .indistinguishable, source: "devicectl_displays"

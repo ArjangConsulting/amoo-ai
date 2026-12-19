@@ -2,17 +2,21 @@ import AmooCore
 import AmooLogging
 
 public extension IOSDriver {
-    /// Host-side: which of a foldable's displays is active, from `devicectl`. Needs no companion.
+    /// Host-side and without the companion. A simulator's posture comes from the hinge state
+    /// SpringBoard logs (`simulator_hinge_log`), with `devicectl`'s display read as evidence; a
+    /// physical foldable's from which display `devicectl` reports active (`devicectl_displays`).
     func posture() async throws -> PostureObservation {
         let logger = AmooLogger.forType(IOSDriver.self)
-        let context = "action=posture device=\(deviceID) source=\(IOSDisplayPosture.source)"
+        let context = "action=posture device=\(deviceID)"
         logger.info("Reading device posture", context: context)
         do {
             let observation = try await backend.posture(device: deviceID)
             logger.info(
                 "Device posture read",
-                context: context + " candidates=\(observation.orderedCandidates.map(\.rawValue).joined(separator: ","))"
+                context: context + " source=\(observation.source)"
+                    + " candidates=\(observation.orderedCandidates.map(\.rawValue).joined(separator: ","))"
                     + " reason=\(observation.indeterminacy?.rawValue ?? "none")"
+                    + " active_display_stale=\(observation.activeDisplayStale.map(String.init) ?? "n/a")"
             )
             return observation
         } catch {
