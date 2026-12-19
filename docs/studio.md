@@ -43,8 +43,8 @@ The catalog capabilities are advertised only when `amoo studio serve` is assembl
   - `readOnly` and `destructive`, the tool's safety hints;
   - `replSupported`, which is false for session and companion lifecycle tools, since Studio runs those itself;
   - `planTool`, the plan vocabulary name (`assert_absent` records as `assert_not_visible`);
-  - typed `arguments` with `values` and `valuesAreExhaustive`. `session_id` is hidden because the
-    console routes by the selected device.
+  - typed `arguments` with `values` and `valuesAreExhaustive`. No device tool declares `session_id`:
+    Studio adds it itself when it routes a call to a recording session.
 - **Value hints.** `ToolCatalogMetadata` in AmooTools keeps the value hints and annotations in one
   table. Exhaustive value sets are published in argument schemas as `enum`, and open sets as `examples`.
 - **The console grammar.** `StudioReplGrammar` is pure and shared by completion, validation and
@@ -217,8 +217,7 @@ repeats the line before it, so the alignment is exact and the generated code is 
 
 A compiled session names each operation `step-<n>`, where `n` is the index of the recorded action.
 Agent `toolResult` events carry that `actionIndex`, so a step in generated code links back to its
-screenshot. For this reason the agent is not offered `run_steps`, which records several actions per
-call.
+screenshot.
 
 ## Console recording
 

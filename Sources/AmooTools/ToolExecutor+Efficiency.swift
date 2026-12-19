@@ -18,8 +18,9 @@ extension DriverToolExecutor {
         let started = ContinuousClock.now
         let runID = runIdentity(arguments: arguments)
         let call = await runTelemetry.begin(runID: runID, tool: toolName, sessionID: arguments["session_id"])
+        let checked = schemaArguments(tool: toolName, arguments)
         var result = await RunCallIdentity.$current.withValue(call) {
-            if let invalid = ToolCatalog.validateArguments(tool: toolName, arguments: arguments) {
+            if let invalid = ToolCatalog.validateArguments(tool: toolName, arguments: checked) {
                 return invalid
             }
             return await self.executeUnmeasured(toolName: toolName, arguments: arguments)
@@ -112,7 +113,7 @@ extension DriverToolExecutor {
     func measureOperation(
         tool toolName: String, arguments: [String: String], result: ToolResult, started start: ContinuousClock.Instant
     ) async {
-        if let call = RunCallIdentity.current, !Self.controlPlaneTools.contains(toolName), toolName != "run_steps" {
+        if let call = RunCallIdentity.current, !Self.controlPlaneTools.contains(toolName) {
             let saved = result.structuredContent?.objectValue?["saved_path"] != nil
             await runTelemetry.operation(
                 call, milliseconds: Self.elapsedMilliseconds(since: start),
@@ -123,7 +124,7 @@ extension DriverToolExecutor {
             )
         }
         if let id = arguments["session_id"], let session = await sessionManager?.session(id),
-           !Self.controlPlaneTools.contains(toolName), toolName != "run_steps" {
+           !Self.controlPlaneTools.contains(toolName) {
             await session.recordOperation(
                 milliseconds: Self.elapsedMilliseconds(since: start),
                 recovery: ["device_install_app", "device_launch_app", "device_uninstall_app"].contains(toolName),
@@ -203,9 +204,8 @@ extension DriverToolExecutor {
     /// `repeat_count`, `repeat_hint`): repeats were the most common retry pattern in recorded runs,
     /// usually a swipe looking for something or a tap whose effect went unchecked.
     func flagRepeatedCall(_ result: ToolResult, tool: String, arguments: [String: String]) -> ToolResult {
-        guard !ToolCatalogMetadata.isReadOnly(tool), !Self.controlPlaneTools.contains(tool), tool != "run_steps"
-        else { return result }
-        let ignored: Set = ["session_id", "run_id", "response_mode", "check_id"]
+        guard !ToolCatalogMetadata.isReadOnly(tool), !Self.controlPlaneTools.contains(tool) else { return result }
+        let ignored: Set = ["session_id", "run_id", "response_mode"]
         let signature = tool + "|" + arguments.filter { !ignored.contains($0.key) }
             .sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: "&")
         let key = arguments["session_id"] ?? "default"

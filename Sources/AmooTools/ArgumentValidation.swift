@@ -21,20 +21,16 @@ extension ToolRequest {
             .map { ($0.name, $0) }
     )
 
-    /// Names of things that are not tools, and what to do instead; a caller that tried one is told.
-    private static let notTools = [
-        "check_id": "check_id is not a tool, and `amoo device` and `amoo flow` take no check_id argument:"
-            + " an assertion's own result (passed, failure_kind) is its verdict."
-    ]
-
-    private static func unknownToolMessage(_ name: String) -> String {
-        let hint = notTools[name].map { " " + $0 } ?? ""
-        return "Unknown tool: \(name)." + hint + " `amoo capabilities` lists the tools."
+    /// Whether the tool `name` declares the argument `key`.
+    static func declares(_ key: String, tool name: String) -> Bool {
+        contracts[name]?.properties[key] != nil
     }
 
     static func validateSchema(name: String, arguments: [String: String]) throws {
         guard let definition = contracts[name] else {
-            throw ToolExecutionError(code: "unknown_tool", message: unknownToolMessage(name))
+            throw ToolExecutionError(
+                code: "unknown_tool", message: "Unknown tool: \(name). `amoo capabilities` lists the tools."
+            )
         }
         if let key = arguments.keys.sorted().first(where: { definition.properties[$0] == nil }) {
             let error = invalidArgument(key, example: "get_capabilities tool=\(name) lists accepted arguments")

@@ -27,7 +27,7 @@ extension DriverToolExecutor {
         "start_session", "start_test_session", "end_session", "end_test_session",
         "list_sessions", "get_session_report", "compile_session_to_plan",
         "companion_warm", "companion_status", "session_startup_status", "reset_companion",
-        "get_capabilities", "get_verification_report", "get_run_telemetry"
+        "get_capabilities", "get_run_telemetry"
     ]
 
     /// Actions that can change what is on screen: with `screenshots=actions`, the screen before each.

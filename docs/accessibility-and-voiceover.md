@@ -156,7 +156,7 @@ The implementation status and remaining source gaps are:
 
 Use the existing per-device `DeviceOperationQueue` for audit and screen-reader work. An actor
 alone does not prevent races across suspension points. Background audit hooks must remain
-inside the same ordering boundary, including `run_steps`, flow replay and session teardown.
+inside the same ordering boundary, including flow replay and session teardown.
 
 ## Auditing while moving between screens
 

@@ -34,23 +34,14 @@ public struct ToolCatalog: Sendable {
 
     /// The tools one `amoo device` call can use: everything except those that keep state in a
     /// long-lived process (sessions, warm companions), which only `amoo studio serve` provides.
-    /// Each definition is the command-line view, without the arguments that name a session.
     public func cliToolDefinitions() -> [ToolDefinition] {
-        definitions.filter { !Self.longLivedOnlyTools.contains($0.name) }.map { $0.withoutSessionArguments() }
+        definitions.filter { !Self.longLivedOnlyTools.contains($0.name) }
     }
 
-    /// The definition of one tool as the command line shows and validates it: a long-lived-only tool
-    /// as it is (its callers are told it is unavailable), any other without the session arguments.
-    public func cliToolDefinition(named name: String) -> ToolDefinition? {
-        guard let definition = definitions.first(where: { $0.name == name }) else { return nil }
-        return Self.longLivedOnlyTools.contains(name) ? definition : definition.withoutSessionArguments()
-    }
-
-    /// Tools whose state outlives one call: a session, its report and checks, a batch that runs inside one,
-    /// a warm companion.
+    /// Tools whose state outlives one call: a session and its report, a warm companion.
     public static let longLivedOnlyTools: Set<String> = [
         "start_session", "end_session", "list_sessions", "get_session_report", "compile_session_to_plan",
-        "session_startup_status", "get_verification_report", "companion_warm", "companion_status", "run_steps"
+        "session_startup_status", "companion_warm", "companion_status"
     ]
 
     /// What a one-call CLI process says instead of running a long-lived-only tool.
@@ -85,9 +76,8 @@ public struct ToolCatalog: Sendable {
     }
 
     private static func makeDefinitions(profile: ToolProfile) -> [ToolDefinition] {
-        // All driver-routed tools advertise an optional session_id so the in-process callers that
-        // honor the schema (Studio) can route calls to a session created by start_session. The
-        // command line hides it: see `withoutSessionArguments`.
+        // A process that holds sessions routes a call to one with `session_id`, which is not a tool
+        // argument: see `DriverToolExecutor.schemaArguments(tool:_:)`.
         let driverRouted = (
             DeviceTools.definitions.map { $0.categorized(.device) }
                 + ActionTools.definitions.map { $0.categorized(.action) }
@@ -95,16 +85,15 @@ public struct ToolCatalog: Sendable {
                 + QueryTools.definitions.map { $0.categorized(.query) }
                 + AuditTools.definitions.map { $0.categorized(.audit) }
                 + AssistantTools.definitions.map { $0.categorized(.assistant) }
-        ).map { $0.allowingSessionID() }
+        ).map { $0.withDriverArguments() }
 
         return (driverRouted
             + SessionTools.definitions.map { $0.categorized(.session) }
             + CompanionTools.definitions.map { $0.categorized(.companion) }
-            + WebViewTools.definitions.map { $0.categorized(.webView).allowingSessionID() }
-            + IntentTools.definitions.map { $0.categorized(.intent).allowingSessionID() }
-            + BatchTools.definitions.map { $0.categorized(.batch) }
+            + WebViewTools.definitions.map { $0.categorized(.webView).withDriverArguments() }
+            + IntentTools.definitions.map { $0.categorized(.intent).withDriverArguments() }
             + CapabilityDiscovery.definitions.map { $0.categorized(.query) }
-            + VerificationTools.definitions.map { $0.categorized(.session) })
+            + RunTelemetryTools.definitions.map { $0.categorized(.session) })
             .map(ToolContracts.enrich)
             .map(ToolCatalogMetadata.apply)
             .filter { profile.includes($0.name) }
@@ -119,29 +108,11 @@ extension ToolDefinition {
         "assert_state_description"
     ]
 
-    /// The arguments that only mean something inside a process that holds a session.
-    private static let sessionArguments: Set<String> = ["session_id", "check_id"]
-
-    /// A copy without the arguments that name a session or a check declared in one. `amoo device`
-    /// and `amoo flow` run without a session, so these can never be satisfied there. A tool that
-    /// requires one of them is returned unchanged: dropping a required argument would misdescribe it.
-    func withoutSessionArguments() -> ToolDefinition {
-        var copy = self
-        for key in Self.sessionArguments where !required.contains(key) {
-            copy.properties[key] = nil
-        }
-        return copy
-    }
-
-    /// Returns a copy of the definition with `session_id` added as an optional
-    /// property. Driver-routed tools opt in to this so in-process callers can scope
-    /// calls to a session created by `start_session`.
-    func allowingSessionID() -> ToolDefinition {
-        var copy = self
-        copy.properties["session_id"] = ToolInputProperty(
-            type: "string",
-            description: "Session id from start_session; routes and records this call"
-        )
+    /// Returns a copy of a tool that acts on a device with `response_mode` and, where the tool takes
+    /// them, system-dialog dismissal, selector scoping and picking, value recording and credential
+    /// references.
+    func withDriverArguments() -> ToolDefinition {
+        var copy = ToolContracts.addingResponseMode(self)
         copy = copy.allowingSystemDialogDismissal()
         if [
             "find_elements",

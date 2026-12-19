@@ -218,11 +218,11 @@ final class AssertSelectedCountTests: XCTestCase {
         let definitions = Dictionary(uniqueKeysWithValues: ToolCatalog().toolDefinitions().map { ($0.name, $0) })
         let tool = try XCTUnwrap(definitions["assert_selected_count"])
         for property in [
-            "id", "label", "contains_text", "parent_id", "expected", "timeout_ms", "precondition", "session_id"
+            "id", "label", "contains_text", "parent_id", "expected", "timeout_ms", "precondition"
         ] {
             XCTAssertNotNil(tool.properties[property], property)
         }
-        for property in ["description", "index", "first"] {
+        for property in ["description", "index", "first", "session_id"] {
             XCTAssertNil(tool.properties[property], property)
         }
         XCTAssertEqual(tool.required, ["expected"])

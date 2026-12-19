@@ -1,4 +1,3 @@
-// swiftlint:disable multiline_arguments
 import Foundation
 
 /// Shared additions to the public tool contract; used by discovery and request validation.
@@ -11,6 +10,21 @@ enum ToolContracts {
             + " dismiss_keyboard: find, gesture, confirm), system_dialog (looking for and answering one after a"
             + " failure), diagnostics, and total; omitted on a compact success"
     )
+
+    /// Adds `response_mode`: a tool that acts on a device or reads a session can shorten its result.
+    static func addingResponseMode(_ definition: ToolDefinition) -> ToolDefinition {
+        var definition = definition
+        definition.properties["response_mode"] = .init(
+            type: "string",
+            description: ["find_elements", "tap_element", "describe_screen"].contains(definition.name)
+                ? "Default compacts element rows; compact also shortens the text and omits"
+                + " default-valued tap_element fields; full keeps semantics and bounds."
+                + " Assertions retain identical proof fields"
+                : "compact shortens the result; full keeps semantics and bounds",
+            values: ["full", "compact"]
+        )
+        return definition
+    }
 
     // Catalog enrichment is a linear mapping of tool-specific schema fields.
     // swiftlint:disable:next cyclomatic_complexity function_body_length
@@ -29,28 +43,11 @@ enum ToolContracts {
             definition.properties["platform"] = .init(type: "string", description: "Override inspector platform")
         }
         if definition.properties["session_id"] != nil {
-            definition.properties["response_mode"] = .init(
-                type: "string",
-                description: ["find_elements", "tap_element", "describe_screen"].contains(definition.name)
-                    ? "Default compacts element rows; compact also shortens the text and omits"
-                    + " default-valued tap_element fields; full keeps semantics and bounds."
-                    + " Assertions retain identical proof fields"
-                    : "compact shortens the result; full keeps semantics and bounds",
-                values: ["full", "compact"]
-            )
+            definition = addingResponseMode(definition)
         }
         if definition.name.hasPrefix("assert_") {
             definition.properties["precondition"] = .init(
-                type: "boolean", description: "Setup assertion: a mismatch blocks coverage as a precondition failure"
-            )
-            definition.properties["check_id"] = .init(
-                type: "string", description: "Requested verification check ID declared at start_session"
-            )
-        }
-        if definition.name == "start_session" {
-            definition.properties["checks"] = .init(
-                type: "array", description: "All required verification check IDs; untested until explicitly asserted",
-                items: .scalar(type: "string")
+                type: "boolean", description: "Setup assertion: a mismatch fails the step like any other assertion"
             )
         }
         if ["tap_element", "find_elements"].contains(definition.name) {
@@ -175,15 +172,12 @@ enum ToolContracts {
                 fields["verification_mode"] = .init(type: "string", description: "exact, masked_change, or unverified")
                 fields["stage_ms"] = Self.stageTimingsField
             case "end_session":
-                fields["verification_status"] = .init(type: "string", description: "Derived required-check status")
-                fields["verification"] = .init(type: "object", description: "Per-check outcomes and evidence")
                 fields["recording_health"] = .init(
                     type: "string",
                     description: "saved, failed, pending, unknown, or disabled"
                 )
             case "get_session_report":
                 fields["artifactSnapshot"] = .init(type: "object", description: "Installed session-owned artifact")
-                fields["verification"] = .init(type: "object", description: "Per-check outcomes and evidence")
                 fields["verificationMetrics"] = .init(type: "object", description: "Measured host costs")
                 fields["startup"] = .init(type: "object", description: "Startup state")
                 fields["recording_health"] = .init(
@@ -311,11 +305,9 @@ public enum ToolProfile: String, Sendable, CaseIterable {
             "assert_value",
             "assert_selected", "assert_selected_count", "assert_checked", "assert_state_description",
             "assert_enabled",
-            "list_devices",
-            "run_steps"
+            "list_devices"
         ])
-        if ["session_startup_status", "get_capabilities", "get_verification_report", "get_run_telemetry"]
-            .contains(name) {
+        if ["session_startup_status", "get_capabilities", "get_run_telemetry"].contains(name) {
             return true
         }
         switch self {
@@ -335,5 +327,3 @@ public enum ToolProfile: String, Sendable, CaseIterable {
         }
     }
 }
-
-// swiftlint:enable multiline_arguments

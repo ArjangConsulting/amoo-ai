@@ -5,16 +5,6 @@ public extension TestSession {
         verificationMetrics.setupMilliseconds = milliseconds
     }
 
-    func configureVerification(checks: [String]) {
-        verification = VerificationCoverage(checks: checks)
-    }
-
-    func recordVerification(
-        id: String, outcome: VerificationCoverage.Outcome, reason: String, evidence: [String]
-    ) {
-        verification?.record(id: id, outcome: outcome, reason: redactor.redact(reason), evidence: evidence)
-    }
-
     func recordClientResponse(bytes: Int, imageBytes: Int, dimensions: String?) {
         verificationMetrics.clientCalls += 1
         verificationMetrics.responseBytes += bytes

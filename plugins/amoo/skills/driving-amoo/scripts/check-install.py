@@ -9,7 +9,7 @@ def main(arguments=None):
     parser.add_argument("--amoo", default="amoo", help="Pinned Amoo executable")
     parser.add_argument("--target", default=".", help="Repository containing the installed files")
     parser.add_argument("--client", action="append", required=True, help="Installed client; repeat for multiple clients")
-    parser.add_argument("--binary", help="MCP executable pinned in the installed configuration")
+    parser.add_argument("--binary", help="Absolute amoo executable pinned in the installed agent files")
     options = parser.parse_args(arguments)
     command = [options.amoo, "agent", "install", "--target", options.target, "--dry-run", "--json"]
     for client in options.client:

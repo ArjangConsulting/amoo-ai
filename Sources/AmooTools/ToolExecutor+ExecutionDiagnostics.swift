@@ -9,7 +9,7 @@ extension DriverToolExecutor {
                 !original.isError && fields["passed"] == .bool(true) ? "target_state_confirmed"
                     : fields["failure_kind"] == .string("assertion_mismatch") ? "target_state_mismatch" : "inconclusive"
             )
-        } else if !ToolCatalogMetadata.isReadOnly(tool), !Self.controlPlaneTools.contains(tool), tool != "run_steps" {
+        } else if !ToolCatalogMetadata.isReadOnly(tool), !Self.controlPlaneTools.contains(tool) {
             if fields["dispatch_status"] == nil {
                 let rejected = ["invalid_argument", "element_not_found", "ambiguous_selector", "stale_screen"]
                     .contains(fields["code"]?.stringValue ?? "")

@@ -1,14 +1,11 @@
 import AmooTools
 import StudioProtocol
 
-/// Builds Studio's tool catalog from the MCP registry, so the console, the MCP server, and the
+/// Builds Studio's tool catalog from amoo's tool catalog, so the console, the command line and the
 /// agent loop share one vocabulary.
 struct MCPStudioToolCatalog: StudioToolCatalogProviding {
-    /// Plan names for MCP tools the session compiler records under a different name.
+    /// Plan names for tools the session compiler records under a different name.
     static let planAliases = ["assert_absent": StudioTool.assertNotVisible.rawValue]
-
-    /// Arguments Studio manages itself: the console routes by the selected device, not a session.
-    private static let hiddenArguments: Set<String> = ["session_id"]
 
     /// Lifecycle tools Studio drives through its own workflows rather than the console.
     private static let consoleExcluded: Set<ToolCategory> = [.session, .companion]
@@ -26,7 +23,6 @@ struct MCPStudioToolCatalog: StudioToolCatalogProviding {
     static func schema(for definition: ToolDefinition) -> StudioToolSchema {
         let required = Set(definition.required)
         let arguments = definition.properties
-            .filter { !hiddenArguments.contains($0.key) }
             .sorted { lhs, rhs in
                 // Required arguments first, then alphabetical, so completion and help read naturally.
                 let lhsRequired = required.contains(lhs.key)

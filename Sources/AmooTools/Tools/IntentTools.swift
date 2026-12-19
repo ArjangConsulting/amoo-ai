@@ -12,10 +12,6 @@ public enum IntentTools {
                     type: "string",
                     description: "Natural-language description of the screen or element to navigate to"
                 ),
-                "session_id": .init(
-                    type: "string",
-                    description: "Optional session id; defaults to the server's default driver"
-                ),
                 "timeout_ms": .init(
                     type: "string",
                     description: "Max time to wait for the screen to change after tapping (default 3000)"
@@ -47,11 +43,7 @@ public enum IntentTools {
                 "id": .init(type: "string", description: "Preferred exact accessibility identifier"),
                 "label": .init(type: "string", description: "Exact accessibility label fallback"),
                 "contains_text": .init(type: "string", description: "Partial label fallback"),
-                "value": .init(type: "string", description: "Value to type. Omit when passing credential."),
-                "session_id": .init(
-                    type: "string",
-                    description: "Optional session id; defaults to the server's default driver"
-                )
+                "value": .init(type: "string", description: "Value to type. Omit when passing credential.")
             ],
             outputSchema: ToolOutputSchema(
                 properties: [
@@ -80,10 +72,6 @@ public enum IntentTools {
                 "description": .init(
                     type: "string",
                     description: "Natural-language description, used only when no selector is given"
-                ),
-                "session_id": .init(
-                    type: "string",
-                    description: "Optional session id; defaults to the server's default driver"
                 ),
                 "timeout_ms": .init(
                     type: "string",
@@ -202,8 +190,7 @@ public enum IntentTools {
                 "timeout_ms": .init(
                     type: "string",
                     description: "Maximum wait for the candidates to appear and the count to match, default 5000ms"
-                ),
-                "session_id": .init(type: "string", description: "Optional session id")
+                )
             ],
             required: ["expected"],
             outputSchema: ToolOutputSchema(
@@ -240,8 +227,7 @@ public enum IntentTools {
             description: "Assert that the screen differs from a token returned by get_screen_context.",
             properties: [
                 "from_token": .init(type: "string", description: "Baseline screen_token"),
-                "timeout_ms": .init(type: "string", description: "Maximum wait, default 3000ms"),
-                "session_id": .init(type: "string", description: "Optional session id")
+                "timeout_ms": .init(type: "string", description: "Maximum wait, default 3000ms")
             ],
             required: ["from_token"]
         )
@@ -252,8 +238,7 @@ public enum IntentTools {
         "id": .init(type: "string", description: "Preferred exact accessibility identifier"),
         "label": .init(type: "string", description: "Exact accessibility label"),
         "contains_text": .init(type: "string", description: "Partial label match"),
-        "timeout_ms": .init(type: "string", description: "Maximum wait, default 5000ms"),
-        "session_id": .init(type: "string", description: "Optional session id")
+        "timeout_ms": .init(type: "string", description: "Maximum wait, default 5000ms")
     ]
 
     private static func assertionDefinition(name: String, title: String, description: String) -> ToolDefinition {

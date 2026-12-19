@@ -1,7 +1,7 @@
 # Device tools
 
 What `amoo device <tool>` and `amoo flow` do, tool by tool. Machine-readable discovery, launch
-receipts, required coverage and measured execution are in [AI-driven verification](verification.md).
+receipts, assertion verdicts and measured execution are in [AI-driven verification](verification.md).
 
 amoo is a CLI. It does not run an AI provider: an agent (or a person, or a script) leases a device and
 calls tools, and amoo answers each call with one JSON object.
@@ -527,7 +527,7 @@ Capture before asserting the eventual outcome, and use a cold fixture when cache
 skip loading. Batching removes client round trips; device and recording latency still apply,
 so it does not guarantee capture within a subsecond window. Reusable deterministic action
 sequences can use `amoo flow` to avoid a model round trip per action. Keep focused inspections
-within 20 actions where practical without dropping required checks.
+within 20 actions where practical without dropping the assertions the task needs.
 
 Calls serialize per device: a lease taken by `amoo env up` holds an OS file lock, so a second process
 cannot drive the same device, and a call that times out may still finish on the device.
@@ -541,14 +541,9 @@ appropriate fixture data. Do not put secrets in test names or app-owned context 
 Audit results describe the inspected screen and include per-rule evidence coverage. No findings
 is not a whole-app security certification; deep-link validation requires scenario evidence.
 
-For a short known sequence, use `amoo flow`. Inside a session (`amoo studio serve`), `run_steps` accepts an array of up to 20
-`{"tool":"…","arguments":{…}}` objects, including `take_screenshot` observations. Actions,
-assertions and observations execute in order under the same device queue, stop at the first failure,
-and each attempted step is recorded once. Screenshot steps save to a file
-(`output` or a temporary `saved_path`); batch responses contain compact summaries, never inline images. Nested batches,
-lifecycle calls and per-step session overrides are rejected before execution. Per-step timeouts
-are capped at 10 seconds and gesture durations at 3 seconds. Completed actions are not rolled back.
-Use normal discovery calls to decide the sequence first; batch responses contain compact summaries.
+For a short known sequence, use `amoo flow`: its steps run in order on the device, and
+`amoo flow check` validates every step before a run. Use normal discovery calls to decide the
+sequence first. Completed actions are not rolled back.
 
 ### Testing a release executable
 
@@ -704,14 +699,13 @@ A runtime holds its device for the `env up --ttl <minutes>` lease (60 by default
 `flow` call on the runtime renews it by that same lease; `env up --runtime-id <id> --ttl <minutes>`
 sets a new one.
 
-Explicit assertions accept `precondition=true`. Inside a session that declared required checks
-(`amoo studio serve`; see [verification](verification.md#required-coverage)), a mismatch records
-`preconditionFailed`, which leaves that requirement incomplete and derives blocked/partial coverage. A passing setup assertion
-alone does not complete a requirement. A later behavior assertion supplies its actual verdict.
+Explicit assertions accept `precondition=true` to mark a setup assertion. A mismatch fails the step
+like any other assertion; a passing setup assertion alone does not show the behavior under test, so
+a later behavior assertion supplies that verdict.
 
 
 
 `tap_element` includes bounded `target_state` observations (selected, checked, state_description,
 value) after dispatch with effect checks enabled. Missing or ambiguous targets return null.
-Observations do not create assertions or complete coverage; batch explicit assertions with the tap
-when proof is required. Set check_effect=false to omit this read for latency-sensitive captures.
+Observations do not create assertions; follow the tap with an explicit assertion when proof is
+required. Set check_effect=false to omit this read for latency-sensitive captures.

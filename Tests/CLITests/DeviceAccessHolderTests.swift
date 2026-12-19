@@ -17,7 +17,11 @@ final class DeviceAccessHolderTests: XCTestCase {
         XCTAssertThrowsError(try DeviceAccessLock(deviceID: "emulator-5554", store: store)) { error in
             let message = "\(error)"
             XCTAssertTrue(message.contains("pid \(getpid())"), message)
-            XCTAssertTrue(message.contains("--kill-stale"), message)
+            XCTAssertTrue(message.contains("ending pid \(getpid()) releases the lock"), message)
+            XCTAssertTrue(message.contains("`amoo doctor`"), message)
+            XCTAssertFalse(message.contains("--kill-stale"), message)
+            XCTAssertFalse(message.contains("--mcp-pid"), message)
+            XCTAssertFalse(message.contains("MCP"), message)
         }
     }
 
@@ -50,7 +54,7 @@ final class DeviceAccessHolderTests: XCTestCase {
         let leaked = open(path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
         defer { close(leaked) }
         XCTAssertEqual(flock(leaked, LOCK_EX | LOCK_NB), 0)
-        try DeviceAccessHolder(pid: exitedPID(), command: "amoo mcp serve", acquiredAt: Date()).write(to: leaked)
+        try DeviceAccessHolder(pid: exitedPID(), command: "amoo studio serve", acquiredAt: Date()).write(to: leaked)
 
         let access = try DeviceAccessLock(deviceID: "SIM", store: store)
         defer { access.release() }
@@ -75,7 +79,7 @@ final class DeviceAccessHolderTests: XCTestCase {
         try FileManager.default.createDirectory(at: store.accessDirectory, withIntermediateDirectories: true)
         let file = open(path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
         defer { close(file) }
-        try DeviceAccessHolder(pid: exitedPID(), command: "amoo mcp serve", acquiredAt: Date()).write(to: file)
+        try DeviceAccessHolder(pid: exitedPID(), command: "amoo studio serve", acquiredAt: Date()).write(to: file)
 
         XCTAssertTrue(doctorDeviceLocks(store: store).isEmpty)
     }

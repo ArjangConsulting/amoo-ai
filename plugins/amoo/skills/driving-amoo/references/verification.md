@@ -14,8 +14,8 @@ cannot acquire a new environment.
 **Checks.** Derive the result from every requested check: `fail` if an observed requirement failed;
 `pass` only if every one passed; `partial` if some completed and coverage is missing; `blocked` if none
 completed. Unsupported native state is blocked coverage, never a pass. A gesture's dispatch is not an
-assertion. Use `precondition=true` on setup assertions: a mismatch blocks coverage rather than proving
-a product defect. A selector miss returns nearby candidates: confirm the target, try a stable ID or
+assertion. Mark setup assertions `precondition=true`: a setup mismatch fails the step but does not by
+itself prove a product defect, and a passed one does not establish the requested behavior. A selector miss returns nearby candidates: confirm the target, try a stable ID or
 scoped text, and look at the saved screenshot before calling navigation blocked. A content error does
 not block independent navigation.
 

@@ -11,9 +11,6 @@ extension ToolRequest {
                 }
             }
         }
-        if arguments["check_id"] != nil, arguments["session_id"] == nil {
-            throw invalidArgument("session_id", example: "Pass the session that declared this check_id")
-        }
         let selecting = [
             "tap_element", "assert_visible", "assert_absent", "assert_enabled", "assert_value", "assert_selected",
             "assert_checked", "assert_state_description", "set_text", "fill_field"

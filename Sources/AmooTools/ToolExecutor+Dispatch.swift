@@ -17,14 +17,8 @@ extension DriverToolExecutor {
         case "get_run_telemetry":
             return try await executeRunTelemetry(arguments: arguments)
 
-        case "get_verification_report":
-            return try await executeVerificationReport(arguments: arguments)
-
         case "device_health":
             return try await executeDeviceHealth(driver: driver, arguments: arguments)
-
-        case "run_steps":
-            return try await executeBatch(arguments: arguments)
 
         // Device lifecycle
         case "device_boot":

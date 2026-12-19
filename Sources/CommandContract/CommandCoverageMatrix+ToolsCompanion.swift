@@ -5,17 +5,7 @@ import Foundation
 
 public extension CommandCoverageMatrix {
     static let toolCommands: [CommandCoverage] = toolBaseCommands + toolCompanionCommands + toolWebViewCommands +
-        toolInteractionCommands + [
-            .init(
-                name: "run_steps",
-                channel: .tool,
-                kind: .deterministic,
-                releaseTier: .informational,
-                platforms: allPlatforms,
-                fixtureScreen: .home,
-                expectedAssertion: "ordered steps stop at the first failure and record only executed steps"
-            )
-        ]
+        toolInteractionCommands
 
     /// Companion-lifecycle tools (long-lived hosts only, `amoo studio serve`). Split from `+Tools.swift` to keep that
     /// file under the length limit.

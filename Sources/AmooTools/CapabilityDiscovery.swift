@@ -9,15 +9,14 @@ public enum CapabilityDiscovery {
             + " Query tool=<name> for its exact argument schema; platform for provider support.",
         properties: [
             "tool": .init(type: "string", description: "Return only this tool's installed schema"),
-            "platform": .init(type: "string", description: "ios, android or macos"),
-            "session_id": .init(type: "string", description: "Include this managed runtime's identity")
+            "platform": .init(type: "string", description: "ios, android or macos")
         ]
     )]
 
     public static func query(tool: String? = nil, platform: Platform? = nil) throws -> Value {
         var fields: [String: Value] = ["schema_version": .int(1), "version": .string(AmooVersion.current)]
         if let tool {
-            guard let definition = ToolCatalog().cliToolDefinition(named: tool) else {
+            guard let definition = ToolCatalog().toolDefinitions().first(where: { $0.name == tool }) else {
                 throw ToolExecutionError(code: "unknown_tool", message: "Unknown tool. Query get_capabilities first.")
             }
             fields["tool"] = .string(tool)

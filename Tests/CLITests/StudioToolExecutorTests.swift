@@ -63,7 +63,7 @@ struct StudioToolExecutorTests {
         #expect(passthrough.tool == "tap_element")
     }
 
-    @Test("the Studio catalog mirrors the MCP registry with Studio's console rules")
+    @Test("the Studio catalog mirrors amoo's tool catalog with Studio's console rules")
     func catalogFromRegistry() throws {
         let tools = Dictionary(uniqueKeysWithValues: MCPStudioToolCatalog().tools().map { ($0.name, $0) })
         let swipe = try #require(tools["swipe_in_direction"])

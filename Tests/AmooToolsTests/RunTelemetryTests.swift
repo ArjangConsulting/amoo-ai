@@ -60,16 +60,14 @@ final class RunTelemetryTests: XCTestCase {
         XCTAssertEqual(report.totals["startup_attempts"], 1)
     }
 
-    func testSessionInheritsRunAndBatchDoesNotDoubleCountClientCalls() async throws {
+    func testSessionCallsInheritItsRun() async throws {
         let manager = SessionManager(bootstrapper: MockSessionBootstrapper())
         let executor = DriverToolExecutor(driver: MockDriver(), sessionManager: manager)
         let runID = UUID().uuidString
         let started = await executor.execute(toolName: "start_session", arguments: ["app_id": "app", "run_id": runID])
         let sessionID = try XCTUnwrap(started.structuredContent?.objectValue?["session_id"]?.stringValue)
-        let batch = await executor.execute(toolName: "run_steps", arguments: [
-            "session_id": sessionID, "steps": "[{\"tool\":\"tap\",\"arguments\":{\"x\":1,\"y\":1}}]"
-        ])
-        XCTAssertFalse(batch.isError, batch.content)
+        let tap = await executor.execute(toolName: "tap", arguments: ["session_id": sessionID, "x": "1", "y": "1"])
+        XCTAssertFalse(tap.isError, tap.content)
         _ = await executor.execute(toolName: "end_session", arguments: ["session_id": sessionID])
         let report = await executor.execute(toolName: "get_run_telemetry", arguments: ["run_id": runID])
         let metrics = report.structuredContent?.objectValue?["metrics"]?.objectValue

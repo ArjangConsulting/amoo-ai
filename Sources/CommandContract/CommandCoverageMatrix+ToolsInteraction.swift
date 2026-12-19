@@ -33,11 +33,6 @@ public extension CommandCoverageMatrix {
             expectedAssertion: "Counts failed, unfinished and completed requests across a caller run UUID."
         ),
         .init(
-            name: "get_verification_report", channel: .tool, kind: .deterministic, releaseTier: .informational,
-            platforms: allPlatforms, fixtureScreen: .home,
-            expectedAssertion: "every required check retains outcome, reason and evidence; status is derived"
-        ),
-        .init(
             name: "drag",
             channel: .tool,
             kind: .deterministic,

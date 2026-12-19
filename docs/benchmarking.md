@@ -28,5 +28,5 @@ smoke first so a fast failing tool is not mistaken for an optimization.
 The AI client owns model calls and token accounting. Record actual input/output/image tokens,
 retries and task success from that client next to these host measurements. Compare full versus
 `AMOO_TOOL_PROFILE=drive`, compact queries versus full trees, inline versus artifact-only
-screenshots, and known action/assertion sequences through `run_steps`. Bytes are transport measurements, not tokenizer or image-token estimates. Do not
+screenshots, and known action/assertion sequences through `amoo flow`. Bytes are transport measurements, not tokenizer or image-token estimates. Do not
 claim a percentage token improvement from byte savings alone.

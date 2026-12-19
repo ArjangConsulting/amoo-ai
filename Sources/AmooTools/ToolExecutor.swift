@@ -145,8 +145,7 @@ public actor DriverToolExecutor: ToolExecutor {
         var answeredDialog: BlockingSystemDialog?
         do {
             try Task.checkCancellation()
-            _ = try ToolRequest(name: toolName, arguments: arguments)
-            try await validateCheck(arguments: arguments)
+            _ = try ToolRequest(name: toolName, arguments: schemaArguments(tool: toolName, arguments))
             let callArguments: [String: String]
             (callArguments, credentialClass) = try await preparedArguments(toolName: toolName, arguments: arguments)
             (executionTool, executionArguments) = try await canonicalGesture(tool: toolName, arguments: callArguments)
@@ -204,7 +203,7 @@ public actor DriverToolExecutor: ToolExecutor {
         arguments: [String: String],
         result: ToolResult
     ) async {
-        guard toolName != "run_steps", Self.controlPlaneTools.contains(toolName) == false,
+        guard Self.controlPlaneTools.contains(toolName) == false,
               let sessionID = arguments["session_id"],
               let manager = sessionManager,
               let session = await manager.session(sessionID),
@@ -227,7 +226,6 @@ public actor DriverToolExecutor: ToolExecutor {
             targetToolkitType: result.targetToolkitType
         )
         await session.record(action)
-        await trackVerification(tool: toolName, arguments: arguments, result: result)
         // Persist so a mid-session crash or a server restart still leaves a compilable history
         // behind. The manager batches the actual writes — see `SessionManager.persist`.
         await manager.persist(sessionID)
@@ -318,7 +316,7 @@ public actor DriverToolExecutor: ToolExecutor {
     ///
     /// Newlines take precedence when present: the CLI joins repeated `--env` flags that way so a
     /// value is free to contain a comma, which the comma form — still accepted, and what flows
-    /// and `run_steps` send — cannot express.
+    /// send — cannot express.
     /// Resolves the `scope` argument to the process a query should run against.
     ///
     /// `app` keeps each driver's own resolution (the bound app under test, else frontmost).
@@ -469,32 +467,5 @@ extension DriverToolExecutor {
             + " reset a stuck snapshot, or raise the deadline by setting"
             + " AMOO_RPC_TIMEOUT_SECONDS=<seconds> (1-600) in the environment of the amoo env up, amoo device"
             + " or amoo flow command."
-    }
-}
-
-extension DriverToolExecutor {
-    /// A supplied session ID must resolve to an active session; omission alone uses the default.
-    func resolveDriver(arguments: [String: String]) async throws -> any PlatformDriver {
-        guard let sessionID = arguments["session_id"] else { return defaultDriver }
-        guard let manager = sessionManager, let session = await manager.session(sessionID) else {
-            throw ToolExecutionError(
-                code: "session_not_found",
-                message: "Session not found in this amoo process. Session IDs only exist inside the process that"
-                    + " started them (`amoo studio serve`); `amoo device` and `amoo flow` run one call per process"
-                    + " and take no session. Lease a device with `amoo env up --json` and pass"
-                    + " `--runtime-id <id>` instead."
-            )
-        }
-        guard await session.isActive else {
-            let idle = await manager.wasEndedForInactivity(sessionID)
-            throw ToolExecutionError(
-                code: "session_closed",
-                message: idle
-                    ? "Session was ended after its idle limit to release the device (AMOO_SESSION_IDLE_MINUTES)."
-                    + " Its recording is saved. Call start_session again; the companion stays warm."
-                    : "Session is closed. Start a new session."
-            )
-        }
-        return session.driver
     }
 }

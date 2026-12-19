@@ -47,30 +47,19 @@ final class AmooToolsTests: XCTestCase {
         let tap = defs.first(where: { $0.name == "tap" })
         XCTAssertNotNil(tap)
         XCTAssertEqual(tap?.required, ["x", "y"])
-        XCTAssertEqual(tap?.properties.count, 7)
+        XCTAssertEqual(tap?.properties.count, 6)
         XCTAssertNotNil(tap?.properties["dismiss_system_dialogs"], "a blind gesture can answer a dialog first")
-        XCTAssertNotNil(tap?.properties["session_id"], "session_id should be advertised on driver-routed tools")
+        XCTAssertNil(tap?.properties["session_id"], "session_id routes a call; it is not a tool argument")
         XCTAssertFalse(try XCTUnwrap(tap?.description.isEmpty))
     }
 
-    func testEveryDriverRoutedToolAdvertisesSessionID() {
-        let server = ToolCatalog()
-        let defs = server.toolDefinitions()
-        // Tools that don't route through resolveDriver: start_session and
-        // list_sessions by design, and the companion-lifecycle tools, which act
-        // on a platform/device rather than an open session. Everything else
-        // should advertise it.
-        let exempt: Set = [
-            "start_session", "list_sessions", "companion_warm", "companion_status", "session_startup_status",
-            "reset_companion",
-            "webview_eval", "webview_dom"
-        ]
-        for def in defs where !exempt.contains(def.name) {
-            XCTAssertNotNil(
-                def.properties["session_id"],
-                "Tool '\(def.name)' must advertise an optional session_id"
-            )
-        }
+    func testOnlyToolsThatActOnASessionDeclareSessionID() {
+        // A process that holds sessions routes any call with session_id; only the tools that act
+        // on a session itself take it as an argument.
+        let declaring = Set(ToolCatalog().toolDefinitions().filter { $0.properties["session_id"] != nil }.map(\.name))
+        XCTAssertEqual(declaring, [
+            "end_session", "get_session_report", "compile_session_to_plan", "companion_status"
+        ])
     }
 
     func testMCPToolConversionIncludesInputSchema() {

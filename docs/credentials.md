@@ -107,8 +107,8 @@ The same file holds the project's screenshot defaults, which `amoo init` asks fo
 | `screenshots.capture` | Which `amoo device` calls save the screen to their run's folder: `off`, `failures` (default: a failed action or assertion, after it) or `actions` (also every action that can change the screen, before it). `amoo env up --screenshots <mode>` overrides it for one runtime. See [run screenshots](device-runtimes.md#run-screenshots). |
 
 Every capture is saved to the call's `output` or a folder under `$TMPDIR/amoo-screenshots`. A
-call's own `scale` or `return_image` overrides the project defaults. `run_steps` returns image
-paths, and a flow's `screenshot` step saves to `--output-dir`. Flow screenshots use the project's
+call's own `scale` or `return_image` overrides the project defaults. A flow's `screenshot` step
+saves to `--output-dir`. Flow screenshots use the project's
 scale when one is configured and otherwise preserve native pixels for comparisons. The nearer
 config's `screenshots` section replaces an outer one.
 
@@ -136,7 +136,7 @@ on the launch intent.
   know which backend a build really talks to; `requires_launch_env` ties the account to what amoo told
   the app.
 - A `secret` value is registered for scrubbing before it is sent, then removed from every tool result,
-  error message, `run_steps` summary, `report.json`, `plan.json` and `flow.json`. The recording keeps
+  error message, `report.json`, `plan.json` and `flow.json`. The recording keeps
   `credential=<profile>#<field>` and `<redacted, credential>`; `plan.json` carries a `redacted` warning,
   so code generation stops at that step instead of inventing a value.
 - Screenshots are pixels and cannot be scrubbed. That is why secrets only fill secure fields; never

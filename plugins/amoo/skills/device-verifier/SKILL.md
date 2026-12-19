@@ -65,8 +65,8 @@ controlled by another session. `--json` prints one compact object; parse it, don
 - Reuse what exists: `env up` reuses a running emulator/simulator and its installed app; relaunch with
   `device_launch_app` instead of reinstalling. A reinstall keeps app data; default-value checks need a
   requested clean store (uninstall through amoo first), which still cannot clear Keychain or server state.
-- Use `precondition=true` on setup assertions: a mismatch blocks coverage rather than proving a product
-  defect, and a passed precondition alone does not establish the requested behavior.
+- Mark setup assertions `precondition=true`: a setup mismatch fails the step but does not by itself
+  prove a product defect, and a passed precondition alone does not establish the requested behavior.
 - Blocked beats a workaround: two identical tooling failures or 5 minutes of setup → report `blocked`
   with command, error and repro. The caller fixes; the verifier verifies.
 - Signed-in checks use `credential="<profile>#<field>"` from the project's `amoo.config.json`, never a

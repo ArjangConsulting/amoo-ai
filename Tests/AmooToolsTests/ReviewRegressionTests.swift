@@ -8,12 +8,23 @@ import XCTest
 final class ReviewRegressionTests: XCTestCase {
     func testInvalidSessionNeverUsesDefaultDriver() async {
         let driver = MockDriver()
-        let executor = DriverToolExecutor(driver: driver)
+        let manager = SessionManager(bootstrapper: MockSessionBootstrapper())
+        let executor = DriverToolExecutor(driver: driver, sessionManager: manager)
         let result = await executor.execute(toolName: "tap", arguments: ["x": "1", "y": "2", "session_id": "missing"])
         XCTAssertTrue(result.isError)
         let calls = await driver.calls
         XCTAssertTrue(calls.isEmpty)
         XCTAssertEqual(result.structuredContent?.objectValue?["code"]?.stringValue, "session_not_found")
+    }
+
+    func testSessionIDIsAnUnknownArgumentWithoutSessions() async {
+        let driver = MockDriver()
+        let executor = DriverToolExecutor(driver: driver)
+        let result = await executor.execute(toolName: "tap", arguments: ["x": "1", "y": "2", "session_id": "missing"])
+        XCTAssertEqual(result.structuredContent?.objectValue?["code"]?.stringValue, "invalid_argument")
+        XCTAssertTrue(result.content.contains("Unknown argument for tap: session_id."), result.content)
+        let calls = await driver.calls
+        XCTAssertTrue(calls.isEmpty)
     }
 
     func testClosedSessionNeverUsesDefaultDriver() async throws {
