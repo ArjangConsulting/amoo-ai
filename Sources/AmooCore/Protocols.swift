@@ -198,6 +198,9 @@ public protocol DeviceConfigurator: Sendable {
     func setOrientation(_ orientation: DeviceOrientation) async throws -> DeviceOrientation
     /// Changes an emulator's hinge posture and verifies its committed device state.
     func setPosture(_ posture: DevicePosture) async throws -> DevicePosture
+    /// Reads a foldable device's hinge posture. Throws only when the device has no posture at all;
+    /// a read that cannot settle on one posture returns the candidates it could not separate.
+    func posture() async throws -> PostureObservation
     /// Changes a resizable emulator's display preset and reads back its dimensions and density.
     func setDisplayPreset(_ preset: DisplayPreset) async throws -> DeviceDisplayConfiguration
 }
@@ -450,38 +453,6 @@ public extension AccessibilityProvider {
 
     func screenGeometry() async throws -> ScreenSize {
         throw AmooError.notImplemented("screenGeometry")
-    }
-}
-
-public extension DeviceConfigurator {
-    func setPosture(_: DevicePosture) async throws -> DevicePosture {
-        throw AmooError.unsupportedCapability(key: "device.posture", reason: "Requires an Android foldable emulator.")
-    }
-
-    func setDisplayPreset(_: DisplayPreset) async throws -> DeviceDisplayConfiguration {
-        throw AmooError.unsupportedCapability(
-            key: "device.displayPreset", reason: "Requires an Android resizable emulator."
-        )
-    }
-
-    func setPermission(_: PermissionChange) async throws {
-        throw AmooError.notImplemented("setPermission")
-    }
-
-    func setLocation(latitude _: Double, longitude _: Double) async throws {
-        throw AmooError.notImplemented("setLocation")
-    }
-
-    func clearLocation() async throws {
-        throw AmooError.notImplemented("clearLocation")
-    }
-
-    func setAppearance(_: Appearance) async throws {
-        throw AmooError.notImplemented("setAppearance")
-    }
-
-    func setOrientation(_: DeviceOrientation) async throws -> DeviceOrientation {
-        throw AmooError.notImplemented("setOrientation")
     }
 }
 

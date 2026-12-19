@@ -550,8 +550,11 @@ extension DriverToolExecutor {
             }
             return .success("Orientation set to \(reported.rawValue)")
 
-        case "set_posture", "set_display_preset":
-            return try await executeAdaptiveDevice(tool: toolName, arguments: arguments, driver: driver)
+        case "set_posture", "get_posture":
+            return try await executePosture(tool: toolName, arguments: arguments, driver: driver)
+
+        case "set_display_preset":
+            return try await executeAdaptiveDevice(arguments: arguments, driver: driver)
 
         // Audit tools
         case "assert_accessibility_journey":

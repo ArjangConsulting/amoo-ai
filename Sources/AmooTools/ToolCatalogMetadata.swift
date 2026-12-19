@@ -95,7 +95,8 @@ enum ToolCatalogMetadata {
         "audit_app",
         "audit_accessibility", "audit_security", "audit_accessibility_native", "list_devices",
         "list_apps", "device_pull_app_file", "companion_status", "session_startup_status", "list_sessions",
-        "get_session_report", "compile_session_to_plan", "webview_dom", "get_capabilities", "get_run_telemetry"
+        "get_session_report", "compile_session_to_plan", "webview_dom", "get_capabilities", "get_run_telemetry",
+        "get_posture"
     ]
 
     /// Tools that can destroy app or device state a user cannot get back by retrying.

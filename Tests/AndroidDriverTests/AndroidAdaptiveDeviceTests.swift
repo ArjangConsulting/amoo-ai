@@ -80,7 +80,7 @@ final class AndroidAdaptiveDeviceTests: XCTestCase {
             _ = try await driver.setPosture(.closed)
             XCTFail("A physical hinge cannot be moved by the emulator console")
         } catch let AmooError.unsupportedCapability(key, _) {
-            XCTAssertEqual(key, "device.posture")
+            XCTAssertEqual(key, "device.posture.set")
         }
         let commands = await adb.rawCommands()
         XCTAssertTrue(commands.isEmpty)

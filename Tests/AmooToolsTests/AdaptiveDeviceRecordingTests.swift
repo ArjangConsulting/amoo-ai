@@ -30,6 +30,31 @@ final class AdaptiveDeviceRecordingTests: XCTestCase {
         )
     }
 
+    func testPostureReadIsAnObservationThatCompilesToNothing() throws {
+        let actions = [
+            SessionAction(
+                timestamp: Date(), toolName: "get_posture", arguments: [:],
+                result: "Posture: closed", isError: false, intent: .diagnostic
+            ),
+            SessionAction(
+                timestamp: Date(), toolName: "tap_element", arguments: ["id": "fold.toggle"],
+                result: "Tapped", isError: false
+            )
+        ]
+        let report = SessionReport(
+            sessionID: "posture", appID: "com.example.app", deviceID: "SIM-A", platform: "ios",
+            startedAt: Date(), endedAt: Date(), durationSeconds: 1,
+            actionCount: actions.count, errorCount: 0, isActive: false, actions: actions
+        )
+        let compiled = try SessionPlanCompiler.compile(report: report, testName: nil, testDescription: nil)
+        XCTAssertEqual(compiled.testFlow.steps.map(\.tool), ["get_posture", "tap_element"])
+        let operations = compiled.studioTest.compiledPlan?.toolOperations?.map(\.tool) ?? []
+        XCTAssertFalse(operations.contains("get_posture"), "\(operations)")
+        let warning = try XCTUnwrap(compiled.warnings.first { $0.toolName == "get_posture" })
+        XCTAssertEqual(warning.kind, .notApplicable)
+        XCTAssertFalse(SessionPlanCompiler.invalidatesRecordedGeometry("get_posture"))
+    }
+
     func testConfigurationChangesInvalidatePreviouslyRecordedCoordinates() {
         for tool in ["set_orientation", "set_posture", "set_display_preset"] {
             XCTAssertTrue(SessionPlanCompiler.invalidatesRecordedGeometry(tool), tool)

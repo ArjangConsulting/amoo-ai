@@ -378,6 +378,7 @@ The contract is split by execution plane:
 | `setContentSize` | Dynamic type size | `size: ContentSize` | Host-executed; accessibility testing |
 | `setLocale` | Change locale | `locale: String` | Host-executed |
 | `setStatusBar` | Override status bar | `overrides: StatusBarOverrides` | Host-executed; clean screenshots |
+| `posture` | Read a foldable's hinge posture | | Host-executed (`devicectl device info displays`, `adb shell cmd device_state`); returns `PostureObservation`, whose `candidates` keep every posture the read could not rule out |
 
 ### AI Context Actions (our differentiator)
 

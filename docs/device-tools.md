@@ -101,6 +101,41 @@ capture or no window root is available, the companion makes up to three complete
 with a short backoff for window registration. Exhausted retries remain an error rather than an
 empty element list, so absence assertions cannot pass on an incomplete tree.
 
+## Reading a foldable's posture
+
+`get_posture` reads a foldable's hinge posture from the host, with no companion running:
+
+```sh
+amoo device --runtime-id <id> --json get_posture
+```
+
+Its `structured` result:
+
+```json
+{ "posture": "closed", "posture_status": "known", "candidates": ["closed"],
+  "source": "devicectl_displays", "settable": false, "read_attempts": 1,
+  "evidence": { "display_count": "2", "cover_display_active": "true", "inner_display_active": "false" } }
+```
+
+It never guesses. When the source cannot settle on one posture, `posture` is `"unknown"`,
+`posture_status` is `"indeterminate"`, `candidates` lists every posture still possible and `reason`
+says why. That is still a successful read (exit 0); only a device with no posture at all fails, with
+`unsupported_capability`.
+
+| Platform | Source | What it can tell |
+| --- | --- | --- |
+| iOS simulator or device | `xcrun devicectl device info displays` | Cover display active, inner off: `closed`. Inner active, cover off: `half_opened` or `opened`, `reason: indistinguishable`; the host cannot tell those two apart. Both or neither active: all three, `reason: transitional`. One display: unsupported. |
+| Android emulator or device | `adb shell cmd device_state state` | The committed state `CLOSED`, `HALF_OPENED` or `OPENED`. Another committed state on a device that offers fold states: all three, `reason: unrecognized_state`. A device without fold states, or without the `device_state` service: unsupported. |
+
+A failed or timed-out host read gives all three candidates with `reason: read_failed` and the error
+in `evidence.error`. `transitional` and `read_failed` are read once more after a second
+(`read_attempts: 2`). `reason: device_not_resolved` means no device was named and the host saw none or
+several, so it read nothing: pass `--runtime-id`. `settable` is `true` only where `set_posture` works,
+an Android emulator. On iOS the posture can be read but not set.
+
+`get_posture` is an observation: in a recording or flow it is diagnostic evidence, and test
+generation treats it as not applicable rather than as a missing step.
+
 ## Reusable test flows
 
 Keep deterministic smoke tests in a checked-in `*.amoo.json` file and run the whole sequence over

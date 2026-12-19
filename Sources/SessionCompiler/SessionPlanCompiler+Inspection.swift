@@ -14,7 +14,7 @@ extension SessionPlanCompiler {
         "is_keyboard_visible", "current_app", "list_devices", "list_apps", "list_sessions",
         "get_session_report", "take_screenshot_metadata", "find_element_by_description",
         "suggest_test_actions", "analyze_ai_testability", "highlight_a11y_issues",
-        "audit_app", "audit_accessibility", "audit_security"
+        "audit_app", "audit_accessibility", "audit_security", "get_posture"
     ]
 
     /// Tools that change what is on screen, as opposed to querying or asserting. A recorded

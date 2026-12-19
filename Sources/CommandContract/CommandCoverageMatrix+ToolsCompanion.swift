@@ -21,6 +21,11 @@ public extension CommandCoverageMatrix {
             expectedAssertion: "foldable emulator commits the requested hinge posture"
         ),
         .init(
+            name: "get_posture", channel: .tool, kind: .deterministic,
+            releaseTier: .informational, platforms: [.android, .ios], fixtureScreen: .environment,
+            expectedAssertion: "reports one hinge posture, or every posture the host cannot tell apart, never a guess"
+        ),
+        .init(
             name: "set_display_preset", channel: .tool, kind: .deterministic,
             releaseTier: .informational, platforms: [.android], fixtureScreen: .environment,
             expectedAssertion: "resizable emulator reports the preset's advertised dimensions and density"

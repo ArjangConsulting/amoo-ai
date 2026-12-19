@@ -159,6 +159,12 @@ public struct PhysicalDeviceHostBackend: IOSHostBackend {
     public func openURL(device: String, url: String) async throws {
         try await devicectl.openURL(device: device, url: url)
     }
+
+    /// The same `devicectl device info displays` read a simulator uses: a physical foldable reports
+    /// its cover and inner displays the same way.
+    public func posture(device: String) async throws -> PostureObservation {
+        try await IOSDisplayPosture.read(device: device, devicectl: devicectl)
+    }
 }
 
 // MARK: - Parsing Helpers

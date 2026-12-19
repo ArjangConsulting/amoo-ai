@@ -48,7 +48,8 @@ final class AdaptiveDeviceToolTests: XCTestCase {
         let result = await DriverToolExecutor(driver: UnsupportedAdaptiveDriver())
             .execute(toolName: "set_posture", arguments: ["posture": "closed"])
         XCTAssertTrue(result.isError)
-        XCTAssertTrue(result.content.contains("Android foldable emulator"), result.content)
+        XCTAssertTrue(result.content.contains("device.posture.set"), result.content)
+        XCTAssertTrue(result.content.contains("cannot be changed from the host"), result.content)
     }
 
     func testCatalogEnumeratesValuesAndMarksBothToolsAsMutations() throws {

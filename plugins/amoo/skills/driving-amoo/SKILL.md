@@ -48,6 +48,7 @@ every action to `run_dir`, for walking back a failure.
 | Inspect layout or an image | take_screenshot |
 | WebView-only state | webview_dom or webview_eval |
 | Rotation, folding, tablet sizes | set_orientation, set_posture, set_display_preset, then re-query |
+| Read a foldable's hinge | get_posture: `posture` is closed, half_opened, opened, or `unknown` with the `candidates` it could not separate; never read unknown as a posture |
 | Keyboard | press_key; dismiss_keyboard only for a dedicated hide button |
 
 Target elements by id: tap, fill and scroll with the element's accessibility identifier (iOS) or test

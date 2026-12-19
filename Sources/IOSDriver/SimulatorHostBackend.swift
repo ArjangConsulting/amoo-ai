@@ -8,9 +8,12 @@ import ProcessRunner
 /// targets, since `simctl` can reach into privacy settings that no physical-device tool exposes.
 public struct SimulatorHostBackend: IOSHostBackend {
     private let simctl: any SimctlRunning
+    /// `simctl` has no display query; `devicectl device info displays` answers for simulators too.
+    private let devicectl: any DeviceCtlRunning
 
-    public init(simctl: any SimctlRunning = SimctlRunner()) {
+    public init(simctl: any SimctlRunning = SimctlRunner(), devicectl: any DeviceCtlRunning = DeviceCtlRunner()) {
         self.simctl = simctl
+        self.devicectl = devicectl
     }
 
     public var recordingFileExtension: String {
@@ -161,6 +164,28 @@ public struct SimulatorHostBackend: IOSHostBackend {
         try await simctl.run(["ui", device, setting.simctlOption, canonical])
         return try await displaySetting(device: device, setting: setting)
     }
+
+    /// devicectl does not accept `booted`, so that alias resolves to the one booted simulator. With
+    /// none or several booted it reads nothing rather than pick one.
+    public func posture(device: String) async throws -> PostureObservation {
+        guard device == "booted" else {
+            return try await IOSDisplayPosture.read(device: device, devicectl: devicectl)
+        }
+        let booted: [String]
+        do {
+            let list = try await simctl.listDevices()
+            booted = try Self.bootedSimulatorIDs(json: list)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            return IOSDisplayPosture.observation(readError: error)
+        }
+        guard booted.count == 1, let udid = booted.first else {
+            let evidence = ["booted_simulators": String(booted.count)]
+            return .undetermined(.deviceNotResolved, source: IOSDisplayPosture.source, evidence: evidence)
+        }
+        return try await IOSDisplayPosture.read(device: udid, devicectl: devicectl)
+    }
 }
 
 private extension DisplaySetting {
@@ -177,6 +202,19 @@ private extension DisplaySetting {
 // MARK: - Parsing Helpers
 
 extension SimulatorHostBackend {
+    /// UDIDs of every booted simulator in `simctl list devices -j` output.
+    static func bootedSimulatorIDs(json: String) throws -> [String] {
+        guard let data = json.data(using: .utf8),
+              let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let devices = root["devices"] as? [String: [[String: Any]]]
+        else {
+            throw AmooError.commandFailed(command: "simctl list devices", output: "Unrecognized device list.")
+        }
+        return devices.values.flatMap(\.self).compactMap { device in
+            device["state"] as? String == "Booted" ? device["udid"] as? String : nil
+        }.sorted()
+    }
+
     static func parseDeviceInfo(json: String, deviceID: String) -> DeviceInfo {
         // Parse simctl list devices -j output
         guard let data = json.data(using: .utf8),

@@ -36,6 +36,7 @@ final class AmooToolsTests: XCTestCase {
         XCTAssertTrue(names.contains("set_text"))
         XCTAssertTrue(names.contains("list_devices"))
         XCTAssertTrue(names.contains("list_apps"))
+        XCTAssertTrue(names.contains("get_posture"))
         XCTAssertFalse(names.contains { $0.hasPrefix("ai_") })
     }
 

@@ -7,7 +7,7 @@ public extension AndroidDriver {
         let logger = AmooLogger.forType(Self.self)
         logger.info("Changing emulator posture", context: "action=setPosture state=\(posture.rawValue)")
         do {
-            try await requireEmulator(capability: "device.posture")
+            try await requireEmulator(capability: "device.posture.set")
             let identifier = switch posture {
             case .closed: 1
             case .halfOpened: 2

@@ -11,7 +11,7 @@ extension DriverToolExecutor {
     ) -> DiagnosticEvidence? {
         guard DiagnosticEvidence.structuredToolNames.contains(toolName)
             || result.structuredContent?.objectValue?["outcome_status"] != nil
-            || ["take_screenshot", "set_posture", "set_display_preset"].contains(toolName)
+            || ["take_screenshot", "set_posture", "get_posture", "set_display_preset"].contains(toolName)
         else { return nil }
         let structured = result.structuredContent ?? .object([
             "executionStatus": .string(result.isError ? "failed" : "unknown"),
