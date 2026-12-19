@@ -125,45 +125,6 @@ public enum SessionPlanCompiler {
         "list_sessions", "get_session_report", "compile_session_to_plan", "session_startup_status"
     ]
 
-    // One case per MCP tool that needs remapping; splitting the lookup would only hide the table.
-    // swiftlint:disable cyclomatic_complexity
-
-    /// MCP tool names that map onto Studio's codegen-facing tool vocabulary, and how their
-    /// arguments translate. Anything not listed here has no Studio-tool equivalent and is
-    /// excluded from `compiledPlan.toolOperations` (but still included, untranslated, in the
-    /// replayable `testFlow`).
-    static func translate(toolName: String, arguments: [String: String]) -> TranslatedAction? {
-        if let tool = StudioTool(rawValue: toolName), directTranslations.contains(tool) {
-            return standingInForCredential(.init(studioTool: tool, studioArguments: arguments, approximate: false))
-        }
-        switch toolName {
-        case "fill_field":
-            return standingInForCredential(translateFillField(arguments))
-        case "drag":
-            return translateDrag(arguments)
-        case "pinch":
-            return translatePinch(arguments)
-        case "assert_visible":
-            return translateAssertVisible(arguments)
-        case "assert_absent":
-            return translateAssertAbsent(arguments)
-        case "assert_value":
-            return translateAssertValue(arguments)
-        case "assert_enabled":
-            return translateAssertEnabled(arguments)
-        case "assert_checked":
-            return translateAssertChecked(arguments)
-        case "assert_state_description":
-            return translateAssertStateDescription(arguments)
-        case "assert_selected":
-            return translateAssertSelected(arguments)
-        default:
-            return nil
-        }
-    }
-
-    // swiftlint:enable cyclomatic_complexity
-
     struct ProcessedAction {
         let operation: StudioToolOperation?
         let step: StudioAuthoredTest.Step?

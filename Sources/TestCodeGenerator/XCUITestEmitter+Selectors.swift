@@ -64,6 +64,54 @@ extension XCUITestEmitter {
         return query + narrowing(pick, hasID: id != nil)
     }
 
+    // Named components make this tuple an internal rendering detail, never an API value.
+    // swiftlint:disable large_tuple
+    static func lookup(
+        _ operation: StudioToolOperation,
+        context: StudioTestContext?,
+        localNames: inout LocalNameAllocator,
+        lookups: inout [String: String],
+        idKey: String = "id",
+        labelKey: String = "label",
+        checksSingleMatch: Bool = true,
+        element given: String? = nil
+    ) throws -> (element: String, variable: String, declaration: String) {
+        let element = try given ?? query(operation, context: context, idKey: idKey, labelKey: labelKey)
+        // Every use checks again: the screen may hold a duplicate it did not hold at the first use.
+        // A given element resolves its own matches.
+        func checked(_ variable: String) throws -> String {
+            guard checksSingleMatch, given == nil else { return "" }
+            let check = try singleMatchCheck(
+                operation, variable: variable, context: context, idKey: idKey, labelKey: labelKey
+            )
+            return check.isEmpty ? "" : "\n\(check)"
+        }
+        if let variable = lookups[element] {
+            return try (element, variable, checked(variable))
+        }
+        let mappedID = operation.arguments[idKey].flatMap { context?.selectorExpressions[$0] }
+        // A mapped id is named from the repository's accessor, never from the recorded id it replaced.
+        let naming = context?.elementNaming
+        let named = namedAsTyped(operation, context: context, idKey: idKey)
+        let base = mappedID.flatMap {
+            mappedVariableName($0, for: named, element: element, labelKey: labelKey, naming: naming)
+        }
+            ?? elementVariableName(
+                for: named,
+                idKey: idKey,
+                labelKey: labelKey,
+                element: element,
+                naming: naming
+            )
+        let variable = localNames.next(base)
+        lookups[element] = variable
+        // Every local the body declares is an element; `codeStyle.explicitTypes` says so in its type.
+        let type = context?.codeStyle?.explicitTypes == true ? ": XCUIElement" : ""
+        return try (element, variable, "\(indent)let \(variable)\(type) = \(element)" + checked(variable))
+    }
+
+    // swiftlint:enable large_tuple
+
     /// How a matching query becomes one element: the recorded pick, else the single match.
     ///
     /// An id never names text that only repeats its control's label, so with no pick the live
