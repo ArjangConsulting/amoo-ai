@@ -33,7 +33,7 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/apple/swift-crypto.git", from: "4.5.2"),
-        .package(url: "https://github.com/maniramezan/SwiftTestCommons.git", from: "0.3.0"),
+        .package(url: "https://github.com/maniramezan/SwiftTestCommons.git", from: "0.8.0"),
         // Tracks main until the release carrying swift-syntax 604 is tagged; then pin `from:`.
         .package(url: "https://github.com/maniramezan/SwiftyChain.git", branch: "main"),
         // AmooLogging's Linux backend; Apple platforms log through OSLog.
