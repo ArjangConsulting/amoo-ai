@@ -607,9 +607,11 @@ state is never counted as unselected, so narrow the selector to elements that re
 
 The result carries `expected`, `observed_count`, `candidates`, `decided_by`, `selected` (at most 12
 elements, `id` and `label` only), `selected_truncated`, `selector` and `timeout_ms`. It accepts
-`precondition` like every assertion. A flow using it runs, but it has no generated-test translation
-yet: `amoo generate` reports it as `assertion_unsupported` and stops rather than weaken it. Assert each
-element with `assert_selected` when a flow must become a generated test.
+`precondition` like every assertion. In a generated test it keeps the same two steps, a wait for the
+first candidate and then a wait for the count, with the recorded `timeout_ms`; see
+[the codegen pipeline](codegen-pipeline.md#counting-selected-elements-in-generated-tests). An Espresso
+Views test can express only `expected=0`, so generation stops for a larger count there; assert each
+element with `assert_selected` instead.
 
 `find_elements` prints each element's selected state, but that is an observation: it is never
 compiled into an assertion. Structured rows carry `selected: true` or `selected: false` (both kept in

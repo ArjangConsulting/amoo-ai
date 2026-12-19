@@ -226,5 +226,6 @@ final class PreLaunchExtensionOrderTests: XCTestCase {
 
         XCTAssertEqual(fields?["codegen"]?.objectValue?["pre_launch_steps"], .bool(true))
         XCTAssertEqual(fields?["codegen"]?.objectValue?["pre_launch_hook"], .bool(true))
+        XCTAssertEqual(fields?["codegen"]?.objectValue?["selected_count"], .bool(true))
     }
 }

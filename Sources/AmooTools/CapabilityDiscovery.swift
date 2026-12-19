@@ -51,7 +51,8 @@ public enum CapabilityDiscovery {
             fields["codegen"] = .object([
                 "pre_launch_steps": .bool(true),
                 "pre_launch_hook": .bool(true),
-                "member_dedupe": .bool(true)
+                "member_dedupe": .bool(true),
+                "selected_count": .bool(true)
             ])
             fields["binary"] = .object([
                 "path": AmooBuildInfo.current.executablePath.map(Value.string) ?? .null,

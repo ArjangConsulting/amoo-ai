@@ -121,7 +121,8 @@ amoo generate context --platform ios --plan out/plan.json
   // `assert_selected`, {{selected}} (a Bool literal). A template that drops a recorded expectation
   // is rejected — `assert_selected` requires {{selected}}. There is no placeholder for a disabled
   // control, so an `assert_enabled` with `expected: false` and a binding for it is rejected; name a
-  // helper whose template takes {{expected}} instead.
+  // helper whose template takes {{expected}} instead. `assert_selected_count` cannot be bound here:
+  // {{element}} names one element and a count needs a query, so a binding for it is rejected.
   "assertionBindings": { "assert_selected": "expectSelected({{element}}, {{selected}})" },
 
   // Android only. The generated Kotlin file's `package`, annotations on its class, and a base-class
@@ -468,6 +469,10 @@ With the library, the generated test also calls these helpers instead of pasting
 | `set_text` into a field the run recorded as a plain text field, search field or text view | `TestCommonsXCUI.replaceText(in:with:timeout:named:)` (it waits for the field and checks the value it ends with) | unchanged |
 | `dismiss_keyboard` | `dismissKeyboard(in:by:timeout:)` with `.returnKey()` for `method: return`, else `.hideKey(labels: ["Hide keyboard", "Dismiss keyboard"])` | unchanged (`closeSoftKeyboard()`) |
 | `scroll_to_element` on an `id`, no `distance` | `app.scrollVerticallyUntilHittable` (`revealingAbove: true` for `up`) or `app.scrollHorizontallyUntilHittable` (`direction: .rightToLeft` for `left`) | unchanged |
+| `assert_selected_count` | `waitForSelectedCount(_:expected:named:timeout:)` | `composeTestRule.assertSelectedCount(matcher, expected, timeout, useUnmergedTree)` |
+
+A test with `assert_selected_count` calls each library's count helper, so it needs
+**SwiftTestCommons 0.8.0** and **KotlinTestCommons 0.5.0** or later.
 
 The library's `hideKey` looks for those labels among the keyboard's own keys, where the pasted helper
 looked anywhere in the app. A `scroll_to_element` on a label, or with a recorded `distance`, keeps the

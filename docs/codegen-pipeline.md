@@ -277,14 +277,16 @@ checks became:
 | `inspection_omitted` | `notApplicable` | An inspection was left out on purpose; nothing was authored. |
 | `observation_approximated` | `approximate` | A `find_elements` observation became an `assert_visible` nobody authored. |
 | `selected_state_not_asserted` | `approximate` | An observation read `selected=…` but only `assert_selected` asserts it. |
-| `assertion_preserved` | `preserved` | An authored `assert_selected` (or multi-constraint assertion) reached the plan intact. |
+| `assertion_preserved` | `preserved` | An authored `assert_selected` or `assert_selected_count` (or multi-constraint assertion) reached the plan intact. |
 | `assertion_weakened` | `approximate` | An authored assertion used a `description` and was mapped to a `contains_text` guess. |
 | `assertion_unsupported` | `excluded` | An authored assertion has no plan equivalent; **blocks generation**. |
 | `action_excluded` | `excluded` | A required action has no plan equivalent; blocks generation. |
 | `selector_constraint_discarded` | `approximate` | A recorded selector field is not part of the compiled selector. |
 | `device_state_untranslatable` | `notApplicable` | A step sets or checks host device state no generated test can reproduce (`set_posture`, `assert_posture`); left out, `generate test` warns that the test cannot be accurately translated to code, and generation is **not** blocked. |
 
-`assert_selected_count` has no translation yet, so a flow using it is reported as `assertion_unsupported` and generation stops.
+`assert_selected_count` reaches the plan as itself, with an `assertion_preserved` warning stating
+`expected selected_count=N`; an unreadable `expected`, or a `description`, `index` or `first`, is
+`assertion_unsupported`.
 
 An explicit assertion is never rewritten into a weaker one: `assert_selected` with an unreadable
 `expected` is `assertion_unsupported`, an emitter that cannot express an assertion throws instead
@@ -293,6 +295,34 @@ The one exception is `assert_posture`: no generated test can read a hinge, so it
 `device_state_untranslatable` rather than blocking generation, and the flow keeps the check.
 `kind: preserved` is informational and is listed only for assertions a reviewer checks coverage
 against (selected state, combined selector constraints).
+
+## Counting selected elements in generated tests
+
+`assert_selected_count` is not one check but two, as it is live: wait until the scope shows at least
+one candidate, then wait until exactly `expected` of them are selected. No candidates never passes,
+even for `expected=0`. The candidates are every element matching each given `id` / `label` /
+`contains_text`, below `parent_id` when given; `parent_id` may stand alone. Nothing narrows them to
+one element.
+
+- **XCUITest**: the candidates are an `XCUIElementQuery` local named `<base>Elements`
+  (`app.descendants(matching: .any)["calendar.grid"].descendants(matching: .any)`, then a
+  `.matching(...)` per constraint), followed by `waitForExistence(<query>.firstMatch, …)` and
+  `waitForSelectedCount(<query>, expected:, named:, timeout:)`. With TestCommonsXCUI the count is the
+  library's function; otherwise a private helper with the same signature is pasted. Mapped ids go
+  through `selectorExpressions` as elsewhere. An `assertionBindings` entry for the tool is refused,
+  since a binding names one element.
+- **Compose**: a presence wait on the candidates matcher, then `assertSelectedCount(matcher,
+  expected = N, timeoutMillis = …L)` (a pasted helper) or, with KotlinTestCommons,
+  `composeTestRule.assertSelectedCount(matcher, expected = N, timeout = ….milliseconds)`. A tagged
+  matcher passes `useUnmergedTree = inUnmergedTreeOnly(matcher)`, the tree its other steps use. Both
+  read `SemanticsProperties.Selected`, as `assert_selected` does.
+- **Espresso Views**: `expected=0` only, as `waitUntilDisplayed(candidates)` then
+  `waitUntilNotDisplayed(allOf(candidates, isSelected()))`. A larger count throws
+  `unsupportedAssertion`: a `ViewGroup` passes `setSelected` on to its children, and the accessibility
+  tree the flow counted omits views that are not important for accessibility, so the two counts differ.
+
+A context helper bound to the tool must take `{{expected}}`. `amoo capabilities` reports
+`codegen.selected_count: true` on a build that generates the count.
 
 ## macOS target
 
