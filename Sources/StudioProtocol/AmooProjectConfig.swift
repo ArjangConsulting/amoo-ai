@@ -244,7 +244,7 @@ public struct CredentialField: Codable, Equatable, Sendable {
         case literal(String)
         /// A generic-password item in the user's keychain.
         case keychain(service: String, account: String)
-        /// An environment variable of the amoo process (`amoo device`'s shell, or the MCP client's
+        /// An environment variable of the amoo process (`amoo device`'s shell, or the AI client's
         /// server `env`). Nothing is stored; the value is read at sign-in.
         case environment(String)
     }

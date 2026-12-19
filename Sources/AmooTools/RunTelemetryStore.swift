@@ -9,7 +9,7 @@ struct RunCallIdentity: Sendable {
 }
 
 /// Run-wide cost accounting, including requests without a live session and unfinished attempts.
-/// Each request owns one atomic file, allowing multiple CLI/MCP processes to share a run UUID.
+/// Each request owns one atomic file, allowing multiple CLI processes to share a run UUID.
 public actor RunTelemetryStore {
     struct Entry: Codable, Sendable {
         let runID: String

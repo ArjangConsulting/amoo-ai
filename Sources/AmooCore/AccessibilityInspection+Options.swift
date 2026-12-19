@@ -1,5 +1,5 @@
 // swiftlint:disable multiline_arguments
-/// Validation is shared by CLI/MCP and drivers so invalid requests cannot change settings.
+/// Validation is shared by the CLI and drivers so invalid requests cannot change settings.
 public enum AccessibilityInspectionOptions {
     public static let androidAuditCategories: Set<String> = [
         "contrast", "hitRegion", "sufficientElementDescription", "duplicateSpeakableText", "editableContentDescription"

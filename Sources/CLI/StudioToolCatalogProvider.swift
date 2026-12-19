@@ -3,7 +3,7 @@ import StudioProtocol
 
 /// Builds Studio's tool catalog from amoo's tool catalog, so the console, the command line and the
 /// agent loop share one vocabulary.
-struct MCPStudioToolCatalog: StudioToolCatalogProviding {
+struct AmooStudioToolCatalog: StudioToolCatalogProviding {
     /// Plan names for tools the session compiler records under a different name.
     static let planAliases = ["assert_absent": StudioTool.assertNotVisible.rawValue]
 

@@ -5,7 +5,7 @@ import OllamaClient
 import SwiftyTerminal
 import SwiftyTerminalLineEditor
 
-/// The `amoo chat` interactive loop: user types natural language, Ollama calls MCP tools.
+/// The `amoo chat` interactive loop: user types natural language, Ollama calls amoo tools.
 struct ChatLoop {
     private let executor: any ToolExecutor
     private let ollamaClient: OllamaClient
@@ -31,7 +31,7 @@ struct ChatLoop {
         self.model = model
         self.maxToolCallsPerTurn = maxToolCallsPerTurn
 
-        // Convert MCP ToolDefinitions to ToolBridge schemas
+        // Convert ToolDefinitions to ToolBridge schemas
         toolSchemas = toolDefinitions.map { def in
             ToolBridge.ToolSchema(
                 name: def.name,

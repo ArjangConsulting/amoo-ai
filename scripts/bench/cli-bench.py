@@ -4,7 +4,7 @@
 Runs each scenario's flow several times on one device, with telemetry and sessions isolated per
 scenario, then reports pass rate, wall time, bytes the caller has to read, tool calls, failed calls
 and response size. Use it to prove the CLI is cheap and reliable before wrapping it in a subagent
-or MCP, and with --baseline to see whether an amoo change made a scenario better or worse.
+or flows, and with --baseline to see whether an amoo change made a scenario better or worse.
 
   cli-bench.py run --manifest bench.json [--runs 3] [--out result.json] [--baseline prev.json]
   cli-bench.py env --dir <dir>          print exports that isolate a manual or agent session

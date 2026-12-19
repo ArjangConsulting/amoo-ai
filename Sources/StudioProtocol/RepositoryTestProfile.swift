@@ -1,7 +1,7 @@
 import AmooCore
 import Foundation
 
-/// Repository-owned export bindings, shared by CLI generation and MCP recording.
+/// Repository-owned export bindings, shared by CLI generation and recording.
 public enum RepositoryTestProfile {
     /// Repeat this fence with distinct `targetPlatform` values for a mixed-platform repository.
     public static let contextFence = "```amoo-context\n"

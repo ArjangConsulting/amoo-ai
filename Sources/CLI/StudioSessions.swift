@@ -10,7 +10,7 @@ import TestSession
 
 /// Records Studio's sessions (agent runs and console recordings) through the same session-backed
 /// executor the device tools use: `end_session` writes `plan.json` and `flow.json`, and the
-/// recording feeds test generation exactly like an MCP client's session.
+/// recording feeds test generation exactly like an `amoo device` session.
 actor CLIStudioSessions: StudioSessionDriving {
     private let iOSCompanionManager = CompanionManager()
     private let androidCompanionManager = AndroidCompanionManager()
@@ -111,7 +111,7 @@ actor CLIStudioSessions: StudioSessionDriving {
     }
 
     /// Built on first use. Its default driver is never used for agent calls, which always carry a
-    /// `session_id`, but the executor needs one, so it targets the run's device like MCP serve does.
+    /// `session_id`, but the executor needs one, so it targets the run's device.
     private func executor(for request: StudioSessionSpec) async throws -> DriverToolExecutor {
         if let executor {
             return executor

@@ -213,7 +213,7 @@ public struct CLIApp {
             codeEmitters: emitters,
             notifications: notifications,
             deviceLocks: deviceLocks,
-            toolCatalogProvider: MCPStudioToolCatalog(),
+            toolCatalogProvider: AmooStudioToolCatalog(),
             elementSuggester: toolExecutor,
             testGenerator: CLIStudioTestGenerator(pipeline: StudioTestGenerationPipeline(emitters: emitters)),
             sessionDriver: sessions,
@@ -221,7 +221,7 @@ public struct CLIApp {
         )
         let agents = StudioAgentService(
             session: sessions,
-            catalog: MCPStudioToolCatalog(),
+            catalog: AmooStudioToolCatalog(),
             notifications: notifications,
             deviceLocks: deviceLocks,
             deviceSessions: deviceSessions

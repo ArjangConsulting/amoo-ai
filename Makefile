@@ -32,7 +32,7 @@ swift-build:
 
 # Starting a device never compiles a companion, so both local binaries build the companions first:
 # whoever builds amoo from this checkout also leaves current companions for every session to install.
-# Rebuild the debug binary at .build/debug/amoo (what an amoo-debug MCP server runs) and print which
+# Rebuild the debug binary at .build/debug/amoo (what an amoo-debug agent runs) and print which
 # build it now is. Its `source:` line must equal the fingerprint printed last, or the binary was not
 # built from the current checkout (uncommitted changes included).
 debug-local: companion-build
@@ -40,7 +40,7 @@ debug-local: companion-build
 	.build/debug/amoo version
 	@echo "checkout: $$(git rev-parse HEAD) fingerprint $$(scripts/source-fingerprint.sh .)"
 
-# Rebuild the optimized binary at .build/release/amoo (the path an MCP client configured against a
+# Rebuild the optimized binary at .build/release/amoo (the path a client configured against a
 # checkout points at) and print which build it now is. A stale one lacks every tool added since it
 # was built, so run this after pulling.
 release-local: companion-build

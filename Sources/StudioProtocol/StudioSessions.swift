@@ -35,7 +35,7 @@ public struct StudioSessionSpec: Codable, Equatable, Sendable {
 /// `flow.json` that test generation reads.
 public protocol StudioSessionDriving: Sendable {
     func startSession(_ spec: StudioSessionSpec) async throws -> String
-    /// Runs a tool in the session; the call is recorded like an MCP call.
+    /// Runs a tool in the session; the call is recorded like an `amoo device` call.
     func execute(sessionId: String, tool: String, arguments: [String: String]) async -> StudioAgentToolOutcome
     /// A settled screenshot that is not recorded, so it never becomes a step in a generated test.
     func observeScreen(sessionId: String) async -> StudioScreenshot?

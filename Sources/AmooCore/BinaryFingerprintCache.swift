@@ -1,6 +1,6 @@
 import Foundation
 
-/// Avoid rehashing an unchanged executable on every MCP response. Atomic replacement changes file identity.
+/// Avoid rehashing an unchanged executable on every command. Atomic replacement changes file identity.
 final class BinaryFingerprintCache: @unchecked Sendable {
     static let shared = BinaryFingerprintCache()
     private let lock = NSLock()

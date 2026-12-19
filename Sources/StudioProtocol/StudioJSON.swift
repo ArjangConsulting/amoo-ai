@@ -55,7 +55,7 @@ indirect public enum StudioJSON: Codable, Equatable, Sendable {
     }
 
     /// The value as a tool-argument string: strings as-is, whole numbers without a fraction, and
-    /// arrays and objects as JSON text, matching how MCP clients pass arguments to amoo.
+    /// arrays and objects as JSON text, matching how AI clients pass arguments to amoo.
     public var argumentText: String {
         switch self {
         case .null: ""

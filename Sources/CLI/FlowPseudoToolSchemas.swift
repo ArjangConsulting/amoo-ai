@@ -1,7 +1,7 @@
 import AmooCore
 import AmooTools
 
-/// Steps only `amoo flow` understands. Each lowers to a real MCP tool (or to local work) so a flow can
+/// Steps only `amoo flow` understands. Each lowers to a real tool (or to local work) so a flow can
 /// wait and capture evidence without a shell loop around `amoo device`.
 enum FlowPseudoTool {
     /// `wait` — sleep `duration_ms` (or `seconds`).

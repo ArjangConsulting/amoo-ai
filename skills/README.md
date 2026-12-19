@@ -31,7 +31,6 @@ The skills in this directory are contributor references, not a bundle every devi
 
 | Skill | Load when |
 | --- | --- |
-| `mcp-server-swift` | Editing MCP transport, schemas or handlers |
 | `grpc-swift` | Editing the host/companion transport |
 | `ios-accessibility` / `android-accessibility` | Pointers to canonical app-review/fix and companion evidence guidance |
 | `ios-simulator` / `android-emulator` | Editing device setup or diagnosing platform setup |

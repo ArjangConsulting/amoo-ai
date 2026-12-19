@@ -28,7 +28,7 @@ public struct StudioToolArgument: Codable, Equatable, Sendable {
     }
 }
 
-/// A tool as Studio sees it. Derived from the MCP tool registry so the console, the MCP server, and
+/// A tool as Studio sees it. Derived from the amoo tool registry so the console, the command line, and
 /// the agent loop share one vocabulary.
 public struct StudioToolSchema: Codable, Equatable, Sendable {
     public let name: String
@@ -107,7 +107,7 @@ public struct StudioToolCatalog: Codable, Equatable, Sendable {
     }
 }
 
-/// Supplies the tool catalog. Implemented outside `StudioProtocol`, which cannot see the MCP registry.
+/// Supplies the tool catalog. Implemented outside `StudioProtocol`, which cannot see the tool registry.
 public protocol StudioToolCatalogProviding: Sendable {
     func tools() -> [StudioToolSchema]
 }

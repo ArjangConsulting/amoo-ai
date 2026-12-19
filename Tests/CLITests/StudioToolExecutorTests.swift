@@ -25,29 +25,29 @@ struct StudioToolExecutorTests {
         #expect(error.description == "Element was not found")
     }
 
-    @Test("plan-only vocabulary runs as the MCP tools the compiler records it from")
+    @Test("plan-only vocabulary runs as the tools the compiler records it from")
     func planVocabularyTranslation() {
-        let absent = CLIStudioToolExecutor.mcpCall(for: .init(
+        let absent = CLIStudioToolExecutor.toolCall(for: .init(
             id: "1",
             tool: "assert_not_visible",
             arguments: ["id": "spinner"]
         ))
-        let wait = CLIStudioToolExecutor.mcpCall(for: .init(
+        let wait = CLIStudioToolExecutor.toolCall(for: .init(
             id: "2",
             tool: "wait_for_element",
             arguments: ["id": "home", "timeout_ms": "5000"]
         ))
-        let textWithSelector = CLIStudioToolExecutor.mcpCall(for: .init(
+        let textWithSelector = CLIStudioToolExecutor.toolCall(for: .init(
             id: "3",
             tool: "assert_text",
             arguments: ["id": "title", "expected": "Welcome"]
         ))
-        let textAlone = CLIStudioToolExecutor.mcpCall(for: .init(
+        let textAlone = CLIStudioToolExecutor.toolCall(for: .init(
             id: "4",
             tool: "assert_text",
             arguments: ["expected": "Welcome"]
         ))
-        let passthrough = CLIStudioToolExecutor.mcpCall(for: .init(
+        let passthrough = CLIStudioToolExecutor.toolCall(for: .init(
             id: "5",
             tool: "tap_element",
             arguments: ["id": "login"]
@@ -65,7 +65,7 @@ struct StudioToolExecutorTests {
 
     @Test("the Studio catalog mirrors amoo's tool catalog with Studio's console rules")
     func catalogFromRegistry() throws {
-        let tools = Dictionary(uniqueKeysWithValues: MCPStudioToolCatalog().tools().map { ($0.name, $0) })
+        let tools = Dictionary(uniqueKeysWithValues: AmooStudioToolCatalog().tools().map { ($0.name, $0) })
         let swipe = try #require(tools["swipe_in_direction"])
         let tap = try #require(tools["tap_element"])
 
