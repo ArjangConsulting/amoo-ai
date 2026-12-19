@@ -17,13 +17,20 @@ public extension CommandCoverageMatrix {
         ),
         .init(
             name: "set_posture", channel: .tool, kind: .deterministic,
-            releaseTier: .informational, platforms: [.android], fixtureScreen: .environment,
-            expectedAssertion: "foldable emulator commits the requested hinge posture"
+            releaseTier: .informational, platforms: [.android, .ios], fixtureScreen: .environment,
+            expectedAssertion: "foldable emulator commits the requested hinge posture; on iOS an unchanged posture"
+                + " succeeds and another fails as posture_not_controllable"
         ),
         .init(
             name: "get_posture", channel: .tool, kind: .deterministic,
             releaseTier: .informational, platforms: [.android, .ios], fixtureScreen: .environment,
             expectedAssertion: "reports one hinge posture, or every posture the host cannot tell apart, never a guess"
+        ),
+        .init(
+            name: "assert_posture", channel: .tool, kind: .deterministic,
+            releaseTier: .informational, platforms: [.android, .ios], fixtureScreen: .environment,
+            expectedAssertion: "passes on the expected posture, fails on another, and is unknown when the read"
+                + " cannot tell"
         ),
         .init(
             name: "set_display_preset", channel: .tool, kind: .deterministic,

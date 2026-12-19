@@ -93,8 +93,9 @@ Re-query elements after each transition because the layout, active display, and 
 These controls use the [Android emulator console commands](https://developer.android.com/blog/posts/emulator-control-for-adaptive-app-development).
 They reject physical devices and unsupported emulator configurations. A successful result verifies
 device configuration; use app assertions or WebView observations to check playback and document
-continuity. Native XCUITest/Espresso export currently excludes these host-side configuration steps
-with a warning that blocks complete test generation.
+continuity. Native XCUITest/Espresso export excludes `set_display_preset` with a warning that blocks
+complete test generation. Posture steps (`set_posture`, `assert_posture`) are left out of a generated
+test without blocking it; see [Requiring a posture](#requiring-a-posture).
 
 Android hierarchy captures are serialized within the companion. When a child disappears during a
 capture or no window root is available, the companion makes up to three complete capture attempts
@@ -144,6 +145,47 @@ an Android emulator. On iOS the posture can be read but not set.
 
 `get_posture` is an observation: in a recording or flow it is diagnostic evidence, and test
 generation treats it as not applicable rather than as a missing step.
+
+## Requiring a posture
+
+`assert_posture expected=closed|half_opened|opened` checks that a foldable is in one posture, read
+as `get_posture` reads it (no companion needed):
+
+```sh
+amoo device --runtime-id <id> --json assert_posture expected=closed
+```
+
+| Read | Verdict | Exit | `code` / `failure_kind` |
+| --- | --- | --- | --- |
+| Settles on the expected posture | pass | 0 | |
+| Settles on another posture | fail, `failure_class: "precondition"` | 1 | `posture_mismatch` |
+| Cannot tell (`posture` would be `unknown`) | unknown | 4 | `posture_unknown` |
+| The device has no posture | fail | 1 | `unsupported_capability` / `posture_unsupported` |
+
+`expected` takes exactly one posture. The result carries `expected`, `observed` and every
+`get_posture` field (`candidates`, `reason`, `source`, `evidence`, `read_attempts`). An unknown
+result never counts as a pass or an app failure; its `recovery` lists what settles it: read the
+posture again with `get_posture`, put a `set_posture` step before the assertion, or fold the device
+by hand and run again. In a flow, a mismatch stops the run like any failed precondition and an
+unknown ends it `UNKNOWN`. `amoo flow check` refuses `"optional": true` on `assert_posture`
+(`optional_gate`): an optional gate gates nothing.
+
+`set_posture` on iOS cannot fold the device yet. It reads the posture instead:
+
+| Read | Result |
+| --- | --- |
+| Already in the requested posture | success, `changed: false` |
+| In another posture | fail `posture_not_controllable`, `failure_class: "precondition"` (exit 1) |
+| Cannot tell | unknown `posture_unknown` (exit 4) |
+
+On Android `set_posture` is unchanged: an emulator moves its hinge and verifies the committed state,
+and a physical device reports `unsupported_capability`.
+
+A generated XCUITest or Espresso test can neither fold a device nor read its hinge, so the compiler
+leaves `set_posture` and `assert_posture` out of the plan with a `device_state_untranslatable`
+warning (kind `notApplicable`), and `amoo generate test` prints that the test cannot be accurately
+translated to code. Generation is not blocked; run the generated test with the device already in that
+posture.
 
 ## Reusable test flows
 

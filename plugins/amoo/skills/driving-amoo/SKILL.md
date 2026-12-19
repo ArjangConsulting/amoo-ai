@@ -47,8 +47,9 @@ every action to `run_dir`, for walking back a failure.
 | Reach a row below the fold | scroll_to_element |
 | Inspect layout or an image | take_screenshot |
 | WebView-only state | webview_dom or webview_eval |
-| Rotation, folding, tablet sizes | set_orientation, set_posture, set_display_preset, then re-query |
+| Rotation, folding, tablet sizes | set_orientation, set_posture, set_display_preset, then re-query; on iOS set_posture cannot fold (already there: `changed: false`; elsewhere: `posture_not_controllable`) |
 | Read a foldable's hinge | get_posture: `posture` is closed, half_opened, opened, or `unknown` with the `candidates` it could not separate; never read unknown as a posture |
+| Require a hinge posture | assert_posture expected=closed\|half_opened\|opened (one value): fails as a precondition on another posture, unknown when the read cannot tell; generated tests leave it out with a warning |
 | Keyboard | press_key; dismiss_keyboard only for a dedicated hide button |
 
 A call or flow has three verdicts: pass (exit 0), fail (exit 1) and unknown (exit 4, `"verdict":

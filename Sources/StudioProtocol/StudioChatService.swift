@@ -693,7 +693,9 @@ public struct StudioPlanWarning: Codable, Equatable, Sendable {
         /// gap in the vocabulary, and generating from such a plan produces an incomplete test.
         case excluded
         /// Deliberately omitted: a query/inspection tool with no effect on the app, which has no
-        /// place in generated test code. Expected, not a gap.
+        /// place in generated test code, or host-side device state a generated test cannot set or read
+        /// (category `device_state_untranslatable`, which `generate test` reports). Never blocks
+        /// generation.
         case notApplicable
         /// Included, but a selector or assertion was mapped loosely and should be reviewed.
         case approximate
@@ -726,6 +728,10 @@ public struct StudioPlanWarning: Codable, Equatable, Sendable {
         case actionExcluded = "action_excluded"
         /// A recorded selector field is not part of the compiled selector.
         case selectorConstraintDiscarded = "selector_constraint_discarded"
+        /// A step sets or checks host-side device state (a foldable's posture) that a generated test
+        /// cannot reproduce, so it was left out and the test cannot be accurately translated to code.
+        /// It does not block generation.
+        case deviceStateUntranslatable = "device_state_untranslatable"
     }
 
     public let kind: Kind

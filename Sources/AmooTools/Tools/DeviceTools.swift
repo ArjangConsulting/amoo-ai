@@ -172,15 +172,19 @@ public enum DeviceTools {
             name: "set_posture",
             title: "Set Posture",
             description: "Change an Android foldable emulator's hinge posture. Verifies the committed device state."
-                + " Supports closed, half_opened, and opened. Physical devices and iOS cannot be set from the host;"
-                + " read their posture with get_posture."
-                + " Re-query elements after the transition; coordinates and visible displays can change.",
+                + " Supports closed, half_opened, and opened. On iOS amoo cannot fold the device yet: it reads"
+                + " the posture first and succeeds with changed=false when the device is already in it, fails"
+                + " with posture_not_controllable when it is in another, and is unknown when the read cannot"
+                + " tell. Physical Android devices cannot be set from the host; read their posture with"
+                + " get_posture. Re-query elements after the transition; coordinates and visible displays can"
+                + " change.",
             properties: [
                 "posture": .init(type: "string", description: "closed, half_opened, or opened")
             ],
             required: ["posture"]
         ),
         getPosture,
+        assertPosture,
         ToolDefinition(
             name: "set_display_preset",
             title: "Set Display Preset",

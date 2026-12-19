@@ -196,7 +196,8 @@ public enum SessionPlanCompiler {
             )
         }
 
-        if let warning = unsupportedAccessibilityAssertion(index: index, action: action) {
+        if let warning = unsupportedAccessibilityAssertion(index: index, action: action)
+            ?? untranslatableDeviceState(index: index, action: action) {
             return ProcessedAction(operation: nil, step: nil, warnings: [warning])
         }
 

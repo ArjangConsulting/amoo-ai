@@ -282,12 +282,15 @@ checks became:
 | `assertion_unsupported` | `excluded` | An authored assertion has no plan equivalent; **blocks generation**. |
 | `action_excluded` | `excluded` | A required action has no plan equivalent; blocks generation. |
 | `selector_constraint_discarded` | `approximate` | A recorded selector field is not part of the compiled selector. |
+| `device_state_untranslatable` | `notApplicable` | A step sets or checks host device state no generated test can reproduce (`set_posture`, `assert_posture`); left out, `generate test` warns that the test cannot be accurately translated to code, and generation is **not** blocked. |
 
 `assert_selected_count` has no translation yet, so a flow using it is reported as `assertion_unsupported` and generation stops.
 
 An explicit assertion is never rewritten into a weaker one: `assert_selected` with an unreadable
 `expected` is `assertion_unsupported`, an emitter that cannot express an assertion throws instead
 of substituting visibility, and `assertionBindings` / helpers that drop the expectation are rejected.
+The one exception is `assert_posture`: no generated test can read a hinge, so it is left out as
+`device_state_untranslatable` rather than blocking generation, and the flow keeps the check.
 `kind: preserved` is informational and is listed only for assertions a reviewer checks coverage
 against (selected state, combined selector constraints).
 

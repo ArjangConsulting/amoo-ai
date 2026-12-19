@@ -550,7 +550,7 @@ extension DriverToolExecutor {
             }
             return .success("Orientation set to \(reported.rawValue)")
 
-        case "set_posture", "get_posture":
+        case "set_posture", "get_posture", "assert_posture":
             return try await executePosture(tool: toolName, arguments: arguments, driver: driver)
 
         case "set_display_preset":

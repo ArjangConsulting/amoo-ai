@@ -293,6 +293,7 @@ public enum ToolProfile: String, Sendable, CaseIterable {
             "get_screen_context",
             "current_app",
             "get_posture",
+            "assert_posture",
             "take_screenshot",
             "tap_element",
             "set_text",

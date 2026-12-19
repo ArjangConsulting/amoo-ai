@@ -47,4 +47,19 @@ extension DeviceTools {
             required: ["posture", "posture_status", "candidates", "source", "evidence", "settable"]
         )
     )
+
+    /// `assert_posture`, beside ``getPosture`` for the same reason.
+    static let assertPosture = ToolDefinition(
+        name: "assert_posture",
+        title: "Assert Posture",
+        description: "Check that a foldable device is in one hinge posture (closed, half_opened or opened),"
+            + " read from the host as get_posture reads it, without a companion. Passes when the read"
+            + " settles on the expected posture. Fails with failure_class precondition when it settles on"
+            + " another. When the read cannot tell, the verdict is unknown (exit 4), never a pass or a"
+            + " failure, and recovery says how to settle it.",
+        properties: [
+            "expected": .init(type: "string", description: "closed, half_opened, or opened")
+        ],
+        required: ["expected"]
+    )
 }

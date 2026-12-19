@@ -10,16 +10,35 @@ extension DriverToolExecutor {
         arguments: [String: String],
         driver: any PlatformDriver
     ) async throws -> ToolResult {
-        if tool == "get_posture" {
-            return try await executeGetPosture(driver: driver)
+        switch tool {
+        case "get_posture":
+            // An observation: an indeterminate read still succeeds, with posture "unknown".
+            let (observation, attempts) = try await settledPosture(driver: driver, action: tool)
+            return Self.postureResult(observation, readAttempts: attempts)
+        case "assert_posture":
+            return try await executeAssertPosture(arguments: arguments, driver: driver)
+        default:
+            return try await executeSetPosture(arguments: arguments, driver: driver)
         }
+    }
+
+    private func executeSetPosture(arguments: [String: String], driver: any PlatformDriver) async throws -> ToolResult {
         guard let raw = arguments["posture"], let posture = DevicePosture(rawValue: raw) else {
             throw ToolExecutionError(
                 code: "invalid_argument",
                 message: "posture must be closed, half_opened, or opened"
             )
         }
-        let observed = try await driver.setPosture(posture)
+        let observed: DevicePosture
+        do {
+            observed = try await driver.setPosture(posture)
+        } catch let AmooError.unsupportedCapability(key, reason) where key == "device.posture.set" {
+            // Only iOS reads instead: Android and the Mac keep reporting that the change is unsupported.
+            guard await knownPlatform(driver: driver, arguments: arguments) == .ios else {
+                throw AmooError.unsupportedCapability(key: key, reason: reason)
+            }
+            return try await uncontrollablePosture(requested: posture, driver: driver)
+        }
         guard observed == posture else {
             throw ToolExecutionError(
                 code: "postcondition_failed", message: "Requested \(raw) but device reports \(observed.rawValue)"
@@ -38,29 +57,44 @@ extension DriverToolExecutor {
         )
     }
 
-    /// An observation, so an indeterminate read still succeeds with `posture: "unknown"`; only a
-    /// device with no posture at all fails. A transient answer is read once more after a second.
-    private func executeGetPosture(driver: any PlatformDriver) async throws -> ToolResult {
+    /// A posture read, with a transient answer read once more after a second. Only a device with no
+    /// posture at all fails, as `unsupported_capability`.
+    func settledPosture(driver: any PlatformDriver, action: String) async throws -> (PostureObservation, Int) {
         let logger = AmooLogger.forType(Self.self)
         do {
+            logger.debug("Reading posture", context: "action=\(action)")
             var observation = try await driver.posture()
             var attempts = 1
             if let reason = observation.indeterminacy, reason.isTransient {
-                logger.debug("Posture read again", context: "action=get_posture reason=\(reason.rawValue)")
+                logger.debug("Posture read again", context: "action=\(action) reason=\(reason.rawValue)")
                 try await Task.sleep(for: Self.postureRereadDelay)
                 observation = try await driver.posture()
                 attempts = 2
             }
-            return Self.postureResult(observation, readAttempts: attempts)
+            logger.debug(
+                "Posture read",
+                context: "action=\(action) posture=\(observation.known?.rawValue ?? "unknown") attempts=\(attempts)"
+            )
+            return (observation, attempts)
         } catch let AmooError.unsupportedCapability(key, reason) {
-            logger.info("Posture unsupported", context: "action=get_posture capability=\(key)")
+            logger.info("Posture unsupported", context: "action=\(action) capability=\(key)")
             throw ToolExecutionError(
-                code: "unsupported_capability", message: reason, extra: ["capability": .string(key)]
+                code: "unsupported_capability",
+                message: reason,
+                extra: ["capability": .string(key), "failure_kind": .string("posture_unsupported")]
             )
         }
     }
 
     static func postureResult(_ observation: PostureObservation, readAttempts: Int) -> ToolResult {
+        ToolResult(
+            content: postureSummary(observation),
+            structuredContent: .object(postureFields(observation, readAttempts: readAttempts))
+        )
+    }
+
+    /// What a posture read found, as `get_posture` reports it; the posture tools add their own fields.
+    static func postureFields(_ observation: PostureObservation, readAttempts: Int) -> [String: Value] {
         var fields: [String: Value] = [
             "posture": .string(observation.known?.rawValue ?? "unknown"),
             "posture_status": .string(observation.known == nil ? "indeterminate" : "known"),
@@ -76,10 +110,10 @@ extension DriverToolExecutor {
         if let stale = observation.activeDisplayStale {
             fields["active_display_stale"] = .bool(stale)
         }
-        return ToolResult(content: postureSummary(observation), structuredContent: .object(fields))
+        return fields
     }
 
-    private static func postureSummary(_ observation: PostureObservation) -> String {
+    static func postureSummary(_ observation: PostureObservation) -> String {
         let evidence = observation.evidence
         if let posture = observation.known {
             let basis = if observation.source == "devicectl_displays", posture == .closed {

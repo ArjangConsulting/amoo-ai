@@ -12,7 +12,7 @@ extension SessionPlanCompiler {
     /// Tools that author an expectation about the app, as opposed to observing or driving it.
     static let assertionTools: Set<String> = [
         "assert_talkback_speech", "assert_visible", "assert_absent", "assert_enabled", "assert_value",
-        "assert_selected", "assert_selected_count",
+        "assert_selected", "assert_selected_count", "assert_posture",
         "assert_checked", "assert_state_description",
         "assert_screen_changed", "assert_accessibility_journey", "check_accessibility"
     ]

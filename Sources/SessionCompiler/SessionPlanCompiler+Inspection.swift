@@ -151,6 +151,33 @@ extension SessionPlanCompiler {
             + "then re-record rather than passing --allow-incomplete."
     }
 
+    /// Steps that set or check a foldable's hinge posture: host-side device state that no generated
+    /// XCUITest or Espresso test can change or read mid-run.
+    static let untranslatableDeviceStateTools: Set<String> = ["set_posture", "assert_posture"]
+
+    /// A posture step compiles to nothing, with a warning that says the test cannot be accurately
+    /// translated to code. It does not block generation: the flow keeps the step, and the generated
+    /// test runs without it.
+    static func untranslatableDeviceState(index: Int, action: SessionAction) -> SessionPlanWarning? {
+        guard untranslatableDeviceStateTools.contains(action.toolName) else { return nil }
+        let posture = action.arguments["posture"] ?? action.arguments["expected"] ?? "the recorded posture"
+        let reason = action.toolName == "assert_posture"
+            ? "assert_posture checks the device's hinge posture (\(posture)), which a generated test cannot read;"
+            + " this test cannot be accurately translated to code. The check is left out of the generated test;"
+            + " keep it in the flow, or run the test with the device already \(posture)."
+            : "set_posture changes the device's hinge posture (\(posture)), which a generated test cannot do;"
+            + " this test cannot be accurately translated to code. The step is left out of the generated test;"
+            + " run the test with the device already \(posture)."
+        return SessionPlanWarning(
+            kind: .notApplicable,
+            actionIndex: index,
+            toolName: action.toolName,
+            reason: reason,
+            category: .deviceStateUntranslatable,
+            state: "posture=\(posture)"
+        )
+    }
+
     static func transientWarning(index: Int, toolName: String) -> SessionPlanWarning {
         SessionPlanWarning(
             kind: .approximate,

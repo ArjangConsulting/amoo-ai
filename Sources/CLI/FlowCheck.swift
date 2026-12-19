@@ -195,6 +195,14 @@ private struct FlowStepChecker {
         }
         let resolved = resolvedArguments(step, add: add)
         toolProblems(step, resolved: resolved, add: add)
+        if step.optional, step.tool == "assert_posture" {
+            add(
+                "optional_gate",
+                "optional",
+                "assert_posture is a precondition gate; an optional one gates nothing. Drop \"optional\".",
+                .error
+            )
+        }
         return findings
     }
 

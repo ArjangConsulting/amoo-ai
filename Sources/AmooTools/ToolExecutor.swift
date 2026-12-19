@@ -255,6 +255,7 @@ public actor DriverToolExecutor: ToolExecutor {
             "assert_value",
             "assert_enabled",
             "assert_selected", "assert_selected_count",
+            "assert_posture",
             "assert_checked",
             "assert_state_description"
         ]

@@ -32,6 +32,7 @@ public struct InspectionCapabilities: Sendable, Equatable {
             "assert_value": platform == nil ? "unknown" : "conditional",
             "assert_selected": platform == nil ? "unknown" : "conditional",
             "assert_selected_count": platform == nil ? "unknown" : "conditional",
+            "assert_posture": platform == nil ? "unknown" : "conditional",
             "assert_checked": state, "assert_state_description": state
         ]
     }
