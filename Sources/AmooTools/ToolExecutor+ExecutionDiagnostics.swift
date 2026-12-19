@@ -1,9 +1,16 @@
 import AmooCore
 
 extension DriverToolExecutor {
-    func outcomeFields(_ original: ToolResult, tool: String) -> ToolResult {
+    /// `original` with its outcome fields: `outcome_status` and `postcondition_verified` for assertions
+    /// and actions, and `failure_class: "precondition"` for a failed assertion called with
+    /// `precondition=true`. An unknown result is never labelled a precondition failure: nothing was
+    /// asserted.
+    func outcomeFields(_ original: ToolResult, tool: String, arguments: [String: String] = [:]) -> ToolResult {
         var fields = original.structuredContent?.objectValue ?? [:]
         if tool.hasPrefix("assert_") {
+            if original.isError, original.verdict != .unknown, boolArgument(arguments["precondition"]) == true {
+                fields["failure_class"] = .string(ToolFailureClass.precondition)
+            }
             fields["postcondition_verified"] = .bool(!original.isError && fields["passed"] == .bool(true))
             fields["outcome_status"] = .string(
                 !original.isError && fields["passed"] == .bool(true) ? "target_state_confirmed"

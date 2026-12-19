@@ -90,7 +90,8 @@ let flowReportFormatVersion = 1
 /// structured result, so a failed run can be read without probing the device again.
 struct FlowReport: Encodable {
     /// The report's layout version, raised when a key is renamed or removed, so a reader can tell which
-    /// layout it holds.
+    /// layout it holds. Adding `verdict`, `verdict_reason`, `unknown`, `not_run` and the step status
+    /// `unknown` kept version 1: a reader that took `failed == 0` for a pass must read `verdict` now.
     var formatVersion = flowReportFormatVersion
     /// The adopted runtime's run, whose ledger holds the flow's calls.
     var runID: String?
@@ -99,9 +100,16 @@ struct FlowReport: Encodable {
     var deviceID: String?
     var port: Int
     var amooCommit = AmooBuildInfo.current.sourceCommit
+    /// The run's verdict: `fail` when any step failed, else `unknown` when a step could not tell, else
+    /// `pass`. Read this, not `failed == 0`, which also holds for an unknown run.
+    var verdict: ToolVerdict
+    /// What decided a run that did not pass: the deciding step's `failure_kind` or `code`.
+    var verdictReason: String?
     var passed: Int
     var failed: Int
     var optionalFailed: Int
+    var unknown: Int
+    var notRun: Int
     var stopped: Bool
     var elapsedMilliseconds: Int
     var steps: [FlowStepRecord]
@@ -121,9 +129,13 @@ struct FlowReport: Encodable {
         self.platform = platform
         self.deviceID = deviceID
         self.port = port
+        verdict = result.verdict
+        verdictReason = result.verdict == .pass ? nil : result.verdictReason
         passed = result.passed
         failed = result.failed
         optionalFailed = result.optionalFailed
+        unknown = result.unknown
+        notRun = result.notRun
         stopped = result.stopped
         self.elapsedMilliseconds = elapsedMilliseconds
         steps = result.steps
@@ -143,7 +155,9 @@ struct FlowReport: Encodable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case flow, platform, port, passed, failed, stopped, steps, recordings, teardown
+        case flow, platform, port, verdict, passed, failed, unknown, stopped, steps, recordings, teardown
+        case verdictReason = "verdict_reason"
+        case notRun = "not_run"
         case formatVersion = "format_version"
         case runID = "run_id"
         case deviceID = "device_id"

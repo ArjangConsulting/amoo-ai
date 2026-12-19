@@ -50,16 +50,19 @@ struct FlowRunResult: Equatable {
     var failed = 0
     /// Optional steps that failed: reported, but not failures of the run.
     var optionalFailed = 0
-    /// Whether the run ended early on a failed step with `on_error: stop`.
+    /// Steps that could not tell whether their condition held. The run stops at the first one.
+    var unknown = 0
+    /// Step runs (each repetition counted) that never ran because the run stopped before them.
+    var notRun = 0
+    /// What decided a run that did not pass: the deciding step's `failure_kind`, else its `code`.
+    var verdictReason: String?
+    /// Whether the run ended early: a failed step with `on_error: stop`, a failed precondition, or an
+    /// unknown step.
     var stopped = false
     /// Videos saved by `--record-video` or a `start_recording` step left running at the end.
     var recordings: [String] = []
-    /// What each extension said at `flow_end`. Reported only: it never changes `succeeded`.
+    /// What each extension said at `flow_end`. Reported only: it never changes ``verdict``.
     var teardown: [FlowTeardownNote] = []
-
-    var succeeded: Bool {
-        failed == 0
-    }
 }
 
 /// Replaces each `${name}` in `value`, looking in `variables` and then the environment. A name found
@@ -130,6 +133,8 @@ func runFlowSteps(
         var result = FlowRunResult()
         result.failed = 1
         result.stopped = true
+        result.verdictReason = "extension_not_started"
+        result.notRun = flow.steps.reduce(0) { $0 + max(1, $1.repeatCount ?? 1) }
         result.lines.append("✗ Flow extensions did not start: \(error)")
         return result
     }
@@ -138,7 +143,7 @@ func runFlowSteps(
         ? await terminateLaunchedApps(executor: executor, context: context, into: &result)
         : false
     let launched = await context.launchedApps.appIDs.count
-    result.teardown = await extensions.end(passed: result.succeeded, appsLaunched: launched, appTerminated: terminated)
+    result.teardown = await extensions.end(verdict: result.verdict, appsLaunched: launched, appTerminated: terminated)
     result.lines += result.teardown.map(\.line)
     return result
 }
@@ -208,8 +213,9 @@ private func runFlowStepSequence(
         // Output names the called flow a step came from; file names keep the plain label.
         let shown = (step.group.map { "\($0) › " } ?? "") + label
         let policy = context.continueOnError ? .continue : step.onError ?? flow.onError
-        for repetition in 0 ..< max(1, step.repeatCount ?? 1) {
-            let suffix = (step.repeatCount ?? 1) > 1 ? " [\(repetition + 1)/\(step.repeatCount ?? 1)]" : ""
+        let repeats = max(1, step.repeatCount ?? 1)
+        for repetition in 0 ..< repeats {
+            let suffix = repeats > 1 ? " [\(repetition + 1)/\(repeats)]" : ""
             let stem = "\(label)\(suffix)"
             let before = await captureBeforeScreen(step, stem: stem, number: index + 1, executor, context)
             let started = ContinuousClock.now
@@ -223,8 +229,10 @@ private func runFlowStepSequence(
             let endedAt = Date().timeIntervalSince1970
             // The step's own time: the failure screenshot after it is not part of it.
             let elapsed = milliseconds(since: started)
-            // The screen as the step left it, before anything else can change it.
-            let screenshot = outcome.isError && !step.optional && context.screenshotCapture != .off
+            let disposition = FlowStepDisposition(outcome: outcome, optional: step.optional)
+            // The screen as the step left it, before anything else can change it. An unknown step
+            // asserted nothing, so there is no failure to show.
+            let screenshot = disposition.isFailure && context.screenshotCapture != .off
                 ? await captureFailureScreen(
                     stem: "\(label)\(suffix)", number: index + 1, executor: executor, context: context
                 )
@@ -233,8 +241,8 @@ private func runFlowStepSequence(
                 number: index + 1,
                 name: label,
                 tool: step.tool,
-                repetition: (step.repeatCount ?? 1) > 1 ? repetition + 1 : nil,
-                status: !outcome.isError ? "passed" : step.optional ? "optional_failed" : "failed",
+                repetition: repeats > 1 ? repetition + 1 : nil,
+                status: disposition.status,
                 elapsedMilliseconds: elapsed,
                 startedAt: startedAt,
                 endedAt: endedAt,
@@ -243,23 +251,17 @@ private func runFlowStepSequence(
                 beforeScreenshot: before,
                 step: step
             ))
-            if outcome.isError, step.optional {
-                result.optionalFailed += 1
-                let reason = optionalFailureLine(outcome.content, reported: context.outputDirectory != nil)
-                result.lines.append("– \(index + 1). \(shown)\(suffix) (optional): \(reason)")
-            } else if outcome.isError {
-                result.failed += 1
-                result.lines.append(
-                    "✗ \(index + 1). \(shown)\(suffix): \(outcome.content)"
-                        + (screenshot.map { "\n  " + $0.line } ?? "")
-                )
-                if policy == .stop {
-                    result.stopped = true
-                    return result
-                }
-            } else {
-                result.passed += 1
-                result.lines.append("✓ \(index + 1). \(shown)\(suffix): \(outcome.content)")
+            let line = "\(index + 1). \(shown)\(suffix)"
+            let reported = context.outputDirectory != nil
+            let counted = result.tally(
+                disposition,
+                outcome: outcome,
+                line: line,
+                screenshot: screenshot,
+                reported: reported
+            )
+            if counted, disposition.stopsWhateverOnError || policy == .stop {
+                return flowStopped(result, by: disposition, after: index, repetition: repetition, flow)
             }
         }
     }

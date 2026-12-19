@@ -178,7 +178,32 @@ than type the placeholder. Argument values may be JSON strings, numbers or boole
 The runner stops at the first failed action or assertion and prints the verified result for every
 completed step; a step (or the whole flow) with `"on_error": "continue"`, or `--continue-on-error`,
 keeps going and the exit code is still 1 if anything failed. `--continue-on-error` overrides step
-and flow settings. A step with `"optional": true` is
+and flow settings, with two exceptions that stop the run whatever `on_error` or `--continue-on-error`
+say, because every later step would report on the wrong screen or on a device in an unknown state:
+
+- A failed assertion called with `precondition=true` (a setup check). Its result carries
+  `"failure_class": "precondition"`, its line reads `✗ 3. assert_visible (precondition): …`, and the run
+  fails (exit 1).
+- A step whose tool could not tell whether its condition held: its result has `"verdict": "unknown"`
+  and the line starts with `?`, followed by the result's `recovery` suggestions. Nothing was asserted,
+  so the step takes no failure screenshot and the run is UNKNOWN (exit 4), unless an earlier step
+  failed under `continue`: a definite failure outranks an unknown step, which is still counted. An
+  unknown step stops the run even when it is `optional`.
+
+The steps after a stop are counted as `not run`. Every run ends with one line:
+
+```
+Verdict: UNKNOWN (posture_unknown): 2 passed, 0 failed, 1 unknown, 5 not run
+```
+
+The reason in parentheses is the deciding step's `failure_kind` (or error `code`); a pass has none.
+Exit codes: 0 pass, 1 fail, 4 unknown, 64 usage. Treat exit 4 as "not evaluated": report what the
+recovery lines ask for, and never retry it into a pass or report it as an app failure. `report.json`
+carries the same verdict as `verdict`, `verdict_reason`, `unknown` and `not_run`, and an unknown
+step's `status` is `unknown`; these keys were added without changing `format_version`, so read
+`verdict` rather than `failed == 0`, which an unknown run also satisfies.
+
+A step with `"optional": true` is
 reported when it fails but never stops the flow or fails the run; use it only for a step whose outcome
 does not matter to the check, never to make a failing check pass on some devices. Since nothing acts
 on its failure, an optional step that fails returns when its own work ends, at about its `timeout_ms`:
@@ -237,7 +262,8 @@ whose steps' tools or selectors differ from the flow's.
 
 One flow can run on several devices at once: `amoo flow f.amoo.json --devices UDID1:22111,UDID2:22112
 --output-dir out/` runs them in parallel, writes screenshots to `out/<device>/`, and ends with a
-`PASS`/`FAIL` line per device (`${device}` is available as a variable). An iOS entry without
+`PASS`, `FAIL` or `UNKNOWN` line per device (`${device}` is available as a variable). It exits 1 if
+any device failed, else 4 if any device was unknown, else 0. An iOS entry without
 `:port` uses the port derived from its UDID. Flow-only steps are dropped (or, for `wait_for` on an
 element, turned into `assert_visible`) by `generate plan --from-flow`.
 
@@ -734,9 +760,14 @@ A runtime holds its device for the `env up --ttl <minutes>` lease (60 by default
 `flow` call on the runtime renews it by that same lease; `env up --runtime-id <id> --ttl <minutes>`
 sets a new one.
 
-Explicit assertions accept `precondition=true` to mark a setup assertion. A mismatch fails the step
-like any other assertion; a passing setup assertion alone does not show the behavior under test, so
-a later behavior assertion supplies that verdict.
+Explicit assertions accept `precondition=true` to mark a setup assertion. A failed one is still a
+failure (exit 1), labelled `"failure_class": "precondition"` so a caller can tell the app was never
+judged, and in a flow it stops the run whatever `on_error` says. A passing setup assertion alone does
+not show the behavior under test, so a later behavior assertion supplies that verdict.
+
+`amoo device` exits 0 when the call passed, 1 when it failed, 3 when another session controls the
+device, 4 when the tool could not tell (`"verdict": "unknown"` in the result; `--json` prints
+`"verdict"` beside `"ok"`), and 64 on a usage error.
 
 
 

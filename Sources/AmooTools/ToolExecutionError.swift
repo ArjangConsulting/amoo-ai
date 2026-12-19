@@ -6,6 +6,8 @@ struct ToolExecutionError: Error {
     let message: String
     /// Extra structured fields merged into the result alongside `code`/`message`/`retryable`.
     var extra: [String: Value] = [:]
+    /// `unknown` when the tool could not tell rather than found a mismatch; written as `verdict`.
+    var verdict: ToolVerdict = .fail
 
     /// This error, marked as raised before anything reached the device unless it already says otherwise.
     var notDispatched: Self {
@@ -22,6 +24,9 @@ struct ToolExecutionError: Error {
         ]
         for (key, value) in extra {
             object[key] = value
+        }
+        if verdict == .unknown {
+            object["verdict"] = .string(ToolVerdict.unknown.rawValue)
         }
         return ToolResult(content: message, isError: true, structuredContent: .object(object))
     }

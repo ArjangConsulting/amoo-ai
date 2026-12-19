@@ -47,7 +47,8 @@ enum ToolContracts {
         }
         if definition.name.hasPrefix("assert_") {
             definition.properties["precondition"] = .init(
-                type: "boolean", description: "Setup assertion: a mismatch fails the step like any other assertion"
+                type: "boolean",
+                description: "Setup check: a failure is labelled failure_class=precondition and stops a flow"
             )
         }
         if ["tap_element", "find_elements"].contains(definition.name) {

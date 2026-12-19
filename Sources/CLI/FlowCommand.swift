@@ -214,6 +214,12 @@ func renderFlowHelp() -> String {
     "on_error": "continue", or --continue-on-error is passed; the exit code is still 1 if any step failed.
     A step with "optional": true is reported when it fails but never stops the flow or fails the
     run; use it only for a step whose outcome does not matter to the check.
+    Two outcomes stop the flow whatever on_error or --continue-on-error say, counting the steps after
+    them as not run: a failed assertion called with precondition=true (shown as "(precondition)"; the
+    run fails, exit 1), and a step whose tool could not tell (shown as "?"; the run is UNKNOWN, exit 4,
+    unless an earlier step failed, which outranks it).
+    Every run ends with one line: Verdict: PASS|FAIL|UNKNOWN [(reason)]: N passed, N failed,
+    N unknown, N not run. Exit codes: 0 pass, 1 fail, 4 unknown, 64 usage.
 
     Flow-only steps:
       {"tool": "wait", "arguments": {"duration_ms": 500}}
@@ -244,10 +250,11 @@ func renderFlowHelp() -> String {
     runtime's run_dir. Without the flag, the runtime's `env up --screenshots` mode applies, then the
     project's screenshots.capture.
 
-    --devices runs the flow on every listed device in parallel and prints a pass/fail line per
-    device. Each entry is a device id with an optional :port; an iOS entry without one uses the
-    port derived from its UDID (the one `amoo companion start --port` should be given). Each
-    device's variables include ${device}; screenshots go to <output-dir>/<device>/.
+    --devices runs the flow on every listed device in parallel and prints a PASS, FAIL or UNKNOWN
+    line per device; it exits 1 if any device failed, else 4 if any was unknown. Each entry is a
+    device id with an optional :port; an iOS entry without one uses the port derived from its UDID
+    (the one `amoo companion start --port` should be given). Each device's variables include
+    ${device}; screenshots go to <output-dir>/<device>/.
     """
 }
 
@@ -324,9 +331,12 @@ func runFlowCommand(path: String, overrides: FlowOverrides = FlowOverrides()) as
 /// The result of one flow run, with the step counts a multi-device summary needs.
 struct FlowOutcome: Equatable {
     var output: String
+    /// 0 pass, 1 fail, 4 unknown, 64 usage.
     var exitCode: Int32
     var passed = 0
     var failed = 0
+    var unknown = 0
+    var notRun = 0
 }
 
 /// Runs the flow once per `--devices` entry, all at the same time, and summarizes each device.
@@ -352,19 +362,7 @@ private func runFlowOnDevices(path: String, overrides: FlowOverrides) async -> C
         return collected
     }
     let ordered = overrides.devices.compactMap { target in outcomes.first { $0.0 == target } }
-    var lines: [String] = []
-    for (target, outcome) in ordered {
-        lines.append("== \(target.deviceID) ==")
-        lines.append(outcome.output)
-    }
-    lines.append("")
-    lines.append("Summary:")
-    for (target, outcome) in ordered {
-        let verdict = outcome.exitCode == 0 ? "PASS" : "FAIL"
-        lines.append("  \(verdict)  \(target.deviceID)  (\(outcome.passed) passed, \(outcome.failed) failed)")
-    }
-    let anyFailed = ordered.contains { $0.1.exitCode != 0 }
-    return CLIResult(output: lines.joined(separator: "\n"), exitCode: anyFailed ? 1 : 0)
+    return flowDevicesSummary(ordered)
 }
 
 // One run from file to report, in order; splitting it would only scatter that sequence.
@@ -374,7 +372,8 @@ private func runFlowOnce(path: String, overrides: FlowOverrides) async -> FlowOu
     do {
         let fileURL = URL(fileURLWithPath: path).standardizedFileURL
         let data = try Data(contentsOf: fileURL)
-        if let refusal = await flowRunRefusal(data, at: fileURL, overrides: overrides) {
+        if var refusal = await flowRunRefusal(data, at: fileURL, overrides: overrides) {
+            refusal.output += "\n" + flowNoStepVerdictLine(reason: "flow_refused")
             return refusal
         }
         var flow = try FlowCall.expand(
@@ -431,16 +430,20 @@ private func runFlowOnce(path: String, overrides: FlowOverrides) async -> FlowOu
             return writeFlowReport(report, started: started, to: directory)
         }
         return FlowOutcome(
-            output: (result.lines + [report].compactMap(\.self)).joined(separator: "\n"),
-            exitCode: result.succeeded ? 0 : 1,
+            output: (result.lines + [report].compactMap(\.self) + [result.verdictLine]).joined(separator: "\n"),
+            exitCode: result.verdict.exitCode,
             passed: result.passed,
-            failed: result.failed
+            failed: result.failed,
+            unknown: result.unknown,
+            notRun: result.notRun
         )
     } catch {
         if let openCompanion {
             await openCompanion.shutdown()
         }
-        return FlowOutcome(output: "Flow failed: \(error)", exitCode: 1, failed: 1)
+        return FlowOutcome(
+            output: "Flow failed: \(error)\n" + flowNoStepVerdictLine(reason: "flow_error"), exitCode: 1, failed: 1
+        )
     }
 }
 

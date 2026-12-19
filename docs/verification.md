@@ -121,6 +121,14 @@ tells an observed mismatch (`assertion_mismatch`) from a property the provider o
 expose (`unsupported_property`) and a read that failed (`observation_failed`). Successful dispatch,
 observations and screenshots prove nothing about the app's state.
 
+A call has one of three verdicts. It passed (exit 0), it failed (exit 1), or the tool could not tell
+whether its condition held: then the result carries `"verdict": "unknown"`, `amoo device` exits 4 and
+a flow stops there with an UNKNOWN verdict. Unknown means not evaluated: report what the result's
+`recovery` asks for, never retry it into a pass and never report it as an app failure. A failed
+assertion called with `precondition=true` is a failure with `"failure_class": "precondition"`: the
+setup it checks did not hold, so the app was never judged, and a flow stops on it whatever `on_error`
+says. Exit codes and the flow's `Verdict:` line: [device tools](device-tools.md#reusable-test-flows).
+
 ## Agent run reports
 
 The compact external `AgentRunReport` remains version 2. Passed/failed assertions populate

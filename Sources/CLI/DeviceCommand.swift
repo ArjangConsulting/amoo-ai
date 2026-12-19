@@ -65,8 +65,8 @@ Usage: amoo device [--platform ios|android|macos] [--port <port>] [--device <id>
 
   --runtime-id <id>   Runtime from `amoo env up` (or AMOO_RUNTIME_ID). Devices controlled by another
                  session are refused.
-  --json         Print {"tool","ok","content","structured"} as one JSON object on stdout. Logs go to
-                 stderr, so don't merge them (2>&1) into what a JSON parser reads.
+  --json         Print {"tool","ok","verdict","content","structured"} as one JSON object on stdout.
+                 Logs go to stderr, so don't merge them (2>&1) into what a JSON parser reads.
   --arguments-json  Read a JSON argument object, preserving multiword selectors without shell splitting.
   Schema: amoo capabilities --tool <tool>
 
@@ -129,6 +129,10 @@ Native video:
   180, screenrecord's limit) or `amoo env down`. For a fixed clip, record_video output=<path.mp4>
   duration_seconds=5 blocks for 1–60 seconds. Results report recorded_seconds, the clip's real
   length: the encoder starts about a second after the call. `amoo flow --record-video` records a run.
+
+Exit codes:
+  0 ok, 1 failed, 3 device controlled by another session, 4 unknown (the tool could not tell;
+  nothing was asserted, so neither retry it into a pass nor report it as a failure), 64 usage.
 
 Defaults:
   platform=ios
@@ -224,7 +228,7 @@ func runDeviceCommand(
     return deviceCommandResult(
         options: options,
         content: result.isError ? annotatedDeviceError(result.content, options: options) : result.content,
-        isError: result.isError,
+        verdict: result.verdict,
         structured: result.structuredContent
     )
 }

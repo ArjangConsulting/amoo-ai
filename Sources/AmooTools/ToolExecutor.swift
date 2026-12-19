@@ -183,7 +183,7 @@ public actor DriverToolExecutor: ToolExecutor {
         result = notingDialogAnsweredBeforeGesture(result)
         result = await diagnosingFailure(result, tool: executionTool, arguments: executionArguments, marks: marks)
         result = await capturingRunScreenAfterFailure(result, tool: toolName, arguments: arguments, marks: marks)
-        result = outcomeFields(result, tool: executionTool)
+        result = outcomeFields(result, tool: executionTool, arguments: arguments)
         if !credentialRedactor.isEmpty {
             result = result.redacted(using: credentialRedactor)
         }

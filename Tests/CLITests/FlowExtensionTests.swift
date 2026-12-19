@@ -145,6 +145,7 @@ final class FlowExtensionTests: XCTestCase {
         let claims = calls[3].request.objectValue?["step"]?.objectValue?["arguments"]?.objectValue?["claims"]
         XCTAssertEqual(claims, .object(["sub": .string("uid-7")]))
         XCTAssertEqual(calls[4].request.objectValue?["passed"], .bool(true))
+        XCTAssertEqual(calls[4].request.objectValue?["verdict"], .string("pass"))
         XCTAssertEqual(result.steps[1].tool, "moq.select_variant")
         XCTAssertEqual(result.steps[1].result, .object(["seen": .object(["session": .string("s-1")])]))
 
@@ -167,6 +168,7 @@ final class FlowExtensionTests: XCTestCase {
         let calls = await invoker.calls
         XCTAssertEqual(calls.last?.verb, "flow_end")
         XCTAssertEqual(calls.last?.request.objectValue?["passed"], .bool(false))
+        XCTAssertEqual(calls.last?.request.objectValue?["verdict"], .string("fail"))
     }
 
     func testAStepTheExtensionDoesNotOfferFailsBeforeAnyStepRuns() async throws {

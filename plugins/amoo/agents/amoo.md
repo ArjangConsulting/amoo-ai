@@ -61,7 +61,9 @@ state unless a clean store was requested; never add reset flags by guess.
 3. Locate with `find_elements`, scoped, never by screenshot. Filter `--json` output locally so only
    the fields you need reach your context.
 4. Give every state-changing tap its postcondition with `expect_id` / `expect_label`; check
-   `expected_effect_met`. Verify verdicts with `assert_*` and `timeout_ms`. A dispatched gesture proves
+   `expected_effect_met`. Verify verdicts with `assert_*` and `timeout_ms`. Exit 4 (`verdict: unknown`,
+   or a flow's `Verdict: UNKNOWN`) means amoo could not tell: report the check as not evaluated with
+   its reason and recovery lines, never as pass or fail, and do not retry it. A dispatched gesture proves
    nothing, and an unchanged screen after a tap means it did not work. A check of the form "X appears
    when Y" also asserts X is absent before Y; an unchecked default state goes under "Not covered" in
    `findings.md`.

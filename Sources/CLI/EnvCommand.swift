@@ -101,7 +101,8 @@ func renderEnvHelp() -> String {
       list   [--json]   Runtime records with observed starting, running, unresponsive or stale state.
 
     Installed means the companion app is installed. Running means its API is reachable.
-    Exit codes: 0 ok, 1 failed, 3 device is being controlled by another session.
+    Exit codes: 0 ok, 1 failed, 3 device is being controlled by another session, 64 usage. `amoo device`
+    and `amoo flow` also exit 4 when amoo could not tell whether a check held (verdict unknown).
     """
 }
 

@@ -125,7 +125,7 @@ func runDetachedRecordingTool(
             ? try await startDetachedRecording(options: options, deviceID: deviceID, store: store, hooks: hooks)
             : try await stopDetachedRecording(deviceID: deviceID, store: store, hooks: hooks)
         return deviceCommandResult(
-            options: options, content: result.content, isError: false, structured: result.structuredContent
+            options: options, content: result.content, verdict: .pass, structured: result.structuredContent
         )
     } catch let error as DetachedRecordingError {
         detachedRecordingLogger.error(
@@ -151,7 +151,7 @@ struct DetachedRecordingError: Error, CustomStringConvertible {
 
 private func recordingFailure(_ options: DeviceCommandOptions, code: String, message: String) -> CLIResult {
     deviceCommandResult(
-        options: options, content: message, isError: true,
+        options: options, content: message, verdict: .fail,
         structured: .object(["code": .string(code), "retryable": .bool(false)])
     )
 }

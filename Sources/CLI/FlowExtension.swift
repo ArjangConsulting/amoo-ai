@@ -188,7 +188,7 @@ actor FlowExtensionSession {
                 try requireOK(reply, prefix: prefix, verb: "flow_start")
             }
         } catch {
-            await end(passed: false)
+            _ = await end(verdict: .fail)
             throw error
         }
     }
@@ -243,13 +243,14 @@ actor FlowExtensionSession {
 
     /// Ends every started extension, newest first, and returns what each said. A failed end is a
     /// teardown warning, not a failed step: the run's result is already decided and was sent to the
-    /// extension as `passed`.
-    func end(passed: Bool, appsLaunched: Int = 0, appTerminated: Bool = false) async -> [FlowTeardownNote] {
+    /// extension as `verdict` (and `passed`, true only for a pass).
+    func end(verdict: ToolVerdict, appsLaunched: Int = 0, appTerminated: Bool = false) async -> [FlowTeardownNote] {
         var notes: [FlowTeardownNote] = []
         while let prefix = started.popLast() {
             do {
                 let reply = try await call(prefix: prefix, verb: "flow_end", fields: [
-                    "passed": .bool(passed),
+                    "passed": .bool(verdict == .pass),
+                    "verdict": .string(verdict.rawValue),
                     "apps_launched": .int(appsLaunched),
                     "app_terminated": .bool(appTerminated)
                 ])

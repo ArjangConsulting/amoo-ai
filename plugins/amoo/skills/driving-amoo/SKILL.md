@@ -51,6 +51,12 @@ every action to `run_dir`, for walking back a failure.
 | Read a foldable's hinge | get_posture: `posture` is closed, half_opened, opened, or `unknown` with the `candidates` it could not separate; never read unknown as a posture |
 | Keyboard | press_key; dismiss_keyboard only for a dedicated hide button |
 
+A call or flow has three verdicts: pass (exit 0), fail (exit 1) and unknown (exit 4, `"verdict":
+"unknown"`, a flow's `Verdict: UNKNOWN (<reason>)` line), which means amoo could not tell and nothing
+was asserted. On unknown, stop and report what the `recovery` lines ask for; never retry it into a pass
+and never report it as an app failure. Mark setup checks `precondition=true`: a failed one stops a flow
+even under `on_error: continue`, because later steps would run on the wrong screen.
+
 Target elements by id: tap, fill and scroll with the element's accessibility identifier (iOS) or test
 tag / resource id (Android), read from find_elements. A label or text match breaks when the copy or
 the language changes, and a coordinate moves with the layout; the result warns (`selector_advice`),
