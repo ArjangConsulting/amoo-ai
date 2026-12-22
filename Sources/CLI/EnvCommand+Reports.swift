@@ -67,6 +67,11 @@ struct EnvCompanionReport: Codable, Equatable {
         case buildIdentity = "build_identity"
     }
 
+    /// The start used, or left running, a companion older than its sources.
+    var isStale: Bool {
+        buildIdentity?.stale == true || phases.contains { $0.name == "check" && $0.outcome == "stale" }
+    }
+
     init(phases: [CompanionStartPhase], buildIdentity: CompanionBuildIdentity? = nil) {
         self.phases = phases
         self.buildIdentity = buildIdentity
@@ -93,14 +98,19 @@ struct EnvUpReport: Codable {
     var state: DeviceRuntimeState?
     var recovered: Bool?
     var recoveryMilliseconds: Int?
-    var companion: EnvCompanionReport?
+    var companion: EnvCompanionReport? {
+        didSet { warnings = staleCompanionWarning.map { [$0] } }
+    }
+
+    /// What the caller should know although the start succeeded; absent when there is nothing.
+    var warnings: [String]?
     var timings: EnvUpTimings?
     /// The run every `amoo device` call on the runtime belongs to, and the folder its screens go to.
     var runID: String?
     var runDirectory: String?
 
     enum CodingKeys: String, CodingKey {
-        case ok, state, platform, device, port, app, log, error, recovered, companion
+        case ok, state, platform, device, port, app, log, error, recovered, companion, warnings
         case runID = "run_id"
         case runDirectory = "run_dir"
         case timings = "timings_ms"
@@ -134,7 +144,17 @@ struct EnvUpReport: Codable {
         if let autoFill = device.passwordAutoFill {
             lines.append(autoFill.summary(udid: device.id))
         }
+        lines += (warnings ?? []).map { "Warning: \($0)" }
         return lines.joined(separator: "\n")
+    }
+
+    /// Says that the companion is older than its sources and how to replace it: a start never builds one.
+    private var staleCompanionWarning: String? {
+        guard let companion, companion.isStale else { return nil }
+        let built = companion.buildIdentity?.builtAt.map { " (built \($0))" } ?? ""
+        return "The \(platform) companion\(built) is older than its sources, so it may lack recent fixes. Starting"
+            + " never rebuilds it: run `amoo companion build --platform \(platform)`, then"
+            + " `amoo env down --runtime-id \(runtimeID ?? "<id>")` and `amoo env up` again."
     }
 }
 

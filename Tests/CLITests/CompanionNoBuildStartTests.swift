@@ -160,6 +160,30 @@ final class CompanionBuildIdentityTests: XCTestCase {
         XCTAssertTrue(identity.summary.contains("older than its sources"))
     }
 
+    func testAStaleCompanionIsAWarningThatNamesTheRebuildCommand() throws {
+        var report = EnvUpReport(ok: true, runtimeID: "r1", platform: "ios", port: 22093)
+        report.device = EnvDeviceReport(id: "sim", name: "iPhone", bootedByEnv: false)
+        let current = CompanionStartPhase(name: "check", outcome: "current", milliseconds: 1)
+        report.companion = EnvCompanionReport(phases: [current])
+        XCTAssertNil(report.warnings)
+        XCTAssertFalse(report.humanSummary.contains("Warning:"))
+
+        report.companion = EnvCompanionReport(phases: [current], buildIdentity: CompanionBuildIdentity(
+            source: "prebuilt", path: "/c/run.xctestrun", builtAt: "2026-11-20T12:28:00Z", stale: true
+        ))
+        let warning = try XCTUnwrap(report.warnings?.first)
+        XCTAssertTrue(warning.contains("built 2026-11-20T12:28:00Z"), warning)
+        XCTAssertTrue(warning.contains("amoo companion build --platform ios"), warning)
+        XCTAssertTrue(warning.contains("amoo env down --runtime-id r1"), warning)
+        XCTAssertTrue(renderJSON(report).contains("\"warnings\""))
+        XCTAssertTrue(report.humanSummary.contains("Warning: \(warning)"))
+
+        // A running companion that was reused records no build identity, only the check.
+        let stale = CompanionStartPhase(name: "check", outcome: "stale", milliseconds: 1)
+        report.companion = EnvCompanionReport(phases: [stale])
+        XCTAssertEqual(report.warnings?.count, 1)
+    }
+
     func testTheSourceCommitIsReadFromTheBuildDirectory() throws {
         let scratch = try TemporaryDirectory()
         defer { try? scratch.remove() }

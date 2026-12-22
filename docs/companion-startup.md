@@ -21,7 +21,8 @@ companion. It installs the newest build that already exists, either the local bu
 
 When that build is older than its sources, the start goes ahead and prints one warning with both
 dates. `env up --json` then reports the `check` phase as `stale` (`current` otherwise), and `build`
-is `prebuilt` or `cached`. A local build counts as stale when its recorded source fingerprint no
+is `prebuilt` or `cached`; its top-level `warnings` says so in words and names the command that
+rebuilds it, and the plain summary ends with the same warning. A local build counts as stale when its recorded source fingerprint no
 longer matches and a source file is newer than the build. In a source checkout, packaged `prebuilt/`
 products are stale when a source file is newer than they are. A release install's prebuilt ships
 with its sources and is never reported stale.
