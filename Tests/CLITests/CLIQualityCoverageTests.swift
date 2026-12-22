@@ -1,5 +1,6 @@
 @testable import CLI
 import Foundation
+import MobileDeviceHub
 import ProcessRunner
 import Testing
 
@@ -56,12 +57,12 @@ struct CLIQualityCoverageTests {
             .success(.init(exitCode: 1, stdout: "not found", stderr: ""))
         ])
 
-        let report = await DefaultPreflightChecker(processRunner: runner).run(platform: .iOS)
+        let report = await DefaultPreflightChecker(processRunner: runner) { .notInstalled }.run(platform: .iOS)
 
         #expect(report.checks.map(\.id) == [
-            "ios.xcode-select", "ios.simctl", "ios.devicectl", "ios.iproxy"
+            "ios.xcode-select", "ios.simctl", "ios.devicectl", "ios.iproxy", "ios.device-hub-posture"
         ])
-        #expect(report.checks.map(\.status) == [.fail, .fail, .warn, .warn])
+        #expect(report.checks.map(\.status) == [.fail, .fail, .warn, .warn, .warn])
         #expect(report.hasFailures)
     }
 
@@ -72,9 +73,11 @@ struct CLIQualityCoverageTests {
         )
         let runner = PreflightProcessRunner(results: Array(repeating: success, count: 5))
 
-        let report = await DefaultPreflightChecker(processRunner: runner).run(platform: .all)
+        let report = await DefaultPreflightChecker(processRunner: runner) {
+            .launchable(DeviceHubApp(path: "/Example/DeviceHub.app"))
+        }.run(platform: .all)
 
-        #expect(report.checks.count == 6)
+        #expect(report.checks.count == 7)
         #expect(report.checks.last?.id == "android.jdk")
         #expect(report.checks.allSatisfy { $0.status == .pass })
         #expect(!report.hasFailures)

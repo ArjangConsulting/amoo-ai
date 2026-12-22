@@ -85,7 +85,8 @@ including one adb reports as offline, and names the command that stops it
 ([An Android device adb cannot reach](device-runtimes.md#an-android-device-adb-cannot-reach)).
 
 `set_posture posture=closed|half_opened|opened` changes a foldable emulator's hinge posture
-and waits for Android's committed device state. `set_display_preset preset=phone|unfolded|tablet`
+and waits for Android's committed device state; it also folds an iOS simulator
+([Folding a device](#folding-a-device)). `set_display_preset preset=phone|unfolded|tablet`
 changes a resizable emulator's display, verifying the dimensions and density advertised by that
 emulator. Both tools are available through `amoo device` and in flows.
 Re-query elements after each transition because the layout, active display, and coordinates can change.
@@ -95,7 +96,7 @@ They reject physical devices and unsupported emulator configurations. A successf
 device configuration; use app assertions or WebView observations to check playback and document
 continuity. Native XCUITest/Espresso export excludes `set_display_preset` with a warning that blocks
 complete test generation. Posture steps (`set_posture`, `assert_posture`) are left out of a generated
-test without blocking it; see [Requiring a posture](#requiring-a-posture).
+test without blocking it; see [Posture steps in generated tests](#posture-steps-in-generated-tests).
 
 Android hierarchy captures are serialized within the companion. When a child disappears during a
 capture or no window root is available, the companion makes up to three complete capture attempts
@@ -114,7 +115,7 @@ Its `structured` result:
 
 ```json
 { "posture": "closed", "posture_status": "known", "candidates": ["closed"],
-  "source": "simulator_hinge_log", "settable": false, "read_attempts": 1, "active_display_stale": true,
+  "source": "simulator_hinge_log", "settable": true, "read_attempts": 1, "active_display_stale": true,
   "evidence": { "hinge_state": "Closed", "hinge_line_time": "2026-12-18 23:47:17.511",
                 "hinge_read_window": "2m", "hinge_reads": "1",
                 "display_count": "2", "cover_display_active": "false", "inner_display_active": "true" } }
@@ -140,8 +141,8 @@ they agree, and absent when either named no posture (or on Android and physical 
 A failed or timed-out host read gives all three candidates with `reason: read_failed` and the error
 in `evidence.error` (a failed simulator display read is kept as `evidence.displays_error`). `transitional` and `read_failed` are read once more after a second
 (`read_attempts: 2`). `reason: device_not_resolved` means no device was named and the host saw none or
-several, so it read nothing: pass `--runtime-id`. `settable` is `true` only where `set_posture` works,
-an Android emulator. On iOS the posture can be read but not set.
+several, so it read nothing: pass `--runtime-id`. `settable` is `true` only where `set_posture` works:
+an Android emulator, or an iOS simulator while Device Hub can be used ([Folding a device](#folding-a-device)).
 
 `get_posture` is an observation: in a recording or flow it is diagnostic evidence, and test
 generation treats it as not applicable rather than as a missing step.
@@ -170,16 +171,71 @@ by hand and run again. In a flow, a mismatch stops the run like any failed preco
 unknown ends it `UNKNOWN`. `amoo flow check` refuses `"optional": true` on `assert_posture`
 (`optional_gate`): an optional gate gates nothing.
 
-`set_posture` on iOS cannot fold the device yet. It reads the posture instead:
+## Folding a device
 
-| Read | Result |
+`set_posture posture=closed|half_opened|opened` folds an Android emulator through its console and an iOS
+simulator through Xcode's Device Hub, then reads the posture back. Physical devices cannot be folded
+from the host: Android reports `unsupported_capability`, and iOS reads the posture and succeeds only if
+the device is already there.
+
+```sh
+amoo device --runtime-id <id> --json set_posture posture=closed
+```
+
+`timeout_ms` bounds the change and its read-back: 90000 by default on iOS, 5000 on an Android emulator.
+
+### Folding an iOS simulator
+
+No command-line tool moves the hinge, so amoo presses Device Hub's Closed, Partially Open and Open
+buttons through macOS Accessibility. It needs Xcode 27 or later, a desktop session, and Accessibility
+granted to the app amoo runs in (System Settings > Privacy & Security > Accessibility).
+`amoo preflight --platform ios` reports this as `ios.device-hub-posture`.
+
+- The hinge is read first. A simulator already in the posture is not touched: `changed: false`.
+- Device Hub is started when it is not running, and is left running.
+- Device Hub's selected device changes for a few seconds and is put back. A warning says so when it
+  could not be.
+- After closing, the inner display can stay active. amoo then presses Partially Open and Closed once
+  more. If that does not help, the result is still a success, with `active_display_stale: true` and a
+  warning: launch the app under test next, which makes the cover display active.
+
+With several copies of Device Hub installed amoo does not pick one: it fails with
+`device_hub_multiple_copies` and lists them in `device_hub.candidates`. Choose with an environment variable:
+
+```sh
+export AMOO_DEVICE_HUB_PATH=/Applications/Xcode.app/Contents/Applications/DeviceHub.app
+```
+
+| Outcome | Verdict | Exit | `code` / `failure_kind` |
+| --- | --- | --- | --- |
+| Already in the posture, or folded and read back | pass | 0 | |
+| Folded, but the hinge settled elsewhere | fail, `failure_class: "precondition"` | 1 | `postcondition_failed` / `posture_not_reached` |
+| Known to be in another posture, and nothing was pressed | fail, `failure_class: "precondition"` | 1 | `posture_not_controllable` / one of the names below |
+| The hinge cannot be read | unknown | 4 | `posture_unknown`; `blocker` names what stopped the press, if anything |
+| The device has no posture | fail | 1 | `unsupported_capability` / `posture_unsupported` |
+
+A success carries the `get_posture` fields, `requested`, `observed` and `changed`; when a button was
+pressed also `method: "device_hub"` and a `device_hub` object: `window`, `launched`,
+`selection_changed`, `selection_restored`, `press_attempts`, `accessibility_retries`, `lock_wait_ms`,
+`recovery` (`none`, `reclosed`, `failed` or `not_attempted`) and `app_version`, each present when known. A failure adds
+`acted` (whether a button was pressed) and `recovery`, the steps that fix it.
+
+| `failure_kind` | Cause |
 | --- | --- |
-| Already in the requested posture | success, `changed: false` |
-| In another posture | fail `posture_not_controllable`, `failure_class: "precondition"` (exit 1) |
-| Cannot tell | unknown `posture_unknown` (exit 4) |
+| `accessibility_not_granted` | The app amoo runs in may not use Accessibility. |
+| `desktop_session_missing` | amoo runs outside the Mac's desktop session, for example over ssh. |
+| `unsupported_host` | The host is not a Mac. |
+| `device_hub_not_running` | Device Hub is not installed or did not start. |
+| `device_hub_multiple_copies` | Several copies are installed and none was chosen. |
+| `device_hub_invalid_copy` | `AMOO_DEVICE_HUB_PATH` cannot be used, or another copy is already running. |
+| `device_hub_busy` | Another process is pressing its buttons. |
+| `device_hub_device_not_shown` | Device Hub does not list the simulator, or its main window is closed. |
+| `device_hub_name_ambiguous` | Two simulators share the name, so the wrong one could be folded. |
+| `device_hub_controls_missing` | Device Hub shows no fold buttons for the device. |
+| `device_hub_selection_changed` | Someone selected another device meanwhile. |
+| `device_hub_timeout`, `device_hub_accessibility_error` | Device Hub did not answer. |
 
-On Android `set_posture` is unchanged: an emulator moves its hinge and verifies the committed state,
-and a physical device reports `unsupported_capability`.
+### Posture steps in generated tests
 
 A generated XCUITest or Espresso test can neither fold a device nor read its hinge, so the compiler
 leaves `set_posture` and `assert_posture` out of the plan with a `device_state_untranslatable`

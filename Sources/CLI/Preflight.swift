@@ -3,6 +3,7 @@ import AmooCore
 import Foundation
 import GradleKit
 import IOSDriver
+import MobileDeviceHub
 import ProcessRunner
 import SwiftyShell
 import SwiftyTerminal
@@ -57,8 +58,17 @@ public protocol PreflightChecking: Sendable {
 
 public struct DefaultPreflightChecker: PreflightChecking {
     private let shellContext: ShellContext
+    private let deviceHubAvailability: @Sendable () async -> DeviceHubAvailability
 
     public init(processRunner: any ProcessRunner = SystemProcessRunner()) {
+        self.init(processRunner: processRunner) { await DeviceHubSupport.controller().availability() }
+    }
+
+    init(
+        processRunner: any ProcessRunner,
+        deviceHubAvailability: @escaping @Sendable () async -> DeviceHubAvailability
+    ) {
+        self.deviceHubAvailability = deviceHubAvailability
         shellContext = ShellContext(
             executor: ProcessRunnerCommandExecutor(processRunner: processRunner)
         )
@@ -173,8 +183,31 @@ public struct DefaultPreflightChecker: PreflightChecking {
             try await Command("which").args(["iproxy"]).run(in: shellContext).processResult
         }
         checks.append(proxyCheck)
+        let deviceHub = await deviceHubAvailability()
+        checks.append(Self.deviceHubPostureCheck(deviceHub))
 
         return checks
+    }
+
+    /// `set_posture` folds an iOS simulator by pressing Device Hub's buttons. Only foldable simulators
+    /// need it, so anything missing is a warning.
+    static func deviceHubPostureCheck(_ availability: DeviceHubAvailability) -> PreflightCheck {
+        let error = DeviceHubError.unavailable(availability)
+        let message = switch availability {
+        case .running:
+            "set_posture can fold a foldable simulator through Device Hub."
+        case .launchable:
+            "set_posture can fold a foldable simulator through Device Hub, which it starts when needed."
+        default:
+            "Needed only to fold a foldable simulator with set_posture. "
+                + (error.errorDescription ?? "Device Hub cannot be used.")
+        }
+        return PreflightCheck(
+            id: "ios.device-hub-posture",
+            status: availability.canControl ? .pass : .warn,
+            message: message,
+            remediation: DeviceHubSupport.recovery(for: error)
+        )
     }
 
     /// Xcode builds the macOS companion; Automation Mode is what macOS requires before UI tests may

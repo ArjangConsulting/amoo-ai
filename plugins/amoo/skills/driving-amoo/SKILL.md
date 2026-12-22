@@ -47,7 +47,7 @@ every action to `run_dir`, for walking back a failure.
 | Reach a row below the fold | scroll_to_element |
 | Inspect layout or an image | take_screenshot |
 | WebView-only state | webview_dom or webview_eval |
-| Rotation, folding, tablet sizes | set_orientation, set_posture, set_display_preset, then re-query; on iOS set_posture cannot fold (already there: `changed: false`; elsewhere: `posture_not_controllable`) |
+| Rotation, folding, tablet sizes | set_orientation, set_posture, set_display_preset, then re-query; on an iOS simulator set_posture presses Device Hub's fold buttons (needs Accessibility; can take up to 90 s): on a failure relay its `recovery` to the user, never grant permissions or press the buttons yourself |
 | Read a foldable's hinge | get_posture: `posture` is closed, half_opened, opened, or `unknown` with the `candidates` it could not separate; never read unknown as a posture |
 | Require a hinge posture | assert_posture expected=closed\|half_opened\|opened (one value): fails as a precondition on another posture, unknown when the read cannot tell; generated tests leave it out with a warning |
 | Keyboard | press_key; dismiss_keyboard only for a dedicated hide button |

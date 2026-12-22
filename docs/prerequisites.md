@@ -13,6 +13,7 @@ for Swift builds, including the iOS companion; other tools depend on the platfor
 | `protoc` | `brew install protobuf` | `make protos` after editing a `.proto`, and building the iOS companion. Not needed for `swift build` / `swift test`. |
 | `xcodegen` | `brew install xcodegen` | Regenerating the iOS companion project |
 | **`libimobiledevice`** | **`brew install libimobiledevice`** | **Physical iOS devices** — supplies `iproxy`, the USB tunnel to the companion. Not needed for simulators. |
+| Device Hub (in Xcode 27+) and macOS Accessibility | Grant the app amoo runs in under System Settings > Privacy & Security > Accessibility | Only `set_posture` on a foldable iOS simulator. See [Folding a device](device-tools.md#folding-a-device). |
 | JDK 17–26 | `brew install --cask temurin@21` | Android companion. The project uses AGP 9.3 / Gradle 9.5. The build resolves an installed JDK in this range on its own, so `JAVA_HOME` rarely needs setting. |
 | Android SDK + platform-tools | Android Studio | Anything Android |
 | Android CLI 1.0+ | [Android CLI](https://developer.android.com/tools/agents/android-cli) | Optional diagnostic inspector for structured-layout comparison. Amoo's companion is the production default. |
@@ -30,7 +31,8 @@ amoo preflight --platform ios
 ```
 
 Device-only tooling (`ios.devicectl`, `ios.iproxy`) reports `WARN` rather than `FAIL`, so a
-simulator-only setup still passes preflight. See
+simulator-only setup still passes preflight. So does `ios.device-hub-posture`, which only foldable
+simulators need. See
 [Physical iOS Devices](physical-ios-devices.md) for why `libimobiledevice` is required.
 
 ## Android inspection backend
