@@ -266,9 +266,10 @@ extension DriverToolExecutor {
         }
 
         // A locked/off screen otherwise looks exactly like the app rendering black — surface it
-        // so an agent doesn't start debugging the app for what is actually a device state.
+        // so an agent doesn't start debugging the app for what is actually a device state. A driver that
+        // cannot read the state at all (iOS) has nothing to warn about.
         var screenStateNote = ""
-        if let screenState = fields["screen_state"]?.stringValue, screenState != "on" {
+        if let screenState = fields["screen_state"]?.stringValue, !["on", "unsupported"].contains(screenState) {
             screenStateNote = " — warning: screen is \(screenState), image may not reflect app content"
         }
 

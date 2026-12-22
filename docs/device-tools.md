@@ -854,7 +854,9 @@ Concurrent builds can continue after the snapshot is complete.
 
 Screenshots report `capture_suspect` for nearly black, white, transparent or uniform frames, plus
 `capture_analysis`, `screen_state`, `foreground_app_id` and native `viewport` dimensions. This is
-an advisory image-quality check, not an app-failure verdict. Unsupported decoding reports
+an advisory image-quality check, not an app-failure verdict. `screen_state` is `on`, `locked` or `off` on
+Android, where anything but `on` (`unknown` included, a read that failed) adds a warning. iOS and macOS
+offer no way to read it, so there it is `unsupported` and says nothing about the image. Unsupported decoding reports
 `analysis_unavailable` and omits `capture_suspect`. Posture/display operations return the same
 device context; verified posture alone does not establish an unlocked screen or app readiness.
 

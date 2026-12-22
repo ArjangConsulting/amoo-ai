@@ -86,9 +86,16 @@ public protocol ScreenCapture: Sendable {
     /// A screenshot of a locked/off screen is otherwise silently indistinguishable from
     /// the app under test actually rendering black.
     func screenState() async throws -> ScreenPowerState?
+    /// Whether this driver has a way to read ``screenState()`` at all. When it has none, a `nil` state
+    /// says nothing about the device; when it has one, `nil` is a read that failed.
+    var canReadScreenState: Bool { get }
 }
 
 public extension ScreenCapture {
+    var canReadScreenState: Bool {
+        false
+    }
+
     func screenState() async throws -> ScreenPowerState? {
         nil
     }

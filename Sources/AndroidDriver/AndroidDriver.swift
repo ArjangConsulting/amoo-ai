@@ -319,6 +319,11 @@ public actor AndroidDriver: PlatformDriver {
         try await companion.isKeyboardVisible()
     }
 
+    /// `dumpsys` reports wakefulness and the keyguard.
+    nonisolated public var canReadScreenState: Bool {
+        true
+    }
+
     public func screenState() async throws -> ScreenPowerState? {
         try await androidScreenState()
     }

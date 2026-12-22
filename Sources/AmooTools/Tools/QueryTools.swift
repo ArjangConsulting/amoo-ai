@@ -191,7 +191,8 @@ public enum QueryTools {
                     ),
                     "screen_state": .init(
                         type: "string",
-                        description: "on, locked, or off when detectable; omitted if unknown"
+                        description: "on, locked or off; unknown when reading it failed; unsupported where amoo cannot"
+                            + " read it (iOS, macOS)"
                     ),
                     "width_pixels": .init(type: "number", description: "Returned image width"),
                     "height_pixels": .init(type: "number", description: "Returned image height"),
