@@ -199,8 +199,10 @@ granted to the app amoo runs in (System Settings > Privacy & Security > Accessib
   more. If that does not help, the result is still a success, with `active_display_stale: true` and a
   warning: launch the app under test next, which makes the cover display active.
 
-With several copies of Device Hub installed amoo does not pick one: it fails with
-`device_hub_multiple_copies` and lists them in `device_hub.candidates`. Choose with an environment variable:
+amoo uses the copy of Device Hub that is running. When none is running it launches the one inside the
+Xcode that `xcode-select -p` names, or the only installed copy. When several copies are running, or several
+are installed and none is inside that Xcode, it fails with `device_hub_multiple_copies` and lists them in
+`device_hub.candidates`. Choose with an environment variable:
 
 ```sh
 export AMOO_DEVICE_HUB_PATH=/Applications/Xcode.app/Contents/Applications/DeviceHub.app
@@ -226,8 +228,8 @@ pressed also `method: "device_hub"` and a `device_hub` object: `window`, `launch
 | `desktop_session_missing` | amoo runs outside the Mac's desktop session, for example over ssh. |
 | `unsupported_host` | The host is not a Mac. |
 | `device_hub_not_running` | Device Hub is not installed or did not start. |
-| `device_hub_multiple_copies` | Several copies are installed and none was chosen. |
-| `device_hub_invalid_copy` | `AMOO_DEVICE_HUB_PATH` cannot be used, or another copy is already running. |
+| `device_hub_multiple_copies` | Several copies are running or installed and amoo cannot tell which to use, or another copy than the chosen one is running. |
+| `device_hub_invalid_copy` | `AMOO_DEVICE_HUB_PATH` cannot be used. |
 | `device_hub_busy` | Another process is pressing its buttons. |
 | `device_hub_device_not_shown` | Device Hub does not list the simulator, or its main window is closed. |
 | `device_hub_name_ambiguous` | Two simulators share the name, so the wrong one could be folded. |
