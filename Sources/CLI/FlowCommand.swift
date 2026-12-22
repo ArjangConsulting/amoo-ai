@@ -230,6 +230,7 @@ func renderFlowHelp() -> String {
                                                  runs that flow's steps here; it reads only with and its
                                                  own vars (docs/device-tools.md)
       {"tool": "start_recording", "arguments": {"output": "${output_dir}/tap.mp4"}} ... stop_recording
+    ${output_dir} is --output-dir; ${evidence_dir} defaults to it, and "vars" or --var may set another.
     A step may also set "repeat": N to run N times.
 
     Extension steps: a tool named prefix.step (e.g. "moq.select_variant") runs through the program

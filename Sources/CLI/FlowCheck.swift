@@ -37,7 +37,7 @@ struct FlowCheckFinding: Equatable {
 
 /// What a check knows about the run beyond the file.
 struct FlowCheckContext {
-    /// Built-ins (`device`, `output_dir`) and `--var` values, over the flow's own `vars`.
+    /// Built-ins (`device`, `output_dir`, `evidence_dir`) and `--var` values, over the flow's own `vars`.
     var variables: [String: String]
     var environment: [String: String]
     /// The steps the extension with this prefix offers, from its `describe`; `nil` skips that check.
@@ -54,7 +54,7 @@ extension FlowCheckContext {
 }
 
 /// Variables every flow, called ones included, may read: the run fills them in.
-let flowBuiltInVariables: Set = ["device", "output_dir"]
+let flowBuiltInVariables: Set = ["device", "output_dir", "evidence_dir"]
 
 private let deviceToolDefinitions = Dictionary(
     ToolCatalog().toolDefinitions().map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first }
@@ -215,9 +215,14 @@ private struct FlowStepChecker {
         for (key, value) in step.arguments.sorted(by: { $0.key < $1.key }) {
             let undefined = undefinedFlowVariables(in: value, variables: variables, environment: environment)
             for name in undefined {
-                let message = name == "output_dir"
-                    ? "\(key): ${output_dir} is set only by --output-dir."
-                    : "\(key): ${\(name)} is not defined by vars, --var or the environment."
+                let message = switch name {
+                case "output_dir":
+                    "\(key): ${output_dir} is set only by --output-dir."
+                case "evidence_dir":
+                    "\(key): ${evidence_dir} is not defined: pass --output-dir, which it defaults to, or --var."
+                default:
+                    "\(key): ${\(name)} is not defined by vars, --var or the environment."
+                }
                 let unlessSet = " It fails here unless an extension sets it at flow_start."
                 if extensionsMaySet {
                     add("undefined_variable", key, message + unlessSet, .warning)

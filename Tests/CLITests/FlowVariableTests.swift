@@ -56,6 +56,32 @@ final class FlowVariableTests: XCTestCase {
         )
     }
 
+    func testEvidenceDirDefaultsToTheOutputDirectoryAndVarOrVarsWin() {
+        let steps = [TestFlow.Step(tool: "take_screenshot", arguments: ["output": "${evidence_dir}/home.png"])]
+        var overrides = FlowOverrides()
+        XCTAssertNil(FlowRunContext(flow: flow(steps), overrides: overrides).variables["evidence_dir"])
+        overrides.outputDirectory = "/tmp/run"
+        XCTAssertEqual(FlowRunContext(flow: flow(steps), overrides: overrides).variables["evidence_dir"], "/tmp/run")
+
+        let own = TestFlow(platform: "ios", vars: ["evidence_dir": "/tmp/own"], steps: steps)
+        XCTAssertEqual(FlowRunContext(flow: own, overrides: overrides).variables["evidence_dir"], "/tmp/own")
+        overrides.variables = ["evidence_dir": "/tmp/given"]
+        XCTAssertEqual(FlowRunContext(flow: own, overrides: overrides).variables["evidence_dir"], "/tmp/given")
+    }
+
+    func testARunWithAnOutputDirectoryDoesNotRefuseEvidenceDir() async {
+        let flow = Data("""
+        { "platform": "ios", "steps": [
+          { "tool": "take_screenshot", "arguments": { "output": "${evidence_dir}/home.png" } } ] }
+        """.utf8)
+        var overrides = FlowOverrides()
+        let refused = await flowRunRefusal(flow, overrides: overrides)
+        XCTAssertNotNil(refused)
+        overrides.outputDirectory = "/tmp/run"
+        let accepted = await flowRunRefusal(flow, overrides: overrides)
+        XCTAssertNil(accepted)
+    }
+
     private func flow(_ steps: [TestFlow.Step]) -> TestFlow {
         TestFlow(platform: "ios", steps: steps)
     }

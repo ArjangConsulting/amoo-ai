@@ -191,11 +191,12 @@ func writeFlowReport(_ report: FlowReport, to directory: URL) -> String {
 
 extension FlowRunContext {
     /// The context for one run of `flow`: its `vars`, the device as `${device}`, `--output-dir` as
-    /// `${output_dir}`, then `--var`.
+    /// `${output_dir}` (and as `${evidence_dir}` unless the flow's `vars` set that), then `--var`.
     init(flow: TestFlow, overrides: FlowOverrides) {
         var variables = flow.vars
         variables["device"] = flow.deviceID ?? "booted"
         variables["output_dir"] = overrides.outputDirectory
+        variables["evidence_dir"] = variables["evidence_dir"] ?? overrides.outputDirectory
         variables.merge(overrides.variables) { _, override in override }
         self.init(
             variables: variables,

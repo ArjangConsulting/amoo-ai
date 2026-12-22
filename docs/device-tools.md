@@ -266,7 +266,8 @@ amoo flow Examples/sign-in.amoo.json
 `amoo flow check <file> [--var name=value]... [--json]` lists every problem a run would refuse the
 flow for or fail a step on, without a device or runtime: unknown flow and step keys, unknown tools,
 arguments a tool does not take or values it rejects, and `${name}` references that neither `vars`,
-`--var` nor the environment define (`${device}` and `${output_dir}` count as defined). It asks each
+`--var` nor the environment define (`${device}`, `${output_dir}` and `${evidence_dir}` count as defined; a run sets the last two from
+`--output-dir`, and the flow's `vars` or `--var` may point `${evidence_dir}` elsewhere). It asks each
 extension the flow uses which steps it offers, as a run does; since an extension may also set
 variables, an undefined `${name}` in a flow that uses one is only a warning. It exits 0 with no
 problem and 1 with any; `--json` prints `{"ok", "flow", "findings": [{"severity", "code", "step",
@@ -350,7 +351,7 @@ Flow-only steps cover what used to need a shell loop:
 ```
 
 The called file is an ordinary flow that also runs on its own. Inside it, `${name}` comes from `with`,
-then its own `vars` (its parameters' defaults), then the built-ins (`${device}`, `${output_dir}`),
+then its own `vars` (its parameters' defaults), then the built-ins (`${device}`, `${output_dir}`, `${evidence_dir}`),
 extension variables and the environment. It never reads the calling flow's `vars` or `--var`: a name
 only the caller defines is an error that says to pass it in `with`, and a `with` key the called flow
 does not use is an error listing the names it accepts. A `with` value may itself use the caller's
