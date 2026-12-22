@@ -21,6 +21,8 @@ final class SetPostureToolTests: XCTestCase {
         activity.window = "main"
         activity.selectionChanged = true
         activity.selectionRestored = true
+        activity.windowReopened = true
+        activity.selectionRestoreFailed = false
         activity.pressAttempts = 3
         activity.lockWaitMilliseconds = 0
         activity.recovery = "failed"
@@ -40,6 +42,7 @@ final class SetPostureToolTests: XCTestCase {
         XCTAssertNil(fields["read_attempts"])
         XCTAssertEqual(fields["device_hub"], .object([
             "window": .string("main"), "selection_changed": .bool(true), "selection_restored": .bool(true),
+            "window_reopened": .bool(true), "selection_restore_failed": .bool(false),
             "press_attempts": .int(3), "lock_wait_ms": .int(0), "recovery": .string("failed")
         ]))
     }

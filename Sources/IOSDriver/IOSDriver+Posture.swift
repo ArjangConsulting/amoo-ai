@@ -41,6 +41,7 @@ public extension IOSDriver {
             Self.notePostureWarnings(change)
             return change
         } catch let failure as PostureChangeFailure {
+            Self.noteUnrestoredSelection(failure.deviceHub)
             logger.error(
                 "Device posture change failed",
                 error: failure,
@@ -60,8 +61,15 @@ public extension IOSDriver {
                     + " dark inner display until an app comes to the front. Launch the app under test next."
             )
         }
-        if change.deviceHub?.selectionChanged == true, change.deviceHub?.selectionRestored != true {
-            DriverNotes.add("Device Hub's earlier selected device was not put back.")
-        }
+        noteUnrestoredSelection(change.deviceHub)
+    }
+
+    /// A failed change can leave Device Hub's selection behind as well as a successful one.
+    private static func noteUnrestoredSelection(_ activity: DeviceHubActivity?) {
+        guard activity?.selectionRestoreFailed == true else { return }
+        DriverNotes.add(
+            "Device Hub's earlier selected device could not be put back, so Device Hub may still show this"
+                + " simulator. The next fold through Device Hub tries again."
+        )
     }
 }

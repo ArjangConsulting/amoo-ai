@@ -20,6 +20,7 @@ final class IOSSetPostureTests: XCTestCase {
         XCTAssertEqual(change.method, "device_hub")
         XCTAssertEqual(change.observation?.known, .halfOpened)
         XCTAssertEqual(change.deviceHub?.window, "main")
+        XCTAssertEqual(change.deviceHub?.windowReopened, true)
         XCTAssertEqual(change.deviceHub?.lockWaitMilliseconds, 250)
         XCTAssertEqual(change.deviceHub?.recovery, "none")
         XCTAssertEqual(change.deviceHub?.appVersion, "27.3")
@@ -74,11 +75,66 @@ final class IOSSetPostureTests: XCTestCase {
     }
 
     func testASelectionThatCouldNotBePutBackIsAWarning() async throws {
+        let simulator = FakeFoldableSimulator(hinge: "Closed") {
+            $0.selectionRestored = false
+            $0.selectionRestoreFailed = true
+        }
+
+        let (change, notes) = try await set(.opened, on: simulator)
+
+        XCTAssertEqual(change.deviceHub?.selectionRestoreFailed, true)
+        XCTAssertEqual(notes.count, 1)
+        XCTAssertTrue(notes.first?.contains("could not be put back") == true, "\(notes)")
+    }
+
+    /// Nothing was selected before, or someone picked another device meanwhile.
+    func testASelectionThatNeededNoRestoreIsNotAWarning() async throws {
         let simulator = FakeFoldableSimulator(hinge: "Closed") { $0.selectionRestored = false }
 
-        let (_, notes) = try await set(.opened, on: simulator)
+        let (change, notes) = try await set(.opened, on: simulator)
 
-        XCTAssertEqual(notes, ["Device Hub's earlier selected device was not put back."])
+        XCTAssertEqual(change.deviceHub?.selectionRestored, false)
+        XCTAssertEqual(notes, [])
+    }
+
+    func testAFailedChangeAlsoWarnsAboutTheSelection() async throws {
+        let simulator = FakeFoldableSimulator(hinge: "Closed") {
+            $0.sessionError = .controlsMissing(found: 0)
+            $0.selectionRestoreFailed = true
+        }
+        let notes = DriverNotes()
+
+        let failure = try await failure(of: .opened, on: simulator, notes: notes)
+
+        XCTAssertFalse(failure.acted)
+        XCTAssertEqual(failure.deviceHub?.pressAttempts, 0)
+        XCTAssertEqual(failure.deviceHub?.selectionRestoreFailed, true)
+        XCTAssertEqual(notes.all.count, 1)
+    }
+
+    func testASessionThatFailsAfterItsPressIsASuccessPressedByDeviceHub() async throws {
+        let simulator = FakeFoldableSimulator(hinge: "Closed") {
+            $0.errorAfterPress = .timedOut(phase: "press", accessibilityTimeouts: 1)
+        }
+
+        let (change, _) = try await set(.opened, on: simulator)
+
+        XCTAssertEqual(change.changed, true)
+        XCTAssertEqual(change.method, "device_hub")
+        XCTAssertEqual(change.deviceHub?.pressAttempts, 1)
+    }
+
+    func testASessionWithoutAPressHasNoMethod() async throws {
+        let simulator = FakeFoldableSimulator(hinge: "Closed") {
+            $0.stale = true
+            $0.sessionError = .deviceNotShown(reason: "no row")
+        }
+
+        let (change, _) = try await set(.closed, on: simulator)
+
+        XCTAssertNil(change.method)
+        XCTAssertEqual(change.deviceHub?.pressAttempts, 0)
+        XCTAssertEqual(change.deviceHub?.recovery, "not_attempted")
     }
 
     func testAHingeThatSettlesElsewhereIsNotReached() {
@@ -183,10 +239,9 @@ final class IOSSetPostureTests: XCTestCase {
     // MARK: - Helpers
 
     private func set(
-        _ posture: DevicePosture, on simulator: FakeFoldableSimulator
+        _ posture: DevicePosture, on simulator: FakeFoldableSimulator, notes: DriverNotes = DriverNotes()
     ) async throws -> (PostureChange, [String]) {
         let driver = IOSDriver(companion: MockCompanionClient(), backend: simulator.backend, deviceID: "SIM-A")
-        let notes = DriverNotes()
         let change = try await DriverNotes.$current.withValue(notes) {
             try await driver.setPosture(posture, timeout: nil)
         }
@@ -194,10 +249,10 @@ final class IOSSetPostureTests: XCTestCase {
     }
 
     private func failure(
-        of posture: DevicePosture, on simulator: FakeFoldableSimulator
+        of posture: DevicePosture, on simulator: FakeFoldableSimulator, notes: DriverNotes = DriverNotes()
     ) async throws -> PostureChangeFailure {
         do {
-            _ = try await set(posture, on: simulator)
+            _ = try await set(posture, on: simulator, notes: notes)
         } catch let failure as PostureChangeFailure {
             return failure
         }

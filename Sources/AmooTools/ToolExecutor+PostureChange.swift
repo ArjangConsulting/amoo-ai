@@ -116,8 +116,10 @@ extension DriverToolExecutor {
         let fields: [String: Value?] = [
             "window": activity.window.map(Value.string),
             "launched": activity.launched.map(Value.bool),
+            "window_reopened": activity.windowReopened.map(Value.bool),
             "selection_changed": activity.selectionChanged.map(Value.bool),
             "selection_restored": activity.selectionRestored.map(Value.bool),
+            "selection_restore_failed": activity.selectionRestoreFailed.map(Value.bool),
             "press_attempts": activity.pressAttempts.map(Value.int),
             "accessibility_retries": activity.accessibilityRetries.map(Value.int),
             "lock_wait_ms": activity.lockWaitMilliseconds.map(Value.int),

@@ -183,8 +183,8 @@ public enum DeviceTools {
                 "posture": .init(type: "string", description: "closed, half_opened, or opened"),
                 "timeout_ms": .init(
                     type: "integer",
-                    description: "Budget for the whole change; default 90000 on an iOS simulator, where Device"
-                        + " Hub's first use of a device can take a minute, and 5000 on an Android emulator"
+                    description: "Budget for the whole change; default 180000 on an iOS simulator, where the"
+                        + " first fold of a new device can take a minute and a half, and 5000 on an Android emulator"
                 )
             ],
             required: ["posture"]

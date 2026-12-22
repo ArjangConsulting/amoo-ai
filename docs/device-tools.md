@@ -182,7 +182,10 @@ the device is already there.
 amoo device --runtime-id <id> --json set_posture posture=closed
 ```
 
-`timeout_ms` bounds the change and its read-back: 90000 by default on iOS, 5000 on an Android emulator.
+`timeout_ms` bounds the change and its read-back: 180000 by default on iOS, because the first fold of a
+new simulator can take a minute and a half (later ones take seconds), and 5000 on an Android emulator.
+Putting Device Hub's selection back runs after that budget. Give the command running amoo a limit above
+it, such as 240 seconds: killing amoo mid-fold leaves the device and Device Hub as they were at that moment.
 
 ### Folding an iOS simulator
 
@@ -192,9 +195,11 @@ granted to the app amoo runs in (System Settings > Privacy & Security > Accessib
 `amoo preflight --platform ios` reports this as `ios.device-hub-posture`.
 
 - The hinge is read first. A simulator already in the posture is not touched: `changed: false`.
-- Device Hub is started when it is not running, and is left running.
-- Device Hub's selected device changes for a few seconds and is put back. A warning says so when it
-  could not be.
+- Device Hub is started when it is not running, and is left running. When it runs with its main window
+  closed, a new one is opened behind the front app's window and stays open (`window_reopened: true`).
+- Device Hub's selected device changes for a few seconds and is put back, also when the fold fails. When
+  that was needed and failed, `selection_restore_failed` is `true` and a warning says so: Device Hub may
+  still show this simulator, and the next fold tries again.
 - After closing, the inner display can stay active. amoo then presses Partially Open and Closed once
   more. If that does not help, the result is still a success, with `active_display_stale: true` and a
   warning: launch the app under test next, which makes the cover display active.
@@ -216,11 +221,14 @@ export AMOO_DEVICE_HUB_PATH=/Applications/Xcode.app/Contents/Applications/Device
 | The hinge cannot be read | unknown | 4 | `posture_unknown`; `blocker` names what stopped the press, if anything |
 | The device has no posture | fail | 1 | `unsupported_capability` / `posture_unsupported` |
 
-A success carries the `get_posture` fields, `requested`, `observed` and `changed`; when a button was
-pressed also `method: "device_hub"` and a `device_hub` object: `window`, `launched`,
-`selection_changed`, `selection_restored`, `press_attempts`, `accessibility_retries`, `lock_wait_ms`,
-`recovery` (`none`, `reclosed`, `failed` or `not_attempted`) and `app_version`, each present when known. A failure adds
-`acted` (whether a button was pressed) and `recovery`, the steps that fix it.
+A success carries the `get_posture` fields, `requested`, `observed` and `changed`, and
+`method: "device_hub"` when a button was pressed. A failure adds `acted` (whether a button was pressed)
+and `recovery`, the steps that fix it. When a Device Hub session ran, also one that failed or ended
+before a press, both carry a `device_hub` object: `window`, `launched`, `window_reopened`,
+`selection_changed`, `selection_restored`, `selection_restore_failed`, `press_attempts`,
+`accessibility_retries`, `lock_wait_ms`, `recovery` (on a success: `none`, `reclosed`, `failed` or
+`not_attempted`) and `app_version`, each present when known. `selection_restored: false` alone needs no
+attention: nothing was selected before, or someone picked another device meanwhile.
 
 | `failure_kind` | Cause |
 | --- | --- |
@@ -231,11 +239,12 @@ pressed also `method: "device_hub"` and a `device_hub` object: `window`, `launch
 | `device_hub_multiple_copies` | Several copies are running or installed and amoo cannot tell which to use, or another copy than the chosen one is running. |
 | `device_hub_invalid_copy` | `AMOO_DEVICE_HUB_PATH` cannot be used. |
 | `device_hub_busy` | Another process is pressing its buttons. |
-| `device_hub_device_not_shown` | Device Hub does not list the simulator, or its main window is closed. |
+| `device_hub_device_not_shown` | Device Hub does not list the simulator, or its main window was closed and a new one could not be opened. |
 | `device_hub_name_ambiguous` | Two simulators share the name, so the wrong one could be folded. |
 | `device_hub_controls_missing` | Device Hub shows no fold buttons for the device. |
 | `device_hub_selection_changed` | Someone selected another device meanwhile. |
-| `device_hub_timeout`, `device_hub_accessibility_error` | Device Hub did not answer. |
+| `device_hub_timeout` | The time budget ran out, or Device Hub kept not answering. |
+| `device_hub_accessibility_error` | Device Hub answered an Accessibility call with an unexpected error. |
 
 ### Posture steps in generated tests
 

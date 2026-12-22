@@ -27,9 +27,9 @@ public enum DeviceHubSupport {
         case .busy:
             "Another process is using Device Hub. Run this step again in a moment."
         case .deviceNotShown:
-            "In Device Hub, open the main window, show the sidebar and clear its search and filter so"
-                + " \(udid ?? "the simulator") is listed,"
-                + " or open that device in a compact window."
+            "In Device Hub, show the main window's sidebar and clear its search and filter so"
+                + " \(udid ?? "the simulator") is listed, or open that device in a compact window. If Device Hub has"
+                + " no main window, open one with File > New Window: amoo could not."
         case .nameAmbiguous:
             "Rename one of the two simulators (`xcrun simctl rename <udid> <new name>`) or shut one down."
         case .controlsMissing:
@@ -37,7 +37,11 @@ public enum DeviceHubSupport {
                 + " Xcode's Device Hub has a layout amoo does not know."
         case .selectionChanged:
             "Leave Device Hub's selected device alone for a few seconds and run this step again."
-        case .timedOut, .accessibility:
+        case .timedOut:
+            "Run this step again without timeout_ms, or with a longer one: the first fold of a new simulator can"
+                + " take a minute and a half. If it times out again, bring Device Hub to the front once so it"
+                + " finishes loading the device."
+        case .accessibility:
             "Bring Device Hub to the front once so it finishes loading the device, then run this step again."
         }
     }

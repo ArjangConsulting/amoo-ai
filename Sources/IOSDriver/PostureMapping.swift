@@ -42,14 +42,15 @@ extension PostureObservation {
 }
 
 extension DeviceHubActivity {
-    init(session: DeviceHubSessionReport?, recovery: StaleDisplayRecovery?) {
+    init(session: DeviceHubSessionReport, recovery: StaleDisplayRecovery?) {
         self.init()
         self.recovery = recovery?.rawValue
-        guard let session else { return }
         window = session.window?.rawValue
         launched = session.launched
+        windowReopened = session.windowReopened
         selectionChanged = session.selectionChanged
         selectionRestored = session.selectionRestored
+        selectionRestoreFailed = session.selectionRestoreFailed
         pressAttempts = session.pressAttempts
         accessibilityRetries = session.accessibilityRetries
         lockWaitMilliseconds = Int((session.lockWaitSeconds * 1000).rounded())
@@ -61,16 +62,13 @@ extension PostureChange {
     static let deviceHubMethod = "device_hub"
 
     init(_ change: SimulatorPostureChange, settable: Bool) {
-        // Without a session report the buttons may still have been pressed: a session that failed
-        // after its press is a success when the hinge reads the requested posture.
-        let pressed = change.session != nil || change.changed != false
-            || ![.none, .notAttempted].contains(change.recovery)
+        let pressed = (change.session?.pressAttempts ?? 0) > 0
         self.init(
             posture: DevicePosture(change.posture),
             changed: change.changed,
             observation: PostureObservation(change.observation, settable: settable),
             method: pressed ? Self.deviceHubMethod : nil,
-            deviceHub: pressed ? DeviceHubActivity(session: change.session, recovery: change.recovery) : nil
+            deviceHub: change.session.map { DeviceHubActivity(session: $0, recovery: change.recovery) }
         )
     }
 }

@@ -6,9 +6,10 @@ public struct PostureChange: Sendable, Equatable {
     public let changed: Bool?
     /// The read that verified ``posture``; `nil` when the driver verified it without a posture read.
     public let observation: PostureObservation?
-    /// What moved the hinge, such as `device_hub`; `nil` when nothing had to, or it is not reported.
+    /// What moved the hinge, such as `device_hub` when one of its buttons was pressed; `nil` when nothing
+    /// was, or it is not reported.
     public let method: String?
-    /// What was done in Device Hub, when ``method`` is `device_hub`.
+    /// What was done in Device Hub, when a session ran, also one that ended before a press.
     public let deviceHub: DeviceHubActivity?
 
     /// Creates a result.
@@ -34,10 +35,16 @@ public struct DeviceHubActivity: Sendable, Equatable {
     public var window: String?
     /// Whether amoo started Device Hub.
     public var launched: Bool?
+    /// Whether amoo opened a main window because Device Hub was running without one.
+    public var windowReopened: Bool?
     /// Whether Device Hub's selected device was changed.
     public var selectionChanged: Bool?
-    /// Whether the earlier selection was put back; `nil` when it was not changed.
+    /// Whether the earlier selection was put back; `nil` when it was not changed, and `false` also when
+    /// nothing was selected before or someone picked another device meanwhile.
     public var selectionRestored: Bool?
+    /// Whether putting the earlier selection back was needed and failed, so Device Hub may still show
+    /// this device.
+    public var selectionRestoreFailed: Bool?
     public var pressAttempts: Int?
     public var accessibilityRetries: Int?
     /// How long another process's Device Hub session was waited for.
@@ -98,7 +105,7 @@ public struct PostureChangeFailure: Error, Sendable, Equatable {
     public let observation: PostureObservation
     /// What to do about it, one step per element.
     public let recovery: [String]
-    /// What was done in Device Hub, when a session ran.
+    /// What was done in Device Hub, when a session ran, also one that failed.
     public let deviceHub: DeviceHubActivity?
     /// The Device Hub copies to choose between, when the failure is about which one to use.
     public let candidates: [DeviceHubCandidate]

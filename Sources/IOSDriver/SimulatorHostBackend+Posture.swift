@@ -20,7 +20,7 @@ public extension SimulatorHostBackend {
     }
 
     /// Presses Device Hub's fold button for the simulator and reads the hinge back. A simulator
-    /// already in `posture` is not touched. Without `timeout` the whole change may take 90 seconds.
+    /// already in `posture` is not touched. Without `timeout` the whole change may take 180 seconds.
     func setPosture(device: String, posture: DevicePosture, timeout: AmooCore.Duration?) async throws -> PostureChange {
         let udid: String
         switch try await postureTarget(device) {
