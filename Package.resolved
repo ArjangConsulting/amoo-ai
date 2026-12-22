@@ -7,7 +7,7 @@
       "location" : "https://github.com/ShipItSwifty/cli-wrappers.git",
       "state" : {
         "branch" : "main",
-        "revision" : "ee099c48332124ad4270a10f96afca140fbcb10a"
+        "revision" : "ccd3a271b1f3cfcdcc949a75500fd8b0ce4ea929"
       }
     },
     {
@@ -43,7 +43,7 @@
       "location" : "https://github.com/ShipItSwifty/mobile-kits.git",
       "state" : {
         "branch" : "main",
-        "revision" : "f96d64e327e435851a545a6d1a8d2750183458a4"
+        "revision" : "e0b7203cc595d38c9f47ad376b859dd5d63efd85"
       }
     },
     {

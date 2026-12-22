@@ -79,7 +79,7 @@ final class DeviceCtlRunnerTests: XCTestCase {
         XCTAssertEqual(commands[0], [
             "xcrun", "devicectl", "device", "process", "launch",
             "--device", "UDID-1",
-            "--terminate-existing",
+            "--terminate-existing", "--",
             "com.example.app",
             // Anything after the bundle identifier is forwarded to the app, so ordering matters.
             "--uitest", "fast"
@@ -197,7 +197,7 @@ final class DeviceCtlRunnerTests: XCTestCase {
         let commands = await mock.recordedCommands()
         XCTAssertEqual(commands[0], [
             "xcrun", "devicectl", "device", "simulate", "location", "coordinate",
-            "--device", "UDID-1", "--latitude", "37.7749", "--longitude", "-122.4194"
+            "--device", "UDID-1", "--latitude=37.7749", "--longitude=-122.4194"
         ])
         XCTAssertEqual(commands[1], [
             "xcrun", "devicectl", "device", "simulate", "location", "clear", "--device", "UDID-1"

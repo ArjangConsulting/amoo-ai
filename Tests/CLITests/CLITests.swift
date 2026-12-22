@@ -324,7 +324,9 @@ actor MockCLIProcessRunner: ProcessRunner {
     }
 
     func run(_ arguments: [String]) async throws -> ProcessResult {
-        commands.append(arguments)
+        // A host with ANDROID_HOME set runs the SDK's adb by path; record the same argv on every host.
+        let usesSDKPath = arguments.first?.hasSuffix("/platform-tools/adb") == true
+        commands.append(usesSDKPath ? ["adb"] + arguments.dropFirst() : arguments)
         guard !results.isEmpty else {
             return ProcessResult(exitCode: 0, stdout: "", stderr: "")
         }
