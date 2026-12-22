@@ -1,0 +1,96 @@
+import AmooCore
+import MobileCore
+import MobileDeviceHub
+import MobileDevices
+
+public extension SimulatorHostBackend {
+    /// The hinge state SpringBoard logs decides; `devicectl device info displays` tells a one-display
+    /// simulator (no posture) apart and is kept as evidence, never overriding the hinge line.
+    ///
+    /// devicectl does not accept `booted`, so that alias resolves to the one booted simulator. With
+    /// none or several booted it reads nothing rather than pick one.
+    func posture(device: String) async throws -> PostureObservation {
+        switch try await postureTarget(device) {
+        case let .unresolved(observation):
+            return observation
+        case let .simulator(udid):
+            let read = try await throwingPostureErrors { try await postureReader.posture(of: udid) }
+            return await PostureObservation(read, settable: deviceHub.availability().canControl)
+        }
+    }
+
+    /// Presses Device Hub's fold button for the simulator and reads the hinge back. A simulator
+    /// already in `posture` is not touched. Without `timeout` the whole change may take 90 seconds.
+    func setPosture(device: String, posture: DevicePosture, timeout: AmooCore.Duration?) async throws -> PostureChange {
+        let udid: String
+        switch try await postureTarget(device) {
+        case let .unresolved(observation):
+            throw PostureChangeFailure(
+                kind: .postureUnknown,
+                message: "No single booted simulator could be picked, so nothing was read or changed.",
+                acted: false,
+                observation: observation,
+                recovery: ["Name the device with --runtime-id or --device."]
+            )
+        case let .simulator(resolved):
+            udid = resolved
+        }
+        let setter = SimulatorPostureSetter(
+            reader: postureReader, deviceHub: deviceHub, simulators: simulators, clock: clock
+        )
+        do {
+            let change = try await throwingPostureErrors {
+                try await setter.setPosture(
+                    posture.foldPosture,
+                    of: udid,
+                    timeout: timeout.map { .milliseconds(max(1, $0.milliseconds)) }
+                        ?? SimulatorPostureSetter.defaultTimeout
+                )
+            }
+            return await PostureChange(change, settable: deviceHub.availability().canControl)
+        } catch let failure as SimulatorPostureChangeFailure {
+            let settable = await deviceHub.availability().canControl
+            throw PostureChangeFailure(failure, udid: udid, settable: settable)
+        }
+    }
+}
+
+private extension SimulatorHostBackend {
+    enum PostureTarget {
+        case simulator(String)
+        /// `booted` did not name exactly one simulator; the observation says why.
+        case unresolved(PostureObservation)
+    }
+
+    func postureTarget(_ device: String) async throws -> PostureTarget {
+        guard device == "booted" else { return .simulator(device) }
+        let booted: [String]
+        do {
+            let list = try await simctl.listDevices()
+            booted = try Self.bootedSimulatorIDs(json: list)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            let evidence = FoldDisplayPosture.observation(readError: error).evidence
+            return .unresolved(.undetermined(.readFailed, source: SimulatorHingeLog.source, evidence: evidence))
+        }
+        guard booted.count == 1, let udid = booted.first else {
+            let evidence = ["booted_simulators": String(booted.count)]
+            return .unresolved(.undetermined(.deviceNotResolved, source: SimulatorHingeLog.source, evidence: evidence))
+        }
+        return .simulator(udid)
+    }
+}
+
+/// Runs a posture read or change, translating the shared kit's errors into amoo's.
+func throwingPostureErrors<Result>(_ body: () async throws -> Result) async throws -> Result {
+    do {
+        return try await body()
+    } catch let error as FoldPostureReadError {
+        throw AmooError.unsupportedCapability(key: "device.posture", reason: error.localizedDescription)
+    } catch let MobileKitError.notFound(message) {
+        throw AmooError.deviceNotFound(message)
+    } catch let MobileKitError.invalidRequest(message) {
+        throw AmooError.deviceNotFound(message)
+    }
+}

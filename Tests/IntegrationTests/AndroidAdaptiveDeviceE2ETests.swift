@@ -11,7 +11,7 @@ final class AndroidAdaptiveDeviceE2ETests: XCTestCase {
         let (driver, companion) = try context(deviceKey: "AMOO_FOLDABLE_DEVICE", portKey: "AMOO_FOLDABLE_PORT")
         do {
             for posture in [DevicePosture.closed, .halfOpened, .opened] {
-                let observed = try await driver.setPosture(posture)
+                let observed = try await driver.setPosture(posture, timeout: nil).posture
                 XCTAssertEqual(observed, posture)
                 try await wakeEmulator(deviceKey: "AMOO_FOLDABLE_DEVICE")
                 try await waitForQueryableScreen(companion)
@@ -28,7 +28,7 @@ final class AndroidAdaptiveDeviceE2ETests: XCTestCase {
             }
             await companion.shutdown()
         } catch {
-            _ = try? await driver.setPosture(.opened)
+            _ = try? await driver.setPosture(.opened, timeout: nil)
             await companion.shutdown()
             throw error
         }

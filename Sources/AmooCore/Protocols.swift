@@ -196,8 +196,10 @@ public protocol DeviceConfigurator: Sendable {
     /// Rotates the device, returning the orientation it reports afterwards — read back, not
     /// echoed, so a request the device ignored is visible to the caller.
     func setOrientation(_ orientation: DeviceOrientation) async throws -> DeviceOrientation
-    /// Changes an emulator's hinge posture and verifies its committed device state.
-    func setPosture(_ posture: DevicePosture) async throws -> DevicePosture
+    /// Changes a foldable emulator's or simulator's hinge posture and verifies it with a read. `timeout`
+    /// bounds the change; `nil` uses the driver's default. Throws ``PostureChangeFailure`` when the
+    /// change ran, or was refused, without ending in `posture`.
+    func setPosture(_ posture: DevicePosture, timeout: Duration?) async throws -> PostureChange
     /// Reads a foldable device's hinge posture. Throws only when the device has no posture at all;
     /// a read that cannot settle on one posture returns the candidates it could not separate.
     func posture() async throws -> PostureObservation

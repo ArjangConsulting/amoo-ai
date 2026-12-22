@@ -1,4 +1,4 @@
-/// Hinge postures of a foldable device, as the Android foldable emulator names them.
+/// Hinge postures of a foldable device.
 public enum DevicePosture: String, Sendable, CaseIterable {
     case closed
     case halfOpened = "half_opened"
@@ -19,7 +19,8 @@ public struct PostureObservation: Sendable, Equatable {
     public let source: String
     /// What was read: display activity or the committed device state's name. Never app content.
     public let evidence: [String: String]
-    /// Whether the host can change this device's posture (an Android emulator).
+    /// Whether the host can change this device's posture now: an Android emulator, or an iOS
+    /// simulator where Device Hub can be used.
     public let settable: Bool
     /// Whether a supporting display read disagreed with the deciding source, such as an iOS
     /// simulator whose hinge reports closed while `devicectl` still names the inner display active.

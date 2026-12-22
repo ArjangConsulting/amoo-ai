@@ -42,28 +42,6 @@ public protocol SimctlRunning: Sendable {
 
     /// App inspection
     func listInstalledAppIDs(device: String) async throws -> [String]
-
-    /// The simulator's unified log in compact style, through `simctl spawn <device> log show`:
-    /// entries matching `predicate` over `last`, a `log show --last` value such as `2m` or `boot`.
-    /// The process is stopped after `timeoutSeconds`.
-    func showLog(device: String, predicate: String, last: String, timeoutSeconds: TimeInterval) async throws -> String
-}
-
-/// `simctl spawn <device> log show` arguments for ``SimctlRunning/showLog(device:predicate:last:timeoutSeconds:)``.
-func showLogArguments(device: String, predicate: String, last: String) -> [String] {
-    ["spawn", device, "log", "show", "--last", last, "--style", "compact", "--predicate", predicate]
-}
-
-public extension SimctlRunning {
-    /// Runs through ``run(_:)``, which has no process deadline; ``SimctlRunner`` bounds it.
-    func showLog(
-        device: String,
-        predicate: String,
-        last: String,
-        timeoutSeconds _: TimeInterval
-    ) async throws -> String {
-        try await run(showLogArguments(device: device, predicate: predicate, last: last)).stdout
-    }
 }
 
 #if os(macOS)
@@ -248,31 +226,6 @@ public struct SimctlRunner: SimctlRunning {
 
     public func listInstalledAppIDs(device: String) async throws -> [String] {
         try await translatingMobileKitErrors { try await simulators.installedAppBundleIDs(on: device) }
-    }
-
-    // MARK: - Logs
-
-    /// `log show` inside the simulator, stopped after `timeoutSeconds`: a wide window over a long
-    /// uptime can take seconds, and a wedged simulator must not hold the caller.
-    public func showLog(
-        device: String,
-        predicate: String,
-        last: String,
-        timeoutSeconds: TimeInterval
-    ) async throws -> String {
-        let arguments = showLogArguments(device: device, predicate: predicate, last: last)
-        let command = SimctlCommand.custom("spawn", arguments: Array(arguments.dropFirst()))
-        Self.logger.debug("Reading simulator log", context: "action=showLog device=\(device) last=\(last)")
-        do {
-            let result = try await run(command, timeout: .seconds(timeoutSeconds))
-            Self.logger.debug("Simulator log read", context: "action=showLog device=\(device) last=\(last)")
-            return result.stdout
-        } catch {
-            Self.logger.error(
-                "Simulator log read failed", error: error, context: "action=showLog device=\(device) last=\(last)"
-            )
-            throw error
-        }
     }
 
     private func run(_ command: SimctlCommand, timeout: Swift.Duration? = nil) async throws -> ProcessResult {

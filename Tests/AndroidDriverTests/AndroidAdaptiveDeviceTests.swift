@@ -22,7 +22,7 @@ final class AndroidAdaptiveDeviceTests: XCTestCase {
                 emulator: MockEmulatorRunner(),
                 serial: "emulator-5556"
             )
-            let observed = try await driver.setPosture(posture)
+            let observed = try await driver.setPosture(posture, timeout: nil).posture
             XCTAssertEqual(observed, posture)
             let commands = await adb.rawCommands()
             XCTAssertEqual(commands.first, ["-s", "emulator-5556", "emu", "posture", String(identifier)])
@@ -43,10 +43,32 @@ final class AndroidAdaptiveDeviceTests: XCTestCase {
             emulator: MockEmulatorRunner(),
             serial: "emulator-5554"
         )
-        let result = try await driver.setPosture(.halfOpened)
+        let result = try await driver.setPosture(.halfOpened, timeout: nil).posture
         XCTAssertEqual(result, .halfOpened)
         let commands = await adb.rawCommands()
         XCTAssertEqual(commands.filter { $0.last == "state" }.count, 2)
+    }
+
+    func testATimeoutReplacesTheDefaultCommitWait() async throws {
+        let adb = MockADBRunner()
+        await adb.stubRawCommand(["emu", "posture", "2"], outputs: ["OK"])
+        await adb.stubRawCommand(
+            ["shell", "cmd", "device_state", "state"], outputs: ["Committed state: DeviceState{name='OPENED'}"]
+        )
+        let driver = AndroidDriver(
+            companion: MockCompanionClient(),
+            adb: adb,
+            emulator: MockEmulatorRunner(),
+            serial: "emulator-5554"
+        )
+        let started = ContinuousClock.now
+        do {
+            _ = try await driver.setPosture(.halfOpened, timeout: Duration(milliseconds: 50))
+            XCTFail("The posture never settled")
+        } catch let AmooError.commandFailed(_, output) {
+            XCTAssertTrue(output.contains("did not settle"), output)
+        }
+        XCTAssertLessThan(started.duration(to: .now), .seconds(4))
     }
 
     func testConsoleKODoesNotSucceedEvenWithZeroExitStatus() async throws {
@@ -59,7 +81,7 @@ final class AndroidAdaptiveDeviceTests: XCTestCase {
             serial: "emulator-5554"
         )
         do {
-            _ = try await driver.setPosture(.closed)
+            _ = try await driver.setPosture(.closed, timeout: nil)
             XCTFail("An unsupported console command must fail")
         } catch let AmooError.commandFailed(_, output) {
             XCTAssertTrue(output.contains("KO"))
@@ -77,7 +99,7 @@ final class AndroidAdaptiveDeviceTests: XCTestCase {
             serial: "physical-phone"
         )
         do {
-            _ = try await driver.setPosture(.closed)
+            _ = try await driver.setPosture(.closed, timeout: nil)
             XCTFail("A physical hinge cannot be moved by the emulator console")
         } catch let AmooError.unsupportedCapability(key, _) {
             XCTAssertEqual(key, "device.posture.set")

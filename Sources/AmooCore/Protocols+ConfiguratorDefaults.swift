@@ -1,7 +1,7 @@
 /// What a ``DeviceConfigurator`` reports for an operation its device cannot perform. Kept apart from
 /// `Protocols.swift` so that file stays under the length limit.
 public extension DeviceConfigurator {
-    func setPosture(_: DevicePosture) async throws -> DevicePosture {
+    func setPosture(_: DevicePosture, timeout _: Duration?) async throws -> PostureChange {
         throw AmooError.unsupportedCapability(
             key: "device.posture.set", reason: "This device's posture cannot be changed from the host."
         )

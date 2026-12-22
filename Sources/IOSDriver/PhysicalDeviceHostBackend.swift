@@ -1,5 +1,6 @@
 import AmooCore
 import Foundation
+import MobileDevices
 import ProcessRunner
 
 /// ``IOSHostBackend`` for *physical* iOS devices, driven by `xcrun devicectl`.
@@ -11,12 +12,19 @@ import ProcessRunner
 /// permission state.
 public struct PhysicalDeviceHostBackend: IOSHostBackend {
     private let devicectl: any DeviceCtlRunning
+    /// Reads the displays a foldable's posture is judged by.
+    private let postureReader: SimulatorPostureReader
     /// Larger Accessibility Sizes as first read per device, so restoring a standard text size also
     /// puts that toggle back instead of leaving it switched on.
     private let largerSizesBaseline = LargerAccessibilitySizesBaseline()
 
     public init(devicectl: any DeviceCtlRunning = DeviceCtlRunner()) {
+        self.init(devicectl: devicectl, postureReader: .amoo())
+    }
+
+    init(devicectl: any DeviceCtlRunning, postureReader: SimulatorPostureReader) {
         self.devicectl = devicectl
+        self.postureReader = postureReader
     }
 
     /// `devicectl device capture screen-record` rejects any destination that isn't `.mp4`.
@@ -163,7 +171,8 @@ public struct PhysicalDeviceHostBackend: IOSHostBackend {
     /// The same `devicectl device info displays` read a simulator uses: a physical foldable reports
     /// its cover and inner displays the same way.
     public func posture(device: String) async throws -> PostureObservation {
-        try await IOSDisplayPosture.read(device: device, devicectl: devicectl)
+        let read = try await throwingPostureErrors { try await postureReader.displayPosture(of: device) }
+        return PostureObservation(read, settable: false)
     }
 }
 

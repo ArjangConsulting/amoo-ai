@@ -1,5 +1,8 @@
 import AmooCore
 import Foundation
+import MobileCore
+import MobileDeviceHub
+import MobileDevices
 import ProcessRunner
 
 /// ``IOSHostBackend`` for iOS *simulators*, driven by `xcrun simctl`.
@@ -7,20 +10,37 @@ import ProcessRunner
 /// This backend supports the full protocol — simulators are the more capable of the two
 /// targets, since `simctl` can reach into privacy settings that no physical-device tool exposes.
 public struct SimulatorHostBackend: IOSHostBackend {
-    private let simctl: any SimctlRunning
-    /// `simctl` has no display query; `devicectl device info displays` answers for simulators too.
-    private let devicectl: any DeviceCtlRunning
-    /// Time source for the hinge log's settle re-read.
-    private let hingeLogClock: IOSHingeLog.Clock
+    let simctl: any SimctlRunning
+    /// Reads the hinge log and, through `devicectl`, the displays.
+    let postureReader: SimulatorPostureReader
+    /// Presses the fold buttons `simctl` has no command for.
+    let deviceHub: any DeviceHubControlling
+    let simulators: any SimulatorListing
+    /// Time source for posture waits.
+    let clock: AutomationClock
 
-    public init(simctl: any SimctlRunning = SimctlRunner(), devicectl: any DeviceCtlRunning = DeviceCtlRunner()) {
-        self.init(simctl: simctl, devicectl: devicectl, hingeLogClock: .system)
+    public init(simctl: any SimctlRunning = SimctlRunner()) {
+        self.init(
+            simctl: simctl,
+            postureReader: .amoo(),
+            deviceHub: DeviceHubSupport.controller(),
+            simulators: SimulatorManager(),
+            clock: .system
+        )
     }
 
-    init(simctl: any SimctlRunning, devicectl: any DeviceCtlRunning, hingeLogClock: IOSHingeLog.Clock) {
+    init(
+        simctl: any SimctlRunning,
+        postureReader: SimulatorPostureReader,
+        deviceHub: any DeviceHubControlling,
+        simulators: any SimulatorListing,
+        clock: AutomationClock
+    ) {
         self.simctl = simctl
-        self.devicectl = devicectl
-        self.hingeLogClock = hingeLogClock
+        self.postureReader = postureReader
+        self.deviceHub = deviceHub
+        self.simulators = simulators
+        self.clock = clock
     }
 
     public var recordingFileExtension: String {
@@ -170,38 +190,6 @@ public struct SimulatorHostBackend: IOSHostBackend {
         }
         try await simctl.run(["ui", device, setting.simctlOption, canonical])
         return try await displaySetting(device: device, setting: setting)
-    }
-
-    /// The hinge state SpringBoard logs decides; `devicectl device info displays` tells a one-display
-    /// simulator (no posture) apart and is kept as evidence, never overriding the hinge line.
-    ///
-    /// devicectl does not accept `booted`, so that alias resolves to the one booted simulator. With
-    /// none or several booted it reads nothing rather than pick one.
-    public func posture(device: String) async throws -> PostureObservation {
-        guard device == "booted" else {
-            return try await posture(udid: device)
-        }
-        let booted: [String]
-        do {
-            let list = try await simctl.listDevices()
-            booted = try Self.bootedSimulatorIDs(json: list)
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch {
-            let evidence = IOSDisplayPosture.observation(readError: error).evidence
-            return .undetermined(.readFailed, source: IOSHingeLog.source, evidence: evidence)
-        }
-        guard booted.count == 1, let udid = booted.first else {
-            let evidence = ["booted_simulators": String(booted.count)]
-            return .undetermined(.deviceNotResolved, source: IOSHingeLog.source, evidence: evidence)
-        }
-        return try await posture(udid: udid)
-    }
-
-    private func posture(udid: String) async throws -> PostureObservation {
-        let displays = try await IOSDisplayPosture.read(device: udid, devicectl: devicectl)
-        let hinge = try await IOSHingeLog.read(device: udid, simctl: simctl, clock: hingeLogClock)
-        return IOSHingeLog.combining(hinge: hinge, displays: displays)
     }
 }
 

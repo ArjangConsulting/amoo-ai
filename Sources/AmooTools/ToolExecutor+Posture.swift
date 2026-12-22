@@ -22,41 +22,6 @@ extension DriverToolExecutor {
         }
     }
 
-    private func executeSetPosture(arguments: [String: String], driver: any PlatformDriver) async throws -> ToolResult {
-        guard let raw = arguments["posture"], let posture = DevicePosture(rawValue: raw) else {
-            throw ToolExecutionError(
-                code: "invalid_argument",
-                message: "posture must be closed, half_opened, or opened"
-            )
-        }
-        let observed: DevicePosture
-        do {
-            observed = try await driver.setPosture(posture)
-        } catch let AmooError.unsupportedCapability(key, reason) where key == "device.posture.set" {
-            // Only iOS reads instead: Android and the Mac keep reporting that the change is unsupported.
-            guard await knownPlatform(driver: driver, arguments: arguments) == .ios else {
-                throw AmooError.unsupportedCapability(key: key, reason: reason)
-            }
-            return try await uncontrollablePosture(requested: posture, driver: driver)
-        }
-        guard observed == posture else {
-            throw ToolExecutionError(
-                code: "postcondition_failed", message: "Requested \(raw) but device reports \(observed.rawValue)"
-            )
-        }
-        var fields = await deviceObservation(driver: driver)
-        fields["posture"] = .string(observed.rawValue)
-        fields["verified"] = .bool(true)
-        fields["postcondition_verified"] = .bool(false)
-        fields["outcome_status"] = .string("inconclusive")
-        return ToolResult(
-            content: "Posture verified: \(observed.rawValue). Screen: \(fields["screen_state"] ?? .null);"
-                + " foreground: \(fields["foreground_app_id"] ?? .null). App state remains unverified;"
-                + " re-query after the display transition.",
-            structuredContent: .object(fields)
-        )
-    }
-
     /// A posture read, with a transient answer read once more after a second. Only a device with no
     /// posture at all fails, as `unsupported_capability`.
     func settledPosture(driver: any PlatformDriver, action: String) async throws -> (PostureObservation, Int) {
@@ -78,12 +43,16 @@ extension DriverToolExecutor {
             return (observation, attempts)
         } catch let AmooError.unsupportedCapability(key, reason) {
             logger.info("Posture unsupported", context: "action=\(action) capability=\(key)")
-            throw ToolExecutionError(
-                code: "unsupported_capability",
-                message: reason,
-                extra: ["capability": .string(key), "failure_kind": .string("posture_unsupported")]
-            )
+            throw Self.postureUnsupported(key: key, reason: reason)
         }
+    }
+
+    static func postureUnsupported(key: String, reason: String) -> ToolExecutionError {
+        ToolExecutionError(
+            code: "unsupported_capability",
+            message: reason,
+            extra: ["capability": .string(key), "failure_kind": .string("posture_unsupported")]
+        )
     }
 
     static func postureResult(_ observation: PostureObservation, readAttempts: Int) -> ToolResult {
@@ -94,16 +63,19 @@ extension DriverToolExecutor {
     }
 
     /// What a posture read found, as `get_posture` reports it; the posture tools add their own fields.
-    static func postureFields(_ observation: PostureObservation, readAttempts: Int) -> [String: Value] {
+    /// `readAttempts` is `nil` when the driver, not the tool, did the reading.
+    static func postureFields(_ observation: PostureObservation, readAttempts: Int? = nil) -> [String: Value] {
         var fields: [String: Value] = [
             "posture": .string(observation.known?.rawValue ?? "unknown"),
             "posture_status": .string(observation.known == nil ? "indeterminate" : "known"),
             "candidates": .array(observation.orderedCandidates.map { .string($0.rawValue) }),
             "source": .string(observation.source),
             "evidence": .object(observation.evidence.mapValues { .string($0) }),
-            "settable": .bool(observation.settable),
-            "read_attempts": .int(readAttempts)
+            "settable": .bool(observation.settable)
         ]
+        if let readAttempts {
+            fields["read_attempts"] = .int(readAttempts)
+        }
         if let reason = observation.indeterminacy {
             fields["reason"] = .string(reason.rawValue)
         }

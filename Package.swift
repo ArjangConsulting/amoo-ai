@@ -123,7 +123,16 @@ let package = Package(
             ]
         ),
         .target(name: "WebInspector"),
-        .target(name: "IOSDriver", dependencies: ["AmooCore", "AmooLogging", "CompanionProtocol", "ProcessRunner"]),
+        .target(
+            name: "IOSDriver",
+            dependencies: [
+                "AmooCore", "AmooLogging", "CompanionProtocol", "ProcessRunner",
+                .product(name: "SwiftyShell", package: "SwiftyShell"),
+                .product(name: "MobileCore", package: "mobile-kits"),
+                .product(name: "MobileDevices", package: "mobile-kits"),
+                .product(name: "MobileDeviceHub", package: "mobile-kits")
+            ]
+        ),
         .target(
             name: "AndroidDriver",
             dependencies: [
@@ -191,6 +200,7 @@ let package = Package(
                 .product(name: "XcodeGenKit", package: "cli-wrappers"),
                 .product(name: "MobileCore", package: "mobile-kits"),
                 .product(name: "MobileDevices", package: "mobile-kits"),
+                .product(name: "MobileDeviceHub", package: "mobile-kits"),
                 .product(name: "MobileProject", package: "mobile-kits"),
                 .product(name: "SwiftyShell", package: "SwiftyShell"),
                 .product(name: "SwiftyTerminal", package: "SwiftyTerminal"),
@@ -216,7 +226,14 @@ let package = Package(
         ),
         .testTarget(
             name: "IOSDriverTests",
-            dependencies: ["IOSDriver", .product(name: "TestCommons", package: "SwiftTestCommons")]
+            dependencies: [
+                "IOSDriver",
+                .product(name: "SwiftyShell", package: "SwiftyShell"),
+                .product(name: "MobileCore", package: "mobile-kits"),
+                .product(name: "MobileDevices", package: "mobile-kits"),
+                .product(name: "MobileDeviceHub", package: "mobile-kits"),
+                .product(name: "TestCommons", package: "SwiftTestCommons")
+            ]
         ),
         .testTarget(
             name: "AndroidDriverTests",
@@ -273,7 +290,8 @@ let package = Package(
                 "AmooTools",
                 .product(name: "SwiftyShell", package: "SwiftyShell"),
                 .product(name: "MobileCore", package: "mobile-kits"),
-                .product(name: "MobileDevices", package: "mobile-kits")
+                .product(name: "MobileDevices", package: "mobile-kits"),
+                .product(name: "MobileDeviceHub", package: "mobile-kits")
             ]
         ),
         .testTarget(name: "CommandContractTests", dependencies: ["CommandContract", "AmooTools"]),

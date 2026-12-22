@@ -1,7 +1,7 @@
 import AmooCore
 import AmooLogging
 
-/// `assert_posture`, and `set_posture` on a device whose posture amoo cannot change. Both decide on
+/// `assert_posture`, and `set_posture` on an iOS device amoo cannot fold. Both decide on
 /// one settled posture read: a known posture passes or fails, and a read that cannot tell is the
 /// unknown verdict, never a guess in either direction.
 extension DriverToolExecutor {
@@ -35,7 +35,7 @@ extension DriverToolExecutor {
             fields["code"] = .string("posture_mismatch")
             fields["failure_kind"] = .string("posture_mismatch")
             fields["failure_class"] = .string(ToolFailureClass.precondition)
-            fields["recovery"] = .array(Self.mismatchRecovery(target: expected, settable: observation.settable))
+            fields["recovery"] = .array(Self.mismatchRecovery(target: expected, observation: observation))
             return ToolResult(
                 content: "assert_posture failed: expected \(raw), but the device is \(observed.rawValue). "
                     + Self.postureSummary(observation),
@@ -50,8 +50,8 @@ extension DriverToolExecutor {
         )
     }
 
-    /// `set_posture` where the driver cannot move the hinge (iOS): the posture is read instead. Already in
-    /// the requested posture is a success with `changed: false`; definitely in another fails as
+    /// `set_posture` where the driver cannot move the hinge (a physical iOS foldable): the posture is read instead.
+    /// Already in the requested posture is a success with `changed: false`; definitely in another fails as
     /// `posture_not_controllable`; a read that cannot tell is unknown.
     func uncontrollablePosture(requested: DevicePosture, driver: any PlatformDriver) async throws -> ToolResult {
         let logger = AmooLogger.forType(Self.self)
@@ -63,8 +63,8 @@ extension DriverToolExecutor {
         guard let observed = observation.known else {
             logger.info("Posture change could not be checked", context: "action=set_posture state=\(raw)")
             return Self.postureUnknown(
-                "set_posture could not tell whether the device is already \(raw), and amoo cannot fold an iOS"
-                    + " foldable yet.",
+                "set_posture could not tell whether the device is already \(raw), and amoo cannot fold a"
+                    + " physical iOS foldable.",
                 observation: observation,
                 fields: fields,
                 recovery: Self.unknownRecovery(target: requested)
@@ -80,12 +80,11 @@ extension DriverToolExecutor {
             fields["failure_class"] = .string(ToolFailureClass.precondition)
             fields["recovery"] = .array([
                 .string(
-                    "Fold the device to \(raw) by hand (Device Hub's Closed, Partially Open and Open buttons"
-                        + " on a simulator), then run this step again."
+                    "Fold the device to \(raw) by hand, then run this step again."
                 )
             ])
             return ToolResult(
-                content: "set_posture failed: amoo cannot fold an iOS foldable yet, and the device is"
+                content: "set_posture failed: amoo cannot fold a physical iOS foldable, and the device is"
                     + " \(observed.rawValue), not \(raw). " + Self.postureSummary(observation),
                 isError: true,
                 structuredContent: .object(fields)
@@ -100,7 +99,7 @@ extension DriverToolExecutor {
         )
     }
 
-    private static func postureUnknown(
+    static func postureUnknown(
         _ headline: String,
         observation: PostureObservation,
         fields: [String: Value],
@@ -126,13 +125,15 @@ extension DriverToolExecutor {
         ]
     }
 
-    private static func mismatchRecovery(target: DevicePosture, settable: Bool) -> [Value] {
-        if settable {
+    private static func mismatchRecovery(target: DevicePosture, observation: PostureObservation) -> [Value] {
+        if observation.settable {
             return [.string("Add a set_posture posture=\(target.rawValue) step before this assertion.")]
         }
-        return [.string(
+        let byHand = Value.string(
             "Fold the device to \(target.rawValue) by hand (Device Hub's Closed, Partially Open and"
                 + " Open buttons on an iOS simulator), then run again."
-        )]
+        )
+        guard observation.source == "simulator_hinge_log" else { return [byHand] }
+        return [byHand, .string("`amoo preflight --platform ios` says what set_posture needs to fold a simulator.")]
     }
 }

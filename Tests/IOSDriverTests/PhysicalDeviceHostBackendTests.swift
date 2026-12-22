@@ -261,7 +261,7 @@ final class PhysicalDeviceHostBackendTests: XCTestCase {
 
 // MARK: - Test Doubles
 
-private actor MockDeviceCtlRunner: DeviceCtlRunning {
+actor MockDeviceCtlRunner: DeviceCtlRunning {
     /// Backs `device info appearance` / `device settings appearance` like the device does.
     private var appearance: [String: Any] = [
         "userInterfaceStyle": "light", "textSize": "Large",

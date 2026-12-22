@@ -25,14 +25,43 @@ public extension IOSDriver {
         }
     }
 
-    /// iOS exposes no host command that moves a hinge, so a posture can be read here but not set.
-    func setPosture(_ posture: DevicePosture) async throws -> DevicePosture {
-        let reason = backend is SimulatorHostBackend
-            ? "An iOS simulator's fold can only be changed in Device Hub (Closed / Partially Open / Open)."
-            : "This device's posture cannot be changed from the host."
-        let error = AmooError.unsupportedCapability(key: "device.posture.set", reason: reason)
+    /// Folds a simulator by pressing Device Hub's fold buttons and verifies it from the hinge state. A
+    /// physical device cannot be folded from the host.
+    func setPosture(_ posture: DevicePosture, timeout: Duration?) async throws -> PostureChange {
+        let logger = AmooLogger.forType(IOSDriver.self)
         let context = "action=setPosture device=\(deviceID) state=\(posture.rawValue)"
-        AmooLogger.forType(IOSDriver.self).error("Device posture change refused", error: error, context: context)
-        throw error
+        logger.info("Changing device posture", context: context)
+        do {
+            let change = try await backend.setPosture(device: deviceID, posture: posture, timeout: timeout)
+            logger.info(
+                "Device posture verified",
+                context: context + " changed=\(change.changed.map(String.init) ?? "unknown")"
+                    + " method=\(change.method ?? "none") recovery=\(change.deviceHub?.recovery ?? "n/a")"
+            )
+            Self.notePostureWarnings(change)
+            return change
+        } catch let failure as PostureChangeFailure {
+            logger.error(
+                "Device posture change failed",
+                error: failure,
+                context: context + " kind=\(failure.kind.rawValue) acted=\(failure.acted)"
+            )
+            throw failure
+        } catch {
+            logger.error("Device posture change failed", error: error, context: context)
+            throw error
+        }
+    }
+
+    private static func notePostureWarnings(_ change: PostureChange) {
+        if change.posture == .closed, change.observation?.activeDisplayStale == true {
+            DriverNotes.add(
+                "The device is closed, but iOS has not switched its reported display, so screenshots may show the"
+                    + " dark inner display until an app comes to the front. Launch the app under test next."
+            )
+        }
+        if change.deviceHub?.selectionChanged == true, change.deviceHub?.selectionRestored != true {
+            DriverNotes.add("Device Hub's earlier selected device was not put back.")
+        }
     }
 }

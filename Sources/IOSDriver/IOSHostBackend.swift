@@ -53,6 +53,9 @@ public protocol IOSHostBackend: Sendable {
     func setDisplaySetting(device: String, setting: DisplaySetting, value: String) async throws -> String
     /// The device's hinge posture, read from the host. Throws only when the device has no posture.
     func posture(device: String) async throws -> PostureObservation
+    /// Folds the device into `posture` and verifies it with a read. `timeout` bounds the whole change;
+    /// `nil` uses the backend's default. Throws ``PostureChangeFailure`` when it does not end there.
+    func setPosture(device: String, posture: DevicePosture, timeout: Duration?) async throws -> PostureChange
 }
 
 public extension IOSHostBackend {
@@ -79,5 +82,11 @@ public extension IOSHostBackend {
 
     func posture(device _: String) async throws -> PostureObservation {
         throw AmooError.unsupportedCapability(key: "device.posture", reason: "This device has no hinge posture.")
+    }
+
+    func setPosture(device _: String, posture _: DevicePosture, timeout _: Duration?) async throws -> PostureChange {
+        throw AmooError.unsupportedCapability(
+            key: "device.posture.set", reason: "This device's posture cannot be changed from the host."
+        )
     }
 }

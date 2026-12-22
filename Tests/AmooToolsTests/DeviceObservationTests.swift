@@ -3,8 +3,8 @@ import AmooCore
 import XCTest
 
 private struct FoldObservationDriver: PlatformDriver {
-    func setPosture(_ posture: DevicePosture) async throws -> DevicePosture {
-        posture
+    func setPosture(_ posture: DevicePosture, timeout _: Duration?) async throws -> PostureChange {
+        PostureChange(posture: posture)
     }
 
     func screenState() async throws -> ScreenPowerState? {

@@ -165,9 +165,10 @@ final class GetPostureToolTests: XCTestCase {
         XCTAssertTrue(ToolProfile.drive.includes("get_posture"))
     }
 
-    func testSetPostureNamesTheReadForDevicesItCannotSet() throws {
+    func testSetPostureSaysWhatItNeedsAndTakesATimeout() throws {
         let definition = try XCTUnwrap(ToolCatalog().toolDefinitions().first { $0.name == "set_posture" })
-        XCTAssertTrue(definition.description.contains("get_posture"), definition.description)
+        XCTAssertTrue(definition.description.contains("Accessibility"), definition.description)
+        XCTAssertNotNil(definition.properties["timeout_ms"])
     }
 }
 

@@ -23,35 +23,6 @@ actor MockSimctlRunner: SimctlRunning {
     /// Answers `simctl get_app_container`; nil fails it as for an app that is not installed.
     private var dataContainer: String?
 
-    /// Answers `showLog` in order; an empty script fails the read.
-    private var logAnswers: [Result<String, any Error>] = []
-    private var _logReads: [LogRead] = []
-
-    func setLogAnswers(_ answers: [Result<String, any Error>]) {
-        logAnswers = answers
-    }
-
-    func logReads() -> [LogRead] {
-        _logReads
-    }
-
-    func showLog(
-        device: String,
-        predicate _: String,
-        last: String,
-        timeoutSeconds: TimeInterval
-    ) async throws -> String {
-        _logReads.append(LogRead(device: device, last: last, timeoutSeconds: timeoutSeconds))
-        guard !logAnswers.isEmpty else {
-            throw ProcessRunnerError.nonZeroExit(
-                command: "simctl spawn log show",
-                exitCode: 1,
-                stderr: "no scripted log"
-            )
-        }
-        return try logAnswers.removeFirst().get()
-    }
-
     func setDataContainer(_ path: String?) {
         dataContainer = path
     }
@@ -183,13 +154,6 @@ actor MockSimctlRunner: SimctlRunning {
     func openURLCalls() -> [String] {
         _openURLCalls
     }
-}
-
-/// One `showLog` call a ``MockSimctlRunner`` answered.
-struct LogRead {
-    let device: String
-    let last: String
-    let timeoutSeconds: TimeInterval
 }
 
 struct SwipeCall {

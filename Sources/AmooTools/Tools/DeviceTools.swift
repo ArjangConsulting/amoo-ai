@@ -171,15 +171,21 @@ public enum DeviceTools {
         ToolDefinition(
             name: "set_posture",
             title: "Set Posture",
-            description: "Change an Android foldable emulator's hinge posture. Verifies the committed device state."
-                + " Supports closed, half_opened, and opened. On iOS amoo cannot fold the device yet: it reads"
-                + " the posture first and succeeds with changed=false when the device is already in it, fails"
-                + " with posture_not_controllable when it is in another, and is unknown when the read cannot"
-                + " tell. Physical Android devices cannot be set from the host; read their posture with"
-                + " get_posture. Re-query elements after the transition; coordinates and visible displays can"
-                + " change.",
+            description: "Change a foldable's hinge posture and verify it. Supports closed, half_opened, and"
+                + " opened. An Android emulator is folded through its console. An iOS simulator is folded by"
+                + " pressing Device Hub's fold buttons through macOS Accessibility, which the app amoo runs in"
+                + " must be granted: Device Hub is started when it is not running, its selected device changes"
+                + " for a few seconds and is put back, and the hinge is read back. A simulator already in the"
+                + " posture succeeds with changed=false and is not touched. A press that cannot be read back is"
+                + " unknown, never a success. Physical devices cannot be set from the host. Re-query elements"
+                + " after the transition; coordinates and visible displays can change.",
             properties: [
-                "posture": .init(type: "string", description: "closed, half_opened, or opened")
+                "posture": .init(type: "string", description: "closed, half_opened, or opened"),
+                "timeout_ms": .init(
+                    type: "integer",
+                    description: "Budget for the whole change; default 90000 on an iOS simulator, where Device"
+                        + " Hub's first use of a device can take a minute, and 5000 on an Android emulator"
+                )
             ],
             required: ["posture"]
         ),

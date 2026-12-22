@@ -3,7 +3,7 @@ import AmooLogging
 import Foundation
 
 public extension AndroidDriver {
-    func setPosture(_ posture: DevicePosture) async throws -> DevicePosture {
+    func setPosture(_ posture: DevicePosture, timeout: AmooCore.Duration?) async throws -> PostureChange {
         let logger = AmooLogger.forType(Self.self)
         logger.info("Changing emulator posture", context: "action=setPosture state=\(posture.rawValue)")
         do {
@@ -14,7 +14,7 @@ public extension AndroidDriver {
             case .opened: 3
             }
             try await emulatorCommand(["posture", String(identifier)])
-            let deadline = ContinuousClock.now + .seconds(5)
+            let deadline = ContinuousClock.now + .milliseconds(timeout?.milliseconds ?? 5000)
             var observed = "unavailable"
             repeat {
                 try Task.checkCancellation()
@@ -24,7 +24,7 @@ public extension AndroidDriver {
                 observed = result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
                 if Self.committedPosture(observed) == posture {
                     logger.info("Emulator posture verified", context: "action=setPosture state=\(posture.rawValue)")
-                    return posture
+                    return PostureChange(posture: posture)
                 }
                 try await Task.sleep(for: .milliseconds(100))
             } while ContinuousClock.now < deadline

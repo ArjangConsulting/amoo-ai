@@ -47,24 +47,11 @@ public protocol DeviceCtlRunning: Sendable {
     func appearanceSettings(device: String) async throws -> String
     /// `devicectl device settings appearance` with `options` such as `--mode dark` or `--text-size large`.
     func setAppearanceSettings(device: String, options: [String]) async throws
-    /// `devicectl device info displays` as JSON: each display's activity, backlight and native size.
-    /// Works for simulators and physical devices alike; `device` must be a UDID or identifier.
-    func displayInfo(device: String) async throws -> String
-}
-
-/// `devicectl device info displays` arguments, with devicectl's own `--timeout` so a device that
-/// does not answer still produces a JSON failure.
-func displayInfoArguments(_ device: String) -> [String] {
-    ["device", "info", "displays", "--device", device, "--timeout", "10", "--json-output", "-"]
 }
 
 public extension DeviceCtlRunning {
     func appearanceSettings(device: String) async throws -> String {
         try await run(["device", "info", "appearance", "--device", device, "--json-output", "-"]).stdout
-    }
-
-    func displayInfo(device: String) async throws -> String {
-        try await run(displayInfoArguments(device)).stdout
     }
 
     func setAppearanceSettings(device: String, options: [String]) async throws {
@@ -229,15 +216,6 @@ public struct DeviceCtlRunner: DeviceCtlRunning {
     public func setAppearanceSettings(device: String, options: [String]) async throws {
         try await run(["device", "settings", "appearance", "--device", device] + options, timeoutSeconds: 20)
     }
-
-    /// Bounded twice: devicectl's own `--timeout 10` turns a device that does not answer into a JSON
-    /// failure, and the 15 second process deadline covers devicectl hanging outright.
-    public func displayInfo(device: String) async throws -> String {
-        try await run(displayInfoArguments(device), timeoutSeconds: Self.displayInfoTimeoutSeconds).stdout
-    }
-
-    /// Process deadline for ``displayInfo(device:)``, above devicectl's own 10 second `--timeout`.
-    static let displayInfoTimeoutSeconds: TimeInterval = 15
 
     /// Opens a URL by launching the app registered for it with a payload URL.
     ///

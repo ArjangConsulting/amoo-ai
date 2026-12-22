@@ -18,8 +18,8 @@ public extension CommandCoverageMatrix {
         .init(
             name: "set_posture", channel: .tool, kind: .deterministic,
             releaseTier: .informational, platforms: [.android, .ios], fixtureScreen: .environment,
-            expectedAssertion: "foldable emulator commits the requested hinge posture; on iOS an unchanged posture"
-                + " succeeds and another fails as posture_not_controllable"
+            expectedAssertion: "foldable emulator or simulator reaches the requested hinge posture, verified by a"
+                + " read; an unchanged iOS posture succeeds without acting"
         ),
         .init(
             name: "get_posture", channel: .tool, kind: .deterministic,

@@ -48,6 +48,7 @@ final class AssertPostureToolTests: XCTestCase {
         XCTAssertTrue(result.content.contains("expected opened, but the device is closed"), result.content)
         let recovery = fields["recovery"]?.arrayValue?.compactMap(\.stringValue).joined() ?? ""
         XCTAssertTrue(recovery.contains("by hand"), recovery)
+        XCTAssertTrue(recovery.contains("amoo preflight --platform ios"), recovery)
     }
 
     func testASettableDeviceIsToldToAddASetPostureStep() async {
@@ -119,7 +120,7 @@ final class AssertPostureToolTests: XCTestCase {
         XCTAssertEqual(reads, 0, "a refused argument reads nothing")
     }
 
-    // MARK: - set_posture on iOS
+    // MARK: - set_posture on an iOS device amoo cannot fold
 
     func testSettingThePostureTheDeviceIsInSucceedsUnchanged() async throws {
         let driver = PostureScriptDriver(reads: [Self.closed])
@@ -146,7 +147,7 @@ final class AssertPostureToolTests: XCTestCase {
         let fields = try XCTUnwrap(result.structuredContent?.objectValue)
         XCTAssertEqual(fields["code"], .string("posture_not_controllable"))
         XCTAssertEqual(fields["observed"], .string("closed"))
-        XCTAssertTrue(result.content.contains("amoo cannot fold an iOS foldable yet"), result.content)
+        XCTAssertTrue(result.content.contains("cannot fold a physical iOS foldable"), result.content)
     }
 
     func testSettingAPostureTheReadCannotConfirmIsUnknown() async {
