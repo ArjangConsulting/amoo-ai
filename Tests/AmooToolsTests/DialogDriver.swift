@@ -3,9 +3,10 @@ import AmooCore
 
 /// A device showing one system dialog over a screen whose `account.sign_out` appears once it is answered.
 actor DialogDriver: PlatformDriver {
-    enum Dialog { case savePassword, appAlert, anr(String) }
+    enum Dialog { case savePassword, accountVerification, appAlert, anr(String) }
 
     static let sheetHost = "com.apple.SafariViewService"
+    static let alertHost = "com.apple.springboard"
 
     private let platform: Platform
     private var dialog: Dialog?
@@ -94,6 +95,12 @@ actor DialogDriver: PlatformDriver {
     /// What a read of `appID` shows: with `sheetOnlyInHost`, the sheet's host shows the sheet and the
     /// app shows the rest.
     private func read(_ selector: ElementSelector, appID: String?) -> [ElementInfo] {
+        if case .accountVerification = dialog {
+            // SpringBoard draws it: only a read of SpringBoard shows it, and the app stays as it was.
+            let alert = dialogElements()
+            return screen(selector).filter { alert.contains($0) == (appID == Self.alertHost) }
+        }
+        guard appID != Self.alertHost else { return [] }
         guard sheetOnlyInHost, dialog != nil else { return screen(selector) }
         let sheet = dialogElements()
         return screen(selector).filter { sheet.contains($0) == (appID == Self.sheetHost) }
@@ -163,6 +170,12 @@ actor DialogDriver: PlatformDriver {
         return screen(selector)
     }
 
+    func waitForElement(_ selector: ElementSelector, timeout: AmooCore.Duration) async throws {
+        guard try await !findElements(selector).isEmpty else {
+            throw AmooError.timeout(operation: "waitForElement", duration: timeout)
+        }
+    }
+
     func deviceInfo() async throws -> DeviceInfo {
         DeviceInfo(id: "device", name: "Device", platform: platform, osVersion: "27", state: .booted)
     }
@@ -199,6 +212,12 @@ actor DialogDriver: PlatformDriver {
                 Self.element("", "Save Password?", .sheet, Rect(x: 0, y: 500, width: 440, height: 456)),
                 Self.element("", "Not Now", .button, Rect(x: 20, y: 880, width: 180, height: 50)),
                 Self.element("", "Save", .button, Rect(x: 240, y: 880, width: 180, height: 50))
+            ]
+        case .accountVerification:
+            all = [
+                Self.element("", "Apple Account Verification", .alert, Rect(x: 60, y: 380, width: 320, height: 200)),
+                Self.element("", "Not Now", .button, Rect(x: 60, y: 520, width: 160, height: 50)),
+                Self.element("", "Settings", .button, Rect(x: 220, y: 520, width: 160, height: 50))
             ]
         case .appAlert:
             all = [

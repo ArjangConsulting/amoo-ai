@@ -144,7 +144,7 @@ final class SystemDialogBeforeTapTests: XCTestCase {
         let check = result.structuredContent?.objectValue?["system_dialog_precheck"]?.objectValue ?? [:]
         XCTAssertEqual(check["result"], .string("none_found"), "\(check)")
         XCTAssertEqual(check["host_state"], .string("notRunning"), "\(check)")
-        XCTAssertEqual(check["looked_in"], .array([.string("hierarchy")]), "\(check)")
+        XCTAssertEqual(check["looked_in"], .array([.string("hierarchy"), .string("springboard")]), "\(check)")
     }
 
     func testWithoutTheSwitchNoCheckIsReported() async {

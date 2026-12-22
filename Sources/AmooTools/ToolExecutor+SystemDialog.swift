@@ -30,13 +30,20 @@ struct BlockingSystemDialog: Equatable {
     /// Lowercased title prefixes of the Apple prompts that interrupt a run over the app.
     static let appleSystemPromptTitles = [
         "save password", "save this password", "would you like to save this password", "update password",
-        "update saved password", "sign in to apple account"
+        "update saved password", "sign in to apple account",
+        // The account daemon's reminders to sign in again, both with Not Now and Settings.
+        "apple account verification", "apple account required", "apple id verification"
     ]
 
     /// iOS processes that draw a system sheet over the app: Safari's view service draws "Save
     /// Password?" and "Update Password?" in a remote view that is not part of SpringBoard's tree. When
     /// the link that shows the sheet inside the app's tree drops, only a read of its host finds it.
     static let iosSheetHosts = ["com.apple.SafariViewService"]
+
+    /// SpringBoard draws the alerts iOS services post over any app, such as "Apple Account
+    /// Verification", and the app's tree never shows them. It always runs in the foreground, so unlike
+    /// `iosSheetHosts` its state says nothing about an alert on its way.
+    static let iosAlertHost = "com.apple.springboard"
 
     /// Android's own package, frontmost while one of its dialogs is up.
     static let androidSystemPackage = "android"
@@ -139,9 +146,9 @@ struct BlockingSystemDialog: Equatable {
 
     /// Whether this is the target app's own "isn't responding" dialog, judged by a distinctive part of
     /// its package id appearing in the title ("Exampleapp isn't responding" for com.exampleapp.android.qa).
-    /// Its own hang is a finding, so it is never answered.
+    /// Its own hang is a finding, so it is never answered. Apple's prompts never name the app.
     func belongs(to appID: String?) -> Bool {
-        guard let appID else { return false }
+        guard let appID, !Self.isAppleSystemPrompt(title) else { return false }
         let generic: Set = ["com", "org", "net", "android", "app", "apps", "ios", "qa", "debug", "dev", "staging"]
         let title = title.lowercased()
         return appID.lowercased().split(separator: ".")
@@ -183,7 +190,8 @@ extension DriverToolExecutor {
     /// On iOS the app's tree usually shows a sheet another process draws over it, through a link the
     /// system keeps between the two. When that link drops (after the app was deactivated and
     /// reactivated, say), the sheet stays on screen while the app's tree holds only the application
-    /// element, so a read that finds no dialog there reads each process in `iosSheetHosts`.
+    /// element, so a read that finds no dialog there reads each process in `iosSheetHosts`, and before
+    /// them SpringBoard, whose alerts are never in the app's tree and cover everything else.
     func frontSystemDialog(driver: any PlatformDriver, arguments: [String: String]) async -> BlockingSystemDialog? {
         guard let platform = await knownPlatform(driver: driver, arguments: arguments) else { return nil }
         if platform == .android {
@@ -194,7 +202,8 @@ extension DriverToolExecutor {
         if let dialog = BlockingSystemDialog.findIOS(in: elements) {
             return dialog
         }
-        for host in BlockingSystemDialog.iosSheetHosts {
+        let alertHosts = platform == .ios ? [BlockingSystemDialog.iosAlertHost] : []
+        for host in alertHosts + BlockingSystemDialog.iosSheetHosts {
             logger.debug("Looking for a system sheet in its host process", context: "host=\(host)")
             let hosted = await (try? driver.findElements(ElementSelector(), appID: host)) ?? []
             if let dialog = BlockingSystemDialog.findIOS(in: hosted) {
@@ -337,6 +346,8 @@ extension DriverToolExecutor {
         logger.info("Failed step met a system dialog", context: "tool=\(tool)")
         fields["blocking_dialog"] = dialog.value
         var result = original
+        // The dialog is why the element is not on screen, so the guess about the cause goes.
+        result.content = result.content.replacing(Self.nothingSimilarNote, with: "")
         result.content += await blockingDialogHint(
             dialog,
             arguments: arguments,

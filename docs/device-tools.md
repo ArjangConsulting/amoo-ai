@@ -760,7 +760,8 @@ is silent and does not verify audible output or touch gestures. See
 When an element step fails while a dialog holds the screen (Android's "<app> isn't responding", an iOS
 alert or sheet such as "Save Password?"), the failure names it: `blocking_dialog` holds its title,
 buttons and `system`. On iOS an app's own alert looks the same as Apple's sheets, so only a known Apple
-prompt title (Save Password, Update Password, Sign In to Apple Account) has `system: true`; any other
+prompt title (Save Password, Update Password, Sign In to Apple Account, Apple Account Verification,
+Apple Account Required) has `system: true`; any other
 alert is reported as "a dialog in front" and is never answered. `dismiss_system_dialogs=true` on the
 step, or `"dismiss_system_dialogs": true` at the top of a flow for every step, lets amoo press a system
 dialog's harmless button (Wait, Not Now, Cancel) and run the step once more; the result carries
@@ -780,8 +781,8 @@ answer, and reports `dismissed_dialog_when: before_gesture` (`after_gesture` whe
 answered one, `before_and_after_gesture` when both did, `after_failure` when a failed step was run
 again). Every tap the check runs for carries `system_dialog_precheck`: its `result` (`answered`,
 `refused`, `none_found`, `left_alone`, or `skipped_no_hierarchy` for an iOS tap with no hierarchy read,
-as with `check_hittable=false` and `check_effect=false`), where it `looked_in` (`hierarchy`, `host`,
-`foreground`), the sheet host's `host_state` and, when it was read, `host_elements` (how many elements
+as with `check_hittable=false` and `check_effect=false`), where it `looked_in` (`hierarchy`,
+`springboard`, `host`, `foreground`), the sheet host's `host_state` and, when it was read, `host_elements` (how many elements
 its last read returned), with its time in `stage_ms.system_dialog_precheck`.
 
 A gesture that names no element (`tap`, `double_tap`, `long_press`, `swipe`, `swipe_in_direction`,
@@ -797,7 +798,7 @@ it runs again after the gesture (`system_dialog_precheck.after_gesture`). One fo
 A swipe, scroll, drag or pinch then fails with `system_dialog_after_gesture`
 (`dispatch_status: dispatched`): it may have landed on the sheet, and it is never sent twice, so run
 the step again. A tap still passes, since a tap on a sign-in button is what raises "Save Password?".
-The result carries the look's `system_dialog_precheck`, with its time in `ms` (about 100 ms on an iOS
+The result carries the look's `system_dialog_precheck`, with its time in `ms` (about 200 ms on an iOS
 simulator with nothing in front). A generated XCUITest answers a prompt before
 each such gesture too; a generated Android test already retries each Espresso gesture past one, and
 Compose input reaches the app under a dialog.
@@ -820,6 +821,12 @@ only the application element. A step that finds no dialog in the app's tree then
 sheet's host process, so `blocking_dialog` still names the sheet and `dismiss_system_dialogs` still
 answers it with Not Now. A miss whose screen read finds only the application element also says so
 (`only_root_element: true`).
+
+iOS services post some alerts through SpringBoard (`com.apple.springboard`), over whatever app is in
+front: "Apple Account Verification" (Not Now, Settings) is one, and so is a permission alert. The app's
+tree never shows them, so a step that finds no dialog there reads SpringBoard as well. An Apple Account
+prompt is answered with Not Now, never Settings; a permission alert is named in the failure and left
+for the flow to answer.
 
 A simulator where a UI test once typed into a password field offers the sheet after every later
 sign-in. Answering it is the default, and a test generated from a flow that sets

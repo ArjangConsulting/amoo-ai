@@ -202,8 +202,8 @@ extension DriverToolExecutor {
     }
 
     /// Looks for a system dialog in front before a tap: on Android in the app in front, on iOS in the
-    /// hittable check's hierarchy and, since that read does not show a sheet another process draws over
-    /// the app, in that process while it runs.
+    /// hittable check's hierarchy and, since that read does not show what another process draws over the
+    /// app, in SpringBoard and in the sheet's process while it runs.
     func lookForSystemDialogBeforeTap(
         hierarchy: ViewNode?,
         foreground: String?,
@@ -221,6 +221,14 @@ extension DriverToolExecutor {
             // A sheet without a frame cannot tell its own elements from the app's.
             if let inTree = BlockingSystemDialog.findIOS(in: hierarchy), inTree.frame != nil {
                 look.dialog = inTree
+                return look
+            }
+        }
+        if look.platform == .ios {
+            look.lookedIn.append("springboard")
+            let alerts = await (try? driver.findElements(ElementSelector(), appID: BlockingSystemDialog.iosAlertHost))
+            if let alert = BlockingSystemDialog.findIOS(in: alerts ?? []), alert.frame != nil {
+                look.dialog = alert
                 return look
             }
         }

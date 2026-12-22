@@ -86,6 +86,11 @@ extension DriverToolExecutor {
         return found.map { !$0.isEmpty }
     }
 
+    /// Follows an unmet expectation when nothing like its element was read; a dialog found in front
+    /// replaces it (``diagnoseBlockingDialog(_:tool:arguments:)``).
+    static let nothingSimilarNote = " Nothing similar is on screen: it may be off-screen (try scroll_to_element)"
+        + " or in a window the companion cannot read, such as a dialog outside the app's tagged root."
+
     /// How long an expectation is checked again after a system prompt over it was answered.
     static let recheckMilliseconds = 5000
 
@@ -127,8 +132,7 @@ extension DriverToolExecutor {
             } else if !expectation.absent {
                 // Nothing like it in the capture: the usual causes are a row past the fold and a
                 // window the companion cannot read, which a probe would otherwise have to rule out.
-                note += " Nothing similar is on screen: it may be off-screen (try scroll_to_element) or in a"
-                    + " window the companion cannot read, such as a dialog outside the app's tagged root."
+                note += Self.nothingSimilarNote
             }
         }
         if let waitError {
