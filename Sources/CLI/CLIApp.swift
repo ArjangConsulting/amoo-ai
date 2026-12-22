@@ -271,8 +271,8 @@ public struct CLIApp {
                 return await runDeviceStream(options: options)
             }
         }
-        if isHelpRequest(remaining) {
-            return CLIResult(output: renderDeviceHelp(), exitCode: 0)
+        if let help = deviceHelp(remaining) {
+            return help
         }
         switch parseDeviceCommandOptions(args: remaining) {
         case let .failure(error):

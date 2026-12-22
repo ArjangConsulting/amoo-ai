@@ -68,7 +68,7 @@ Usage: amoo device [--platform ios|android|macos] [--port <port>] [--device <id>
   --json         Print {"tool","ok","verdict","content","structured"} as one JSON object on stdout.
                  Logs go to stderr, so don't merge them (2>&1) into what a JSON parser reads.
   --arguments-json  Read a JSON argument object, preserving multiword selectors without shell splitting.
-  Schema: amoo capabilities --tool <tool>
+  One tool's arguments: amoo device <tool> --help. Schema: amoo capabilities --tool <tool>
 
 Coordinates:
   Gestures take points; screenshots come back in pixels (points x scale). Pass

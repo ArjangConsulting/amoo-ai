@@ -160,6 +160,25 @@ private func parseDeviceToolArguments(_ remaining: [String]) -> Result<[String: 
 
 // swiftlint:enable function_body_length cyclomatic_complexity
 
+/// The tool in `amoo device [flags] <tool> ... --help`, and whether `--json` was passed; `nil` when
+/// the call is no request for one tool's help. A `--help` that is another flag's value (`--arg --help`,
+/// a launch argument for the app) is not one.
+func deviceToolHelpRequest(_ args: [String]) -> DeviceToolHelpRequest? {
+    var remaining = args
+    guard case let .success(flags) = parseDeviceFlags(remaining: &remaining),
+          let tool = remaining.first, !["help", "-h"].contains(tool) else { return nil }
+    var rest = remaining.dropFirst()
+    while let token = rest.popFirst() {
+        if ["--help", "-h"].contains(token) {
+            return DeviceToolHelpRequest(tool: tool, json: flags.json)
+        }
+        if ["--env", "--arg", "--arguments-json"].contains(token) {
+            rest = rest.dropFirst()
+        }
+    }
+    return nil
+}
+
 func parseDeviceCommandOptions(args: [String]) -> Result<DeviceCommandOptions, DeviceCommandParseError> {
     var remaining = args
 
