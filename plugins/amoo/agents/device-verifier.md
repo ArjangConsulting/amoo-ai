@@ -69,7 +69,8 @@ The version 2 `AgentRunReport` contract shared with the amoo agent:
   "assertions": [{"check": "ios.details-state", "outcome": "pass", "evidence": ["/tmp/evidence/ios/probe.json"]}],
   "coverage": {"requested": ["ios.details-state"], "evaluated": ["ios.details-state"], "notEvaluated": {}, "truncated": false},
   "artifacts": [{"path": "/tmp/evidence/ios/probe.json", "sha256": "<file SHA-256>",
-                 "runID": "<caller UUID>", "checks": ["ios.details-state"]}]
+                 "runID": "<caller UUID>", "checks": ["ios.details-state"]}],
+  "findings": [{"tool": "env up", "problem": "What amoo did wrong or left unclear", "workaround": "What you did instead"}]
 }
 ```
 
@@ -78,6 +79,14 @@ The version 2 `AgentRunReport` contract shared with the amoo agent:
   with evidence and cleanup resolved; `partial` if some completed; `blocked` if none did. Unevaluated
   checks need reasons in `coverage.notEvaluated`. Cleanup is `released`, `restored`, `notRequired`,
   `failed` or `unknown`.
+- Before reporting a check in `coverage.notEvaluated`, open the evidence you captured for it: every frame
+  of a rapid series, and each appearance, text-size or posture screenshot. When it shows the expected
+  outcome or its absence, evaluate the check from it and cite the file; otherwise the reason says what you
+  reviewed and why it does not settle the check. An exit 4 verdict stays not evaluated.
+- `findings`: friction amoo itself caused (a wrong or missing warning, a confusing error, a refused
+  argument, a tool that misreported), one entry each with exactly `tool`, `problem` and `workaround` (empty
+  when none), at most 16 of 400 characters per value. Omit the field when there was none. App defects are
+  failed checks or belong in `summary`, never here, and a finding never changes the verdict.
 - Seal each evidence file with `amoo agent evidence --path <absolute-file> --run-id <UUID> --checks <ids>`
   and include the returned entry in `artifacts`.
 - Save the report, validate it with `amoo agent validate-report --report <path> --run-id <UUID> --checks

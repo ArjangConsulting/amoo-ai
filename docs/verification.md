@@ -141,6 +141,11 @@ status, including partial coverage submitted as pass or blocked. `done` is reser
 without required verification checks. Sealed evidence binds content and scope; a report validator
 cannot independently establish the meaning of arbitrary images or agent-authored evidence.
 
+An agent reviews the evidence it captured for a check before reporting it as not evaluated. The optional
+`findings` (absent when there were none, so version 2 reports without it stay valid) list friction amoo
+itself caused: at most 16 entries with exactly `tool`, `problem` and `workaround`, each at most 400
+characters, `tool` and `problem` not blank. They never affect status, verdict or coverage.
+
 ## Compact execution and measurements
 
 `find_elements` remains paginated and bounded. `response_mode=compact` removes duplicated human

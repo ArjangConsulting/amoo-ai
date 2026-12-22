@@ -85,4 +85,6 @@ The report contract is in the device-verifier agent instructions. Prefix check I
 the complete requested check set, including not-evaluated reasons. Seal evidence with `amoo agent
 evidence` and validate with `amoo agent validate-report --report <path> --run-id <UUID> --checks
 <all-caller-check-ids>` before returning. Successful tool execution is not a passed assertion;
-unresolved cleanup, missing checks or truncated evidence prevent a pass.
+unresolved cleanup, missing checks or truncated evidence prevent a pass. Captured evidence is reviewed
+before its check is reported as not evaluated. The optional `findings` list friction amoo itself caused
+(`tool`, `problem`, `workaround`), never app defects.
