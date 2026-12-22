@@ -10,7 +10,7 @@ extension AndroidDeviceSelector {
     func runningAVDName(serial: String) async -> String? {
         let context = ShellContext(executor: ProcessRunnerCommandExecutor(processRunner: processRunner))
         guard serial.hasPrefix("emulator-"),
-              let result = try? await Adb(context: context).serial(serial).getprop("ro.boot.qemu.avd_name")
+              let result = try? await Adb(context: context).device(serial).getprop("ro.boot.qemu.avd_name")
                   .timeout(.seconds(5))
                   .run()
         else { return nil }

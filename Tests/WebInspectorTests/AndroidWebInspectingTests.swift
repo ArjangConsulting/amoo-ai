@@ -17,7 +17,7 @@ private actor ScriptedADB: WebInspectorShell {
 
     func run(_ arguments: [String]) async throws -> WebInspectorShellResult {
         calls.append(arguments)
-        let tail = arguments.drop { $0 == "adb" || $0 == "-s" || $0.hasPrefix("emulator-") }
+        let tail = arguments.drop { $0.hasSuffix("adb") || $0 == "-s" || $0.hasPrefix("emulator-") }
         switch Array(tail.prefix(2)) {
         case ["shell", "cat"]: return .init(exitCode: 0, stdout: procNetUnix, stderr: "")
         case ["shell", "pidof"]: return .init(exitCode: pidof.isEmpty ? 1 : 0, stdout: pidof, stderr: "")
@@ -36,7 +36,7 @@ final class AndroidWebInspectingTests: XCTestCase {
     """
 
     private func resolver(_ adb: ScriptedADB) -> PlatformWebInspecting {
-        PlatformWebInspecting(shell: adb, environment: [:])
+        PlatformWebInspecting(shell: adb, environment: [:], adbExecutable: "/sdk/platform-tools/adb")
     }
 
     /// Regression: with a physical phone and an emulator attached, unscoped `adb` failed with
@@ -49,7 +49,7 @@ final class AndroidWebInspectingTests: XCTestCase {
         let calls = await adb.calls
         XCTAssertFalse(calls.isEmpty)
         for call in calls {
-            XCTAssertEqual(Array(call.prefix(3)), ["adb", "-s", "emulator-5554"], "\(call)")
+            XCTAssertEqual(Array(call.prefix(3)), ["/sdk/platform-tools/adb", "-s", "emulator-5554"], "\(call)")
         }
     }
 
@@ -109,7 +109,8 @@ final class AndroidWebInspectingTests: XCTestCase {
             ),
             []
         )
-        XCTAssertEqual(PlatformWebInspecting.adbPrefix(serial: nil), ["adb"])
-        XCTAssertEqual(PlatformWebInspecting.adbPrefix(serial: "booted"), ["adb"])
+        let inspector = PlatformWebInspecting(shell: ScriptedADB(procNetUnix: ""), environment: [:])
+        XCTAssertEqual(inspector.adbPrefix(serial: nil), ["adb"])
+        XCTAssertEqual(inspector.adbPrefix(serial: "booted"), ["adb"])
     }
 }

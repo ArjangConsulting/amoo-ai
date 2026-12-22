@@ -112,7 +112,7 @@ public struct DeviceCtlRunner: DeviceCtlRunning {
     // MARK: - App Management
 
     public func install(device: String, appPath: String) async throws {
-        try await execute(DeviceCtl(context: context).install(appPath: appPath, device: device))
+        try await execute(DeviceCtl(context: context).install(device: device, path: appPath))
     }
 
     public func launch(
@@ -124,7 +124,7 @@ public struct DeviceCtlRunner: DeviceCtlRunning {
         // `--terminate-existing` matches simctl's behaviour of replacing a running instance rather than
         // failing or attaching to it. Everything after the bundle identifier is forwarded to the app.
         try await execute(DeviceCtl(context: context).launch(
-            bundleID: appID, device: device, terminateExisting: true, environment: environment, arguments: arguments
+            device: device, bundleID: appID, terminateExisting: true, environment: environment, arguments: arguments
         ))
     }
 
@@ -139,11 +139,11 @@ public struct DeviceCtlRunner: DeviceCtlRunning {
             return
         }
 
-        try await execute(DeviceCtl(context: context).signal("SIGKILL", pid: pid, device: device))
+        try await execute(DeviceCtl(context: context).signal(device: device, pid: pid, signal: .sigkill))
     }
 
     public func uninstall(device: String, appID: String) async throws {
-        try await execute(DeviceCtl(context: context).uninstall(bundleID: appID, device: device))
+        try await execute(DeviceCtl(context: context).uninstall(device: device, bundleID: appID))
     }
 
     public func listApps(device: String) async throws -> String {
@@ -191,9 +191,9 @@ public struct DeviceCtlRunner: DeviceCtlRunning {
 
     public func setLocation(device: String, latitude: Double, longitude: Double) async throws {
         try await execute(DeviceCtl(context: context).simulateLocation(
+            device: device,
             latitude: latitude,
-            longitude: longitude,
-            device: device
+            longitude: longitude
         ))
     }
 
@@ -202,7 +202,10 @@ public struct DeviceCtlRunner: DeviceCtlRunning {
     }
 
     public func setAppearance(device: String, appearance: Appearance) async throws {
-        try await execute(DeviceCtl(context: context).appearance(appearance == .dark ? .dark : .light, device: device))
+        try await execute(DeviceCtl(context: context).appearance(
+            device: device,
+            DeviceCtlAppearanceSettings(mode: appearance == .dark ? .dark : .light)
+        ))
     }
 
     /// Bounded like the other queries: an unreachable paired device can make devicectl hang.
@@ -223,8 +226,8 @@ public struct DeviceCtlRunner: DeviceCtlRunning {
     /// documented equivalent.
     public func openURL(device: String, url: String) async throws {
         try await execute(DeviceCtl(context: context).launch(
-            bundleID: Self.safariBundleID,
             device: device,
+            bundleID: Self.safariBundleID,
             payloadURL: url
         ))
     }

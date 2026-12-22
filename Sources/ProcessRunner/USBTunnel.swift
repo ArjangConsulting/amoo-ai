@@ -78,7 +78,7 @@ public struct IProxyTunnel: USBTunneling {
         }
 
         let process = try await IProxy(context: context)
-            .forward(localPort: localPort, devicePort: devicePort, udid: deviceUDID)
+            .forward([IProxyPortMapping(localPort: localPort, devicePort: devicePort)], device: deviceUDID)
             .spawn(teardown: .interruptThenTerminate)
         await USBTunnelRegistry.shared.register(process)
 

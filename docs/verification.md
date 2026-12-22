@@ -91,7 +91,10 @@ readiness. `device_launch_app.launch` returns the same launch receipt, and `env 
 Receipts contain the app identity, `fresh_process`, environment delivery mechanism and key names,
 and `arguments_delivery` with `argument_count`; they do not expose environment or argument values. Standard iOS launches replace the running process and
 deliver process environment. Configured Android launches force-stop before starting and deliver
-Intent extras, including argument-only launches. App support is required to consume those extras.
+Intent extras, including argument-only launches. Environment entries are string extras under their own
+keys. One launch argument is the string extra `arg`; several are one string extra `args` holding a JSON
+array, read with `org.json.JSONArray(intent.getStringExtra("args"))`, so commas and empty values arrive
+unchanged. App support is required to consume those extras.
 Unknown providers report null fresh-process status and unknown delivery. Host delivery does not
 establish that the app consumed a flag or reached a business postcondition.
 

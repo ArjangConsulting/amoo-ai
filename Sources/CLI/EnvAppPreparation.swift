@@ -74,9 +74,9 @@ private func isAppInstalled(platform: Platform, deviceID: String, appID: String)
     let context = ShellContext(executor: ProcessRunnerCommandExecutor(processRunner: SystemProcessRunner()))
     switch platform {
     case .android:
-        return await (try? Adb(context: context).serial(deviceID).pmPath(package: appID).run()) != nil
+        return await (try? Adb(context: context).device(deviceID).pmPath(package: appID).run()) != nil
     case .ios:
-        return await (try? Simctl(context: context).getAppContainer(deviceID, bundleIdentifier: appID).run()) != nil
+        return await (try? Simctl(context: context).getAppContainer(device: deviceID, bundleID: appID).run()) != nil
     case .macos:
         return SystemMacWorkspace().applicationURL(bundleID: appID) != nil
     }

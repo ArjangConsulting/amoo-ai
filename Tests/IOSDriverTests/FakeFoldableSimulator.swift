@@ -23,7 +23,10 @@ final class FakeFoldableSimulator: Sendable {
         var availability = DeviceHubAvailability.running(DeviceHubApp(path: "/Example/DeviceHub.app"))
         /// Thrown when a session starts, before any press.
         var sessionError: DeviceHubError?
+        /// Thrown when a session's presses are done.
+        var errorAfterPress: DeviceHubError?
         var selectionRestored = true
+        var selectionRestoreFailed = false
         var presses: [DeviceHubPose] = []
         var commands: [[String]] = []
     }
@@ -44,7 +47,8 @@ final class FakeFoldableSimulator: Sendable {
     /// The devices commands named, by subcommand (`log` or `displays`).
     func devicesRead(by subcommand: String) -> [String] {
         state.withLock { $0.commands }.filter { $0.contains(subcommand) }.compactMap { arguments in
-            arguments.first { $0.hasPrefix("SIM-") || $0.hasPrefix("DEVICE-") }
+            arguments.lazy.map { $0.replacing("--device=", with: "") }
+                .first { $0.hasPrefix("SIM-") || $0.hasPrefix("DEVICE-") }
         }
     }
 
@@ -120,19 +124,38 @@ extension FakeFoldableSimulator: DeviceHubControlling, DeviceHubPoseControls {
     }
 
     func withPoseControls<T: Sendable>(
-        for _: DeviceHubTarget,
-        deadline _: Date,
+        for target: DeviceHubTarget,
+        deadline: Date,
         _ body: @Sendable (any DeviceHubPoseControls) async throws -> T
     ) async throws -> (value: T, report: DeviceHubSessionReport) {
+        try await withPoseControls(for: target, deadline: deadline, sessionEnded: { _ in }, body)
+    }
+
+    func withPoseControls<T: Sendable>(
+        for _: DeviceHubTarget,
+        deadline _: Date,
+        sessionEnded: @Sendable (DeviceHubSessionReport) -> Void,
+        _ body: @Sendable (any DeviceHubPoseControls) async throws -> T
+    ) async throws -> (value: T, report: DeviceHubSessionReport) {
+        defer { sessionEnded(report) }
         if let error = state.withLock({ $0.sessionError }) {
             throw error
         }
         let value = try await body(self)
-        let (count, restored) = state.withLock { ($0.presses.count, $0.selectionRestored) }
-        return (value, DeviceHubSessionReport(
-            window: .main, selectionChanged: true, selectionRestored: restored, lockWaitSeconds: 0.25,
-            pressAttempts: count, appVersion: "27.3"
-        ))
+        if let error = state.withLock({ $0.errorAfterPress }) {
+            throw error
+        }
+        return (value, report)
+    }
+
+    private var report: DeviceHubSessionReport {
+        state.withLock { state in
+            DeviceHubSessionReport(
+                window: .main, selectionChanged: true, selectionRestored: state.selectionRestored,
+                lockWaitSeconds: 0.25, pressAttempts: state.presses.count, appVersion: "27.3",
+                windowReopened: true, selectionRestoreFailed: state.selectionRestoreFailed
+            )
+        }
     }
 
     func press(_ pose: DeviceHubPose) async throws -> DeviceHubPressReport {

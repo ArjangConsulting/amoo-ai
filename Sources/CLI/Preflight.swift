@@ -91,7 +91,7 @@ public struct DefaultPreflightChecker: PreflightChecking {
                 commandDescription: "adb version",
                 remediation: "Install Android platform-tools and add `adb` to PATH."
             ) {
-                try await Adb(context: shellContext).rawArguments(["version"]).run().processResult
+                try await Adb(context: shellContext).version().run().processResult
             }
             checks.append(adbCheck)
             checks.append(androidJDKCheck())

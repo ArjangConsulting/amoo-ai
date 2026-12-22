@@ -89,7 +89,7 @@ final class ProcessRunnerTests: XCTestCase {
         XCTAssertEqual(appIDs, ["com.example.first", "com.example.second"])
 
         let commands = await mock.recordedCommands()
-        XCTAssertEqual(commands[0], ["xcrun", "simctl", "list", "devices", "available", "--json"])
+        XCTAssertEqual(commands[0], ["xcrun", "simctl", "list", "--json", "devices", "available"])
         XCTAssertEqual(commands[1], ["xcrun", "simctl", "listapps", "booted"])
         XCTAssertEqual(commands[2], ["xcrun", "simctl", "listapps", "booted"])
     }

@@ -94,7 +94,7 @@ final class AndroidLaunchArgumentsTests: XCTestCase {
         )
         XCTAssertEqual(amStarts(mock), [[
             "shell", "am", "start", "--activity-clear-top", "-n", "com.app/com.other.Main",
-            "--es", "K", "1", "--esa", "args", "'-a,two words'"
+            "--es", "K", "1", "--es", "args", #"'["-a","two words"]'"#
         ]])
         // A non-empty environment force-stops the app first, so `onCreate` sees the extras.
         XCTAssertTrue(mock.recordedCommands.map(\.arguments).contains {

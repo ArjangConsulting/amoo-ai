@@ -465,7 +465,7 @@ private func reapAndroidRemainder(_ runtime: DeviceRuntime) -> Bool {
     for package in androidCompanionPackages {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        let command = Adb().serial(runtime.deviceID).amForceStop(package: package).command()
+        let command = Adb().device(runtime.deviceID).amForceStop(package: package).command()
         process.arguments = [command.executableName] + command.arguments
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice

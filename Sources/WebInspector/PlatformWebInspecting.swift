@@ -27,15 +27,19 @@ public struct PlatformWebInspecting: WebInspecting {
     private let shell: any WebInspectorShell
     private let factory: any CDPChannelFactory
     private let environment: [String: String]
+    private let adbExecutable: String
 
+    /// `adbExecutable` is the `adb` to run through `shell`; pass the one the rest of the host uses.
     public init(
         shell: any WebInspectorShell,
         factory: any CDPChannelFactory = URLSessionCDPChannelFactory(),
-        environment: [String: String] = ProcessInfo.processInfo.environment
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        adbExecutable: String = "adb"
     ) {
         self.shell = shell
         self.factory = factory
         self.environment = environment
+        self.adbExecutable = adbExecutable
     }
 
     public func client(
@@ -99,7 +103,7 @@ public struct PlatformWebInspecting: WebInspecting {
     /// `serial`. Forwards left by earlier (crashed) calls whose WebView process has since died are
     /// swept first, so they no longer accumulate.
     private func androidClient(bundleID: String?, serial: String?) async throws -> any WebInspectorClient {
-        let adb = Self.adbPrefix(serial: serial)
+        let adb = adbPrefix(serial: serial)
         // Check the app first: a crashed app has no socket either, and "enable web debugging"
         // would send the caller after the wrong problem.
         var pids: String?
@@ -142,9 +146,9 @@ public struct PlatformWebInspecting: WebInspecting {
         )
     }
 
-    static func adbPrefix(serial: String?) -> [String] {
-        guard let serial, !serial.isEmpty, serial != "booted" else { return ["adb"] }
-        return ["adb", "-s", serial]
+    func adbPrefix(serial: String?) -> [String] {
+        guard let serial, !serial.isEmpty, serial != "booted" else { return [adbExecutable] }
+        return [adbExecutable, "-s", serial]
     }
 
     /// Every `webview_devtools_remote_<pid>` abstract socket name, in `/proc/net/unix` order.

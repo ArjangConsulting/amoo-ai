@@ -41,8 +41,8 @@ let package = Package(
         .package(url: "https://github.com/maniramezan/SwiftyShell.git", from: "0.7.0"),
         // Prompts, progress, styling and line editing shared with ShipItSwifty. Tracks main until 0.1.0.
         .package(url: "https://github.com/maniramezan/SwiftyTerminal.git", branch: "main"),
-        // Typed tool wrappers (xcrun/simctl, Gradle, adb, …). Tracks main until it reaches 1.0.
-        .package(url: "https://github.com/ShipItSwifty/cli-wrappers.git", branch: "main"),
+        // Typed tool wrappers (xcrun/simctl, Gradle, adb, …). A minor release can break the API before 1.0.
+        .package(url: "https://github.com/ShipItSwifty/cli-wrappers.git", .upToNextMinor(from: "0.3.1")),
         // Device, build, test, and inspection mechanisms shared with ShipItSwifty. Tracks main until 1.0.
         .package(url: "https://github.com/ShipItSwifty/mobile-kits.git", branch: "main"),
         .package(url: "https://github.com/grpc/grpc-swift-2.git", from: "2.0.0"),

@@ -33,7 +33,7 @@ func resolveAndroidCompanionPort(
 
 /// Reads ADB's cross-process forward table. Amoo forwards the same TCP port on both ends.
 func forwardedAndroidCompanionPort(forSerial serial: String, context: ShellContext) async throws -> Int? {
-    let result = try await Adb(context: context).rawArguments(["forward", "--list"]).run().processResult
+    let result = try await Adb(context: context).listForwards().run().processResult
     guard result.exitCode == 0 else {
         throw AmooError.commandFailed(command: "adb forward --list", output: result.stderr)
     }

@@ -8,6 +8,21 @@ import XCTest
 /// `ADBRunner` delegates to MobileDevices' `AndroidDeviceManager`; these pin the argv and error
 /// contract Amoo's callers rely on.
 final class ADBRunnerTests: XCTestCase {
+    func testRawCommandsUseTheSDKsADBWhenTheEnvironmentNamesOne() throws {
+        let sdk = try TemporaryDirectory()
+        defer { try? sdk.remove() }
+        let adb = sdk.url.appending(path: "platform-tools/adb")
+        try FileManager.default.createDirectory(
+            at: adb.deletingLastPathComponent(), withIntermediateDirectories: true
+        )
+        FileManager.default.createFile(atPath: adb.path, contents: Data(), attributes: [.posixPermissions: 0o755])
+
+        XCTAssertEqual(
+            ADBRunner.executable(context: ShellContext(environment: ["ANDROID_HOME": sdk.url.path])), adb.path
+        )
+        XCTAssertEqual(ADBRunner.executable(context: ShellContext(environment: [:])), "adb")
+    }
+
     func testADBRunnerPrefixesAndHelpers() async throws {
         let mock = MockShellExecutor(result: .init(exitCode: 0, stdout: "", stderr: ""))
         let runner = ADBRunner(context: mock.context, emulatorDiscoveryDirectories: [])
@@ -69,7 +84,7 @@ final class ADBRunnerTests: XCTestCase {
             [
                 "adb", "-s", "emulator-5554", "shell", "cmd", "package", "resolve-activity", "--brief",
                 "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER",
-                "com.example.app"
+                "-p", "com.example.app"
             ]
         )
     }
@@ -98,7 +113,7 @@ final class ADBRunnerTests: XCTestCase {
             [
                 "adb", "-s", "emulator-5554", "shell", "cmd", "package", "resolve-activity", "--brief",
                 "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER",
-                "com.example.app"
+                "-p", "com.example.app"
             ]
         )
         XCTAssertEqual(
@@ -111,7 +126,7 @@ final class ADBRunnerTests: XCTestCase {
         XCTAssertEqual(commands[4], ["adb", "-s", "emulator-5554", "uninstall", "com.example.app"])
         XCTAssertEqual(
             commands[5],
-            ["adb", "-s", "emulator-5554", "shell", "pm clear com.example.app"]
+            ["adb", "-s", "emulator-5554", "shell", "pm", "clear", "com.example.app"]
         )
     }
 

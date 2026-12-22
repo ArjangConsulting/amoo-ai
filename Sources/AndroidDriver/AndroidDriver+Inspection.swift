@@ -122,7 +122,7 @@ extension AndroidDriver {
     }
 
     private func androidCLIElements() async throws -> [ElementInfo] {
-        try await androidCLI.layout(device: activeSerial, diff: false).map(\.elementInfo)
+        try await androidCLI.layout(device: activeSerial).map(\.elementInfo)
     }
 
     private func recordComparison(companion: ViewNode, androidCLI: ViewNode) {

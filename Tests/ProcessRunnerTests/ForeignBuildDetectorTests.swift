@@ -121,4 +121,14 @@ final class DeviceHijackParsingTests: XCTestCase {
         XCTAssertEqual(found.count, 1)
         XCTAssertTrue(found[0].contains("com.example.app.test"))
     }
+
+    func testTheDeviceIsReadWithTheHostsADB() async {
+        let runner = StubRunner(stdout: "")
+        let detector = ForeignBuildDetector(processRunner: runner, adbExecutable: "/sdk/platform-tools/adb")
+
+        _ = await detector.hijackingProcesses(platform: .android, deviceID: "emulator-5554")
+
+        let command = await runner.lastCommand
+        XCTAssertEqual(command?.prefix(3), ["/sdk/platform-tools/adb", "-s", "emulator-5554"])
+    }
 }

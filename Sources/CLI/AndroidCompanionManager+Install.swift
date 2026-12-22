@@ -89,8 +89,8 @@ extension AndroidCompanionManager {
     /// companion APK. A device without `sha256sum`, or without the packages, reports none installed.
     func deviceInstallState(config: AndroidCompanionConfig) async -> (apiLevel: Int?, installed: [String: String]) {
         let result = try? await Adb(context: shellContext)
-            .serial(config.serial)
-            .shell(Self.installStateCommand)
+            .device(config.serial)
+            .shell(.line(Self.installStateCommand))
             .run()
             .processResult
         return Self.parseInstallState(result?.stdout ?? "")
@@ -117,8 +117,8 @@ extension AndroidCompanionManager {
     ) async throws -> String? {
         do {
             let result = try await Adb(context: shellContext)
-                .serial(config.serial)
-                .install(apk: apkPath, replace: true)
+                .device(config.serial)
+                .install(path: apkPath, replace: true)
                 .run()
                 .processResult
             guard result.exitCode != 0 else { return nil }
@@ -133,7 +133,7 @@ extension AndroidCompanionManager {
     private func removeCompanionPackages(config: AndroidCompanionConfig) async {
         for package in companionPackages {
             _ = try? await Adb(context: shellContext)
-                .serial(config.serial)
+                .device(config.serial)
                 .uninstall(package: package)
                 .run()
                 .processResult

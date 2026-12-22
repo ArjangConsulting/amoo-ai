@@ -163,10 +163,10 @@ extension CLITests {
                 ["xcodegen", "generate", "--spec", companionDir + "/project.yml"],
                 [
                     "xcodebuild",
+                    "-project", companionDir + "/AmooCompanion.xcodeproj",
                     "-scheme", "AmooCompanion",
                     "-destination", "platform=iOS Simulator,id=SIM-123",
                     "-derivedDataPath", companionDir + "/build",
-                    "-project", companionDir + "/AmooCompanion.xcodeproj",
                     "build-for-testing"
                 ],
                 ["python3", companionDir + "/sign-simulator-products.py", companionDir + "/build/Build/Products"]
@@ -209,10 +209,10 @@ extension CLITests {
             commands[1],
             [
                 "xcodebuild",
+                "-project", companionDir + "/AmooCompanion.xcodeproj",
                 "-scheme", "AmooCompanion",
                 "-destination", "platform=iOS,id=PHONE-123",
                 "-derivedDataPath", companionDir + "/build",
-                "-project", companionDir + "/AmooCompanion.xcodeproj",
                 "build-for-testing"
             ]
         )

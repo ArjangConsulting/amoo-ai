@@ -253,7 +253,7 @@ actor MockEmulatorRunner: EmulatorRunning {
 actor MockAndroidCLIRunner: AndroidCLIRunning {
     private var elements: [AndroidLayoutSnapshotElement]
     private var error: Error?
-    private var layoutCalls: [(device: String?, diff: Bool)] = []
+    private var layoutCalls: [String?] = []
 
     init(elements: [AndroidLayoutSnapshotElement] = [], error: Error? = nil) {
         self.elements = elements
@@ -261,11 +261,11 @@ actor MockAndroidCLIRunner: AndroidCLIRunning {
     }
 
     func version() async throws -> String {
-        "1.0.15985488"
+        "1.1.16919734"
     }
 
-    func layout(device: String?, diff: Bool) async throws -> [AndroidLayoutSnapshotElement] {
-        layoutCalls.append((device, diff))
+    func layout(device: String?) async throws -> [AndroidLayoutSnapshotElement] {
+        layoutCalls.append(device)
         if let error {
             throw error
         }
@@ -278,7 +278,7 @@ actor MockAndroidCLIRunner: AndroidCLIRunning {
         instruction
     }
 
-    func calls() -> [(device: String?, diff: Bool)] {
+    func calls() -> [String?] {
         layoutCalls
     }
 }

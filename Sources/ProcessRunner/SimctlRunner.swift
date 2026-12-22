@@ -59,13 +59,13 @@ public struct SimctlRunner: SimctlRunning {
 
     @discardableResult
     public func run(_ arguments: [String]) async throws -> ProcessResult {
-        guard let subcommand = arguments.first else {
+        guard !arguments.isEmpty else {
             throw ProcessRunnerError.emptyCommand
         }
 
         do {
             return try await Simctl(context: context)
-                .custom(subcommand, arguments: Array(arguments.dropFirst()))
+                .custom(arguments)
                 .run()
                 .processResult
         } catch let error as ShellError {
@@ -111,7 +111,7 @@ public struct SimctlRunner: SimctlRunning {
         Self.logger.info("Starting simulator boot", context: "stage=bootstatus")
         await StartupProgress.report("Booting simulator and waiting for readiness (at most 60 seconds)")
         do {
-            _ = try await run(.custom("bootstatus", arguments: [device, "-b"]), timeout: timeout)
+            _ = try await run(.bootStatus(device: device, boot: true), timeout: timeout)
             Self.logger.info("Simulator boot completed", context: "stage=bootstatus")
             await StartupProgress.report("Simulator boot completed")
         } catch {
@@ -128,7 +128,7 @@ public struct SimctlRunner: SimctlRunning {
     /// parsers (`DeviceSelector`, `CompanionManager`, preflight), and `SimulatorManager.list`
     /// returns a lossy `[Simulator]` model, so delegating would change what callers receive.
     public func listDevices() async throws -> String {
-        let result = try await run(.list(.devices, json: true, searchTerm: "available"))
+        let result = try await run(.list(.devices, searchTerm: "available", json: true))
         return result.stdout
     }
 
