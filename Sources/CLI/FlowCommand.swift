@@ -427,7 +427,9 @@ private func runFlowOnce(
 
         var context = FlowRunContext(flow: flow, overrides: overrides)
         context.interruption = interruption
-        context.extensions = flowExtensionSession(for: flow, at: fileURL, platform: platform, overrides: overrides)
+        context.extensions = flowExtensionSession(
+            for: flow, at: fileURL, platform: platform, overrides: overrides, secrets: context.secrets
+        )
         let screenshotPolicy = ScreenshotPolicy.resolve(from: fileURL.deletingLastPathComponent())
         context.screenshotPolicy = screenshotPolicy
         context.screenshotCapture = overrides.screenshots ?? runtime?.screenshotCapture ?? screenshotPolicy.capture
@@ -475,24 +477,4 @@ private func runFlowOnce(
         }
         return attempt.failed(error, interruptedBy: error is FlowInterrupted ? interruption.signal : nil)
     }
-}
-
-/// A session for the extensions `flow` uses, or `nil` when it uses none.
-private func flowExtensionSession(
-    for flow: TestFlow,
-    at fileURL: URL,
-    platform: Platform,
-    overrides: FlowOverrides
-) -> FlowExtensionSession? {
-    guard !flow.extensionPrefixes.isEmpty else { return nil }
-    return FlowExtensionSession(
-        invoker: ProcessFlowExtensionInvoker(),
-        run: FlowExtensionRun(
-            id: UUID().uuidString,
-            flowPath: fileURL.path,
-            outputDirectory: overrides.outputDirectory,
-            platform: platform.rawValue,
-            deviceID: flow.deviceID
-        )
-    )
 }

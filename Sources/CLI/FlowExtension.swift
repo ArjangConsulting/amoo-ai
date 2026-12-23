@@ -94,6 +94,11 @@ struct FlowExtensionStartError: Error, CustomStringConvertible {
 struct ProcessFlowExtensionInvoker: FlowExtensionInvoking {
     var environment: [String: String] = ProcessInfo.processInfo.environment
     var runner: any ProcessRunner = SystemProcessRunner()
+    /// Masked in the stderr an error quotes before it is shortened, so a cut cannot leave part of one.
+    var secrets = ArtifactRedactor()
+
+    /// How much of a failed program's stderr its error quotes: the end, where the cause usually is.
+    static let quotedStderrLength = 2000
 
     func executablePath(for prefix: String) throws -> String {
         let name = "amoo-ext-\(prefix)"
@@ -118,10 +123,16 @@ struct ProcessFlowExtensionInvoker: FlowExtensionInvoking {
         let name = "amoo-ext-\(prefix)"
         let body = try String(bytes: JSONEncoder().encode(request), encoding: .utf8) ?? "{}"
         let command = Command(executable).args([verb]).stdin(.string(body)).timeout(timeout)
-        let result = try await runner.run(ProcessExecutionRequest(command: command, context: ShellContext()))
+        let result: ProcessResult
+        do {
+            result = try await runner.run(ProcessExecutionRequest(command: command, context: ShellContext()))
+        } catch let ShellError.exitFailure(_, output) {
+            // The runner throws on a non-zero exit, with an error that leaves out what the program said.
+            result = output.processResult
+        }
         guard result.exitCode == 0 else {
             throw FlowExtensionError.failed(
-                executable: name, verb: verb, exitCode: result.exitCode, stderr: result.stderr
+                executable: name, verb: verb, exitCode: result.exitCode, stderr: quotedStderr(result.stderr)
             )
         }
         let reply: Value
@@ -134,6 +145,11 @@ struct ProcessFlowExtensionInvoker: FlowExtensionInvoking {
             throw FlowExtensionError.malformedReply(executable: name, verb: verb, detail: "not an object")
         }
         return reply
+    }
+
+    private func quotedStderr(_ stderr: String) -> String {
+        let text = secrets.redact(stderr.trimmingCharacters(in: .whitespacesAndNewlines))
+        return text.count > Self.quotedStderrLength ? "…" + text.suffix(Self.quotedStderrLength) : text
     }
 }
 

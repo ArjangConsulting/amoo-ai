@@ -245,6 +245,27 @@ func flowSecretValues(_ flow: TestFlow, overrides: [String: String], environment
     return values.filter { !$0.isEmpty }
 }
 
+/// A session for the extensions `flow` uses, or `nil` when it uses none.
+func flowExtensionSession(
+    for flow: TestFlow,
+    at fileURL: URL,
+    platform: Platform,
+    overrides: FlowOverrides,
+    secrets: ArtifactRedactor
+) -> FlowExtensionSession? {
+    guard !flow.extensionPrefixes.isEmpty else { return nil }
+    return FlowExtensionSession(
+        invoker: ProcessFlowExtensionInvoker(secrets: secrets),
+        run: FlowExtensionRun(
+            id: UUID().uuidString,
+            flowPath: fileURL.path,
+            outputDirectory: overrides.outputDirectory,
+            platform: platform.rawValue,
+            deviceID: flow.deviceID
+        )
+    )
+}
+
 // MARK: - --record-video
 
 /// Starts `--record-video`'s recording; `nil` when not asked for, else the start's result.

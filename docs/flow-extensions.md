@@ -38,7 +38,8 @@ installing it. A flow that uses a missing extension fails before its first step.
 
 amoo runs `amoo-ext-<prefix> <verb>` with one JSON object on stdin and reads one JSON object from stdout.
 stderr is free for the extension's own logging. A non-zero exit, or stdout that is not a JSON object, is a
-failure. Each call may take 60 seconds, or the step's `timeout_ms` (or `timeoutMs`) plus 10 seconds when
+failure; after a non-zero exit the message quotes the end of stderr (2000 characters at most), with secret
+values masked. Each call may take 60 seconds, or the step's `timeout_ms` (or `timeoutMs`) plus 10 seconds when
 that is longer.
 
 A step's arguments belong to the extension, and amoo passes them through as written. amoo's own JSON
