@@ -354,8 +354,12 @@ public enum SessionPlanCompiler {
         guard let platform = Platform(lenient: report.platform) else {
             throw SessionPlanCompilerError.unsupportedPlatform(report.platform)
         }
+        // The relaunch acknowledgement is for the plan; the live tool takes no such argument.
         let flowSteps = report.actions.map {
-            CompiledSessionFlow.Step(tool: $0.toolName, arguments: $0.arguments)
+            CompiledSessionFlow.Step(
+                tool: $0.toolName,
+                arguments: $0.arguments.filter { $0.key != RelaunchConfiguration.warmRelaunchOKKey }
+            )
         }
         let testFlow = CompiledSessionFlow(
             platform: report.platform,

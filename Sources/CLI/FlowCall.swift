@@ -130,6 +130,11 @@ enum FlowCall {
             guard !step.optional else {
                 throw FlowCallError(description: "\(at): a call cannot be optional; mark the steps inside it instead.")
             }
+            guard !step.warmRelaunchOK else {
+                throw FlowCallError(
+                    description: "\(at): \(FlowWarmRelaunch.key) belongs on a device_launch_app step, not on a call."
+                )
+            }
             let (calledURL, called) = try load(step, from: fileURL, at: at, platform: state.platform, chain: chain)
             guard let name = testName(forFlowAt: calledURL), !name.contains(".") else {
                 throw FlowCallError(

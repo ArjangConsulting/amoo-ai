@@ -250,26 +250,32 @@ extension SessionPlanCompiler {
     /// session's configuration, naming the keys it left out in `without_environment`. Any other
     /// launch, with different arguments, a key with a different value or one the session never set,
     /// carries its whole configuration (``RelaunchConfiguration``), so the generated test launches
-    /// the app as the flow did.
+    /// the app as the flow did. Either way it keeps the author's `warm_relaunch_ok`.
     static func relaunchingLaunch(
         _ launch: SessionAction,
         appID: String,
         session: SessionLaunch
     ) -> [String: String]? {
-        let allowed: Set = ["app_id", "session_id", "device_id", "timeout_ms", "launch_args", "environment"]
+        let allowed: Set = [
+            "app_id", "session_id", "device_id", "timeout_ms", "launch_args", "environment",
+            RelaunchConfiguration.warmRelaunchOKKey
+        ]
         guard !appID.isEmpty, launch.toolName == "device_launch_app", !launch.isError,
               launch.intent == .testStep, launch.arguments["app_id"] == appID,
               Set(launch.arguments.keys).isSubset(of: allowed)
         else { return nil }
         let arguments = launch.arguments["launch_args"].map { $0.split(separator: ",").map(String.init) } ?? []
         let environment = AppLaunchEnvironment.parse(launch.arguments["environment"])
+        let acknowledgement = launch.arguments.filter { $0.key == RelaunchConfiguration.warmRelaunchOKKey }
         guard arguments == session.arguments,
               environment.allSatisfy({ session.environment[$0.key] == $0.value })
         else {
             return RelaunchConfiguration(arguments: arguments, environment: environment).operationArguments
+                .merging(acknowledgement) { $1 }
         }
         let dropped = session.environment.keys.filter { environment[$0] == nil }.sorted()
-        return dropped.isEmpty ? [:] : [relaunchDroppedEnvironmentArgument: dropped.joined(separator: ",")]
+        guard !dropped.isEmpty else { return acknowledgement }
+        return acknowledgement.merging([relaunchDroppedEnvironmentArgument: dropped.joined(separator: ",")]) { $1 }
     }
 
     /// The assertion a tap's `expect_id` / `expect_label` / `expect_contains_text` amounts to.

@@ -128,6 +128,7 @@ func checkFlowExpanding(
     for (index, step) in flow.steps.enumerated() {
         findings += checker.findings(for: step, number: index + 1)
     }
+    findings += FlowWarmRelaunch.misplaced(in: flow)
     // The flow's own problems first, then each step's in order; within a step, as found.
     let ordered = findings.enumerated()
         .sorted { ($0.element.step ?? 0, $0.offset) < ($1.element.step ?? 0, $1.offset) }

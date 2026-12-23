@@ -192,7 +192,7 @@ func flowSession(
         let at = start.addingTimeInterval(Double(actions.count) * flowStepSpacingSeconds)
         actions.append(flowAction(
             tool,
-            arguments: arguments,
+            arguments: FlowWarmRelaunch.planArguments(arguments, of: step),
             at: at,
             flowName: name,
             recorded: recordedTypes[expanded.index]
@@ -349,8 +349,9 @@ private struct PlanFlowRefusal: Error {
     var result: CLIResult
 }
 
-/// The flow at `url` with its calls expanded, refused when it has no steps, an unknown platform, or
-/// a launch inside a called flow: the plan reads the app's launch configuration from a top-level step.
+/// The flow at `url` with its calls expanded, refused when it has no steps, an unknown platform, a
+/// misplaced `warm_relaunch_ok`, or a launch inside a called flow: the plan reads the app's launch
+/// configuration from a top-level step.
 private func planFlow(at url: URL) throws -> TestFlow {
     let flow: TestFlow
     do {
@@ -368,6 +369,9 @@ private func planFlow(at url: URL) throws -> TestFlow {
         let output = "The called flow \(launch.group ?? "") launches the app (\(launch.tool)); generate plan"
             + " needs the launch at the top level of the flow, so move it out of the called flow."
         throw PlanFlowRefusal(result: CLIResult(output: output, exitCode: 65))
+    }
+    if let misplaced = FlowWarmRelaunch.misplaced(in: flow).first {
+        throw PlanFlowRefusal(result: CLIResult(output: misplaced.line, exitCode: 65))
     }
     return flow
 }

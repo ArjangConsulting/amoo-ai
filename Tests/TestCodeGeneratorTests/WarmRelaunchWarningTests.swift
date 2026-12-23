@@ -66,6 +66,21 @@ final class WarmRelaunchWarningTests: XCTestCase {
         XCTAssertTrue(warnings[1].hasSuffix("after it: step 4 example.assert_event."), warnings[1])
     }
 
+    /// A relaunch the author accepted is not named, but it still ends the range of the one before it.
+    func testAnAcknowledgedRelaunchIsSkippedAndStillEndsThePreviousRange() throws {
+        let acknowledged = ["warm_relaunch_ok": "true"]
+        let warning = try XCTUnwrap(WarmRelaunchWarning.warning(for: test([
+            operation(0, "relaunch_application"),
+            operation(1, "example.assert_request"),
+            operation(2, "relaunch_application", acknowledged),
+            operation(3, "example.assert_event")
+        ])))
+        XCTAssertTrue(warning.contains("relaunch at step 1 recreates"), warning)
+        XCTAssertTrue(warning.hasSuffix("after it: step 2 example.assert_request."), warning)
+        XCTAssertFalse(warning.contains("step 3"), warning)
+        XCTAssertNil(WarmRelaunchWarning.warning(for: test([operation(0, "relaunch_application", acknowledged)])))
+    }
+
     func testIOSAndTestsWithoutARelaunchRaiseNoWarning() {
         XCTAssertNil(WarmRelaunchWarning.warning(for: test(steps, platform: .ios)))
         XCTAssertNil(WarmRelaunchWarning.warning(for: test([operation(0, "tap_element", ["id": "a"])])))

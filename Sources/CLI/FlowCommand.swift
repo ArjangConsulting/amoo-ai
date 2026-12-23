@@ -109,6 +109,8 @@ struct FlowStep: Codable, Equatable {
     /// A step whose outcome does not matter to the check: its failure is reported and the flow
     /// continues, but it does not fail the run. Never a way to make a failing check pass.
     var optional: Bool
+    /// Accepts this relaunch's warm start in a generated Android test (``FlowWarmRelaunch``).
+    var warmRelaunchOK: Bool
     /// The arguments as written, for a step owned by a flow extension (`prefix.step`), whose
     /// arguments may be JSON objects and arrays. `arguments` then holds each value's text form.
     var extensionArguments: [String: Value]?
@@ -128,6 +130,7 @@ struct FlowStep: Codable, Equatable {
         onError: TestFlow.OnError? = nil,
         repeatCount: Int? = nil,
         optional: Bool = false,
+        warmRelaunchOK: Bool = false,
         extensionArguments: [String: Value]? = nil
     ) {
         self.name = name
@@ -137,12 +140,14 @@ struct FlowStep: Codable, Equatable {
         self.onError = onError
         self.repeatCount = repeatCount
         self.optional = optional
+        self.warmRelaunchOK = warmRelaunchOK
     }
 
     enum CodingKeys: String, CodingKey, CaseIterable {
         case name, tool, arguments, optional
         case onError = "on_error"
         case repeatCount = "repeat"
+        case warmRelaunchOK = "warm_relaunch_ok"
     }
 
     /// Arguments may be written as JSON numbers and booleans (`"timeout_ms": 5000`,
@@ -173,9 +178,10 @@ struct FlowStep: Codable, Equatable {
         onError = try container.decodeIfPresent(TestFlow.OnError.self, forKey: .onError)
         repeatCount = try container.decodeIfPresent(Int.self, forKey: .repeatCount)
         optional = try container.decodeIfPresent(Bool.self, forKey: .optional) ?? false
+        warmRelaunchOK = try container.decodeIfPresent(Bool.self, forKey: .warmRelaunchOK) ?? false
     }
 
-    /// Written flows carry `optional` only on the steps that set it.
+    /// Written flows carry `optional` and `warm_relaunch_ok` only on the steps that set them.
     func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encodeIfPresent(name, forKey: .name)
@@ -193,6 +199,9 @@ struct FlowStep: Codable, Equatable {
         try container.encodeIfPresent(repeatCount, forKey: .repeatCount)
         if optional {
             try container.encode(optional, forKey: .optional)
+        }
+        if warmRelaunchOK {
+            try container.encode(warmRelaunchOK, forKey: .warmRelaunchOK)
         }
     }
 }
@@ -231,7 +240,8 @@ func renderFlowHelp() -> String {
                                                  own vars (docs/device-tools.md)
       {"tool": "start_recording", "arguments": {"output": "${output_dir}/tap.mp4"}} ... stop_recording
     ${output_dir} is --output-dir; ${evidence_dir} defaults to it, and "vars" or --var may set another.
-    A step may also set "repeat": N to run N times.
+    A step may also set "repeat": N to run N times. "warm_relaunch_ok": true on a later device_launch_app
+    silences `generate test`'s warning that an Android test keeps the process; the run ignores it.
 
     Extension steps: a tool named prefix.step (e.g. "moq.select_variant") runs through the program
     amoo-ext-<prefix>, found in AMOO_EXTENSION_PATH, then PATH. It is started before the first step

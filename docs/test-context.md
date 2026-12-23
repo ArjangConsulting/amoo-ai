@@ -657,6 +657,20 @@ Android relaunch, one warning each, naming its step and the flow extension steps
 next relaunch, such as a request check
 since a mark set before the relaunch.
 
+When the checks after a relaunch do not depend on a new process, accept the warm relaunch in the flow
+with the step key `"warm_relaunch_ok": true`, beside `tool` and `arguments`:
+
+```json
+{ "tool": "device_launch_app", "arguments": { "app_id": "com.example.app" }, "warm_relaunch_ok": true }
+```
+
+`generate test` then does not name that relaunch, and still warns about the others. The key changes no
+generated code, `amoo flow` ignores it when it runs, and an iOS or macOS flow may carry it with no
+effect. It belongs on a `device_launch_app` after the flow's first launch (for a
+terminate/launch pair, on the launch); `amoo flow check` and `generate plan` refuse it on the first
+launch or on any other step. The plan keeps it as `warm_relaunch_ok` in the arguments of
+`relaunch_application`.
+
 An XCUITest whose class owns and launches `app` (neither `harnessOwnsApp` nor `harnessLaunchesApp`)
 needs no helper: without one, it terminates `app`, sets the relaunch's launch arguments and each
 environment key on it, sets a key an earlier launch set and this one does not to `nil`, and calls

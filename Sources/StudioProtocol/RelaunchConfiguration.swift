@@ -11,6 +11,10 @@ public struct RelaunchConfiguration: Equatable, Sendable {
     /// The argument holding the launch environment, one `KEY=value` per line.
     public static let environmentKey = "environment"
 
+    /// The argument, `true` when present, saying the author accepts that this relaunch keeps the app's
+    /// process in an Android test. It is not part of the configuration and never changes the code.
+    public static let warmRelaunchOKKey = "warm_relaunch_ok"
+
     public var arguments: [String]
     public var environment: [String: String]
 
