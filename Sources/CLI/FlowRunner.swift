@@ -100,7 +100,9 @@ func runFlowSteps(
     } catch {
         guard !error.interrupted else {
             var result = flowInterrupted(FlowRunResult(), before: 0, repetition: 0, flow)
-            result.teardown = await extensions.end(verdict: result.verdict, interruption: interruption)
+            result.teardown = await extensions.end(
+                verdict: result.verdict, interruption: interruption, secrets: context.secrets
+            )
             result.lines += result.teardown.map(\.line)
             return result
         }
@@ -122,7 +124,11 @@ func runFlowSteps(
         : false
     let launched = await context.launchedApps.appIDs.count
     result.teardown = await extensions.end(
-        verdict: result.verdict, appsLaunched: launched, appTerminated: terminated, interruption: interruption
+        verdict: result.verdict,
+        appsLaunched: launched,
+        appTerminated: terminated,
+        interruption: interruption,
+        secrets: context.secrets
     )
     result.lines += result.teardown.map(\.line)
     return result

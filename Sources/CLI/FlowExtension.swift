@@ -4,6 +4,7 @@ import AmooTools
 import Foundation
 import ProcessRunner
 import SwiftyShell
+import TestSession
 
 private let logger = AmooLogger.forType(FlowExtensionSession.self)
 
@@ -280,12 +281,14 @@ actor FlowExtensionSession {
     /// teardown warning, not a failed step: the run's result is already decided and was sent to the
     /// extension as `verdict` (and `passed`, true only for a pass).
     ///
-    /// Once a signal ended the run, the calls share ``FlowInterruptionLimit/extensionEnd``.
+    /// Once a signal ended the run, the calls share ``FlowInterruptionLimit/extensionEnd``. What an
+    /// extension says can quote a value the flow gave it, so `secrets` are masked in it.
     func end(
         verdict: ToolVerdict,
         appsLaunched: Int = 0,
         appTerminated: Bool = false,
-        interruption: FlowInterruption
+        interruption: FlowInterruption,
+        secrets: ArtifactRedactor = ArtifactRedactor()
     ) async -> [FlowTeardownNote] {
         var notes: [FlowTeardownNote] = []
         while let prefix = started.popLast() {
@@ -301,8 +304,9 @@ actor FlowExtensionSession {
                 }
                 let fields = reply.objectValue ?? [:]
                 let ok = fields["ok"]?.boolValue == true
-                let message = fields["message"]?.stringValue
+                let message = (fields["message"]?.stringValue).map(secrets.redact)
                 let failureKind = fields["result"]?.objectValue?["failure_kind"]?.stringValue
+                    .map(secrets.redact)
                 if !ok {
                     let failure = FlowExtensionError.failed(
                         executable: "amoo-ext-\(prefix)",
@@ -323,7 +327,7 @@ actor FlowExtensionSession {
                 }
             } catch {
                 logger.error("Extension did not end cleanly", error: error, context: "action=flow_end prefix=\(prefix)")
-                notes.append(FlowTeardownNote(extension: prefix, ok: false, message: "\(error)"))
+                notes.append(FlowTeardownNote(extension: prefix, ok: false, message: secrets.redact("\(error)")))
             }
         }
         return notes

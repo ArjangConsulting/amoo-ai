@@ -91,7 +91,7 @@ says there is not kept.
 extension that fails to answer, is printed as a teardown warning (`⚠ flow_end <prefix> teardown warning: …`).
 Both go in `report.json` under `teardown` as `{extension, ok, message}`, plus `failure_kind` when the
 reply's `result` object has one (`{"ok": false, "message": "…", "result": {"failure_kind": "session_not_released"}}`),
-so a script can tell what kind of cleanup failed without parsing `message`. A check that should fail the
+so a script can tell what kind of cleanup failed without parsing `message`. Secret values are masked in both, as in a step's result. A check that should fail the
 run belongs in a step before the end, such as `<prefix>.assert_request`, where it is an ordinary
 failed step.
 
