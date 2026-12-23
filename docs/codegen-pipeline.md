@@ -66,6 +66,18 @@ So `assert_not_visible` in an emitter or fixture is correct; agent-facing text m
 `assert_absent`. Adding a tool means updating both sides plus every `switch StudioTool` (no
 `default:` — the compiler enforces exhaustiveness).
 
+## Background and foreground
+
+`press_home` compiles to `XCUIDevice.shared.press(.home)` on iOS and to a pasted `pressHome()` helper
+on Android. The helper presses Home through UiAutomator, then waits up to 5 seconds for the app's window
+to go and fails if it stays: UiAutomator returns while the app is only paused, and a step right after it
+could bring the app back before it ever stopped. The test then needs
+`androidTestImplementation("androidx.test.uiautomator:uiautomator:<version>")`. `activate_application`
+brings the app back without relaunching it: `app.activate()` in an XCUITest, a pasted
+`activateApplication()` helper that sends the launcher's intent on Android. It exists only in the plan
+vocabulary: there is no live or flow tool for it, so add it to `plan.json` by hand. `device_launch_app`
+never compiles to it, because a live launch always restarts the app.
+
 ## Control-plane calls never become test steps
 
 amoo's own lifecycle tools (`start_session`, `end_session`, `compile_session_to_plan`,
@@ -365,7 +377,7 @@ A context helper bound to the tool must take `{{expected}}`. `amoo capabilities`
 `XCUITestEmitter(target: .macos)` is registered for `Platform.macos` (`CLIApp.makeCodeEmitters()`),
 so `amoo generate test` on a macOS plan emits pointer and scroll-wheel input instead of touch; the
 mapping and its fidelity rules are in [`macos.md`](macos.md#generating-a-test). Two rules to keep:
-a step with no Mac equivalent (`pinch`, `press_back`, `requiredIdiom`) throws
+a step with no Mac equivalent (`pinch`, `press_back`, `press_home`, `requiredIdiom`) throws
 `unsupportedOnTarget` rather than being dropped, and `SessionPlanCompiler` does not rewrite a Mac's
 raw `swipe` (a mouse drag) into `swipe_in_direction` (a wheel scroll).
 `XCUITestMacCodegenTests` compiles the output against the macOS SDK.

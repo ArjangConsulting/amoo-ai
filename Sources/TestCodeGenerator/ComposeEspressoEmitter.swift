@@ -58,8 +58,7 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
         }
         let dialogs = KotlinSystemDialog.finishing(unboundBody, bindings: test.testContext?.systemDialogBindings)
         let body = dialogs.body
-        let systemDialogImports = dialogs.imports.filter { !$0.contains("InstrumentationRegistry") }
-            .map { "\n\($0)" }.joined()
+        let systemDialogImports = EspressoEmitter.deviceImports(dialogs)
         // Statements sit inside `ActivityScenario.launch { }`, one level deeper than they are
         // emitted. Mirrors EspressoEmitter's launchedBody.
         let launchedBody = body.isEmpty ? "" : KotlinSourceFinishing.withoutRepeatedWaits(
@@ -156,7 +155,7 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
         \(annotations)class \(className)\(baseClass) {
         \(ruleDeclaration)\(needsScrollHelper ? Self.scrollHelper + "\n" : "")\(
             (dialogs.helpers.map { $0 + "\n" } ?? "") + ComposeNodeHelpers.source(body: body)
-                + (shared ? "" : Self.selectedCountHelper(body: body))
+                + (shared ? "" : Self.selectedCountHelper(body: body)) + AppSwitching.kotlinHelpers(body: body)
         )
             @Test
             fun \(methodName)() {
@@ -396,6 +395,8 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
         case .dismissKeyboard:
             return try KeyboardDismissal
                 .composeStatement(operation, indent: indent, context: context, dialogs: answersSystemDialogs)
+        case .pressHome: return "\(indent)\(AppSwitching.kotlinPressHome)"
+        case .activateApplication: return "\(indent)\(AppSwitching.kotlinActivate)"
         }
     }
 

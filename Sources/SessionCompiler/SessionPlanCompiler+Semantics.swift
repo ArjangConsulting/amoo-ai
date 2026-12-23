@@ -316,6 +316,8 @@ extension SessionPlanCompiler {
             "fill_field",
             "press_back",
             "dismiss_keyboard",
+            "press_home",
+            "activate_application",
             "device_launch_app",
             "set_orientation",
             "set_posture",

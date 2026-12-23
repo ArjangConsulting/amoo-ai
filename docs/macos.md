@@ -119,7 +119,7 @@ a macOS UI-testing bundle whose target application is the app you recorded.
 | `set_text` | click, select all (`typeKey("a", .command)`), delete, then `typeText` |
 | `scroll`, `swipe_in_direction`, `scroll_to_element` | `scroll(byDeltaX:deltaY:)` on the element, else on `app.windows.firstMatch` (the app element has an infinite frame) |
 | `drag` | `source.click(forDuration:thenDragTo:)` |
-| `pinch`, `press_back` | Generation stops with an `unsupportedOnTarget` error; a Mac has neither |
+| `pinch`, `press_back`, `press_home` | Generation stops with an `unsupportedOnTarget` error; a Mac has none of them |
 
 Waits, assertions, `type_text` and screenshots are the same as on iOS. The scroll deltas follow the
 companion: content moves the way the gesture does, so `scroll(down)` is a negative `deltaY`, and

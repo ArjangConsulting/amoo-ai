@@ -417,6 +417,13 @@ public struct XCUITestEmitter: StudioCodeEmitting {
         case .terminateApplication:
             lookups.removeAll()
             return "\(indent)app.terminate()"
+
+        case .pressHome:
+            return "\(indent)XCUIDevice.shared.press(.home)"
+
+        case .activateApplication:
+            // The process kept running, so the elements looked up before are still good.
+            return "\(indent)app.activate()"
         }
     }
 

@@ -638,7 +638,8 @@ without launch overrides, compile to `relaunch_application`. Extension steps bet
 terminate stays where it ran as `terminate_application` (`app.terminate()`), so those steps run while
 the app is down, in the flow's order. An Android instrumentation test runs inside the app's process
 and cannot stop it, so there the terminate folds into the relaunch and the steps run before it. On iOS and macOS, where launching replaces
-a running process, a later `device_launch_app` alone does too. A relaunch may also repeat the session's
+a running process, a later `device_launch_app` alone does too. On Android it also restarts the app, which
+the test cannot do from inside the app's process, so there a launch alone is excluded for review. A relaunch may also repeat the session's
 launch arguments and drop environment keys from its launch environment (a second launch without
 `APP_RESET_STATE`, to check persistence): it compiles to `relaunch_application` with
 `without_environment` naming the dropped keys. Generation emits the context's `relaunchHelper` call,

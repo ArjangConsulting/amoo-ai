@@ -54,7 +54,9 @@ final class GeneratedKotlinLintTests: XCTestCase {
         ("tap_element", ["id": "result.row", "label": "Another rather long label value for a row", "index": "0"]),
         ("tap_element", ["contains_text": "Welcome back", "parent_id": "result.row", "label": "Some longer label"]),
         ("assert_checked", ["id": "settings.notifications.marketing.toggle", "expected": "false"]),
-        ("press_back", [:])
+        ("press_back", [:]),
+        ("press_home", [:]),
+        ("activate_application", [:])
     ].enumerated().map { index, step in
         StudioToolOperation(id: "op-\(index + 1)", tool: step.0, arguments: step.1)
     }

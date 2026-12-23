@@ -70,7 +70,7 @@ extension SessionPlanCompiler {
     /// Collapsing them into one tool would silently reverse every recorded scroll.
     static let directTranslations: Set<StudioTool> = [
         .tapElement, .setText, .typeText, .swipeInDirection, .scroll, .scrollToElement, .takeScreenshot, .pressBack,
-        .relaunchApplication, .terminateApplication, .dismissKeyboard
+        .relaunchApplication, .terminateApplication, .dismissKeyboard, .pressHome, .activateApplication
     ]
 
     /// A drag compiles only when both ends were recorded as elements. Coordinates alone cannot be
@@ -330,6 +330,10 @@ extension SessionPlanCompiler {
                 : ("Relaunch the application with a new launch configuration.", "The application runs again.")
         case .terminateApplication:
             return ("Terminate the application.", "The application is not running.")
+        case .pressHome:
+            return ("Press Home.", "The home screen is shown.")
+        case .activateApplication:
+            return ("Bring the application back to the foreground.", "The application is in the foreground.")
         case .pressBack:
             return ("Press back.", "Previous screen is shown.")
         case .dismissKeyboard:

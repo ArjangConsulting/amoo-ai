@@ -14,6 +14,14 @@ extension EspressoEmitter {
         var keyboard: String
     }
 
+    /// The standalone imports the system-dialog helpers and the app-switching steps need beyond the
+    /// fixed ones, which already hold `InstrumentationRegistry`.
+    static func deviceImports(_ dialogs: KotlinSystemDialog.Finished) -> String {
+        let imports = dialogs.imports
+            + AppSwitching.kotlinImports(body: dialogs.body, existing: dialogs.imports)
+        return imports.filter { !$0.contains("InstrumentationRegistry") }.map { "\n\($0)" }.joined()
+    }
+
     static func standaloneImports(_ fragments: ImportFragments) -> String {
         """
         import android.app.Activity

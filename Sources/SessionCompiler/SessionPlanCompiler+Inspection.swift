@@ -24,7 +24,7 @@ extension SessionPlanCompiler {
         "tap_element", "tap", "double_tap", "long_press",
         "set_text", "type_text", "fill_field",
         "swipe", "swipe_in_direction", "scroll", "scroll_to_element", "drag", "pinch", "press_back",
-        "dismiss_keyboard"
+        "dismiss_keyboard", "press_home", "activate_application"
     ]
 
     static func isTransition(_ action: SessionAction) -> Bool {

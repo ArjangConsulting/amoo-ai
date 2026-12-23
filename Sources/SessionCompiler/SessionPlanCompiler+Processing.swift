@@ -75,6 +75,11 @@ extension SessionPlanCompiler {
                 pairedLaunch = action.toolName == "device_terminate_app" ? offset + 1 : pairedLaunch
                 effectiveAction = relaunch
                 recentElements = []
+            } else if platform == .android,
+                      let excluded = androidLaunchAlone(index: offset, action: action, appID: appID, session: session) {
+                processed.append(excluded)
+                recentElements = []
+                continue
             }
             processed.append(process(
                 index: offset,
@@ -102,7 +107,9 @@ extension SessionPlanCompiler {
     /// The `relaunch_application` that the action at `offset` (with the next one, for a
     /// terminate/launch pair) amounts to, or `nil` when it is not a relaunch of the session's app.
     /// A launch alone counts only where launching replaces a running process (simctl's
-    /// `--terminate-running-process`, devicectl's `--terminate-existing`); Android may resume it.
+    /// `--terminate-running-process`, devicectl's `--terminate-existing`) and the test can do the same.
+    /// Android's launch force-stops the app too, but an instrumentation test runs inside that process,
+    /// so there a launch alone is left out for review (``androidLaunchAlone(index:action:appID:session:)``).
     static func relaunchAction(
         at offset: Int,
         in actions: [SessionAction],
@@ -192,6 +199,30 @@ extension SessionPlanCompiler {
                 toolName: "device_terminate_app",
                 reason: "part of the relaunch compiled at action \(launchIndex), after the extension steps"
                     + " between them; an Android instrumentation test cannot stop the app's process"
+            )]
+        )
+    }
+
+    /// An Android launch of the session app with no terminate before it, left out of the plan with the
+    /// reason, or `nil` for any other action.
+    static func androidLaunchAlone(
+        index: Int,
+        action: SessionAction,
+        appID: String,
+        session: SessionLaunch
+    ) -> ProcessedAction? {
+        guard relaunchingLaunch(action, appID: appID, session: session) != nil else { return nil }
+        return ProcessedAction(
+            operation: nil,
+            step: nil,
+            warnings: [SessionPlanWarning(
+                kind: .excluded,
+                actionIndex: index,
+                toolName: action.toolName,
+                reason: "device_launch_app restarts the app, which an Android instrumentation test, running inside"
+                    + " the app's process, cannot do; put device_terminate_app before it to compile the pair as"
+                    + " relaunch_application",
+                category: .actionExcluded
             )]
         )
     }

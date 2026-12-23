@@ -31,7 +31,8 @@ final class StudioToolCoverageTests: XCTestCase {
         case .assertSelectedCount:
             // Zero, the one count every emitter, Espresso Views included, can express.
             ["parent_id": "calendar.grid", "expected": "0"]
-        case .takeScreenshot, .pressBack, .relaunchApplication, .terminateApplication, .dismissKeyboard:
+        case .takeScreenshot, .pressBack, .relaunchApplication, .terminateApplication, .dismissKeyboard,
+             .pressHome, .activateApplication:
             [:]
         }
     }

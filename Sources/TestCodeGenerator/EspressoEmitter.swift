@@ -84,6 +84,7 @@ public struct EspressoEmitter: StudioCodeEmitting {
         let stateDescriptionBlock = stateDescriptionHelper.isEmpty ? "" : "\n" + stateDescriptionHelper
         let systemDialogBlock = dialogs.helpers.map { "\n\n" + $0 } ?? ""
         let helperBlock = "\n\(matcherHelpers)\n\(waitHelpers)\(stateDescriptionBlock)\(systemDialogBlock)\n"
+            + AppSwitching.kotlinHelpers(body: body)
         let gestureImports = needsGestureHelpers ? Self.gestureImports : ""
         let contextImports = TestHelperRendering.imports(for: test.testContext)
             .map { "import \($0)" }
@@ -95,9 +96,7 @@ public struct EspressoEmitter: StudioCodeEmitting {
             nativeState: nativeStateImports,
             allOf: allOfImport,
             gesture: gestureImports,
-            systemDialog: dialogs.imports.isEmpty ? "" : "\n" + dialogs.imports
-                .filter { !$0.contains("InstrumentationRegistry") }
-                .joined(separator: "\n"),
+            systemDialog: Self.deviceImports(dialogs),
             context: contextImports,
             keyboard: Self.optionalStandaloneImports(body)
         )
@@ -107,7 +106,7 @@ public struct EspressoEmitter: StudioCodeEmitting {
                 body: body,
                 nativeStateImports: nativeStateImports,
                 gestureImports: gestureImports,
-                systemDialogImports: dialogs.imports,
+                systemDialogImports: dialogs.imports + AppSwitching.kotlinImports(body: body),
                 contextImports: contextImports,
                 launch: launchBlock
             )
@@ -411,6 +410,12 @@ public struct EspressoEmitter: StudioCodeEmitting {
 
         case .dismissKeyboard:
             return try KeyboardDismissal.espressoStatement(operation, indent: indent, context: context)
+
+        case .pressHome:
+            return "\(indent)\(AppSwitching.kotlinPressHome)"
+
+        case .activateApplication:
+            return "\(indent)\(AppSwitching.kotlinActivate)"
         }
     }
 
