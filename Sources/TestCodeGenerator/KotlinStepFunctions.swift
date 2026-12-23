@@ -93,7 +93,7 @@ public enum KotlinStepFunctions {
                 )
             }
         }
-        var allocator = LocalNameAllocator()
+        var allocator = try LocalNameAllocator(for: test.testContext)
         let names = runs.enumerated().map { index, run in
             allocator.next(StepFunctionNaming.name(
                 for: run.compactMap { operations.indices.contains($0.operation) ? operations[$0.operation] : nil },

@@ -200,9 +200,16 @@ amoo generate context --platform ios --plan out/plan.json
   // `maxLineLength` wrapped with a comma, for a SwiftLint `trailing_comma` set to `mandatory_comma:
   // true` (its default rejects the comma). It does nothing without `maxLineLength`, never adds a comma
   // to a function call, and does not apply to Kotlin, whose wrapped calls always have one.
+  // `maxIdentifierLength` (every platform, off by default, at least 20) is the most characters of a
+  // name amoo makes up: an element local, or a step function `maxBodyLines` splits off. A longer name
+  // loses whole words from before its role word (`monthlyNewsletterStatusButton` keeps `Button`), and
+  // a number telling two shortened names apart fits within the limit. Set it to the warning value of
+  // SwiftLint's `identifier_name` `max_length` (40 by default). Names from this context or an
+  // extension stay as written, and so do the class and test names, which come from the test's own
+  // name: SwiftLint's `type_name` warns above 40 characters, so keep the test's name short.
   "codeStyle": {
     "maxLineLength": 100, "explicitTypes": true, "maxBodyLines": 40, "typedLookups": true, "maxFileLines": 500,
-    "trailingCommas": true
+    "trailingCommas": true, "maxIdentifierLength": 40
   },
 
   // iOS only. The type word generated element variables end with. `suffixes` replaces the default

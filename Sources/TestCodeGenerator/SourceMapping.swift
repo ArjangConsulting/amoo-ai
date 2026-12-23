@@ -13,7 +13,7 @@ public extension XCUITestEmitter {
     private func generateMappedInScope(_ test: StudioAuthoredTest) throws -> StudioGeneratedSource {
         let result = try generate(test)
         let operations = test.compiledPlan?.toolOperations ?? []
-        var localNames = LocalNameAllocator()
+        var localNames = try LocalNameAllocator(for: test.testContext)
         var lookups = [String: String]()
         let statements = try operations.map {
             try Self.statement(

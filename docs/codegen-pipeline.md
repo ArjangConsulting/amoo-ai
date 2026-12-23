@@ -241,7 +241,8 @@ Three cooperating layers — a change in the wrong one is silently overridden:
    `æ`, `ø` and the like are spelled out, and a label in another script names nothing, so the id's
    words name the element. A test name in such a script gives `GeneratedTest`.
 3. **Emitter, collision resolution** (`LocalNameAllocator`) — appends a deterministic numeric
-   suffix only when two genuinely distinct selectors still derive the same base.
+   suffix only when two genuinely distinct selectors still derive the same base. It also shortens a
+   name over `codeStyle.maxIdentifierLength`, so every allocator is made with the test's context.
 
 ## Generated-test context
 

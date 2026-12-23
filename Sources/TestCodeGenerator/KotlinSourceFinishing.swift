@@ -69,6 +69,8 @@ enum KotlinSourceFinishing {
         preLaunchNames: [String: String] = [:]
     ) throws -> String {
         let context = test.testContext
+        // Refuses an unusable name limit even when no step function needs a name.
+        _ = try LocalNameAllocator(for: context)
         let members = Set((test.extensionCode?.members ?? []).flatMap { member in
             member.matches(of: #/fun (?:<[^>]*> )?([A-Za-z_][A-Za-z0-9_]*)\(/#).map { String($0.output.1) }
         })

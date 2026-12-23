@@ -45,6 +45,13 @@ public extension StudioTestContext {
         /// rejects that comma. Only a literal `maxLineLength` wraps is affected, so it does nothing
         /// without that key. Function calls never take the comma; wrapped Kotlin always has it.
         public var trailingCommas: Bool
+        /// The most characters a name the generator makes up may have: an element local or a step
+        /// function, in Swift and Kotlin, as SwiftLint's `identifier_name` limits (its default warns
+        /// above 40). A longer name loses whole words from before its role word, so
+        /// `monthlyNewsletterStatusButton` keeps `Button`; a number that tells two names apart fits
+        /// within the limit. At least 20. Names the context or an extension supplies, and the class and
+        /// test names, which come from the test's own name, are never shortened.
+        public var maxIdentifierLength: Int?
 
         public init(
             maxLineLength: Int? = nil,
@@ -52,7 +59,8 @@ public extension StudioTestContext {
             maxBodyLines: Int? = nil,
             typedLookups: Bool = false,
             maxFileLines: Int? = nil,
-            trailingCommas: Bool = false
+            trailingCommas: Bool = false,
+            maxIdentifierLength: Int? = nil
         ) {
             self.maxLineLength = maxLineLength
             self.explicitTypes = explicitTypes
@@ -60,6 +68,7 @@ public extension StudioTestContext {
             self.typedLookups = typedLookups
             self.maxFileLines = maxFileLines
             self.trailingCommas = trailingCommas
+            self.maxIdentifierLength = maxIdentifierLength
         }
 
         public init(from decoder: Decoder) throws {
@@ -70,6 +79,7 @@ public extension StudioTestContext {
             typedLookups = try container.decodeIfPresent(Bool.self, forKey: .typedLookups) ?? false
             maxFileLines = try container.decodeIfPresent(Int.self, forKey: .maxFileLines)
             trailingCommas = try container.decodeIfPresent(Bool.self, forKey: .trailingCommas) ?? false
+            maxIdentifierLength = try container.decodeIfPresent(Int.self, forKey: .maxIdentifierLength)
         }
 
         public func encode(to encoder: Encoder) throws {
@@ -86,6 +96,7 @@ public extension StudioTestContext {
             if trailingCommas {
                 try container.encode(trailingCommas, forKey: .trailingCommas)
             }
+            try container.encodeIfPresent(maxIdentifierLength, forKey: .maxIdentifierLength)
         }
     }
 
@@ -129,7 +140,7 @@ public extension StudioTestContext {
 }
 
 private enum CodeStyleKey: String, CodingKey, CaseIterable {
-    case maxLineLength, explicitTypes, maxBodyLines, typedLookups, maxFileLines, trailingCommas
+    case maxLineLength, explicitTypes, maxBodyLines, typedLookups, maxFileLines, trailingCommas, maxIdentifierLength
 }
 
 private enum ElementNamingKey: String, CodingKey, CaseIterable {

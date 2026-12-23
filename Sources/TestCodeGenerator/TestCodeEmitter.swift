@@ -479,7 +479,7 @@ enum TestIdentifierNaming {
     }
 
     /// Local variables live alongside `app`, and must never be Swift keywords or contextual names.
-    private static let reservedLocalNames: Set<String> = [
+    static let reservedLocalNames: Set<String> = [
         "actor", "app", "associatedtype", "break", "case", "catch", "class", "continue", "default",
         "defer", "deinit", "do", "else", "enum", "extension", "fallthrough", "false", "fileprivate",
         "for", "func", "guard", "if", "import", "in", "indirect", "init", "inout", "internal", "is",

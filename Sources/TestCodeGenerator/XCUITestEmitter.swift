@@ -38,7 +38,7 @@ public struct XCUITestEmitter: StudioCodeEmitting {
         try Self.checkTarget(target, supports: test)
         let (className, baseName) = TestIdentifierNaming.testClass(test.name)
         let methodName = "test\(baseName)"
-        var localNames = LocalNameAllocator()
+        var localNames = try LocalNameAllocator(for: test.testContext)
         var lookups = [String: String]()
         let statements = try UncompiledSteps.inserting(
             into: operations.map {

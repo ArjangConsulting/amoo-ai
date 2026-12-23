@@ -31,7 +31,7 @@ extension XCUITestEmitter {
     ) throws -> StepFunctions? {
         let runs = try splitRuns(items(operations, plan: test.compiledPlan), operations, limit: limit, test, target)
         guard runs.count > 1 else { return nil }
-        var allocator = LocalNameAllocator()
+        var allocator = try LocalNameAllocator(for: test.testContext)
         let names = runs.enumerated().map { index, run in
             allocator.next(StepFunctionNaming.name(
                 for: run.operations.map { operations[$0] },
@@ -68,7 +68,7 @@ extension XCUITestEmitter {
     private struct Run {
         var statements: [String] = []
         var operations: [Int] = []
-        var localNames = LocalNameAllocator()
+        var localNames: LocalNameAllocator
         var lookups: [String: String] = [:]
 
         var body: String {
@@ -89,7 +89,8 @@ extension XCUITestEmitter {
         _ target: Target
     ) throws -> [Run] {
         var runs: [Run] = []
-        var current = Run()
+        let empty = try Run(localNames: LocalNameAllocator(for: test.testContext))
+        var current = empty
         // Extension steps' lines are their code as written, so a later use of a name shows in them.
         let extensionLines = operations.map { StudioExtensionCode.lines(of: $0)?.joined(separator: "\n") ?? "" }
         func laterExtensionCode(after position: Int) -> [String] {
@@ -108,7 +109,7 @@ extension XCUITestEmitter {
                 try append(items[position ... end], to: &span, operations, test, target)
                 if lineCount(span.body, wrappedAt: test) > limit {
                     runs.append(current)
-                    current = Run()
+                    current = empty
                 }
             }
             switch item {
@@ -123,7 +124,7 @@ extension XCUITestEmitter {
                 next.statements.append(statement)
                 next.operations.append(index)
                 if !current.statements.isEmpty, lineCount(next.body, wrappedAt: test) > limit {
-                    var fresh = Run()
+                    var fresh = empty
                     let alone = try Self.statement(
                         for: operations[index], context: test.testContext,
                         localNames: &fresh.localNames, lookups: &fresh.lookups, target: target
