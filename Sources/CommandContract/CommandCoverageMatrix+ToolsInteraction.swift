@@ -8,6 +8,15 @@ public extension CommandCoverageMatrix {
     /// under the length limit.
     static let toolInteractionCommands: [CommandCoverage] = [
         .init(
+            name: "activate_application",
+            channel: .tool,
+            kind: .deterministic,
+            releaseTier: .blocking,
+            platforms: allPlatforms,
+            fixtureScreen: .home,
+            expectedAssertion: "fixture app returns to the foreground in the same process"
+        ),
+        .init(
             name: "record_video", channel: .tool, kind: .deterministic, releaseTier: .informational,
             platforms: allPlatforms, fixtureScreen: .home,
             expectedAssertion: "a non-empty native video is saved to output"

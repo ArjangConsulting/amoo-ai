@@ -34,7 +34,8 @@ extension DriverToolExecutor {
     public static let screenChangingTools: Set = [
         "tap", "tap_element", "double_tap", "long_press", "drag", "swipe", "swipe_in_direction", "scroll",
         "scroll_to_element", "pinch", "set_text", "fill_field", "clear_text", "type_text", "press_key",
-        "press_back", "press_home", "dismiss_keyboard", "navigate_to", "open_url", "device_launch_app",
+        "press_back", "press_home", "activate_application", "dismiss_keyboard", "navigate_to", "open_url",
+        "device_launch_app",
         "device_terminate_app", "set_orientation", "set_appearance", "set_display_preset", "set_posture"
     ]
 

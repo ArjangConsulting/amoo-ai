@@ -61,6 +61,7 @@ final class MacHostBackendTests: XCTestCase {
         let refusals: [(String, () async throws -> Void)] = [
             ("shutdown", { try await backend.shutdown(device: "mac") }),
             ("uninstall", { try await backend.uninstallApp(device: "mac", appID: "com.example.notes") }),
+            ("activate", { try await backend.activateApp(device: "mac", appID: "com.example.notes") }),
             ("location", { try await backend.setLocation(device: "mac", latitude: 1, longitude: 2) }),
             ("appearance", { try await backend.setAppearance(device: "mac", appearance: .dark) }),
             ("app files", {

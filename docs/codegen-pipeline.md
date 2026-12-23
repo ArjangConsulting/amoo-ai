@@ -76,9 +76,11 @@ a companion holds the device's UiAutomation. The system-dialog helpers do use it
 before running a test that has them. `activate_application`
 brings the app back without relaunching it: `app.activate()` in an XCUITest, a pasted
 `activateApplication()` helper that sends the launcher's intent and waits for a resumed Activity on
-Android. It exists only in the plan
-vocabulary: there is no live or flow tool for it, so add it to `plan.json` by hand. `device_launch_app`
-never compiles to it, because a live launch always restarts the app.
+Android. The live tool of the same name compiles to it from a flow or a recording. The operation takes
+no arguments and always means the app under test: the step's `app_id` and `timeout_ms` are left out,
+and a step that activated another app is excluded with a warning. `device_launch_app` never compiles to
+it, because a live launch always restarts the app. How the live tool works is in
+[`device-tools.md`](device-tools.md#background-and-foreground).
 
 ## Control-plane calls never become test steps
 

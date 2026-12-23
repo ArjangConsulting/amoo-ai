@@ -67,6 +67,11 @@ public struct PhysicalDeviceHostBackend: IOSHostBackend {
         )
     }
 
+    /// `devicectl device process launch` without `--terminate-existing` brings a running app to the front.
+    public func activateApp(device: String, appID: String) async throws {
+        _ = try await devicectl.run(["device", "process", "launch", "--device", device, appID])
+    }
+
     public func terminateApp(device: String, appID: String) async throws {
         try await devicectl.terminate(device: device, appID: appID)
     }

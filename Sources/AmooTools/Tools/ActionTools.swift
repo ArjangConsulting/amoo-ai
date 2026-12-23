@@ -168,6 +168,24 @@ public enum ActionTools {
             description: "Press the home button to return to the home screen"
         ),
         ToolDefinition(
+            name: "activate_application",
+            description: "Bring a running app back to the foreground without relaunching it, as after press_home;"
+                + " device_launch_app restarts it instead. Fails when the app is not running."
+                + " iOS and Android only.",
+            properties: [
+                "app_id": .init(
+                    type: "string",
+                    description: "The app's bundle identifier (iOS) or package name (Android)."
+                        + " Defaults to the app this flow, session or runtime launched last."
+                ),
+                "timeout_ms": .init(
+                    type: "string",
+                    description: "How long to wait for the app to become frontmost before"
+                        + " reporting a failure. Defaults to 5000."
+                )
+            ]
+        ),
+        ToolDefinition(
             name: "open_url",
             description: "Open a URL or deep link on the device",
             properties: [

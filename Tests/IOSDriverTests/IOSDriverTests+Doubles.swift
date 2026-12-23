@@ -27,7 +27,10 @@ actor MockSimctlRunner: SimctlRunning {
         dataContainer = path
     }
 
+    private(set) var rawCommands: [[String]] = []
+
     func run(_ arguments: [String]) async throws -> ProcessResult {
+        rawCommands.append(arguments)
         if arguments.first == "get_app_container" {
             guard let dataContainer else {
                 throw ProcessRunnerError.nonZeroExit(command: "simctl", exitCode: 2, stderr: "No such app")

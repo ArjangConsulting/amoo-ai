@@ -45,6 +45,7 @@ every action to `run_dir`, for walking back a failure.
 | Verify a postcondition | assert_visible, assert_absent, assert_enabled, assert_value, assert_selected, assert_selected_count (`parent_id` + `expected=N`; waits for the scope first), assert_checked, assert_state_description |
 | Compare screens | get_screen_context, then assert_screen_changed from_token=… |
 | Reach a row below the fold | scroll_to_element |
+| Background and foreground | press_home, then activate_application (same process; device_launch_app restarts the app). Put a 1000 ms wait between them when the app's background work matters |
 | Inspect layout or an image | take_screenshot |
 | WebView-only state | webview_dom or webview_eval |
 | Rotation, folding, tablet sizes | set_orientation, set_posture, set_display_preset, then re-query; on an iOS simulator set_posture presses Device Hub's fold buttons (needs Accessibility; the first fold of a new simulator can take 90 s and the default budget is 180 s, so run it with a command timeout of at least 240 s): on a failure relay its `recovery` to the user, never grant permissions or press the buttons yourself |

@@ -103,9 +103,9 @@ size in points and its backing scale (2 on Retina). On a multi-display Mac this 
 | `swipe`, `drag` | A mouse drag between the points |
 | `scroll`, `swipe_in_direction` | The scroll wheel (a mouse drag would select text instead) |
 
-Not available: `pinch`, `set_orientation`, `press_home`, location, permissions, appearance, screen
-recording and `amoo device stream`. Uninstalling an app and shutting the device down are refused,
-because the device is your own Mac.
+Not available: `pinch`, `set_orientation`, `press_home`, `activate_application`, location,
+permissions, appearance, screen recording and `amoo device stream`. Uninstalling an app and shutting the
+device down are refused, because the device is your own Mac.
 
 ## Generating a test
 

@@ -36,4 +36,19 @@ extension AndroidDriver: AppCompiling {
     }
 }
 
+// MARK: - Activation
+
+public extension AndroidDriver {
+    /// Resumes the app's task as its launcher icon does: no force-stop, and its activities stay.
+    func activateApp(appID: String) async throws {
+        let resumed = try await adb.activate(serial: activeSerial, appID: appID)
+        if !resumed {
+            DriverNotes.add(
+                "Android did not say it resumed \(appID)'s task, so it may have opened a new launcher screen"
+                    + " instead of the one the app was left on."
+            )
+        }
+    }
+}
+
 // swiftlint:enable multiline_arguments

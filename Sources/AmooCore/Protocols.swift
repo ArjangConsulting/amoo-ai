@@ -63,6 +63,8 @@ public protocol DeviceDriver: Sendable {
 public protocol AppManagement: AppLaunchReporting, AppFileTransfer, Sendable {
     func installApp(path: String) async throws
     func launchApp(appID: String, arguments: [String], environment: [String: String]) async throws
+    /// Brings a running app back to the foreground, keeping its process and state, unlike ``launchApp``.
+    func activateApp(appID: String) async throws
     func terminateApp(appID: String) async throws
     func uninstallApp(appID: String) async throws
     func listApps() async throws -> [AppInfo]
@@ -385,6 +387,10 @@ public extension AppManagement {
 
     func launchApp(appID _: String, arguments _: [String], environment _: [String: String]) async throws {
         throw AmooError.notImplemented("launchApp")
+    }
+
+    func activateApp(appID _: String) async throws {
+        throw AmooError.notImplemented("activateApp")
     }
 
     func terminateApp(appID _: String) async throws {

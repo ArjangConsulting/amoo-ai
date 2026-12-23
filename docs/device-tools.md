@@ -531,6 +531,31 @@ helper, and Espresso and Compose call `closeSoftKeyboard()`; with `method=return
 return key on iOS and sends the focused field's IME action on Android. Deadlines are 12s per call; set `AMOO_RPC_TIMEOUT_SECONDS` (1–600) when a very
 large accessibility tree needs longer.
 
+### Background and foreground
+
+`press_home` sends the app to the background; `activate_application` brings it back in the same
+process, where `device_launch_app` would restart it:
+
+```json
+{ "tool": "press_home" },
+{ "tool": "wait", "arguments": { "duration_ms": "1000" } },
+{ "tool": "activate_application" }
+```
+
+`app_id` defaults to the app the flow, session or runtime launched last. With neither, the step fails as
+`invalid_argument` before anything is sent, and `amoo flow check` reports it. An app that is not running
+is refused as `app_not_running` instead of being started. The call returns once the app is frontmost, or
+fails after `timeout_ms` (5000 by default).
+
+- **Android**: resumes the app's task as its launcher icon does, without a force-stop or clearing the
+  task. A result `warnings` entry says when Android did not report resuming the task, in which case the
+  launcher screen may have opened on top. `press_home` returns before Android's `ProcessLifecycleOwner`
+  reports the background, 700 ms after the last pause, so wait a second between the two when the app's own
+  background or foreground work matters.
+- **iOS**: launches the bundle through `simctl` (`devicectl` on a physical device) without its
+  terminate option, which brings a running app forward.
+- **macOS**: not available, like `press_home`.
+
 ### Drag and drop, and pinch
 
 `drag` presses its source, holds there (`hold_ms`, default 800 — above the ~500ms both iOS and

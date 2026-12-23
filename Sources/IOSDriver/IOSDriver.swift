@@ -103,6 +103,11 @@ public actor IOSDriver: PlatformDriver {
         currentAppID = appID
     }
 
+    public func activateApp(appID: String) async throws {
+        try await backend.activateApp(device: deviceID, appID: appID)
+        currentAppID = appID
+    }
+
     public func terminateApp(appID: String) async throws {
         try await backend.terminateApp(device: deviceID, appID: appID)
     }

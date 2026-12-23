@@ -91,8 +91,8 @@ state unless a clean store was requested; never add reset flags by guess.
 ## Hard rules
 
 - Simulators and emulators only, unless the caller explicitly names a physical device.
-- Install, launch, terminate and reinstall the app only through amoo (`device_install_app`,
-  `device_launch_app`, `device_terminate_app`); read-only diagnostics such as logcat are fine.
+- Install, launch, activate, terminate and reinstall the app only through amoo (`device_install_app`,
+  `device_launch_app`, `activate_application`, `device_terminate_app`); read-only diagnostics such as logcat are fine.
 - After a timeout, inspect state before repeating a mutation; it may already have happened.
 - Recover from the error text: it names the cause and the command (see driving-amoo
   `references/execution-modes.md`, "Recover"). Never bulk-kill processes.

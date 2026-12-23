@@ -85,6 +85,21 @@ extension IOSDriverTests {
         XCTAssertNil(hierarchyContext?.appID)
     }
 
+    func testActivatingAnAppDoesNotTerminateItAndBindsItAgain() async throws {
+        let simctl = MockSimctlRunner()
+        let companion = MockCompanionClient()
+        let driver = IOSDriver(companion: companion, simctl: simctl, deviceID: "phone")
+        try await driver.launchApp(appID: "com.example.notes")
+        try await driver.pressHome()
+        try await driver.activateApp(appID: "com.example.notes")
+
+        let commands = await simctl.rawCommands
+        XCTAssertEqual(commands.last, ["launch", "phone", "com.example.notes"])
+        _ = try await driver.getViewHierarchy()
+        let context = await companion.lastHierarchyContext
+        XCTAssertEqual(context?.appID, "com.example.notes")
+    }
+
     func testTakeScreenshotFallsBackToSimctlWhenCompanionFails() async throws {
         let simctl = MockSimctlRunner()
         let companion = MockCompanionClient()

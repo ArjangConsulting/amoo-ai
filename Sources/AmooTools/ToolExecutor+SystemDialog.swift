@@ -383,11 +383,16 @@ extension DriverToolExecutor {
 
     /// Why a launch did not reach the foreground, naming a system dialog or a stopped companion
     /// when either is what is in front.
-    func launchMismatch(appID: String, frontmost: String, driver: any PlatformDriver) async -> ToolResult {
+    func launchMismatch(
+        appID: String,
+        frontmost: String,
+        driver: any PlatformDriver,
+        tool: String = "device_launch_app"
+    ) async -> ToolResult {
         var fields: [String: Value] = [
             "app_id": .string(appID), "verified": .bool(false), "frontmost": .string(frontmost)
         ]
-        var message = "device_launch_app failed: frontmost app is \(frontmost), expected \(appID)"
+        var message = "\(tool) failed: frontmost app is \(frontmost), expected \(appID)"
         if let dialog = await blockingSystemDialog(frontmost: frontmost, driver: driver) {
             fields["blocking_dialog"] = dialog.value
             message += ": \(dialog.sentence)."

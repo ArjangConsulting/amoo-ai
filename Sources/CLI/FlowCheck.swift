@@ -129,12 +129,29 @@ func checkFlowExpanding(
     for (index, step) in flow.steps.enumerated() {
         findings += checker.findings(for: step, number: index + 1)
     }
+    findings += activationsWithoutAnApp(in: flow)
     findings += FlowWarmRelaunch.misplaced(in: flow)
     // The flow's own problems first, then each step's in order; within a step, as found.
     let ordered = findings.enumerated()
         .sorted { ($0.element.step ?? 0, $0.offset) < ($1.element.step ?? 0, $1.offset) }
         .map(\.element)
     return (ordered, flow)
+}
+
+/// Each `activate_application` step that names no app and has no launch before it to take one from.
+private func activationsWithoutAnApp(in flow: TestFlow) -> [FlowCheckFinding] {
+    let tool = StudioTool.activateApplication.rawValue
+    let firstLaunch = flow.steps.firstIndex { flowLaunchTools.contains($0.tool) } ?? flow.steps.count
+    return flow.steps.enumerated().compactMap { index, step in
+        guard step.tool == tool, index < firstLaunch, step.arguments["app_id"]?.isEmpty ?? true else { return nil }
+        return FlowCheckFinding(
+            code: "invalid_argument",
+            step: index + 1,
+            tool: tool,
+            key: "app_id",
+            message: "\(tool) needs app_id: no step before it launches an app to default to."
+        )
+    }
 }
 
 /// `top` without the flow and step keys a flow does not have, each reported in `findings`.

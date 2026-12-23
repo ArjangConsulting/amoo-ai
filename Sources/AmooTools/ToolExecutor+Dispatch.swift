@@ -302,6 +302,9 @@ extension DriverToolExecutor {
             try await driver.pressHome()
             return .success("Pressed home")
 
+        case "activate_application":
+            return try await executeActivateApplication(driver: driver, arguments: arguments)
+
         case "open_url":
             guard let url = arguments["url"] else {
                 return .error("Missing required argument: url")

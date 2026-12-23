@@ -79,6 +79,13 @@ actor MockADBRunner: ADBRunning {
         return ProcessResult(exitCode: 0, stdout: stdout, stderr: "")
     }
 
+    private var prefixOutputs: [(prefix: [String], output: String)] = []
+
+    /// Answers every command that starts with `prefix`, whatever follows it, with `output`.
+    func stubDefault(prefix: [String], output: String) {
+        prefixOutputs.append((prefix, output))
+    }
+
     /// What a test arranged for `command`: no answer, a failure or an output.
     private func scriptedAnswer(to command: [String]) async throws -> ProcessResult? {
         if let answers = hangingCommands[command] {
@@ -99,7 +106,8 @@ actor MockADBRunner: ADBRunning {
             rawResponses[command] = responses
             return response
         }
-        return nil
+        return prefixOutputs.first { command.starts(with: $0.prefix) }
+            .map { ProcessResult(exitCode: 0, stdout: $0.output, stderr: "") }
     }
 
     private func settingsCommand(_ arguments: [String]) -> ProcessResult? {

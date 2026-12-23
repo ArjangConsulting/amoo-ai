@@ -77,6 +77,20 @@ final class PhysicalDeviceHostBackendTests: XCTestCase {
         ])
     }
 
+    func testActivatingAnAppDoesNotTerminateIt() async throws {
+        let devicectl = MockDeviceCtlRunner()
+        let driver = IOSDriver.physicalDevice(
+            companion: MockDeviceCompanionClient(),
+            devicectl: devicectl,
+            deviceID: "device-1"
+        )
+        try await driver.activateApp(appID: "com.example.app")
+        let commands = await devicectl.rawCommands
+        XCTAssertEqual(commands, [["device", "process", "launch", "--device", "device-1", "com.example.app"]])
+        let calls = await devicectl.calls()
+        XCTAssertEqual(calls, [])
+    }
+
     // MARK: - Capability Gap
 
     func testSetPermissionIsRejectedOnPhysicalDevice() async throws {
@@ -318,8 +332,11 @@ actor MockDeviceCtlRunner: DeviceCtlRunning {
         _appsJSON = apps
     }
 
+    private(set) var rawCommands: [[String]] = []
+
     func run(_ arguments: [String]) async throws -> ProcessResult {
-        try commandAnswer?(arguments)
+        rawCommands.append(arguments)
+        return try commandAnswer?(arguments)
             ?? ProcessResult(exitCode: 0, stdout: arguments.joined(separator: " "), stderr: "")
     }
 

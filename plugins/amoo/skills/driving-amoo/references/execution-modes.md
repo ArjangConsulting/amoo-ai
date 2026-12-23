@@ -78,8 +78,8 @@ Read the error text: amoo names the cause and the command that fixes it. Never b
 | Connection error | Read `$TMPDIR/companion-launch-<port>.log`, then `env up --runtime-id <id>` once | Two identical failures |
 
 After a timeout, inspect state before repeating a mutation: it may already have run. Launch,
-terminate and reinstall the app only through amoo (`device_install_app`, `device_launch_app`,
-`device_terminate_app`); raw `simctl`/`adb` app lifecycle desyncs the companion. `device_launch_app`
+activate, terminate and reinstall the app only through amoo (`device_install_app`, `device_launch_app`,
+`activate_application`, `device_terminate_app`); raw `simctl`/`adb` app lifecycle desyncs the companion. `device_launch_app`
 binds the launched app as the target; for an app that is already running, call `set_target_app` first.
 Never use `--force` on a claim, `pkill`, or raw `adb install`.
 

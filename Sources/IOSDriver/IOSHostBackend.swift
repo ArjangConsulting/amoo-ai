@@ -25,6 +25,8 @@ public protocol IOSHostBackend: Sendable {
         arguments: [String],
         environment: [String: String]
     ) async throws
+    /// Brings a running app to the foreground without terminating it.
+    func activateApp(device: String, appID: String) async throws
     func terminateApp(device: String, appID: String) async throws
     func uninstallApp(device: String, appID: String) async throws
     func listApps(device: String) async throws -> [AppInfo]
@@ -59,6 +61,13 @@ public protocol IOSHostBackend: Sendable {
 }
 
 public extension IOSHostBackend {
+    func activateApp(device _: String, appID _: String) async throws {
+        throw AmooError.unsupportedCapability(
+            key: "app.activate",
+            reason: "This device cannot bring a running app back to the foreground."
+        )
+    }
+
     func pullAppFile(device _: String, request _: AppFileRequest) async throws -> PulledAppFile {
         throw AmooError.unsupportedCapability(
             key: "app.files",

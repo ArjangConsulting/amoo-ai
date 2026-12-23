@@ -82,6 +82,11 @@ public struct SimulatorHostBackend: IOSHostBackend {
         )
     }
 
+    /// `simctl launch` without `--terminate-running-process` brings a running app to the front.
+    public func activateApp(device: String, appID: String) async throws {
+        _ = try await simctl.run(["launch", device, appID])
+    }
+
     public func terminateApp(device: String, appID: String) async throws {
         try await simctl.terminate(device: device, appID: appID)
     }

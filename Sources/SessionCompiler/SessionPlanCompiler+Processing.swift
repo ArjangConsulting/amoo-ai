@@ -65,6 +65,12 @@ extension SessionPlanCompiler {
                 recentElements = []
                 continue
             }
+            if let excluded = activationOfAnotherApp(at: offset, in: actions, appID: appID) {
+                processed.append(excluded)
+                recentElements = []
+                continue
+            }
+            effectiveAction = withoutActivationArguments(effectiveAction)
             if let relaunch = relaunchAction(
                 at: offset,
                 in: actions,

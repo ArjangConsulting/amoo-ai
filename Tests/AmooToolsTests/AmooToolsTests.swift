@@ -11,6 +11,8 @@ final class AmooToolsTests: XCTestCase {
         let names = server.toolNames()
         XCTAssertTrue(names.contains("tap"))
         XCTAssertTrue(names.contains("device_boot"))
+        XCTAssertTrue(names.contains("press_home"))
+        XCTAssertTrue(names.contains("activate_application"))
         XCTAssertTrue(names.contains("find_elements"))
         XCTAssertTrue(names.contains("get_screen_context"))
         XCTAssertTrue(names.contains("scroll"))
