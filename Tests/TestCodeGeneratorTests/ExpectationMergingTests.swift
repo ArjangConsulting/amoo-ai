@@ -181,6 +181,11 @@ final class ExpectationMergingTests: XCTestCase {
             then: ("assert_selected", ["id": "tab.home", "expected": "true", "timeout_ms": "10000"])
         ))
         XCTAssertEqual(count("\"tab.home\"", in: source), 2, source)
+        let enabled = flow(
+            expecting: ["id": "submit", "timeout_ms": "2000"],
+            then: ("assert_enabled", ["id": "submit", "timeout_ms": "10000"])
+        )
+        XCTAssertEqual(ExpectationMerging.merge(test(enabled)).operations, enabled)
     }
 
     // MARK: - Left alone

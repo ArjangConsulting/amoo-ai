@@ -54,7 +54,7 @@ nonisolated final class _2FALoginTest: XCTestCase {
         pressBack()
         let submitButton = app.descendants(matching: .any)["submit-button"]
         waitForExistence(submitButton, named: "submitButton", timeout: 5.0)
-        XCTAssertTrue(submitButton.isEnabled)
+        waitForEnabled(submitButton, expected: true, named: "submitButton", timeout: 5.0)
         app.swipeUp()
     }
 }
@@ -123,6 +123,23 @@ private extension _2FALoginTest {
         } else {
             app.swipeRight()
         }
+    }
+
+    @MainActor func waitForEnabled(
+        _ element: XCUIElement,
+        expected: Bool,
+        named name: String = "Element",
+        timeout: TimeInterval? = nil,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        XCTAssertTrue(
+            element.wait(for: \.isEnabled, toEqual: expected, timeout: timeout ?? defaultTimeout),
+            "\(name) was expected to be \(expected ? "enabled" : "disabled"), but isEnabled was"
+                + " \(element.isEnabled) after the timeout.\n\(element.debugDescription)",
+            file: file,
+            line: line
+        )
     }
 
     @MainActor func requireSingleMatch(

@@ -368,18 +368,13 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
                     state = expected ? "isOn()" : "isToggleable() and !isOn()"
                 }
             }
-            return try """
-            \(target.wait)
-            \(indent)composeTestRule.waitUntil(timeoutMillis = \(timeoutMilliseconds(for: operation))L) {
-            \(indent)    runCatching { \(target.node).assert(\(state)) }.isSuccess
-            \(indent)}
-            \(indent)\(target.node).assert(\(state))
-            """
+            return try stateCheck("\(target.node).assert(\(state))", after: target.wait, for: operation)
         case .assertSelectedCount:
             return try selectedCountStatement(for: operation, shared: useTestCommons)
         case .assertEnabled:
             let target = try guardedNode(operation)
-            return try "\(target.wait)\n\(indent)\(target.node).\(EnabledAssertion.composeAssertion(operation))"
+            let assertion = try EnabledAssertion.composeAssertion(operation)
+            return try stateCheck("\(target.node).\(assertion)", after: target.wait, for: operation)
         case .takeScreenshot:
             return "\(indent)// take_screenshot: capture through the Android test runner when needed"
         case .relaunchApplication:

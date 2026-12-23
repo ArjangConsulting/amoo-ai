@@ -208,7 +208,10 @@ class _2FALoginTest {
             onView(isRoot())
                 .perform(
                     waitUntilDisplayed(
-                        anyOf(hasResourceEntryName("submit-button"), withContentDescription("submit-button")),
+                        allOf(
+                            anyOf(hasResourceEntryName("submit-button"), withContentDescription("submit-button")),
+                            isEnabled(),
+                        ),
                         5000L,
                     ),
                 )

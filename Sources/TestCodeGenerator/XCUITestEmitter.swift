@@ -327,14 +327,17 @@ public struct XCUITestEmitter: StudioCodeEmitting {
             )
 
         case .assertEnabled:
-            let assertion = try EnabledAssertion.expectation(operation) ? "XCTAssertTrue" : "XCTAssertFalse"
+            let expected = try EnabledAssertion.expectation(operation)
             let (_, variable, declaration) = try lookup(
                 operation, context: context, localNames: &localNames, lookups: &lookups
             )
+            let timeout = try timeoutExpression(operation, context: context)
+            let enabledWait =
+                "waitForEnabled(\(variable), expected: \(expected), named: \(literal(variable)), timeout: \(timeout))"
             return try """
             \(declaration)
             \(indent)\(presenceWait(variable, operation, context: context))
-            \(indent)\(assertion)(\(variable).isEnabled)
+            \(indent)\(enabledWait)
             """
 
         case .assertChecked, .assertStateDescription:

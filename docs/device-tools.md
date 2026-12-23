@@ -693,7 +693,8 @@ The same constraints reach `report.json`, `plan.json` and every emitter: XCUITes
 `parent_id`, `index`/`first`) polls until a visible element is enabled, or with `expected=false`
 disabled (a submit button while a form shows an error). A missing element fails both, and
 `expected=false` needs `id`, `label` or `contains_text`: a `description` search skips disabled
-elements. A recorded `expected=false` becomes `XCTAssertFalse(element.isEnabled)` in XCUITest,
+elements. A generated test polls too, up to the step's `timeout_ms`: `expected=false` becomes
+`waitForEnabled(element, expected: false, …)` in XCUITest, and a wait for the state followed by
 `check(matches(not(isEnabled())))` in Espresso and `assertIsNotEnabled()` in Compose.
 
 #### Asserting selection

@@ -387,8 +387,9 @@ public struct EspressoEmitter: StudioCodeEmitting {
         case .assertEnabled:
             let state = try EnabledAssertion.expectation(operation) ? "isEnabled()" : "not(isEnabled())"
             let target = try matcher(operation)
+            // One line each: the finishing pass wraps what does not fit.
             return try """
-            \(indent)\(displayedWait(target, for: operation, shared: useTestCommons))
+            \(indent)\(displayedWait("allOf(\(target), \(state))", for: operation, shared: useTestCommons))
             \(indent)onView(\(target)).check(matches(\(state)))
             """
 

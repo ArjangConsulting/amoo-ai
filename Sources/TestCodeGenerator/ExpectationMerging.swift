@@ -25,9 +25,11 @@ enum ExpectationMerging {
         .tapElement, .setText, .swipeInDirection, .pinch, .assertVisible
     ]
     /// Checks that wait for the element, then read it once.
-    private static let presenceSteps: Set<StudioTool> = [.assertText, .assertValue, .assertEnabled]
+    private static let presenceSteps: Set<StudioTool> = [.assertText, .assertValue]
     /// Checks that wait for the element, then for its state within the same timeout.
-    private static let stateSteps: Set<StudioTool> = [.assertSelected, .assertChecked, .assertStateDescription]
+    private static let stateSteps: Set<StudioTool> = [
+        .assertSelected, .assertChecked, .assertStateDescription, .assertEnabled
+    ]
 
     private static let selectorKeys = ["id", "label", "contains_text"]
     private static let expectationKeys = Set(selectorKeys + ["first", "timeout_ms", "name_hint"])

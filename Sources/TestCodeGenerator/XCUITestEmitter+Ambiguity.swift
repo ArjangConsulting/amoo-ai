@@ -46,6 +46,7 @@ extension XCUITestEmitter {
     /// The helpers only a body that calls them carries.
     static func bodyDrivenHelpers(_ body: String, context: StudioTestContext?) -> String {
         (body.contains("waitForSelection(") ? selectionHelper : "")
+            + (body.contains("waitForEnabled(") ? enabledHelper : "")
             + (body.contains("waitForSelectedCount(") && !usesTestCommons ? selectedCountHelper : "")
             + (body.contains("requireSingleMatch(") ? singleMatchHelper : "")
             + (callsPastedTextInput(body) ? textInputHelper : "")

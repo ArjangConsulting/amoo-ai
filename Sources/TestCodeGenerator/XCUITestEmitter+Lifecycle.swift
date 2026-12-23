@@ -64,6 +64,30 @@ extension XCUITestEmitter {
 
     """
 
+    /// Waits for an existing element's enabled state to equal `expected`, as the live `assert_enabled`
+    /// polls it. Emitted only when the test asserts it; existence is waited for separately, so a missing
+    /// element never passes as a disabled one.
+    static let enabledHelper = """
+        private func waitForEnabled(
+            _ element: XCUIElement,
+            expected: Bool,
+            named name: String = "Element",
+            timeout: TimeInterval? = nil,
+            file: StaticString = #filePath,
+            line: UInt = #line
+        ) {
+            XCTAssertTrue(
+                element.wait(for: \\.isEnabled, toEqual: expected, timeout: timeout ?? defaultTimeout),
+                "\\(name) was expected to be \\(expected ? "enabled" : "disabled"), but isEnabled was"
+                    + " \\(element.isEnabled) after the timeout.\\n\\(element.debugDescription)",
+                file: file,
+                line: line
+            )
+        }
+
+
+    """
+
     /// Drops the blank line a re-used element's empty declaration leaves behind, and a wait that
     /// repeats the line before it. `assert_visible(x)` followed by `tap_element(x)` waited for the same
     /// element twice in a row — the second wait proves nothing the first did not.
