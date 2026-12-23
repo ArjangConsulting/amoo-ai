@@ -145,7 +145,7 @@ public actor DriverToolExecutor: ToolExecutor {
         var answeredDialog: BlockingSystemDialog?
         do {
             try Task.checkCancellation()
-            _ = try ToolRequest(name: toolName, arguments: schemaArguments(tool: toolName, arguments))
+            try checkRequest(tool: toolName, arguments)
             let callArguments: [String: String]
             (callArguments, credentialClass) = try await preparedArguments(toolName: toolName, arguments: arguments)
             (executionTool, executionArguments) = try await canonicalGesture(tool: toolName, arguments: callArguments)
@@ -349,21 +349,16 @@ public actor DriverToolExecutor: ToolExecutor {
         unit: String?,
         driver: any PlatformDriver
     ) async throws -> (x: Double, y: Double) {
-        switch (unit ?? "points").lowercased() {
-        case "points", "point", "pt":
+        switch try CoordinateUnit(argument: unit) {
+        case .points:
             return (x, y)
-        case "pixels", "pixel", "px":
+        case .pixels:
             let screen = try await driver.screenGeometry()
             guard screen.scale > 0 else { return (x, y) }
             return (x / screen.scale, y / screen.scale)
-        case "normalized", "fraction":
+        case .normalized:
             let screen = try await driver.screenGeometry()
             return (x * screen.widthPoints, y * screen.heightPoints)
-        default:
-            throw AmooError.commandFailed(
-                command: "unit",
-                output: "Unknown unit '\(unit ?? "")'. Use points, pixels, or normalized."
-            )
         }
     }
 

@@ -4,7 +4,7 @@ import Foundation
 import TestSession
 
 extension DriverToolExecutor {
-    func parseDirection(_ value: String) -> Direction? {
+    static func parseDirection(_ value: String) -> Direction? {
         switch value.lowercased() {
         case "up": .up
         case "down": .down

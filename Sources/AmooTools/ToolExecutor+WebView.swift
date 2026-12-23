@@ -5,13 +5,8 @@ import WebInspector
 extension DriverToolExecutor {
     // MARK: - WebView / DOM introspection
 
-    func executeWebViewEval(arguments: [String: String]) async -> ToolResult {
-        guard let expression = arguments["expression"], !expression.isEmpty else {
-            let hint = arguments["script"] != nil || arguments["js"] != nil || arguments["code"] != nil
-                ? " (the JavaScript goes in `expression=`, not `script=`)"
-                : ""
-            return .error("Missing required argument: expression\(hint)")
-        }
+    func executeWebViewEval(arguments: [String: String]) async throws -> ToolResult {
+        let expression = try Self.webViewExpression(arguments)
         let bundleID = arguments["bundle_id"]
         do {
             let client = try await webInspectorClient(arguments: arguments, bundleID: bundleID)
@@ -45,6 +40,14 @@ extension DriverToolExecutor {
         } catch {
             return .error("webview_eval failed: \(webInspectorMessage(error))")
         }
+    }
+
+    /// The JavaScript `webview_eval` runs; an empty one is a missing one.
+    static func webViewExpression(_ arguments: [String: String]) throws -> String {
+        guard let expression = arguments["expression"], !expression.isEmpty else {
+            throw ToolExecutionError(code: "invalid_argument", message: "Missing required argument: expression")
+        }
+        return expression
     }
 
     func executeWebViewDom(arguments: [String: String]) async -> ToolResult {

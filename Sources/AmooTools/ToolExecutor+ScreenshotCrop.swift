@@ -24,7 +24,7 @@ extension DriverToolExecutor {
         arguments: [String: String],
         driver: any PlatformDriver
     ) async throws -> ScreenshotCrop? {
-        guard let selector = try preferredSelector(arguments: arguments) else { return nil }
+        guard let selector = try Self.preferredSelector(arguments: arguments) else { return nil }
         guard let pixelsPerPoint, pixelsPerPoint > 0 else {
             throw ToolExecutionError(
                 code: "crop_unavailable",

@@ -23,10 +23,12 @@ struct TapExpectation: Equatable {
         let containsText = arguments["expect_contains_text"]
         let absent = boolArgument(arguments["expect_absent"]) ?? false
         guard id != nil || label != nil || containsText != nil else {
-            if arguments["expect_absent"] != nil || arguments["expect_timeout_ms"] != nil {
+            if let orphan = ["expect_absent", "expect_timeout_ms"].first(where: { arguments[$0] != nil }) {
                 throw ToolExecutionError(
                     code: "invalid_argument",
-                    message: "expect_absent and expect_timeout_ms need expect_id, expect_label or expect_contains_text."
+                    message: "expect_absent and expect_timeout_ms need expect_id, expect_label or"
+                        + " expect_contains_text.",
+                    extra: ["argument": .string(orphan), "dispatch_status": .string("not_dispatched")]
                 )
             }
             return nil
@@ -34,7 +36,9 @@ struct TapExpectation: Equatable {
         let timeout = arguments["expect_timeout_ms"].flatMap(Int.init) ?? defaultTimeoutMilliseconds
         guard (1 ... 120_000).contains(timeout) else {
             throw ToolExecutionError(
-                code: "invalid_argument", message: "expect_timeout_ms must be between 1 and 120000."
+                code: "invalid_argument",
+                message: "expect_timeout_ms must be between 1 and 120000.",
+                extra: ["argument": .string("expect_timeout_ms"), "dispatch_status": .string("not_dispatched")]
             )
         }
         return Self(

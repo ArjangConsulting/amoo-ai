@@ -20,14 +20,13 @@ extension DriverToolExecutor {
         }
     }
 
-    /// Resolves `credential` and returns the arguments with its value in place of `text`/`value`.
-    /// A secret is registered for scrubbing before it is ever dispatched.
-    func substitutingCredential(
+    /// The credential `raw` names and the argument its value replaces, checked without resolving it.
+    static func credentialRequest(
         _ raw: String,
         toolName: String,
         arguments: [String: String]
-    ) async throws -> ([String: String], CredentialField.Class) {
-        guard let key = Self.credentialValueKey(toolName) else {
+    ) throws -> (key: String, reference: CredentialReference) {
+        guard let key = credentialValueKey(toolName) else {
             throw ToolExecutionError(
                 code: "invalid_argument",
                 message: "credential is accepted only by type_text, set_text and fill_field."
@@ -42,7 +41,17 @@ extension DriverToolExecutor {
                 message: "record_value cannot be combined with credential; credential values are never recorded."
             )
         }
-        let reference = try CredentialReference(parsing: raw)
+        return try (key, CredentialReference(parsing: raw))
+    }
+
+    /// Resolves `credential` and returns the arguments with its value in place of `text`/`value`.
+    /// A secret is registered for scrubbing before it is ever dispatched.
+    func substitutingCredential(
+        _ raw: String,
+        toolName: String,
+        arguments: [String: String]
+    ) async throws -> ([String: String], CredentialField.Class) {
+        let (key, reference) = try Self.credentialRequest(raw, toolName: toolName, arguments: arguments)
         let launch = await credentialLaunch(sessionID: arguments["session_id"])
         logger.info(
             "Resolving credential",

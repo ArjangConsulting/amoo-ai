@@ -21,14 +21,8 @@ struct VideoRecordingOptions: Equatable {
                 message: "duration_seconds must be a finite number from 1 to 60. Example: duration_seconds=5"
             )
         }
-        guard let output = arguments["output"], !output.isEmpty else {
-            throw ToolExecutionError(
-                code: "invalid_argument",
-                message: "output is required for native video recording. Example: output=/tmp/clip.mp4"
-            )
-        }
         self.duration = duration
-        self.output = URL(fileURLWithPath: (output as NSString).expandingTildeInPath)
+        output = try NativeVideo.outputURL(arguments["output"])
     }
 }
 
@@ -98,15 +92,20 @@ public struct SavedVideo: Sendable, Equatable {
 
 /// Output validation and saving shared by `record_video`, `start_recording` and the CLI's detached recorder.
 public enum NativeVideo {
-    /// The `output` argument as a file URL that does not exist yet.
-    public static func validatedOutput(_ raw: String?) throws -> URL {
+    /// The `output` argument as a file URL.
+    static func outputURL(_ raw: String?) throws -> URL {
         guard let raw, !raw.isEmpty else {
             throw ToolExecutionError(
                 code: "invalid_argument",
                 message: "output is required for native video recording. Example: output=/tmp/clip.mp4"
             )
         }
-        let output = URL(fileURLWithPath: (raw as NSString).expandingTildeInPath)
+        return URL(fileURLWithPath: (raw as NSString).expandingTildeInPath)
+    }
+
+    /// The `output` argument as a file URL that does not exist yet.
+    public static func validatedOutput(_ raw: String?) throws -> URL {
+        let output = try outputURL(raw)
         guard !FileManager.default.fileExists(atPath: output.path) else {
             throw ToolExecutionError(
                 code: "invalid_argument",

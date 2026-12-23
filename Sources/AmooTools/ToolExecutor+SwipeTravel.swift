@@ -3,6 +3,42 @@ import AmooLogging
 
 private let fractionLogger = AmooLogger.forType(SwipeRequest.self)
 
+/// A `swipe_in_direction` without a start point: what it swipes on, which way and how far.
+struct DirectionalSwipe {
+    var direction: Direction
+    var element: ElementSelector?
+    var pick: ElementPick?
+    /// Points; meaningless with `distance_fraction`, which takes its travel from the element's size.
+    var distance: Double
+
+    init(_ arguments: [String: String]) throws {
+        direction = try DriverToolExecutor.gestureDirection(arguments["direction"])
+        pick = try ElementPick.parse(arguments)
+        if arguments["distance_fraction"] != nil {
+            element = try DriverToolExecutor.fractionSelector(arguments)
+            distance = 0
+            return
+        }
+        distance = try DriverToolExecutor.gestureDistance(tool: "swipe_in_direction", arguments: arguments)
+        // Both given means both must match, like id + label everywhere else.
+        element = Self.elementSelector(arguments)
+        if pick != nil, element == nil {
+            throw ToolExecutionError(
+                code: "invalid_argument",
+                message: "swipe_in_direction failed: index/first pick one of several matches of"
+                    + " element_id or element_label; pass one of them."
+            )
+        }
+    }
+
+    /// The element `element_id` / `element_label` name; an empty one names nothing.
+    static func elementSelector(_ arguments: [String: String]) -> ElementSelector? {
+        let id = arguments["element_id"].flatMap { $0.isEmpty ? nil : $0 }
+        let label = arguments["element_label"].flatMap { $0.isEmpty ? nil : $0 }
+        return id == nil && label == nil ? nil : ElementSelector(id: id, label: label)
+    }
+}
+
 /// The travel a `swipe_in_direction` step names, each `nil` when the step leaves it out.
 struct SwipeRequest {
     var distance: Double?
@@ -55,11 +91,7 @@ extension DriverToolExecutor {
         guard let raw = arguments["distance_fraction"], let fraction = Double(raw), fraction > 0, fraction <= 1 else {
             return .error("swipe_in_direction failed: distance_fraction must be more than 0 and at most 1.")
         }
-        let selector: ElementSelector
-        switch Self.fractionSelector(arguments) {
-        case let .success(found): selector = found
-        case let .failure(refusal): return refusal.result
-        }
+        let selector = try Self.fractionSelector(arguments)
         let pick = try ElementPick.parse(arguments)
         let appID = queryScopeAppID(arguments: arguments, driver: driver)
         let lookUntil = Self.swipeLookDeadline(arguments: arguments)
@@ -140,33 +172,21 @@ extension DriverToolExecutor {
     }
 
     /// The element a fraction swipe is a share of, or why the step cannot have one.
-    static func fractionSelector(_ arguments: [String: String]) -> Result<ElementSelector, FractionRefusal> {
+    static func fractionSelector(_ arguments: [String: String]) throws -> ElementSelector {
         guard arguments["distance"] == nil, arguments["from_x"] == nil, arguments["from_y"] == nil else {
-            return .failure(FractionRefusal(
-                "distance_fraction sets the travel from the element's size, so it takes neither distance nor"
-                    + " from_x/from_y."
-            ))
+            throw ToolExecutionError(
+                code: "invalid_argument",
+                message: "swipe_in_direction failed: distance_fraction sets the travel from the element's size, so it"
+                    + " takes neither distance nor from_x/from_y."
+            )
         }
-        let elementID = arguments["element_id"].flatMap { $0.isEmpty ? nil : $0 }
-        let elementLabel = arguments["element_label"].flatMap { $0.isEmpty ? nil : $0 }
-        guard elementID != nil || elementLabel != nil else {
-            return .failure(FractionRefusal(
-                "distance_fraction is a share of an element's size; pass element_id (preferred) or element_label."
-            ))
+        guard let element = DirectionalSwipe.elementSelector(arguments) else {
+            throw ToolExecutionError(
+                code: "invalid_argument",
+                message: "swipe_in_direction failed: distance_fraction is a share of an element's size;"
+                    + " pass element_id (preferred) or element_label."
+            )
         }
-        return .success(ElementSelector(id: elementID, label: elementLabel))
-    }
-}
-
-/// Why a `distance_fraction` swipe was refused before anything was sent.
-struct FractionRefusal: Error {
-    let message: String
-
-    init(_ message: String) {
-        self.message = message
-    }
-
-    var result: ToolResult {
-        .error("swipe_in_direction failed: \(message)")
+        return element
     }
 }

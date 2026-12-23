@@ -48,7 +48,7 @@ extension DriverToolExecutor {
         arguments: [String: String],
         driver: any PlatformDriver
     ) async throws -> ToolResult {
-        guard let selector = try preferredSelector(arguments: arguments, includeDescription: true) else {
+        guard let selector = try Self.preferredSelector(arguments: arguments, includeDescription: true) else {
             return .error("An element selector is required: id, label, contains_text, or description")
         }
         let expected = try Self.parseExpectedSelection(arguments["expected"])

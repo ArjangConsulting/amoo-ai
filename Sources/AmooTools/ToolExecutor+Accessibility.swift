@@ -3,13 +3,12 @@ import AmooCore
 import Foundation
 
 extension DriverToolExecutor {
-    // swiftlint:disable:next function_body_length cyclomatic_complexity
+    // swiftlint:disable:next function_body_length
     func executeAccessibilityInspection(
         driver: any PlatformDriver, arguments: [String: String], toolName: String
     ) async throws -> ToolResult {
-        guard let appID = arguments["app_id"], !appID.isEmpty else {
-            throw ToolExecutionError(code: "invalid_argument", message: "Requires app_id")
-        }
+        let request = try AccessibilityInspectionRequest(tool: toolName, arguments: arguments)
+        let appID = request.appID
         if let id = arguments["session_id"], let session = await sessionManager?.session(id), session.appID != appID {
             throw ToolExecutionError(
                 code: "wrong_app",
@@ -20,45 +19,12 @@ extension DriverToolExecutor {
         guard current.bundleID == appID else {
             throw ToolExecutionError(code: "wrong_app", message: "Inspection target is not the frontmost app")
         }
-        let operation = ["test_talkback", "assert_talkback_speech"]
-            .contains(toolName) ? "talkBack" : toolName == "test_voiceover" ? "voiceOver" : "nativeAudit"
+        let (operation, steps, direction) = (request.operation, request.steps, request.direction)
+        let (speech, phases) = (request.speech, request.phases)
         let platform = try? await driver.deviceInfo().platform
         let defaults = platform == .android ? AccessibilityInspectionOptions.androidAuditCategories
             : AccessibilityInspectionOptions.iosAuditCategories
-        let categories = arguments["categories"]
-            .map {
-                $0.split(separator: ",", omittingEmptySubsequences: false)
-                    .map { $0.trimmingCharacters(in: .whitespaces) }
-            }
-            ?? defaults.sorted()
-        let speech: [AccessibilitySpeechExpectation]
-        if toolName == "assert_talkback_speech" {
-            guard let raw = arguments["speech"],
-                  let decoded = try? JSONDecoder().decode([AccessibilitySpeechExpectation].self, from: Data(raw.utf8))
-            else {
-                throw ToolExecutionError(code: "invalid_argument", message: "speech requires a JSON expectation array")
-            }
-            speech = decoded
-        } else {
-            speech = []
-        }
-        let steps: Int
-        if let value = arguments["steps"] {
-            guard let count = Int(value) else {
-                throw ToolExecutionError(code: "invalid_argument", message: "steps must be an integer")
-            }
-            steps = count
-        } else {
-            steps = speech.isEmpty ? 5 : speech.count
-        }
-        if toolName == "assert_talkback_speech" {
-            try AccessibilityInspectionOptions.validateSpeech(speech, steps: steps)
-        }
-        let direction = arguments["direction"] ?? "forward"
-        try AccessibilityInspectionOptions.validate(
-            operation: operation, categories: categories, steps: steps, direction: direction
-        )
-        let phases = try inspectionPhases(arguments: arguments, operation: operation)
+        let categories = request.categories ?? defaults.sorted()
         let baseline = operation == "nativeAudit" ? await Self.withinBudget(milliseconds: 1500) {
             try? await driver.observeScreen(appID: appID)
         } : nil
@@ -161,22 +127,6 @@ extension DriverToolExecutor {
             target.append("at (\(origin), \(size))")
         }
         return target.isEmpty ? "unnamed element" : target.joined(separator: " ")
-    }
-
-    private func inspectionPhases(arguments: [String: String], operation: String) throws -> [VoiceOverPhase] {
-        if let raw = arguments["phases"] {
-            guard operation == "voiceOver", arguments["steps"] == nil, arguments["direction"] == nil,
-                  let decoded = try? JSONDecoder().decode([VoiceOverPhase].self, from: Data(raw.utf8)) else {
-                throw ToolExecutionError(
-                    code: "invalid_argument",
-                    message: "phases requires a VoiceOver JSON array;"
-                        + " omit steps and direction when providing phases"
-                )
-            }
-            try VoiceOverPhase.validate(decoded)
-            return decoded
-        }
-        return []
     }
 }
 

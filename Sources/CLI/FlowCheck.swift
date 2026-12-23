@@ -123,7 +123,8 @@ func checkFlowExpanding(
         variables: variables,
         environment: context.environment,
         extensionsMaySet: !flow.extensionPrefixes.isEmpty,
-        offered: offered
+        offered: offered,
+        platform: Platform(rawValue: flow.platform.lowercased())
     )
     for (index, step) in flow.steps.enumerated() {
         findings += checker.findings(for: step, number: index + 1)
@@ -191,6 +192,8 @@ private struct FlowStepChecker {
     /// An extension can set variables at flow_start, which only a run learns.
     var extensionsMaySet: Bool
     var offered: [String: [String]]
+    /// The platform the flow runs on; `nil` when it names none amoo knows.
+    var platform: Platform?
 
     func findings(for step: FlowStep, number: Int) -> [FlowCheckFinding] {
         var findings: [FlowCheckFinding] = []
@@ -275,7 +278,9 @@ private struct FlowStepChecker {
                 add("unknown_argument", key, message, .error)
             }
             let known = resolved.filter { accepted.contains($0.key) }
-            if complete, let refusal = ToolCatalog.validateArguments(tool: step.tool, arguments: known) {
+            if complete, let refusal = ToolCatalog.validateArguments(
+                tool: step.tool, arguments: known, platform: platform
+            ) {
                 let argument = refusal.structuredContent?.objectValue?["argument"]?.stringValue
                 add("invalid_argument", argument, refusal.content, .error)
             }

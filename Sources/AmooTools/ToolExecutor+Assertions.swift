@@ -334,12 +334,7 @@ extension DriverToolExecutor {
             ResolvedTargetType.current?.record(picked)
             return picked
         }
-        if pick != nil {
-            throw ToolExecutionError(
-                code: "invalid_argument",
-                message: "index and first need a precise selector (id, label, or contains_text), not a description."
-            )
-        }
+        try ElementPick.requirePreciseSelector(selector, pick: pick)
         guard let description = selector.description else { return nil }
         let all = try await filterAppRelevantElements(findScopedElements(
             ElementSelector(parentSelector: selector.parentSelector), driver: driver, appID: appID

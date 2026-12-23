@@ -15,6 +15,13 @@ extension DriverToolExecutor {
         return checked
     }
 
+    /// Refuses a call whose arguments are wrong on their own, before anything reads or changes the device.
+    func checkRequest(tool: String, _ arguments: [String: String]) throws {
+        _ = try ToolRequest(
+            name: tool, arguments: schemaArguments(tool: tool, arguments), platform: defaultPlatform
+        )
+    }
+
     /// A supplied session ID must resolve to an active session; omission alone uses the default.
     func resolveDriver(arguments: [String: String]) async throws -> any PlatformDriver {
         guard let sessionID = arguments["session_id"] else { return defaultDriver }

@@ -14,15 +14,7 @@ extension DriverToolExecutor {
             return .error("Missing required argument: app_id")
         }
 
-        let selectedRules: [any AuditRule] = if let packNames = arguments["rule_packs"] {
-            try parseRulePacks(packNames)
-        } else {
-            rulePacks
-        }
-
-        if let threshold = arguments["fail_on"], !["critical", "high", "medium", "low", "info"].contains(threshold) {
-            throw ToolExecutionError(code: "invalid_argument", message: "Unknown audit severity.")
-        }
+        let selectedRules = try Self.auditRules(arguments, default: rulePacks)
         let current = try await driver.currentApp()
         guard current.bundleID == appID else {
             throw ToolExecutionError(code: "wrong_app", message: "Audit target is not the frontmost app.")
@@ -61,7 +53,19 @@ extension DriverToolExecutor {
         return formatAuditReport(report, failOn: arguments["fail_on"])
     }
 
-    func parseRulePacks(_ names: String) throws -> [any AuditRule] {
+    /// The rules `rule_packs` names, else `rulePacks`; a `fail_on` that is no severity is refused with them.
+    static func auditRules(
+        _ arguments: [String: String],
+        default rulePacks: [any AuditRule]
+    ) throws -> [any AuditRule] {
+        let rules = try arguments["rule_packs"].map(parseRulePacks) ?? rulePacks
+        if let threshold = arguments["fail_on"], !["critical", "high", "medium", "low", "info"].contains(threshold) {
+            throw ToolExecutionError(code: "invalid_argument", message: "Unknown audit severity.")
+        }
+        return rules
+    }
+
+    static func parseRulePacks(_ names: String) throws -> [any AuditRule] {
         let packs = names.lowercased().split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
         var rules: [any AuditRule] = []
         for pack in packs {

@@ -1,3 +1,4 @@
+import AmooCore
 import Foundation
 
 /// Shared additions to the public tool contract; used by discovery and request validation.
@@ -231,7 +232,8 @@ struct ToolRequest: Sendable {
     let name: String
     let arguments: [String: String]
 
-    init(name: String, arguments: [String: String]) throws {
+    /// `platform` is the one the call runs on, when the caller knows it: a few limits differ by platform.
+    init(name: String, arguments: [String: String], platform: Platform? = nil) throws {
         self.name = name
         self.arguments = arguments
         // Silently ignoring a start point leaves a swipe centred on the screen, which looks like it ran.
@@ -277,6 +279,7 @@ struct ToolRequest: Sendable {
                 throw Self.invalidArgument(key, example: "\(key)=true")
             }
         }
+        try Self.validateToolArguments(name: name, arguments: arguments, platform: platform)
     }
 }
 

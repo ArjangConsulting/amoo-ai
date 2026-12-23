@@ -277,7 +277,8 @@ amoo flow Examples/sign-in.amoo.json
 
 `amoo flow check <file> [--var name=value]... [--json]` lists every problem a run would refuse the
 flow for or fail a step on, without a device or runtime: unknown flow and step keys, unknown tools,
-arguments a tool does not take or values it rejects, and `${name}` references that neither `vars`,
+arguments a tool does not take, values or combinations of arguments it rejects (the tool's own checks, with
+the run's message), and `${name}` references that neither `vars`,
 `--var` nor the environment define (`${device}`, `${output_dir}` and `${evidence_dir}` count as defined; a run sets the last two from
 `--output-dir`, and the flow's `vars` or `--var` may point `${evidence_dir}` elsewhere). It asks each
 extension the flow uses which steps it offers, as a run does; since an extension may also set

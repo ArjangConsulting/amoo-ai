@@ -6,7 +6,7 @@ extension DriverToolExecutor {
     func executeStateAssertion(
         tool: String, arguments: [String: String], driver: any PlatformDriver
     ) async throws -> ToolResult {
-        guard let selector = try preferredSelector(arguments: arguments, includeDescription: true) else {
+        guard let selector = try Self.preferredSelector(arguments: arguments, includeDescription: true) else {
             throw ToolExecutionError(code: "invalid_argument", message: "An element selector is required")
         }
         let checked = tool == "assert_checked"

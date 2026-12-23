@@ -1,11 +1,17 @@
 // swiftlint:disable multiline_arguments
+import AmooCore
 import Foundation
 
 public extension ToolCatalog {
-    /// Validates an invocation without connecting to or changing a device.
-    static func validateArguments(tool: String, arguments: [String: String]) -> ToolResult? {
+    /// Validates an invocation without connecting to or changing a device: what a run would refuse it for
+    /// from its arguments alone. `platform` is the one it would run on, when known.
+    static func validateArguments(
+        tool: String,
+        arguments: [String: String],
+        platform: Platform? = nil
+    ) -> ToolResult? {
         do {
-            _ = try ToolRequest(name: tool, arguments: arguments)
+            _ = try ToolRequest(name: tool, arguments: arguments, platform: platform)
             return nil
         } catch let error as ToolExecutionError {
             return error.result
