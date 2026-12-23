@@ -1,6 +1,8 @@
 """The CLI benchmark parses flow output and usage reports, and compares runs against a baseline."""
 import importlib.util
 import pathlib
+import json
+import tempfile
 import subprocess
 import unittest
 from unittest.mock import patch
@@ -86,6 +88,19 @@ class UsageTests(unittest.TestCase):
 
 
 class ScenarioTests(unittest.TestCase):
+    def test_springboard_cost_counts_only_measured_uncontended_reads(self):
+        with tempfile.TemporaryDirectory() as directory:
+            report = pathlib.Path(directory) / 'report.json'
+            self.assertEqual(bench.springboard_reads(report), [])
+            check = {'springboard_read_ms': 0, 'after_gesture': {'springboard_read_ms': 8}}
+            report.write_text(json.dumps({'steps': [{}, {'result': {'system_dialog_precheck': check}}]}))
+            measured = dict(run(True, []), springboard_reads=bench.springboard_reads(report))
+            busy = dict(run(True, []), springboard_reads=[300], contended=['other'])
+            summary = bench.summarize_scenario('s', [measured, busy], bench.summarize_usage({}))
+            self.assertEqual(summary['springboard_reads'], 2)
+            self.assertEqual(summary['springboard_read_p50_ms'], 4)
+            self.assertEqual(summary['springboard_read_max_ms'], 8)
+
     def test_flaky_steps_are_those_with_mixed_outcomes(self):
         runs = [run(True, [step('a', True), step('b', True)]), run(False, [step('a', True), step('b', False)])]
         self.assertEqual(bench.flaky_steps(runs), ['b'])

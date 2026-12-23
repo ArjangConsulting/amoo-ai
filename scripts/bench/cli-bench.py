@@ -95,14 +95,33 @@ def flaky_steps(runs):
     return sorted(name for name, seen in outcomes.items() if seen == {True, False})
 
 
+def springboard_reads(path):
+    try:
+        report = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return []
+    samples = []
+    for step in report.get('steps', []):
+        check = (step.get('result') or {}).get('system_dialog_precheck') or {}
+        for observation in (check, check.get('after_gesture') or {}):
+            elapsed = observation.get('springboard_read_ms')
+            if type(elapsed) is int and elapsed >= 0:
+                samples.append(elapsed)
+    return samples
+
+
 def summarize_scenario(name, runs, usage):
     contended = [run for run in runs if run.get('contended')]
     runs = [run for run in runs if not run.get('contended')]
+    reads = [ms for run in runs for ms in run.get('springboard_reads', [])]
     walls = [run['wall_s'] for run in runs]
     stdout_bytes = [run['stdout_bytes'] for run in runs]
     count = max(len(runs), 1)
     return {
         'scenario': name,
+        'springboard_reads': len(reads),
+        'springboard_read_p50_ms': statistics.median(reads) if reads else None,
+        'springboard_read_max_ms': max(reads, default=None),
         'runs': len(runs),
         'contended_runs': len(contended),
         'load1_p50': statistics.median([run['load1'] for run in runs if 'load1' in run]) if any('load1' in run for run in runs) else None,
@@ -126,6 +145,7 @@ def summarize_scenario(name, runs, usage):
 
 COMPARED = [
     ('pass', lambda s: s['passed'] / s['runs'] if s['runs'] else 0, True),
+    ('springboard_read_p50_ms', lambda s: s.get('springboard_read_p50_ms'), False),
     ('wall_p50_s', lambda s: s['wall_p50_s'], False),
     ('calls_per_run', lambda s: s['calls_per_run'], False),
     ('failed_calls_per_run', lambda s: s['failed_calls_per_run'], False),
@@ -267,6 +287,7 @@ def run_scenario(amoo, manifest, scenario, runs, work_dir):
             steps, failure = flow_outcome(completed, attempt)
             results.append({
                 'attempt': attempt,
+                'springboard_reads': springboard_reads(directory / f'run{attempt}' / 'report.json'),
                 'load1': round(os.getloadavg()[0], 1),
                 'contended': sorted(set(contention)),
                 'passed': failure is None,
