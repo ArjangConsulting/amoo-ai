@@ -347,7 +347,7 @@ steps (0 when the flow could not be read). Its `verdict_reason` says why; the de
 | `flow_refused` | 1 | The check before step 1 found a problem in the flow. |
 | `flow_refused` | 64 | The command line was wrong, or the flow has no steps or an unknown platform. |
 | `flow_error` | 1 | The flow file could not be read, or the runtime, port, device lock or companion client failed. |
-| `extension_not_started` | 1 | A flow extension is missing or did not start. |
+| `extension_not_started` | 1 | A flow extension is missing or did not start; `teardown` has [its message](flow-extensions.md#verbs). |
 
 Keys the run never settled are left out: `platform` when the flow could not be read, `port` before a
 port was chosen, `flow` when a command-line error left the flow file unclear. With `--devices` each

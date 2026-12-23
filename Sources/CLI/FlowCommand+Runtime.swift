@@ -119,7 +119,7 @@ struct FlowReport: Encodable {
     var elapsedMilliseconds: Int
     var steps: [FlowStepRecord]
     var recordings: [String]
-    /// `nil` when no extension said anything at `flow_end`, so the key is left out.
+    /// `nil` when every extension started and none said anything at `flow_end`, so the key is left out.
     var teardown: [FlowTeardownNote]?
 
     init(

@@ -76,6 +76,16 @@ enum FlowExtensionError: Error, CustomStringConvertible, Equatable {
     }
 }
 
+/// Why a run's extensions did not start, and which one stopped them.
+struct FlowExtensionStartError: Error, CustomStringConvertible {
+    var prefix: String
+    var underlying: any Error
+
+    var description: String {
+        "\(underlying)"
+    }
+}
+
 /// Finds `amoo-ext-<prefix>` in `AMOO_EXTENSION_PATH`, then `PATH`, and runs it with the request on stdin.
 struct ProcessFlowExtensionInvoker: FlowExtensionInvoking {
     var environment: [String: String] = ProcessInfo.processInfo.environment
@@ -140,11 +150,9 @@ struct FlowExtensionRun: Sendable, Equatable {
     }
 }
 
-/// The extensions one flow run uses: their opaque state, and the launch environment and variables
-/// they contributed. Each extension is described and started before the first step and ended after
-/// the last one, so it can open and release per-run resources such as a mock-server session.
 /// What an extension said when the run ended: a note when `ok`, a teardown warning otherwise.
-/// Neither changes the run's pass/fail result.
+/// Neither changes the run's pass/fail result. A run whose extensions did not start
+/// (`verdict_reason` `extension_not_started`) has one note instead: why, from the one that failed.
 struct FlowTeardownNote: Encodable, Equatable {
     var `extension`: String
     var ok: Bool
@@ -155,6 +163,9 @@ struct FlowTeardownNote: Encodable, Equatable {
     }
 }
 
+/// The extensions one flow run uses: their opaque state, and the launch environment and variables
+/// they contributed. Each extension is described and started before the first step and ended after
+/// the last one, so it can open and release per-run resources such as a mock-server session.
 actor FlowExtensionSession {
     private let invoker: any FlowExtensionInvoking
     private let run: FlowExtensionRun
@@ -173,10 +184,14 @@ actor FlowExtensionSession {
     /// Describes and starts each of `prefixes`: the flow's declared extensions and those its `steps`
     /// use. Throws on the first one that is missing, speaks another protocol, does not offer a step,
     /// or fails to start; the ones already started are ended first.
-    func start(prefixes: [String], steps: [FlowStep], variables flowVariables: [String: String]) async throws {
+    func start(
+        prefixes: [String],
+        steps: [FlowStep],
+        variables flowVariables: [String: String]
+    ) async throws(FlowExtensionStartError) {
         let tools = steps.compactMap { FlowExtensionTool(toolName: $0.tool) }
-        do {
-            for prefix in prefixes {
+        for prefix in prefixes {
+            do {
                 let offered = try await describe(prefix: prefix)
                 for tool in tools where tool.prefix == prefix && !offered.contains(tool.step) {
                     throw FlowExtensionError.unknownStep(tool: "\(tool.prefix).\(tool.step)", offered: offered)
@@ -186,10 +201,11 @@ actor FlowExtensionSession {
                 ])
                 started.append(prefix)
                 try requireOK(reply, prefix: prefix, verb: "flow_start")
+            } catch {
+                logger.error("Extension did not start", error: error, context: "action=start prefix=\(prefix)")
+                _ = await end(verdict: .fail)
+                throw FlowExtensionStartError(prefix: prefix, underlying: error)
             }
-        } catch {
-            _ = await end(verdict: .fail)
-            throw error
         }
     }
 

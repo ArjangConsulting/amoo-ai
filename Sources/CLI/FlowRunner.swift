@@ -61,7 +61,8 @@ struct FlowRunResult: Equatable {
     var stopped = false
     /// Videos saved by `--record-video` or a `start_recording` step left running at the end.
     var recordings: [String] = []
-    /// What each extension said at `flow_end`. Reported only: it never changes ``verdict``.
+    /// What each extension said at `flow_end`, or why one did not start. Reported only: it never
+    /// changes ``verdict``.
     var teardown: [FlowTeardownNote] = []
 }
 
@@ -87,7 +88,10 @@ func runFlowSteps(
         result.stopped = true
         result.verdictReason = "extension_not_started"
         result.notRun = flow.stepRuns
-        result.lines.append("✗ Flow extensions did not start: \(error)")
+        // The extension's own words can quote a value the flow gave it.
+        let message = context.secrets.redact(error.description)
+        result.teardown = [FlowTeardownNote(extension: error.prefix, ok: false, message: message)]
+        result.lines.append("✗ Flow extensions did not start: \(message)")
         return result
     }
     var result = await runFlowStepSequence(flow, executor: executor, context: context)
