@@ -1,5 +1,5 @@
 {
-  "originHash" : "c36f59019eb1d451e56aaa9a4e81f4e9dd21d370069e9e9a1b7a2a76af24f930",
+  "originHash" : "d156f0c1b84829157fe6b97452076317331995c156fda78893382a67be205407",
   "pins" : [
     {
       "identity" : "cli-wrappers",
@@ -43,7 +43,7 @@
       "location" : "https://github.com/ShipItSwifty/mobile-kits.git",
       "state" : {
         "branch" : "main",
-        "revision" : "86537ab99c76b8a11649d5612ff290a7b700f057"
+        "revision" : "5c90a4ec6a433f3511763f7f86d95c6694339bd7"
       }
     },
     {

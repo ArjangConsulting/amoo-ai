@@ -191,9 +191,9 @@ failure says in `acted` whether anything was sent to the device: `false` when th
 or the emulator console refused (`change_refused`), `true` once a command or press was sent. After one, a
 different posture at the deadline is `posture_not_reached` and no readable posture is `posture_unknown`.
 Check `get_posture` before retrying.
-Apart from a Device Hub press or window read already under way, only cleanup runs after that budget: an Accessibility call Device Hub has not answered yet (2 seconds),
-putting its selection back (about 10 seconds, only when it was changed) and the screenshot of a failed
-call (3 seconds). Give the command running amoo a limit above it, such as 240 seconds: killing amoo
+No press or window read starts after that budget; only cleanup does: an Accessibility call Device Hub has
+not answered yet (2 seconds), putting its selection back (about 10 seconds, only when it was changed) and the
+screenshot of a failed call (3 seconds). Give the command running amoo a limit above it, such as 240 seconds: killing amoo
 mid-fold leaves the device and Device Hub as they were at that moment.
 
 ### Folding an iOS simulator
