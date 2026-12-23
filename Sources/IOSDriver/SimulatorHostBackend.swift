@@ -267,25 +267,20 @@ extension SimulatorHostBackend {
 
         // Try JSON format first (newer simctl versions with -j flag)
         if let apps = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] {
-            return apps.compactMap { dict in
-                guard let bundleID = dict["CFBundleIdentifier"] as? String else { return nil }
-                let name = dict["CFBundleDisplayName"] as? String ?? dict["CFBundleName"] as? String
-                let version = dict["CFBundleShortVersionString"] as? String
-                return AppInfo(appID: bundleID, name: name, version: version)
-            }
+            return apps.compactMap(appInfo(from:))
         }
 
         // Try JSON dictionary format (simctl listapps on newer Xcode returns {bundleID: {info}})
         if let root = try? JSONSerialization.jsonObject(with: data) as? [String: [String: Any]] {
-            return root.compactMap { _, dict in
-                guard let bundleID = dict["CFBundleIdentifier"] as? String else { return nil }
-                let name = dict["CFBundleDisplayName"] as? String ?? dict["CFBundleName"] as? String
-                let version = dict["CFBundleShortVersionString"] as? String
-                return AppInfo(appID: bundleID, name: name, version: version)
-            }
+            return root.values.compactMap(appInfo(from:))
         }
 
-        // Fallback: old-style property list text format (key = "value";)
+        // A property list, which is what `simctl listapps` prints (old-style, {bundleID = {info};}).
+        if let root = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: [String: Any]] {
+            return root.sorted { $0.key < $1.key }.compactMap { appInfo(from: $0.value) }
+        }
+
+        // Fallback for a listing that is not a whole property list, such as one cut short.
         // Extracts CFBundleIdentifier from lines like: CFBundleIdentifier = "com.example.app";
         let lines = plistOutput.components(separatedBy: "\n")
         var apps = parseOldStylePlistApps(lines: lines)
@@ -296,6 +291,13 @@ extension SimulatorHostBackend {
         }
 
         return apps
+    }
+
+    private static func appInfo(from info: [String: Any]) -> AppInfo? {
+        guard let bundleID = info["CFBundleIdentifier"] as? String else { return nil }
+        let name = info["CFBundleDisplayName"] as? String ?? info["CFBundleName"] as? String
+        let version = info["CFBundleShortVersionString"] as? String
+        return AppInfo(appID: bundleID, name: name, version: version)
     }
 
     /// Parses old-style property list text format (key = "value";), extracting bundle entries
@@ -310,13 +312,14 @@ extension SimulatorHostBackend {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
 
             if let value = extractOldPlistValue(trimmed, key: "CFBundleIdentifier") {
-                // If we had a previous bundle ID pending, save it
+                // If we had a previous bundle ID pending, save it. Without one, the name already
+                // read belongs to this entry: the display name is printed above the identifier.
                 if let bundleID = currentBundleID {
                     apps.append(AppInfo(appID: bundleID, name: currentName, version: currentVersion))
+                    currentName = nil
+                    currentVersion = nil
                 }
                 currentBundleID = value
-                currentName = nil
-                currentVersion = nil
             } else if let value = extractOldPlistValue(trimmed, key: "CFBundleDisplayName") {
                 currentName = value
             } else if let value = extractOldPlistValue(trimmed, key: "CFBundleName"), currentName == nil {

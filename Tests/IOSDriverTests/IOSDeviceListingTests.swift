@@ -37,6 +37,41 @@ final class IOSDeviceListingTests: XCTestCase {
         ])
     }
 
+    /// `simctl` prints an app's display name above its bundle identifier.
+    func testReportsTheDisplayNameSimctlPrintsAboveTheIdentifier() {
+        let apps = SimulatorHostBackend.parseAppList(plistOutput: """
+        {
+            "com.example.app" =     {
+                ApplicationType = User;
+                CFBundleDisplayName = "Example Notes";
+                CFBundleIdentifier = "com.example.app";
+                CFBundleName = ExampleApp;
+            };
+            "com.example.widget" =     {
+                CFBundleDisplayName = "Caf\\U00e9 Widget";
+                CFBundleIdentifier = "com.example.widget";
+            };
+        }
+        """)
+
+        XCTAssertEqual(apps, [
+            AppInfo(appID: "com.example.app", name: "Example Notes"),
+            AppInfo(appID: "com.example.widget", name: "Café Widget")
+        ])
+    }
+
+    func testKeepsTheDisplayNameInAListingThatWasCutShort() {
+        let apps = SimulatorHostBackend.parseAppList(plistOutput: """
+        {
+            "com.example.app" =     {
+                CFBundleDisplayName = "Example Notes";
+                CFBundleIdentifier = "com.example.app";
+                CFBundleName = ExampleApp;
+        """)
+
+        XCTAssertEqual(apps, [AppInfo(appID: "com.example.app", name: "Example Notes")])
+    }
+
     /// The last app of a listing that was cut short is still reported.
     func testReadsAnUnterminatedListing() {
         let apps = SimulatorHostBackend.parseAppList(plistOutput: """
