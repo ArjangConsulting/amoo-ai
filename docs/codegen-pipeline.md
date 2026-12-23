@@ -432,6 +432,12 @@ heuristics, not proof that a test is incorrect, and do not block legitimate gues
 or other initial absence assertions. Retain the source report and plan with finalized
 tests so their action indexes remain traceable.
 
+A tap's `expect_absent` on an element no earlier step showed is flagged too. Live, an element missing
+before the tap is `already_satisfied` and is not looked at again; the generated absence check runs after
+the tap, so it fails if the tap brings the element up. The check itself is kept as authored. An assertion
+or gesture on the element, an earlier tap's `expect_*` for it, or a recorded observation counts as shown,
+until a step proves it gone.
+
 A visible-copy warning marks a compiled step that acts on an element (`tap_element`, `set_text`,
 `fill_field`, `scroll_to_element`, `swipe_in_direction`, `drag` on either end, `pinch`) found by
 `label` or `contains_text` with no id. A label the test context maps through `labelExpressions`

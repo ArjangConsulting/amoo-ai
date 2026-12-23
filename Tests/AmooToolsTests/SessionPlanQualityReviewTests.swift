@@ -42,6 +42,71 @@ final class SessionPlanQualityReviewTests: XCTestCase {
         XCTAssertTrue(warnings.isEmpty)
     }
 
+    // MARK: - expect_absent on an element never shown
+
+    private func absenceWarnings(_ actions: [SessionAction]) -> [StudioPlanWarning] {
+        SessionPlanQualityReview.warnings(for: actions).filter { $0.reason.hasPrefix("expect_absent names") }
+    }
+
+    private var closing: SessionAction {
+        action("tap_element", ["id": "sheet.done", "expect_id": "sheet.title", "expect_absent": "true"])
+    }
+
+    func testWarnsWhenATapExpectsAnElementNeverShownToGo() throws {
+        let warnings = absenceWarnings([action("assert_visible", ["id": "home.title"]), closing])
+        XCTAssertEqual(warnings.count, 1)
+        let warning = try XCTUnwrap(warnings.first)
+        XCTAssertEqual(warning.kind, .approximate)
+        XCTAssertEqual(warning.actionIndex, 1)
+        XCTAssertEqual(warning.toolName, "tap_element")
+        XCTAssertEqual(warning.selector, "id=sheet.title")
+        XCTAssertTrue(warning.reason.contains("already_satisfied"), warning.reason)
+    }
+
+    func testAnElementAnEarlierStepShowedIsExpectedToGoQuietly() {
+        let earlier = [
+            action("assert_visible", ["id": "sheet.title"]),
+            action("assert_value", ["id": "sheet.title", "expected": "Filters"]),
+            action("tap_element", ["id": "sheet.title"]),
+            action("tap_element", ["id": "home.filter", "expect_id": "sheet.title"]),
+            SessionAction(
+                timestamp: Date(), toolName: "find_elements", arguments: [:], result: "ok", isError: false,
+                intent: .diagnostic,
+                observedElements: [RecordedElement(id: "sheet.title", label: nil, frame: nil, hitPoint: nil)]
+            )
+        ]
+        for step in earlier {
+            XCTAssertEqual(absenceWarnings([step, closing]), [], step.toolName)
+        }
+        let itself = action("tap_element", ["id": "banner", "expect_id": "banner", "expect_absent": "true"])
+        XCTAssertEqual(absenceWarnings([itself]), [], "the tap needs its own target on screen")
+    }
+
+    func testAnElementAlreadyGoneIsNoLongerShown() {
+        let shown = action("assert_visible", ["id": "sheet.title"])
+        XCTAssertEqual(absenceWarnings([shown, closing, closing]).map(\.actionIndex), [2])
+        XCTAssertEqual(
+            absenceWarnings([shown, action("assert_absent", ["id": "sheet.title"]), closing]).map(\.actionIndex), [2]
+        )
+        XCTAssertEqual(absenceWarnings([action("find_elements", ["id": "sheet.title"]), closing]).count, 1)
+    }
+
+    /// The warning never touches the check: it reaches the plan as the absence the flow authored.
+    func testTheAbsenceCheckStaysInThePlan() throws {
+        let now = Date()
+        let report = SessionReport(
+            sessionID: "session", appID: "com.example.app", deviceID: "device", platform: "ios",
+            startedAt: now, endedAt: now, durationSeconds: 1, actionCount: 1, errorCount: 0,
+            isActive: false, actions: [closing]
+        )
+        let plan = try XCTUnwrap(
+            SessionPlanCompiler.compile(report: report, testName: "Sheet", testDescription: nil).studioTest.compiledPlan
+        )
+        XCTAssertEqual(plan.toolOperations?.map(\.tool), ["tap_element", "assert_not_visible"])
+        XCTAssertEqual((plan.warnings ?? []).filter { $0.reason.hasPrefix("expect_absent names") }.count, 1)
+        XCTAssertEqual(plan.excludedWarnings, [])
+    }
+
     /// Teams gate on the plan's visible-copy warnings, so the plan flags every step that
     /// `generate test` later counts as finding its element by text: a scroll to a heading, a swipe on
     /// a row and a filled field as well as a tap.

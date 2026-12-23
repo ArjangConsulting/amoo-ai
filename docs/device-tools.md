@@ -458,7 +458,8 @@ A met expectation confirms the tap: the result reads "confirmed by its expectati
 `confirmed_by: "expectation"`, `postcondition_verified: true` and `outcome_status:
 "target_state_confirmed"`.
 With `expect_absent`, the element is read before the tap; if it was already gone the status is
-`already_satisfied` and `expected_effect_met` is omitted, because waiting proves nothing. In a flow,
+`already_satisfied` and `expected_effect_met` is omitted, because waiting proves nothing. A generated
+test does check after the tap, so `generate plan` warns when no earlier step showed the element. In a flow,
 a missed or unreadable expectation fails the step. A companion that does not
 advertise `query.waitForElement.absent` is polled from the host instead. `check_effect` is skipped when an expectation is given.
 Pixel changes and app postconditions remain unverified; unchanged semantics do not prove identical screenshots.
