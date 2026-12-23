@@ -6,7 +6,7 @@ import Foundation
 enum CompanionPhase: String, Codable, Sendable {
     case building
     case built
-    /// Built earlier, but its sources changed since, so the next start rebuilds it.
+    /// Built earlier, but its sources changed since, so a start would use an outdated one.
     case stale
     case launching
     case ready
@@ -52,6 +52,12 @@ struct CompanionStatusStore: Sendable {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         guard let data = try? encoder.encode(record) else { return }
         try? data.write(to: fileURL, options: .atomic)
+    }
+
+    /// Drops a `failed` record once a build succeeded: the failure no longer describes the companion.
+    func clearFailure() {
+        guard read()?.phase == .failed else { return }
+        try? FileManager.default.removeItem(at: fileURL)
     }
 
     func read() -> CompanionStatusRecord? {

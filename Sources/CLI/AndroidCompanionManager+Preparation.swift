@@ -4,6 +4,12 @@ import Foundation
 extension AndroidCompanionManager {
     static let buildCoordinator = AndroidBuildCoordinator()
 
+    /// Whether there is an APK pair a start could install, current or not.
+    func hasBuild(config: AndroidCompanionConfig) -> Bool {
+        let paths = apkPaths(companionDir: config.companionDir, useBundled: usesBundledAPKs(config: config))
+        return FileManager.default.fileExists(atPath: paths.app) && FileManager.default.fileExists(atPath: paths.test)
+    }
+
     /// True when `start_session` would reuse the existing APKs as is. `prepareBuild` reuses under
     /// this rule and `companion status` reports `stale` under it, so the two cannot disagree.
     func isBuildCurrent(config: AndroidCompanionConfig) -> Bool {

@@ -19,6 +19,7 @@ func runCompanionBuild(
                 deviceUDID: target.deviceID
             )
             try await CompanionManager(processRunner: processRunner).build(config: config, force: options.force)
+            CompanionStatusStore(companionDir: config.companionDir).clearFailure()
         case .android:
             let config = AndroidCompanionConfig(
                 companionDir: options.companionDir
@@ -26,6 +27,7 @@ func runCompanionBuild(
                 serial: nil
             )
             try await AndroidCompanionManager(processRunner: processRunner).build(config: config, force: options.force)
+            CompanionStatusStore(companionDir: config.companionDir).clearFailure()
         }
         return CLIResult(output: "", exitCode: 0)
     } catch let error as CompanionError {

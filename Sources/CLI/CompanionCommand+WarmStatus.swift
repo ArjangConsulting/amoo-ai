@@ -83,10 +83,11 @@ func runIOSCompanionStatus(options: CompanionCommandOptions) async -> CLIResult 
     )
     let manager = CompanionManager()
     return await companionStatusResult(
-        platform: "ios",
+        platform: config.isMac ? "macos" : "ios",
         host: config.host,
         port: config.port,
         store: CompanionStatusStore(companionDir: config.companionDir),
+        hasBuild: { manager.hasBuild(config: config) },
         isBuildCurrent: { manager.isBuildCurrent(config: config) }
     )
 }
@@ -119,20 +120,26 @@ func runAndroidCompanionStatus(
         host: config.host,
         port: config.port,
         store: CompanionStatusStore(companionDir: config.companionDir),
+        hasBuild: { manager.hasBuild(config: config) },
         isBuildCurrent: { manager.isBuildCurrent(config: config) }
     )
 }
 
-/// Shared status resolution: a live companion always wins; otherwise report the last `warm` record.
+/// Shared status resolution: a live companion always wins, then an unfinished or failed `warm`;
+/// otherwise the build on disk decides between `built`, `stale` and `not_started`. `companion build`
+/// and `make companion-build` write no `warm` record, so the disk is what tells their result.
 ///
-/// - Parameter isBuildCurrent: asks the companion manager whether a start would reuse the existing
-///   build. A "built" record the manager would rebuild is reported as `stale` instead, so `status`
-///   never promises a quick start that `start` then spends a build on.
+/// - Parameters:
+///   - hasBuild: asks the companion manager whether a build exists. Without it, only a `warm` record
+///     says so.
+///   - isBuildCurrent: asks the companion manager whether that build is up to date with its sources.
+///     An older one is reported as `stale` instead of `built`.
 func companionStatusResult(
     platform: String,
     host: String,
     port: Int,
     store: CompanionStatusStore,
+    hasBuild: (@Sendable () -> Bool)? = nil,
     isBuildCurrent: (@Sendable () -> Bool)? = nil
 ) async -> CLIResult {
     let reachable = await isCompanionReady(host: host, port: port)
@@ -142,19 +149,19 @@ func companionStatusResult(
     if reachable {
         phase = .ready
         detail = "companion API responding on port \(port)"
-    } else if let record {
-        let recorded: CompanionPhase = record.phase == .ready ? .built : record.phase
-        if recorded == .built, isBuildCurrent?() == false {
-            phase = .stale
-            detail = "bundle was built, but the companion sources changed since; the next start rebuilds it"
-                + " (run 'amoo companion warm' to rebuild ahead of time)"
-        } else {
-            phase = recorded
-            detail = phase == .built ? "bundle built; call start_session to launch and bind the app" : record.detail
-        }
-    } else {
+    } else if let record, ![.ready, .built].contains(record.phase) {
+        phase = record.phase
+        detail = record.detail
+    } else if !(hasBuild?() ?? (record != nil)) {
         phase = .notStarted
         detail = nil
+    } else if isBuildCurrent?() == false {
+        phase = .stale
+        detail = "bundle was built, but the companion sources changed since; a start uses it as it is"
+            + " (run 'amoo companion build --platform \(platform)' to update it)"
+    } else {
+        phase = .built
+        detail = "bundle built; call start_session to launch and bind the app"
     }
     let line = "companion status: \(phase.rawValue)"
         + (detail.map { " — \($0)" } ?? "")
