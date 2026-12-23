@@ -94,7 +94,7 @@ struct DetachedRecordingHooks: Sendable {
     static let live = Self(
         executablePath: { AmooBuildInfo.current.executablePath },
         spawn: { arguments, logPath in
-            FileManager.default.createFile(atPath: logPath, contents: nil)
+            try Data().write(to: URL(fileURLWithPath: logPath), options: .atomic)
             return try await DetachedProcess.spawn(arguments, logPath: logPath)
         },
         isAlive: { kill($0, 0) == 0 },

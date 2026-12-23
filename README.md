@@ -171,6 +171,13 @@ make test
 make lint
 ```
 
+For a shorter local run, `make test-fast` excludes the generator bundle.
+`make test-codegen` runs that bundle, including the Swift and Kotlin compilation checks.
+`make test` and the CI coverage gate run both. See [the prerequisites](AGENTS.md#external-dependencies)
+for the optional Kotlin toolchain. Run `AMOO_STRICT_BUILD=1 swift build --build-tests`
+to apply the macOS coverage job’s warnings-as-errors setting to this package; deprecations
+stay warnings.
+
 The user guides use `amoo` for the installed CLI. When developing from this checkout, substitute
 `swift run amoo` or the absolute path to `.build/debug/amoo`.
 

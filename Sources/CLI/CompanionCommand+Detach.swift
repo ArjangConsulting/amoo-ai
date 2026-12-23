@@ -55,7 +55,7 @@ struct DetachedCompanionHooks: Sendable {
     static let live = Self(
         executablePath: { AmooBuildInfo.current.executablePath },
         spawn: { arguments, logPath in
-            FileManager.default.createFile(atPath: logPath, contents: nil)
+            try Data().write(to: URL(fileURLWithPath: logPath), options: .atomic)
             return try await DetachedProcess.spawn(arguments, logPath: logPath)
         },
         isReady: { await isCompanionReady(host: "127.0.0.1", port: $0) },

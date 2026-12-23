@@ -307,12 +307,8 @@ func createAndroidAPKFixtures(at companionDir: String) throws {
         .appendingPathComponent("app/build/outputs/apk/androidTest/debug", isDirectory: true)
     try FileManager.default.createDirectory(at: appPath, withIntermediateDirectories: true)
     try FileManager.default.createDirectory(at: testPath, withIntermediateDirectories: true)
-    FileManager.default.createFile(
-        atPath: appPath.appendingPathComponent("app-debug.apk").path, contents: Data()
-    )
-    FileManager.default.createFile(
-        atPath: testPath.appendingPathComponent("app-debug-androidTest.apk").path, contents: Data()
-    )
+    try Data().write(to: appPath.appendingPathComponent("app-debug.apk"))
+    try Data().write(to: testPath.appendingPathComponent("app-debug-androidTest.apk"))
 }
 
 actor MockCLIProcessRunner: ProcessRunner {

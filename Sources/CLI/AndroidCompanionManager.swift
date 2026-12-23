@@ -444,7 +444,7 @@ final class AndroidCompanionManager: @unchecked Sendable {
 
     private func launchInstrumentation(config: AndroidCompanionConfig) async throws -> any SpawnedProcess {
         let logPath = Self.launchLogPath(port: config.port)
-        FileManager.default.createFile(atPath: logPath, contents: nil)
+        try Data().write(to: URL(fileURLWithPath: logPath), options: .atomic)
 
         do {
             return try await Adb(context: shellContext)

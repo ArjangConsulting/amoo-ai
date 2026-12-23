@@ -237,10 +237,10 @@ package extension PhysicalDeviceHostBackend {
             return AppInfo(appID: bundleID, name: name, version: version)
         }
     }
+}
 
-    // MARK: - Display settings
-
-    public func displaySetting(device: String, setting: DisplaySetting) async throws -> String {
+public extension PhysicalDeviceHostBackend {
+    func displaySetting(device: String, setting: DisplaySetting) async throws -> String {
         let json = try await devicectl.appearanceSettings(device: device)
         guard let settings = Self.parseAppearance(json: json) else {
             throw AmooError.unsupportedCapability(
@@ -257,7 +257,7 @@ package extension PhysicalDeviceHostBackend {
         return value
     }
 
-    public func setDisplaySetting(device: String, setting: DisplaySetting, value: String) async throws -> String {
+    func setDisplaySetting(device: String, setting: DisplaySetting, value: String) async throws -> String {
         guard let canonical = setting.canonicalValue(value, for: .ios) else {
             throw AmooError.commandFailed(
                 command: "devicectl device settings appearance", output: "'\(value)' is not a value iOS accepts."
@@ -279,7 +279,9 @@ package extension PhysicalDeviceHostBackend {
         try await devicectl.setAppearanceSettings(device: device, options: options)
         return try await displaySetting(device: device, setting: setting)
     }
+}
 
+package extension PhysicalDeviceHostBackend {
     /// Parses `devicectl device info appearance --json-output -`. Text sizes arrive as display names
     /// ("Accessibility Extra Large") and become the content-size spelling simctl also uses.
     static func parseAppearance(json: String) -> (values: [DisplaySetting: String], largerSizes: Bool?)? {

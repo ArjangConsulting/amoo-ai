@@ -58,6 +58,8 @@ jobs:
         run: python3 -m unittest discover -s scripts/tests -v
 
       - name: Test + Coverage Gate
+        env:
+          AMOO_STRICT_BUILD: "1"
         # Passing runs on 2026-12-02 took 13-15 min, slow ones 19.8 and 20; one passed its gate and
         # was cut off 4 s later at the old 20-min limit.
         timeout-minutes: 28

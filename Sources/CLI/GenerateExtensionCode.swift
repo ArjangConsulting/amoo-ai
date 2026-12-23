@@ -27,7 +27,7 @@ struct ProcessFlowExtensionEmitter: FlowExtensionEmitting {
         let output = Pipe()
         // stderr goes to a file, so a chatty extension cannot fill a pipe nothing reads yet.
         let errorsURL = FileManager.default.temporaryDirectory.appending(path: "amoo-ext-\(UUID().uuidString).log")
-        FileManager.default.createFile(atPath: errorsURL.path, contents: nil)
+        try Data().write(to: errorsURL, options: .atomic)
         defer { try? FileManager.default.removeItem(at: errorsURL) }
         let errors = try FileHandle(forWritingTo: errorsURL)
         defer { try? errors.close() }

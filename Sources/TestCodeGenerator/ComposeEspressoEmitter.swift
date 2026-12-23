@@ -96,9 +96,6 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
             + "\nimport androidx.compose.ui.test.assert"
             + "\nimport androidx.compose.ui.test.isOn"
             + "\nimport androidx.compose.ui.test.isToggleable" : ""
-        let stateImport = operations
-            .contains { ["assert_selected", "assert_checked", "assert_state_description"].contains($0.tool) }
-            ? "\nimport androidx.compose.ui.test.assert" : ""
         let ancestorImport = body.contains("hasAnyAncestor(")
             ? "\nimport androidx.compose.ui.test.hasAnyAncestor" : ""
         let gestureImports = Self.gestureImports(operations)

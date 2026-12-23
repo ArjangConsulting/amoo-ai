@@ -27,6 +27,11 @@ make lint
 make format
 # format + lint + test — the pre-commit gate
 make check
+# swift test without the generator bundle / only the generator bundle (Swift and Kotlin compile checks)
+make test-fast
+make test-codegen
+# warnings are errors, deprecations stay warnings (CI's coverage job sets this)
+AMOO_STRICT_BUILD=1 swift build --build-tests
 # rebuild .build/release/amoo (what an installed agent pinned to a checkout runs); prints `amoo version`
 make release-local
 ```

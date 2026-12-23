@@ -1,7 +1,7 @@
 SHELL := /bin/bash
 .SHELLFLAGS := -eu -o pipefail -c
 
-.PHONY: format lint check test coverage ci build swift-build plugin mod-check amoo-live amoo-live-debug verify-linux protos protos-check companion-ios-project companion-ios-protos companion-ios-build companion-android-build companion-build sample-app-compose-build companion-android-lint sample-app-compose-test sample-apps-build e2e-ios e2e-android e2e-all docs
+.PHONY: format lint check test test-fast test-codegen coverage ci build swift-build plugin mod-check amoo-live amoo-live-debug verify-linux protos protos-check companion-ios-project companion-ios-protos companion-ios-build companion-android-build companion-build sample-app-compose-build companion-android-lint sample-app-compose-test sample-apps-build e2e-ios e2e-android e2e-all docs
 
 format:
 	./scripts/ci/format.sh
@@ -19,6 +19,12 @@ test:
 	else \
 		echo "No Package.swift found. Skipping tests."; \
 	fi
+
+test-fast:
+	swift test --skip TestCodeGeneratorTests
+
+test-codegen:
+	swift test --filter TestCodeGeneratorTests
 
 coverage:
 	./scripts/ci/test_coverage.sh

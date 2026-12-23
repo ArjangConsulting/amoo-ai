@@ -387,7 +387,7 @@ final class CompanionManager: @unchecked Sendable {
     private func launchCompanion(xctestrunPath: String, config: CompanionConfig) async throws {
         #if os(macOS)
         let logPath = Self.launchLogPath(port: config.port)
-        FileManager.default.createFile(atPath: logPath, contents: nil)
+        try Data().write(to: URL(fileURLWithPath: logPath), options: .atomic)
 
         let deviceUDID = try await resolvedDeviceUDID(for: config)
 

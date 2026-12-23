@@ -119,11 +119,7 @@ extension CLITests {
             "build/Build/Products", isDirectory: true
         )
         try FileManager.default.createDirectory(at: productsDir, withIntermediateDirectories: true)
-        FileManager.default.createFile(
-            atPath: productsDir.appendingPathComponent("AmooCompanion_iphonesimulator.xctestrun")
-                .path,
-            contents: Data()
-        )
+        try Data().write(to: productsDir.appendingPathComponent("AmooCompanion_iphonesimulator.xctestrun"))
 
         let runner = MockCLIProcessRunner(results: [])
         let manager = CompanionManager(processRunner: runner)

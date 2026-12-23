@@ -319,7 +319,7 @@ private func startRuntimeCompanion(
         arguments += ["--app", appID]
     }
     let log = store.logURL(runtimeID: runtime.id).path
-    FileManager.default.createFile(atPath: log, contents: nil)
+    try Data().write(to: URL(fileURLWithPath: log), options: .atomic)
     let phases = store.companionPhasesURL(runtimeID: runtime.id).path
     try? FileManager.default.removeItem(atPath: phases)
     let pid = try await DetachedProcess.spawn(

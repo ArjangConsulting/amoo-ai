@@ -136,8 +136,8 @@ final class FlowCheckTests: XCTestCase {
         try #"{ "platform": "ios", "steps": [ { "tool": "wait", "arguments": { "ms": 1 } } ] }"#
             .write(to: scratch.url.appending(path: "help"), atomically: true, encoding: .utf8)
         let previous = FileManager.default.currentDirectoryPath
-        FileManager.default.changeCurrentDirectoryPath(scratch.url.path)
-        defer { FileManager.default.changeCurrentDirectoryPath(previous) }
+        XCTAssertTrue(FileManager.default.changeCurrentDirectoryPath(scratch.url.path))
+        defer { XCTAssertTrue(FileManager.default.changeCurrentDirectoryPath(previous)) }
 
         let result = await CLIApp().run(args: ["flow", "check", "help"])
 

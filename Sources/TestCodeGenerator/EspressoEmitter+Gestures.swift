@@ -37,7 +37,7 @@ extension EspressoEmitter {
         let wait = shared
             ? "\(indent)waitUntilDisplayed(\(target), \(timeout).milliseconds)"
             : "\(indent)onView(isRoot()).perform(waitUntilDisplayed(\(target), \(timeout)L))"
-        return try """
+        return """
         \(wait)
         \(indent)onView(\(target)).perform(\(action))
         """
