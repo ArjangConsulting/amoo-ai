@@ -66,7 +66,7 @@ another state as an issue, in `unavailable_devices`, with its recovery.
 Several `env up` calls can start at once. Choosing a device (including booting an AVD and finding
 which emulator it became) and recording the runtime happen under one host-wide lock per platform, and
 choosing and recording a companion port under another, so each call gets its own device and port; a
-call waits for the one ahead of it, at most 5 minutes.
+call waits for the one ahead of it, at most 5 minutes (30 with a [host device limit](#host-device-limit)).
 
 Present an owned runtime's ID to `env up` to reuse its reachable companion. Starting without its
 credential refuses a device already reserved by another runtime. Unresponsive runtimes must be
@@ -84,6 +84,61 @@ previous shared location so sessions started before an upgrade still block concu
 Init manifests write schema version 2. Reading version 1 converts its saved credentials and process
 fields; subsequent writes use only the runtime vocabulary. `init down` can therefore still clean up
 companions started before the upgrade.
+
+## Host device limit
+
+`AMOO_MAX_DEVICES=<n>` caps how many simulators and emulators are up on the Mac, to protect its memory.
+`env up` refuses to boot a device past it; reusing a running device is never refused. Unset or empty
+means no limit, and `env up` then counts nothing. A value that is not a positive whole number fails
+every `env up`. The limit belongs to the machine and binds only sessions that export it, so set it in
+`~/.zshenv`, not in a project.
+
+**What counts**: every running device, whoever started it and whichever runtime directory it is in.
+
+- Simulators that are booted or booting, in the default device set and in the `testing` set where
+  `xcodebuild test` keeps its parallel clones.
+- Emulators whose process runs or that adb lists in any state: an offline one still holds its memory.
+- Not counted: physical devices, the simulators of Xcode Previews and Swift Playgrounds, and other load
+  such as a Gradle build. Leave headroom for those.
+
+**What is refused**: only boots by `env up`, and so by `amoo init`. A refusal boots nothing, records no
+runtime, exits 5 and names what is up with the commands that free a slot. `--json` adds `capacity`:
+
+```json
+{"ok": false, "platform": "android", "error": "3 simulators/emulators are up and the host limit is 3 …",
+ "capacity": {"limit": 3, "up": 3, "requested": 1, "devices": [
+   {"platform": "android", "id": "emulator-5554", "name": "Pixel_9_API_35", "state": "offline"},
+   {"platform": "ios", "id": "<udid>", "name": "iPhone 17e", "state": "Booted",
+    "runtime_id": "runtime-1a2b3c4d", "owner": "suite-a"},
+   {"platform": "ios", "id": "<udid>", "name": "Clone 1 of iPhone 17e", "state": "Booted", "set": "testing"}]}}
+```
+
+An emulator's `state` is adb's, or `unlisted` when only its process is running. `runtime_id` and `owner`
+come from the caller's runtime directory, so a device another directory controls shows none. A device
+that is already coming up (an offline emulator of the requested AVD, a simulator still booting) takes no
+further slot and is not refused.
+
+These boot a device without checking the limit, though the count sees what they booted:
+
+- the `device_boot` tool
+- starting a session (chat, the REPL, Studio) on a shut-down simulator or a stopped AVD, named or
+  chosen in the interactive picker
+- `amoo companion … --platform android --device <AVD name>`
+- starting an iOS companion on a simulator that is shut down, since `xcodebuild` boots its destination:
+  `amoo companion start --device <udid>`, and `env up --runtime-id <id>` recovering a runtime whose
+  simulator was shut down
+- starting a device in Studio
+
+**Boots are serial under a limit.** `env up` takes a host-wide lock
+(`~/.amoo/runtimes/.allocate-capacity.lock`, whatever `AMOO_RUNTIME_DIR` says) before it counts and
+keeps it until its device has booted and is recorded, so two calls cannot both take the last slot. The
+next boot waits up to 30 minutes, says so on stderr, and exits 1 if the wait runs out. A simulator that
+has never booted boots twice with `--disable-password-autofill`, which is the longest hold at the default
+timeouts, about 21 minutes. `--ready-timeout` above 300 lengthens each iOS boot attempt but not the wait of
+the calls behind it, so they can time out; retry them once that boot has finished.
+
+`amoo doctor` reports the same count in `capacity` and as `Devices up: 3 of 3 (AMOO_MAX_DEVICES)`. Being
+at the limit is a note; being over it, or an invalid value, is an issue.
 
 ## Run screenshots
 

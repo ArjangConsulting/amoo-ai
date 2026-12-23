@@ -261,7 +261,7 @@ final class InitCommandTests: InitTestCase {
         let out = scratch.url.appendingPathComponent("nested/manifest.json").path
         var installed: [(path: String?, sha: String?)] = []
         var manifestSeenByLastDevice: InitManifest?
-        let dependencies = EnvUpDependencies(resolve: { options, _ in
+        let dependencies = EnvUpDependencies(resolve: { options, _, _ in
             try EnvDeviceReport(id: XCTUnwrap(options.deviceID), name: options.deviceID, bootedByEnv: false)
         }, start: { _, runtime, store in
             var runtime = runtime
@@ -315,7 +315,7 @@ final class InitCommandTests: InitTestCase {
         let store = DeviceRuntimeStore(directory: scratch.url.appendingPathComponent("runtimes"))
         let other = try store.start(platform: .ios, deviceID: "phone", deviceName: "Phone", owner: "someone-else")
         var starts: [String] = []
-        let dependencies = EnvUpDependencies(resolve: { options, _ in
+        let dependencies = EnvUpDependencies(resolve: { options, _, _ in
             try EnvDeviceReport(id: XCTUnwrap(options.deviceID), name: options.deviceID, bootedByEnv: false)
         }, start: { _, runtime, store in
             starts.append(runtime.deviceID)

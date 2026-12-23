@@ -95,6 +95,8 @@ struct EnvUpReport: Codable {
     var amooVersion = AmooBuildInfo.current.version
     var amooCommit = AmooBuildInfo.current.sourceCommit
     var error: String?
+    /// What is up on the host; only when `AMOO_MAX_DEVICES` refused the boot.
+    var capacity: HostCapacityReport?
     var state: DeviceRuntimeState?
     var recovered: Bool?
     var recoveryMilliseconds: Int?
@@ -110,7 +112,7 @@ struct EnvUpReport: Codable {
     var runDirectory: String?
 
     enum CodingKeys: String, CodingKey {
-        case ok, state, platform, device, port, app, log, error, recovered, companion, warnings
+        case ok, state, platform, device, port, app, log, error, capacity, recovered, companion, warnings
         case runID = "run_id"
         case runDirectory = "run_dir"
         case timings = "timings_ms"

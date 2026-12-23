@@ -92,6 +92,8 @@ func renderEnvHelp() -> String {
              [--owner <label>] [--ttl <minutes>] [--ready-timeout <secs>] [--json]
              Later calls can use --runtime-id <id> or AMOO_RUNTIME_ID.
              --ttl is the lease (default 60); each call on the runtime renews it by that much.
+             AMOO_MAX_DEVICES=<n> caps the simulators and emulators up on this host, whoever started
+             them; a boot past it is refused with exit 5. Reusing a running device never is.
 
       down   --device <id> | --runtime-id <id> [--shutdown] [--force] [--json]
              Stops the companion and removes its runtime record, including stale records.
@@ -101,8 +103,9 @@ func renderEnvHelp() -> String {
       list   [--json]   Runtime records with observed starting, running, unresponsive or stale state.
 
     Installed means the companion app is installed. Running means its API is reachable.
-    Exit codes: 0 ok, 1 failed, 3 device is being controlled by another session, 64 usage. `amoo device`
-    and `amoo flow` also exit 4 when amoo could not tell whether a check held (verdict unknown).
+    Exit codes: 0 ok, 1 failed, 3 device is being controlled by another session, 5 host device limit
+    reached (AMOO_MAX_DEVICES), 64 usage. `amoo device` and `amoo flow` also exit 4 when amoo could not
+    tell whether a check held (verdict unknown).
     """
 }
 

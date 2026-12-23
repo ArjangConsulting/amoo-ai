@@ -371,7 +371,7 @@ final class DeviceRuntimeEndpointTests: XCTestCase {
         addTeardownBlock { unsetenv("AMOO_RUNTIME_ID") }
         let store = try DeviceRuntimeStore(directory: makeScratchDirectory().url)
         var dependencies = EnvUpDependencies()
-        dependencies.resolve = { _, _ in
+        dependencies.resolve = { _, _, _ in
             EnvDeviceReport(id: "SIM", name: nil, os: nil, avd: nil, bootedByEnv: false)
         }
         dependencies.start = { _, runtime, store in

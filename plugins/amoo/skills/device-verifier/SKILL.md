@@ -59,7 +59,9 @@ amoo env down --runtime-id <runtime> --json
 Exit codes: 0 ok · 1 failed (probe: a real `pass:false`) · 2 probe could not run (tooling) · 3 device
 controlled by another session · 4 unknown (`amoo device` / `amoo flow`: amoo could not tell, nothing was
 asserted; report the check as not evaluated with the flow's `Verdict:` reason or the result's
-`failure_kind`, never as pass or fail, and do not retry it). `--json` prints one compact object; parse
+`failure_kind`, never as pass or fail, and do not retry it) · 5 `env up` refused to boot: the host is at
+its device limit (`AMOO_MAX_DEVICES`); report `blocked` with the `capacity` it lists, and do not boot a
+device another way or stop one you did not start. `--json` prints one compact object; parse
 it, don't echo it.
 
 ## Rules that keep runs fast and honest

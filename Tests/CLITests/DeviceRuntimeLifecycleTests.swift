@@ -164,7 +164,9 @@ final class DeviceRuntimeLifecycleTests: XCTestCase {
         var dependencies = EnvUpDependencies()
         dependencies.health = DeviceRuntimeHealth(processMatches: { _, _ in true }, isReady: { _ in true })
         dependencies
-            .resolve = { _, _ in XCTFail("Reuse must keep the existing device"); throw EnvError.noDevice("unexpected") }
+            .resolve = { _, _, _ in
+                XCTFail("Reuse must keep the existing device"); throw EnvError.noDevice("unexpected")
+            }
         dependencies
             .start = { _, _, _ in
                 XCTFail("Reuse must not start a second process"); throw EnvError.noDevice("unexpected")

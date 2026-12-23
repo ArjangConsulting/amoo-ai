@@ -9,7 +9,7 @@ extension InitCommandTests {
         for platform in [Platform.ios, .android] {
             let store = DeviceRuntimeStore(directory: scratch.url.appendingPathComponent(platform.rawValue))
             var prepared: [String] = []
-            let dependencies = EnvUpDependencies(resolve: { options, _ in
+            let dependencies = EnvUpDependencies(resolve: { options, _, _ in
                 try EnvDeviceReport(id: XCTUnwrap(options.deviceID), bootedByEnv: false)
             }, start: { _, runtime, store in
                 var runtime = runtime

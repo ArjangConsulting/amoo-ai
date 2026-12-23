@@ -10,7 +10,7 @@ final class EnvUpTimingsTests: XCTestCase {
     func testReportsStageTimingsAndTheCompanionPhasesTheChildRecorded() async throws {
         let store = try DeviceRuntimeStore(directory: makeScratchDirectory().url)
         var dependencies = EnvUpDependencies()
-        dependencies.resolve = { _, _ in
+        dependencies.resolve = { _, _, _ in
             EnvDeviceReport(id: "SIM", name: "iPhone", os: "iOS 27.2", avd: nil, bootedByEnv: false)
         }
         dependencies.start = { _, runtime, store in
@@ -52,7 +52,7 @@ final class EnvUpTimingsTests: XCTestCase {
     func testNoAppMeansNoAppTiming() async throws {
         let store = try DeviceRuntimeStore(directory: makeScratchDirectory().url)
         var dependencies = EnvUpDependencies()
-        dependencies.resolve = { _, _ in
+        dependencies.resolve = { _, _, _ in
             EnvDeviceReport(id: "emulator-5556", name: nil, os: nil, avd: nil, bootedByEnv: false)
         }
         dependencies.start = { _, runtime, store in
@@ -72,7 +72,7 @@ final class EnvUpTimingsTests: XCTestCase {
     func testFailedStartStillReportsWhatTheChildGotThrough() async throws {
         let store = try DeviceRuntimeStore(directory: makeScratchDirectory().url)
         var dependencies = EnvUpDependencies()
-        dependencies.resolve = { _, _ in
+        dependencies.resolve = { _, _, _ in
             EnvDeviceReport(id: "SIM", name: nil, os: nil, avd: nil, bootedByEnv: false)
         }
         dependencies.start = { _, runtime, store in
