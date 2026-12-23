@@ -334,7 +334,7 @@ checks became:
 | `action_excluded` | `excluded` | A required action has no plan equivalent; blocks generation. |
 | `selector_constraint_discarded` | `approximate` | A recorded selector field is not part of the compiled selector. |
 | `device_state_untranslatable` | `notApplicable` | A step sets or checks host device state no generated test can reproduce (`set_posture`, `assert_posture`); left out, `generate test` warns that the test cannot be accurately translated to code, and generation is **not** blocked. |
-| `wait_before_absence_dropped` | `notApplicable` | A flow paused with `wait` before an `assert_absent`, with no step driving the app between them. The plan holds no waits, so the generated check passes as soon as the element is absent and misses one that would appear during the pause; `generate test` repeats the warning, naming the wait and the check by flow step. |
+| `wait_before_absence_dropped` | `notApplicable` | A flow paused with `wait` before an `assert_absent`, with no step driving the app between them. The plan holds no waits, so the generated check passes as soon as the element is absent and misses one that would appear during the pause; `generate test` repeats the warning, naming the wait and the check by flow step. The same for an extension's `assert_*` step whose `times` is a whole number, `0` included (`moq.assert_request` with `"times": 1`): the pause was for a request beyond that count. |
 
 `assert_selected_count` reaches the plan as itself, with an `assertion_preserved` warning stating
 `expected selected_count=N`; an unreadable `expected`, or a `description`, `index` or `first`, is

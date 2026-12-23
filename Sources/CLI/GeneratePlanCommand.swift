@@ -383,7 +383,7 @@ private struct PlanInput {
     var groups: [StudioPlanGroup] = []
     var writtenArguments: [Int: [String: String]] = [:]
     var preLaunchActions = 0
-    /// The flow's pauses before absence checks, which the plan leaves out.
+    /// The flow's pauses before absence and exact-count checks, which the plan leaves out.
     var droppedWaits: [StudioPlanWarning] = []
 }
 

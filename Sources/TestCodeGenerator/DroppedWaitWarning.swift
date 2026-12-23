@@ -1,9 +1,10 @@
 import StudioProtocol
 
-/// A flow's `wait` before an `assert_absent`, which the plan left out and recorded a warning for.
-/// `amoo generate test` repeats it, since the generated absence check proves less than the flow's.
+/// A flow's `wait` before an `assert_absent` or an exact request count, which the plan left out and
+/// recorded a warning for. `amoo generate test` repeats it, since the generated check proves less than
+/// the flow's.
 public enum DroppedWaitWarning {
-    /// One warning per such absence check of `test`, one per line, or `nil` when there is none.
+    /// One warning per such check of `test`, one per line, or `nil` when there is none.
     public static func warning(for test: StudioAuthoredTest) -> String? {
         let dropped = (test.compiledPlan?.warnings ?? []).filter { $0.category == .waitBeforeAbsenceDropped }
         guard !dropped.isEmpty else { return nil }

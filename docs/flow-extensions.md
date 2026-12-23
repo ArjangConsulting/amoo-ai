@@ -119,6 +119,10 @@ amoo reads them from `step` replies only, not from `flow_start` or `flow_end`.
 
 ## Generated tests: `emit`
 
+A generated test has no `wait` steps. When a flow pauses before an `assert_*` step whose `times` is a whole
+number, `0` included, `amoo generate plan` records a `wait_before_absence_dropped` warning that
+`generate test` prints: without the pause, the emitted check can pass before an extra request arrives.
+
 `amoo generate plan --from-flow` keeps an extension step in the plan as written: its tool stays
 `prefix.step`, and its arguments are kept as the flow's JSON (`${name}` references to the flow's
 `vars` resolved). The plan also lists the extensions the flow declared and, when it uses any, keeps

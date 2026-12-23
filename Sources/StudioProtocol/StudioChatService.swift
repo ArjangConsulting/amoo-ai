@@ -695,8 +695,8 @@ public struct StudioPlanWarning: Codable, Equatable, Sendable {
         /// Deliberately omitted: a query/inspection tool with no effect on the app, which has no
         /// place in generated test code, or host-side device state a generated test cannot set or read
         /// (category `device_state_untranslatable`, which `generate test` reports), or a flow's pause
-        /// before an absence check (`wait_before_absence_dropped`, reported too). Never blocks
-        /// generation.
+        /// before an absence or exact-count check (`wait_before_absence_dropped`, reported too). Never
+        /// blocks generation.
         case notApplicable
         /// Included, but a selector or assertion was mapped loosely and should be reviewed.
         case approximate
@@ -733,7 +733,8 @@ public struct StudioPlanWarning: Codable, Equatable, Sendable {
         /// cannot reproduce, so it was left out and the test cannot be accurately translated to code.
         /// It does not block generation.
         case deviceStateUntranslatable = "device_state_untranslatable"
-        /// A flow paused with `wait` before an `assert_absent`. The plan has no waits, so the generated
+        /// A flow paused with `wait` before an `assert_absent`, or before an extension's `assert_*` step
+        /// with an exact `times` (no request beyond that count). The plan has no waits, so the generated
         /// check looks at once and proves less than the flow's. `generate test` repeats the warning.
         case waitBeforeAbsenceDropped = "wait_before_absence_dropped"
     }

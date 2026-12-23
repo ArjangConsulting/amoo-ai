@@ -4,8 +4,8 @@ import StudioProtocol
 import TestCommons
 import XCTest
 
-/// A plan drops a flow's `wait` steps. Before an `assert_absent` that changes what the check proves:
-/// the flow looks after the pause, the generated test passes as soon as the element is absent.
+/// A plan drops a flow's `wait` steps. Before an `assert_absent` or an exact request count that changes
+/// what the check proves: the flow looks after the pause, the generated test as soon as it can.
 final class DroppedWaitWarningTests: XCTestCase {
     private let launch = #"{ "tool": "device_launch_app", "arguments": { "app_id": "com.example.app" } }"#
     private let tap = #"{ "tool": "tap_element", "arguments": { "id": "save" } }"#
@@ -75,5 +75,52 @@ final class DroppedWaitWarningTests: XCTestCase {
             warnings.first?.reason.contains("flow step 3 (duration_ms=2000, repeat=2)") == true,
             "\(warnings)"
         )
+    }
+
+    // MARK: - Exact request counts
+
+    private func request(_ arguments: String, tool: String = "example.assert_request") -> String {
+        #"{ "tool": "\#(tool)", "arguments": { "endpoint": "GET /v1/me", \#(arguments) } }"#
+    }
+
+    func testAWaitBeforeAnExactRequestCountIsNamed() throws {
+        for count in [0, 2] {
+            let test = try plan([launch, tap, wait, request(#""times": \#(count)"#)])
+            let warnings = planWarnings(test)
+            XCTAssertEqual(warnings.count, 1, "\(warnings)")
+            let warning = try XCTUnwrap(warnings.first)
+            XCTAssertEqual(warning.kind, .notApplicable)
+            XCTAssertEqual(warning.actionIndex, 1)
+            XCTAssertEqual(warning.toolName, "example.assert_request")
+            XCTAssertTrue(warning.reason.contains("wait at flow step 3 (duration_ms=2000)"), warning.reason)
+            XCTAssertTrue(
+                warning.reason.contains("example.assert_request at flow step 4 (times=\(count))"), warning.reason
+            )
+            let printed = try XCTUnwrap(generateWarnings(for: test))
+            XCTAssertTrue(printed.contains("warning: \(warning.reason)"), printed)
+        }
+    }
+
+    func testACountFromAFlowVariableIsRead() throws {
+        let test = try plan([launch, tap, wait, request(#""times": "${n}""#)], vars: #"{ "n": "0" }"#)
+        XCTAssertEqual(planWarnings(test).count, 1)
+    }
+
+    /// One pause serves every check after it, until a step drives the app.
+    func testAPauseCountsForEachCheckAfterIt() throws {
+        let test = try plan([launch, tap, wait, request(#""times": 1"#), absent, tap, request(#""times": 0"#)])
+        XCTAssertEqual(planWarnings(test).map(\.actionIndex), [1, 2])
+    }
+
+    func testRequestStepsWithoutAnExactCountStayQuiet() throws {
+        let steps = [
+            request(#""method": "GET""#),
+            request(#""times": { "min": 1 }"#),
+            request(#""times": 2"#, tool: "example.select_variant")
+        ]
+        for step in steps {
+            XCTAssertEqual(try planWarnings(plan([launch, tap, wait, step])), [], step)
+        }
+        XCTAssertEqual(try planWarnings(plan([launch, tap, request(#""times": 0"#)])), [], "no wait")
     }
 }
