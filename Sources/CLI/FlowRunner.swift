@@ -25,6 +25,8 @@ struct FlowRunContext: Sendable {
     var sleep: @Sendable (Swift.Duration) async -> Void = { try? await Task.sleep(for: $0) }
     /// The flow extensions this run uses (`prefix.step` tools); `nil` when the flow uses none.
     var extensions: FlowExtensionSession?
+    /// The signal that ends this run early; never one unless the command armed it.
+    var interruption = FlowInterruption()
     /// The apps this run launched, for `terminate_app_at_end`.
     var launchedApps = FlowLaunchedApps()
     /// Values no step result may show: each `--var` value, each environment value the flow reads,
@@ -58,8 +60,11 @@ struct FlowRunResult: Equatable {
     var notRun = 0
     /// What decided a run that did not pass: the deciding step's `failure_kind`, else its `code`.
     var verdictReason: String?
-    /// Why no step of the run ran, for people; `nil` once one did.
+    /// Why no step of the run ran, or which signal ended it, for people; `nil` for any other run.
     var message: String?
+    /// Whether a signal ended the run between two steps, with the rest not run. One that ended it during a
+    /// step left that step `unknown` instead.
+    var interrupted = false
     /// Whether the run ended early: a failed step with `on_error: stop`, a failed precondition, or an
     /// unknown step.
     var stopped = false
@@ -84,9 +89,21 @@ func runFlowSteps(
         }
         return result
     }
+    let interruption = context.interruption
     do {
-        try await extensions.start(prefixes: flow.extensionPrefixes, steps: flow.steps, variables: context.variables)
+        try await extensions.start(
+            prefixes: flow.extensionPrefixes,
+            steps: flow.steps,
+            variables: context.variables,
+            interruption: interruption
+        )
     } catch {
+        guard !error.interrupted else {
+            var result = flowInterrupted(FlowRunResult(), before: 0, repetition: 0, flow)
+            result.teardown = await extensions.end(verdict: result.verdict, interruption: interruption)
+            result.lines += result.teardown.map(\.line)
+            return result
+        }
         var result = FlowRunResult()
         result.failed = 1
         result.stopped = true
@@ -104,7 +121,9 @@ func runFlowSteps(
         ? await terminateLaunchedApps(executor: executor, context: context, into: &result)
         : false
     let launched = await context.launchedApps.appIDs.count
-    result.teardown = await extensions.end(verdict: result.verdict, appsLaunched: launched, appTerminated: terminated)
+    result.teardown = await extensions.end(
+        verdict: result.verdict, appsLaunched: launched, appTerminated: terminated, interruption: interruption
+    )
     result.lines += result.teardown.map(\.line)
     return result
 }
@@ -113,10 +132,17 @@ func runFlowSteps(
 actor FlowLaunchedApps {
     private(set) var appIDs: [String] = []
 
-    func record(_ appID: String) {
-        if !appIDs.contains(appID) {
-            appIDs.append(appID)
-        }
+    /// Counts `appID` as launched while its launch runs, so a signal that cuts the launch off does not
+    /// leave the app running. Returns whether it is new here, for ``launchFailed(_:)``.
+    func launching(_ appID: String) -> Bool {
+        guard !appIDs.contains(appID) else { return false }
+        appIDs.append(appID)
+        return true
+    }
+
+    /// Takes back an app whose launch failed.
+    func launchFailed(_ appID: String) {
+        appIDs.removeAll { $0 == appID }
     }
 }
 
@@ -130,7 +156,14 @@ private func terminateLaunchedApps(
     let appIDs = await context.launchedApps.appIDs
     var allEnded = !appIDs.isEmpty
     for appID in appIDs.reversed() {
-        let outcome = await executor.execute(toolName: "device_terminate_app", arguments: ["app_id": appID])
+        let outcome: ToolResult
+        do {
+            outcome = try await context.interruption.limited(to: FlowInterruptionLimit.terminateApps) {
+                await executor.execute(toolName: "device_terminate_app", arguments: ["app_id": appID])
+            }
+        } catch {
+            outcome = .error("\(error)")
+        }
         if outcome.isError {
             allEnded = false
             result.lines.append("– terminate_app_at_end: \(appID) did not end: \(outcome.content)")
@@ -178,14 +211,17 @@ private func runFlowStepSequence(
         for repetition in 0 ..< repeats {
             let suffix = repeats > 1 ? " [\(repetition + 1)/\(repeats)]" : ""
             let stem = "\(label)\(suffix)"
-            let before = await captureBeforeScreen(step, stem: stem, number: index + 1, executor, context)
+            let before = try? await context.interruption.limited(to: FlowInterruptionLimit.step) {
+                await captureBeforeScreen(step, stem: stem, number: index + 1, executor, context)
+            }
+            guard !context.interruption.isInterrupted else {
+                return flowInterrupted(result, before: index, repetition: repetition, flow)
+            }
             let started = ContinuousClock.now
             let startedAt = Date().timeIntervalSince1970
             // Nothing acts on an optional step's failure, so it returns when its own work ends.
             let outcome = await FailureFollowUp.$skipped.withValue(step.optional) {
-                await failingUnmetExpectation(
-                    runFlowStep(step, number: index + 1, executor: executor, context: context)
-                )
+                await runInterruptibleFlowStep(step, number: index + 1, executor: executor, context: context)
             }.redacted(using: context.secrets)
                 .notingStaleCompanion(step.optional ? nil : context.staleCompanionNote, tool: step.tool)
             let endedAt = Date().timeIntervalSince1970
@@ -195,9 +231,9 @@ private func runFlowStepSequence(
             // The screen as the step left it, before anything else can change it. An unknown step
             // asserted nothing, so there is no failure to show.
             let screenshot = disposition.isFailure && context.screenshotCapture != .off
-                ? await captureFailureScreen(
-                    stem: "\(label)\(suffix)", number: index + 1, executor: executor, context: context
-                )
+                ? try? await context.interruption.limited(to: FlowInterruptionLimit.step) {
+                    await captureFailureScreen(stem: stem, number: index + 1, executor: executor, context: context)
+                }
                 : nil
             result.steps.append(FlowStepRecord(
                 number: index + 1,
@@ -269,7 +305,7 @@ func withoutRedundantEffectCheck(_ step: TestFlow.Step, next: TestFlow.Step?) ->
 
 // One branch per flow-only step, then the device tool path; splitting it would only scatter the dispatch.
 // swiftlint:disable:next cyclomatic_complexity
-private func runFlowStep(
+func runFlowStep(
     _ step: TestFlow.Step,
     number: Int,
     executor: any ToolExecutor,
@@ -313,12 +349,15 @@ private func runFlowStep(
     case FlowPseudoTool.screenshot:
         return await runFlowScreenshot(arguments, name: step.name, number: number, executor: executor, context: context)
     default:
+        let launchedAppID = flowLaunchTools.contains(step.tool) ? arguments["app_id"] ?? "" : ""
+        let isNew = launchedAppID.isEmpty ? false : await context.launchedApps.launching(launchedAppID)
         let outcome = await executor.execute(
             toolName: step.tool,
             arguments: flowOutputArguments(arguments, tool: step.tool, outputDirectory: context.outputDirectory)
         )
-        if flowLaunchTools.contains(step.tool), !outcome.isError, let appID = arguments["app_id"], !appID.isEmpty {
-            await context.launchedApps.record(appID)
+        // A launch a signal cut off may have started the app all the same.
+        if isNew, outcome.isError, !context.interruption.isInterrupted {
+            await context.launchedApps.launchFailed(launchedAppID)
         }
         return outcome
     }

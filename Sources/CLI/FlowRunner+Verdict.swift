@@ -8,7 +8,7 @@ extension FlowRunResult {
     /// A failure outranks an unknown step: a definite failure is definite, and the unknown step is
     /// still in the report.
     var verdict: ToolVerdict {
-        failed > 0 ? .fail : unknown > 0 ? .unknown : .pass
+        failed > 0 ? .fail : unknown > 0 || interrupted ? .unknown : .pass
     }
 
     var succeeded: Bool {
@@ -128,10 +128,7 @@ func flowStopped(
     )
     var stopped = result
     stopped.stopped = true
-    let remainingRepetitions = max(1, flow.steps[index].repeatCount ?? 1) - repetition - 1
-    stopped.notRun = remainingRepetitions + flow.steps.dropFirst(index + 1).reduce(0) {
-        $0 + max(1, $1.repeatCount ?? 1)
-    }
+    stopped.notRun = flow.stepRuns(from: index, repetition: repetition) - 1
     return stopped
 }
 

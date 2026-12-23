@@ -95,6 +95,13 @@ so a script can tell what kind of cleanup failed without parsing `message`. A ch
 run belongs in a step before the end, such as `<prefix>.assert_request`, where it is an ordinary
 failed step.
 
+When SIGTERM or SIGINT [ends the run](device-tools.md#interrupting-a-flow), amoo kills the extension's
+`step` in flight, so its reply and any new `state` are lost, lets a `flow_start` in flight answer for up
+to 3 seconds, and calls `flow_end` with `verdict: "unknown"` (`fail` after an earlier failed step). The
+`flow_end` calls then have until 6 seconds after the signal, all together, instead of 60 seconds each.
+Each call runs in a process group of its own, so a signal to amoo's group, such as Ctrl-C, does not reach
+the extension.
+
 `amoo flow --devices` runs one flow per device, so each device gets its own `run.id`, `flow_start` and
 `flow_end`: an extension that opens a resource per run (a mock-server session) keeps parallel devices apart.
 

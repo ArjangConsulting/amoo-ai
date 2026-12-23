@@ -230,7 +230,9 @@ func renderFlowHelp() -> String {
     run fails, exit 1), and a step whose tool could not tell (shown as "?"; the run is UNKNOWN, exit 4,
     unless an earlier step failed, which outranks it).
     Every run ends with one line: Verdict: PASS|FAIL|UNKNOWN [(reason)]: N passed, N failed,
-    N unknown, N not run. Exit codes: 0 pass, 1 fail, 4 unknown, 64 usage.
+    N unknown, N not run. Exit codes: 0 pass, 1 fail, 4 unknown, 64 usage, 130/143 ended by a signal.
+    SIGINT and SIGTERM stop the run at the step in flight, end its apps (terminate_app_at_end) and
+    extensions and write report.json, in about 7 seconds at most; a second one exits at once.
     --output-dir gets report.json on every exit, a flow refused before step 1 included, and an earlier
     run's is removed first: with none there, amoo was killed or could not write it.
 
@@ -311,18 +313,30 @@ struct FlowDeviceTarget: Equatable {
     }
 }
 
+/// Runs the flow at `path`. SIGINT or SIGTERM ends it in order (``FlowInterruption``), and the exit code is
+/// then the signal's, 130 or 143, whatever the verdict.
 func runFlowCommand(path: String, overrides: FlowOverrides = FlowOverrides()) async -> CLIResult {
-    guard !overrides.devices.isEmpty else {
-        let outcome = await runFlowOnce(path: path, overrides: overrides)
-        return CLIResult(output: outcome.output, exitCode: outcome.exitCode)
+    let interruption = FlowInterruption()
+    interruption.arm()
+    defer { interruption.disarm() }
+    var result: CLIResult
+    if overrides.devices.isEmpty {
+        let outcome = await runFlowOnce(path: path, overrides: overrides, interruption: interruption)
+        result = CLIResult(output: outcome.output, exitCode: outcome.exitCode)
+    } else {
+        result = await runFlowOnDevices(path: path, overrides: overrides, interruption: interruption)
     }
-    return await runFlowOnDevices(path: path, overrides: overrides)
+    if let signal = interruption.signal {
+        result.exitCode = signal.exitCode
+    }
+    return result
 }
 
 /// The result of one flow run, with the step counts a multi-device summary needs.
 struct FlowOutcome: Equatable {
     var output: String
-    /// 0 pass, 1 fail, 4 unknown, 64 usage.
+    /// 0 pass, 1 fail, 4 unknown, 64 usage. The process exits with the signal's code instead when one
+    /// ended the run.
     var exitCode: Int32
     var passed = 0
     var failed = 0
@@ -331,11 +345,18 @@ struct FlowOutcome: Equatable {
 }
 
 /// Runs the flow once per `--devices` entry, all at the same time, and summarizes each device.
-private func runFlowOnDevices(path: String, overrides: FlowOverrides) async -> CLIResult {
+private func runFlowOnDevices(
+    path: String,
+    overrides: FlowOverrides,
+    interruption: FlowInterruption
+) async -> CLIResult {
     let outcomes = await withTaskGroup(of: (FlowDeviceTarget, FlowOutcome).self) { group in
         for target in overrides.devices {
             group.addTask {
-                await (target, runFlowOnce(path: path, overrides: overrides.targeting(target)))
+                await (
+                    target,
+                    runFlowOnce(path: path, overrides: overrides.targeting(target), interruption: interruption)
+                )
             }
         }
         var collected: [(FlowDeviceTarget, FlowOutcome)] = []
@@ -350,14 +371,21 @@ private func runFlowOnDevices(path: String, overrides: FlowOverrides) async -> C
 
 // One run from file to report, in order; splitting it would only scatter that sequence.
 // swiftlint:disable:next function_body_length
-private func runFlowOnce(path: String, overrides: FlowOverrides) async -> FlowOutcome {
+private func runFlowOnce(
+    path: String,
+    overrides: FlowOverrides,
+    interruption: FlowInterruption
+) async -> FlowOutcome {
     var openCompanion: GRPCCompanionClient?
     var attempt = FlowRunAttempt(path: path, overrides: overrides)
     do {
         let fileURL = URL(fileURLWithPath: path).standardizedFileURL
         let data = try Data(contentsOf: fileURL)
         attempt.note(data, at: fileURL)
-        if let refusal = await flowRunRefusal(data, at: fileURL, overrides: overrides) {
+        let refusal = try await interruption.limited(to: FlowInterruptionLimit.step) {
+            await flowRunRefusal(data, at: fileURL, overrides: overrides)
+        }
+        if let refusal {
             return attempt.ended(refusal, reason: "flow_refused")
         }
         var flow = try FlowCall.expand(
@@ -379,7 +407,12 @@ private func runFlowOnce(path: String, overrides: FlowOverrides) async -> FlowOu
             return attempt.ended(refusal, reason: "flow_refused")
         }
 
-        let port = try await flowCompanionPort(&flow, platform: platform, overrides: overrides)
+        let port: Int
+        (flow, port) = try await interruption.limited(to: FlowInterruptionLimit.step) { [flow] in
+            var settled = flow
+            let port = try await flowCompanionPort(&settled, platform: platform, overrides: overrides)
+            return (settled, port)
+        }
         attempt.flow = flow
         attempt.flow?.port = port
         let access = try acquireRuntimeDeviceAccess(deviceID: flow.deviceID, runtimeID: overrides.runtimeID)
@@ -388,9 +421,12 @@ private func runFlowOnce(path: String, overrides: FlowOverrides) async -> FlowOu
             connection: CompanionConnection(host: "127.0.0.1", port: port)
         )
         openCompanion = companion
-        let driver = await makeFlowDriver(platform: platform, deviceID: flow.deviceID, port: port, companion: companion)
+        let driver = try await interruption.limited(to: FlowInterruptionLimit.step) { [flow] in
+            await makeFlowDriver(platform: platform, deviceID: flow.deviceID, port: port, companion: companion)
+        }
 
         var context = FlowRunContext(flow: flow, overrides: overrides)
+        context.interruption = interruption
         context.extensions = flowExtensionSession(for: flow, at: fileURL, platform: platform, overrides: overrides)
         let screenshotPolicy = ScreenshotPolicy.resolve(from: fileURL.deletingLastPathComponent())
         context.screenshotPolicy = screenshotPolicy
@@ -409,11 +445,16 @@ private func runFlowOnce(path: String, overrides: FlowOverrides) async -> FlowOu
         )
         await prepareFlowExecutor(executor, flow: flow, overrides: overrides, context: context)
         let started = ContinuousClock.now
-        let recordingStart = await startFlowRecording(overrides: overrides, context: context, executor: executor)
+        let recordingStart = try? await interruption.limited(to: FlowInterruptionLimit.step) { [context] in
+            await startFlowRecording(overrides: overrides, context: context, executor: executor)
+        }
         var result = await runFlowSteps(flow, executor: executor, context: context)
-        await finishFlowRecordings(start: recordingStart, executor: executor, into: &result)
+        await finishFlowRecordings(
+            start: recordingStart, executor: executor, interruption: interruption, into: &result
+        )
+        result.note(interruption.signal)
 
-        await companion.shutdown()
+        try? await interruption.limited(to: FlowInterruptionLimit.finish) { await companion.shutdown() }
         openCompanion = nil
         let report = context.outputDirectory.map { directory in
             var report = FlowReport(flow: fileURL.path, platform: platform, flow: flow, port: port, result: result)
@@ -430,9 +471,9 @@ private func runFlowOnce(path: String, overrides: FlowOverrides) async -> FlowOu
         )
     } catch {
         if let openCompanion {
-            await openCompanion.shutdown()
+            try? await interruption.limited(to: FlowInterruptionLimit.finish) { await openCompanion.shutdown() }
         }
-        return attempt.failed(error)
+        return attempt.failed(error, interruptedBy: error is FlowInterrupted ? interruption.signal : nil)
     }
 }
 

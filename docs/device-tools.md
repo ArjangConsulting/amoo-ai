@@ -341,7 +341,8 @@ step's `status` is `unknown`; these keys were added without changing `format_ver
 With `--output-dir`, a run that ends before its first step writes `report.json` too, with
 `verdict: "fail"`, `failed: 1`, `stopped: true`, an empty `steps`, and `not_run` counting the flow's
 steps (0 when the flow could not be read). Its `verdict_reason` says what kind of end it was, and `message`
-why, in the words the output has; a run whose steps ran has no `message`:
+why, in the words the output has; a run whose steps ran has no `message` unless
+[a signal ended it](#interrupting-a-flow):
 
 | `verdict_reason` | Exit | The run |
 | --- | --- | --- |
@@ -349,6 +350,7 @@ why, in the words the output has; a run whose steps ran has no `message`:
 | `flow_refused` | 64 | The command line was wrong, or the flow has no steps or an unknown platform. |
 | `flow_error` | 1 | The flow file could not be read, or the runtime, port, device lock or companion client failed. |
 | `extension_not_started` | 1 | A flow extension is missing or did not start; `teardown` also has [its message](flow-extensions.md#verbs). |
+| `interrupted` | 130, 143 | SIGINT or SIGTERM came before step 1. Here `verdict` is `unknown` and `failed` is 0. |
 
 Keys the run never settled are left out: `platform` when the flow could not be read, `port` before a
 port was chosen, `flow` when a command-line error left the flow file unclear. With `--devices` each
@@ -358,10 +360,37 @@ device's report is in `<output-dir>/<device>/`, and `<output-dir>` itself has on
 `report.json` from an earlier run in the same directory is removed when a run starts. So no
 `report.json` after `amoo flow --output-dir` means that amoo could not write one:
 
-- the process was killed or crashed first;
+- the process crashed, or was killed by SIGKILL or a second signal;
 - the directory cannot be created or written: the output says `Report not written: …`;
 - the command line gave `--output-dir` no value;
 - `--help` was asked for, which runs nothing.
+
+#### Interrupting a flow
+
+SIGTERM (a CI job limit, a caller's deadline) and SIGINT (Ctrl-C) end `amoo flow` in order, with or
+without `--output-dir`:
+
+1. The step in flight is cancelled and no other step starts. It is reported with the status `unknown` and
+   `failure_kind: "interrupted"`, because it may have acted; the steps after it count as not run.
+2. With `"terminate_app_at_end": true`, every app the run launched ends, one whose launch was cut off
+   included.
+3. Every extension that answered `flow_start` gets `flow_end` with `verdict: "unknown"`. A `flow_start` in
+   flight may first finish.
+4. Recordings are saved and `report.json` is written, with `message: "Interrupted by SIGTERM."` (or
+   `SIGINT`) and `stopped: true`.
+5. amoo exits 143 for SIGTERM or 130 for SIGINT, whatever the verdict and with `--devices` too.
+
+The verdict is `unknown` with `verdict_reason: "interrupted"`, except that an earlier failed step keeps it
+at `fail` with its own reason, and a signal that comes after the last step leaves it as the steps decided.
+
+A device or extension that does not answer cannot hold this up: app ends are given up on 3 seconds after
+the signal, extensions after 6 (shared among those left) and recordings after 7, and the process exits
+after 9 whatever is still running. A second signal exits at once, without the rest of the cleanup, so
+allow about 10 seconds between SIGTERM and SIGKILL. Signals within half a second of the first count as
+the same one, since `timeout` and some wrappers deliver theirs twice.
+
+The runtime from `amoo env up` and its companion are processes of their own and stay up; run
+`amoo env down` as after any other flow. A device lock the flow took itself is released.
 
 A step with `"optional": true` is
 reported when it fails but never stops the flow or fails the run; use it only for a step whose outcome

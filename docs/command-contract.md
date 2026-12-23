@@ -53,6 +53,7 @@ This repo now treats public commands as a release contract.
 | 3 | Another session controls the device. | |
 | 4 | The tool could not tell (`verdict: unknown`); nothing was asserted. | A step could not tell and no step failed. |
 | 64 | Usage error. | Usage error. |
+| 130, 143 | | SIGINT or SIGTERM [ended the run](device-tools.md#interrupting-a-flow), whatever its verdict. |
 
 A failure outranks an unknown result, in one run and across `--devices`.
 

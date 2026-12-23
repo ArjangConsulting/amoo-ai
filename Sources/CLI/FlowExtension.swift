@@ -80,6 +80,9 @@ enum FlowExtensionError: Error, CustomStringConvertible, Equatable {
 struct FlowExtensionStartError: Error, CustomStringConvertible {
     var prefix: String
     var underlying: any Error
+    /// Whether a signal ended the run before it could start. The extensions already started then still
+    /// need their `flow_end`.
+    var interrupted = false
 
     var description: String {
         "\(underlying)"
@@ -194,23 +197,32 @@ actor FlowExtensionSession {
     func start(
         prefixes: [String],
         steps: [FlowStep],
-        variables flowVariables: [String: String]
+        variables flowVariables: [String: String],
+        interruption: FlowInterruption
     ) async throws(FlowExtensionStartError) {
         let tools = steps.compactMap { FlowExtensionTool(toolName: $0.tool) }
         for prefix in prefixes {
             do {
-                let offered = try await describe(prefix: prefix)
+                let offered = try await interruption.limited(to: FlowInterruptionLimit.step) {
+                    try await self.describe(prefix: prefix)
+                }
                 for tool in tools where tool.prefix == prefix && !offered.contains(tool.step) {
                     throw FlowExtensionError.unknownStep(tool: "\(tool.prefix).\(tool.step)", offered: offered)
                 }
-                let reply = try await call(prefix: prefix, verb: "flow_start", fields: [
-                    "vars": .object(flowVariables.mapValues(Value.string))
-                ])
+                guard !interruption.isInterrupted else { throw FlowInterrupted() }
+                let reply = try await interruption.limited(to: FlowInterruptionLimit.extensionStart) {
+                    try await self.call(prefix: prefix, verb: "flow_start", fields: [
+                        "vars": .object(flowVariables.mapValues(Value.string))
+                    ])
+                }
                 started.append(prefix)
                 try requireOK(reply, prefix: prefix, verb: "flow_start")
             } catch {
                 logger.error("Extension did not start", error: error, context: "action=start prefix=\(prefix)")
-                _ = await end(verdict: .fail)
+                guard !(error is FlowInterrupted) else {
+                    throw FlowExtensionStartError(prefix: prefix, underlying: error, interrupted: true)
+                }
+                _ = await end(verdict: .fail, interruption: interruption)
                 throw FlowExtensionStartError(prefix: prefix, underlying: error)
             }
         }
@@ -267,16 +279,26 @@ actor FlowExtensionSession {
     /// Ends every started extension, newest first, and returns what each said. A failed end is a
     /// teardown warning, not a failed step: the run's result is already decided and was sent to the
     /// extension as `verdict` (and `passed`, true only for a pass).
-    func end(verdict: ToolVerdict, appsLaunched: Int = 0, appTerminated: Bool = false) async -> [FlowTeardownNote] {
+    ///
+    /// Once a signal ended the run, the calls share ``FlowInterruptionLimit/extensionEnd``.
+    func end(
+        verdict: ToolVerdict,
+        appsLaunched: Int = 0,
+        appTerminated: Bool = false,
+        interruption: FlowInterruption
+    ) async -> [FlowTeardownNote] {
         var notes: [FlowTeardownNote] = []
         while let prefix = started.popLast() {
             do {
-                let reply = try await call(prefix: prefix, verb: "flow_end", fields: [
-                    "passed": .bool(verdict == .pass),
-                    "verdict": .string(verdict.rawValue),
-                    "apps_launched": .int(appsLaunched),
-                    "app_terminated": .bool(appTerminated)
-                ])
+                let limit = interruption.share(of: FlowInterruptionLimit.extensionEnd, among: started.count + 1)
+                let reply = try await interruption.limited(to: limit) {
+                    try await self.call(prefix: prefix, verb: "flow_end", fields: [
+                        "passed": .bool(verdict == .pass),
+                        "verdict": .string(verdict.rawValue),
+                        "apps_launched": .int(appsLaunched),
+                        "app_terminated": .bool(appTerminated)
+                    ])
+                }
                 let fields = reply.objectValue ?? [:]
                 let ok = fields["ok"]?.boolValue == true
                 let message = fields["message"]?.stringValue

@@ -108,10 +108,11 @@ struct FlowReport: Encodable {
     /// `pass`. Read this, not `failed == 0`, which also holds for an unknown run.
     var verdict: ToolVerdict
     /// What decided a run that did not pass: the deciding step's `failure_kind` or `code`, or for a run
-    /// no step of which ran, `flow_refused`, `flow_error` or `extension_not_started`.
+    /// no step of which ran, `flow_refused`, `flow_error` or `extension_not_started`. `interrupted` when a
+    /// signal ended a run without a failed step before every step ran.
     var verdictReason: String?
-    /// Why a run no step of which ran was refused or failed, as it was printed; `nil`, so left out, for
-    /// a run whose steps ran.
+    /// Why a run no step of which ran was refused or failed, as it was printed, or which signal ended the
+    /// run (`Interrupted by SIGTERM.`); `nil`, so left out, for any other run.
     var message: String?
     var passed: Int
     var failed: Int
@@ -260,19 +261,37 @@ func startFlowRecording(
 }
 
 /// Saves every recording still running and reports it; a recording that failed fails the run.
-func finishFlowRecordings(start: ToolResult?, executor: DriverToolExecutor, into result: inout FlowRunResult) async {
+func finishFlowRecordings(
+    start: ToolResult?,
+    executor: DriverToolExecutor,
+    interruption: FlowInterruption,
+    into result: inout FlowRunResult
+) async {
     if let start, start.isError {
         result.failed += 1
         result.lines.append("✗ --record-video: \(start.content)")
     }
-    for outcome in await executor.stopActiveRecordings() {
+    let outcomes: [Result<SavedVideo, any Error>]
+    do {
+        outcomes = try await interruption.limited(to: FlowInterruptionLimit.finish) {
+            await executor.stopActiveRecordings()
+        }
+    } catch {
+        logger.error("Did not stop the recordings", error: error, context: "action=finish")
+        result.lines.append("– Recordings were not saved: \(error)")
+        return
+    }
+    for outcome in outcomes {
         switch outcome {
         case let .success(saved):
             result.recordings.append(saved.path)
             let length = saved.recordedSeconds.map { String(format: " (%.1fs)", $0) } ?? ""
             result.lines.append("● Video saved to \(saved.path)\(length)")
         case let .failure(error):
-            result.failed += 1
+            // An interrupted run was judged, and told its extensions so, before its recordings were cut short.
+            if !interruption.isInterrupted {
+                result.failed += 1
+            }
             result.lines.append("✗ Recording was not saved: \(error)")
         }
     }

@@ -1,4 +1,5 @@
 import AmooLogging
+import AmooTools
 import Foundation
 
 private let logger = AmooLogger.forType(FlowRunAttempt.self)
@@ -49,16 +50,24 @@ struct FlowRunAttempt {
     /// `outcome`, which ended the run before step 1 for `reason`, with its report written and the
     /// verdict as its last line. `message` is the report's, the whole output when `nil`.
     func ended(_ outcome: FlowOutcome, reason: String, message: String? = nil) -> FlowOutcome {
+        let report = writeReport(
+            reason: reason, message: message ?? outcome.output, verdict: ToolVerdict(exitCode: outcome.exitCode)
+        )
+        let verdict = flowNoStepVerdictLine(reason: reason, verdict: ToolVerdict(exitCode: outcome.exitCode))
         var ended = outcome
-        ended
-            .output = ([outcome.output] + [writeReport(reason: reason, message: message ?? outcome.output)]
-                .compactMap(\.self)
-                + [flowNoStepVerdictLine(reason: reason)]).joined(separator: "\n")
+        ended.output = [outcome.output, report, verdict].compactMap(\.self).joined(separator: "\n")
         return ended
     }
 
-    /// The outcome of a run `error` ended before step 1.
-    func failed(_ error: any Error) -> FlowOutcome {
+    /// The outcome of a run `error` ended before step 1, or `signal` when that is why.
+    func failed(_ error: any Error, interruptedBy signal: FlowSignal? = nil) -> FlowOutcome {
+        if let signal {
+            logger.info("Flow interrupted before step 1", context: "action=run signal=\(signal.name)")
+            return ended(
+                FlowOutcome(output: signal.message, exitCode: ToolVerdict.unknown.exitCode),
+                reason: ToolFailureKind.interrupted.rawValue
+            )
+        }
         logger.error("Flow failed before step 1", error: error, context: "action=run")
         return ended(
             FlowOutcome(output: "Flow failed: \(error)", exitCode: 1, failed: 1),
@@ -69,11 +78,12 @@ struct FlowRunAttempt {
 
     /// Writes the report of a run no step of which ran, and returns the line saying where; `nil`
     /// without `--output-dir`. `message` is what the terminal shows of the cause, and nothing more.
-    func writeReport(reason: String, message: String) -> String? {
+    func writeReport(reason: String, message: String, verdict: ToolVerdict = .fail) -> String? {
         logger.info("Flow ended before step 1", context: "reason=\(reason) reported=\(outputDirectory != nil)")
         guard let outputDirectory else { return nil }
         var result = FlowRunResult()
-        result.failed = 1
+        result.failed = verdict == .fail ? 1 : 0
+        result.interrupted = verdict == .unknown
         result.stopped = true
         result.verdictReason = reason
         result.message = message
@@ -94,7 +104,12 @@ struct FlowRunAttempt {
 extension TestFlow {
     /// How many times the flow runs a step, each repetition counted.
     var stepRuns: Int {
-        steps.reduce(0) { $0 + max(1, $1.repeatCount ?? 1) }
+        stepRuns(from: 0, repetition: 0)
+    }
+
+    /// The step runs left at `repetition` of the step at `index`, that one included.
+    func stepRuns(from index: Int, repetition: Int) -> Int {
+        steps.dropFirst(index).reduce(-repetition) { $0 + max(1, $1.repeatCount ?? 1) }
     }
 }
 

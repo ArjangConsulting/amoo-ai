@@ -33,6 +33,8 @@ public enum ToolFailureKind: String, Sendable, CaseIterable {
     case expectationNotMet = "expectation_not_met"
     /// A flow's tap was sent and its `expect_*` condition could not be checked.
     case expectationUnverified = "expectation_unverified"
+    /// SIGINT or SIGTERM ended a flow run while the step was in flight, so whether it acted is unknown.
+    case interrupted
 
     /// Every value amoo can write as `failure_kind`, sorted.
     public static let allNames = Set(allCases.map(\.rawValue) + PostureChangeFailure.Kind.allCases.map(\.rawValue))

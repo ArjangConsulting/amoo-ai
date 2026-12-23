@@ -1,8 +1,8 @@
 import AmooTools
 
 /// The last line of a run that ended before any step: `Verdict: FAIL (<reason>): no step ran`.
-func flowNoStepVerdictLine(reason: String) -> String {
-    "Verdict: FAIL (\(reason)): no step ran"
+func flowNoStepVerdictLine(reason: String, verdict: ToolVerdict = .fail) -> String {
+    "Verdict: \(verdict.rawValue.uppercased()) (\(reason)): no step ran"
 }
 
 /// Each device's output, then one `PASS`, `FAIL` or `UNKNOWN` line per device. The run exits 1 when any
