@@ -196,9 +196,7 @@ public struct XCUITestEmitter: StudioCodeEmitting {
             source, className: className, members: members, stepFunctions: steps?.names ?? []
         )
         source = UnusedHelpers.removingSwift(from: source)
-        if let limit = test.testContext?.codeStyle?.maxLineLength {
-            source = StatementWrapping.wrapping(source, limit: limit, language: .swift)
-        }
+        source = Self.wrapped(source, for: test)
         return try GeneratedFileLength.checked(
             StudioTestExportResult(fileName: "\(className).swift", source: source + "\n"), for: test
         )

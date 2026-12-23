@@ -6,7 +6,8 @@
 /// trailing lambda, before each `.` of a call chain, and finally between its outermost call's
 /// arguments, one per line with the closing parenthesis on its own line (Kotlin adds a trailing
 /// comma); a Swift array or dictionary literal breaks between its entries the same way, without the
-/// trailing comma. Each part that still does not fit is wrapped the same way. A line none of these shorten is
+/// trailing comma unless `trailingCommas` asks for it. Each part that still does not fit is wrapped the same way. A
+/// line none of these shorten is
 /// left as it is. Earlier passes read statements line by line, so they must all run before this one.
 enum StatementWrapping {
     enum Language {
@@ -14,8 +15,14 @@ enum StatementWrapping {
         case swift
     }
 
-    /// `source` with each over-long statement line wrapped to fit `limit`.
-    static func wrapping(_ source: String, limit: Int, language: Language) -> String {
+    /// `source` with each over-long statement line wrapped to fit `limit`. `trailingCommas` ends the
+    /// last entry of a wrapped Swift array or dictionary literal with a comma; Kotlin always has them.
+    static func wrapping(
+        _ source: String,
+        limit: Int,
+        language: Language,
+        trailingCommas: Bool = false
+    ) -> String {
         var inRawString = false
         return source.components(separatedBy: "\n").map { line -> String in
             let quotes = line.components(separatedBy: "\"\"\"").count - 1
@@ -26,7 +33,7 @@ enum StatementWrapping {
             }
             guard !inRawString, quotes == 0, line.count > limit else { return line }
             let indent = String(line.prefix { $0 == " " })
-            let wrapper = Wrapper(limit: limit, language: language)
+            let wrapper = Wrapper(limit: limit, language: language, trailingCommas: trailingCommas)
             if isStatement(line) {
                 return wrapper.wrap(String(line.dropFirst(indent.count)), indent: indent).joined(separator: "\n")
             }
@@ -59,6 +66,7 @@ enum StatementWrapping {
 private struct Wrapper {
     let limit: Int
     let language: StatementWrapping.Language
+    let trailingCommas: Bool
 
     func wrap(_ statement: String, indent: String) -> [String] {
         guard indent.count + statement.count > limit else { return [indent + statement] }
@@ -116,14 +124,15 @@ private struct Wrapper {
         return [indent + head] + wrap(value, indent: indent + "    ")
     }
 
-    /// `label: [a, b]` with one entry per line and the closing bracket on its own line, without the
-    /// trailing comma SwiftLint's default `trailing_comma` rejects; nil for anything else.
+    /// `label: [a, b]` with one entry per line and the closing bracket on its own line, the last entry
+    /// without the trailing comma SwiftLint's default `trailing_comma` rejects, or with the one its
+    /// `mandatory_comma` asks for under `trailingCommas`; nil for anything else.
     private func wrappedCollection(_ statement: String, indent: String) -> [String]? {
         guard let literal = collection(statement) else { return nil }
         let inner = indent + "    "
         let last = literal.arguments.count - 1
         let lines = literal.arguments.enumerated().flatMap { index, element in
-            wrap(element + (index < last ? "," : ""), indent: inner)
+            wrap(element + (index < last || trailingCommas ? "," : ""), indent: inner)
         }
         return [indent + literal.head + "["] + lines + [indent + "]" + literal.tail]
     }

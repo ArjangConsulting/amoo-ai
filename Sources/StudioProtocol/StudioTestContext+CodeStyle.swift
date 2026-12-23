@@ -40,19 +40,26 @@ public extension StudioTestContext {
         /// split it: into shorter flows, or with fewer pasted helpers (`useTestCommons`, or bindings to
         /// the repository's own). Checked last, on the wrapped file. Absent, any length is written.
         public var maxFileLines: Int?
+        /// Swift: a wrapped array or dictionary literal ends its last entry with a comma, as SwiftLint's
+        /// `trailing_comma` asks under `mandatory_comma: true`. Off by default, since the rule's default
+        /// rejects that comma. Only a literal `maxLineLength` wraps is affected, so it does nothing
+        /// without that key. Function calls never take the comma; wrapped Kotlin always has it.
+        public var trailingCommas: Bool
 
         public init(
             maxLineLength: Int? = nil,
             explicitTypes: Bool = false,
             maxBodyLines: Int? = nil,
             typedLookups: Bool = false,
-            maxFileLines: Int? = nil
+            maxFileLines: Int? = nil,
+            trailingCommas: Bool = false
         ) {
             self.maxLineLength = maxLineLength
             self.explicitTypes = explicitTypes
             self.maxBodyLines = maxBodyLines
             self.typedLookups = typedLookups
             self.maxFileLines = maxFileLines
+            self.trailingCommas = trailingCommas
         }
 
         public init(from decoder: Decoder) throws {
@@ -62,6 +69,7 @@ public extension StudioTestContext {
             maxBodyLines = try container.decodeIfPresent(Int.self, forKey: .maxBodyLines)
             typedLookups = try container.decodeIfPresent(Bool.self, forKey: .typedLookups) ?? false
             maxFileLines = try container.decodeIfPresent(Int.self, forKey: .maxFileLines)
+            trailingCommas = try container.decodeIfPresent(Bool.self, forKey: .trailingCommas) ?? false
         }
 
         public func encode(to encoder: Encoder) throws {
@@ -75,6 +83,9 @@ public extension StudioTestContext {
                 try container.encode(typedLookups, forKey: .typedLookups)
             }
             try container.encodeIfPresent(maxFileLines, forKey: .maxFileLines)
+            if trailingCommas {
+                try container.encode(trailingCommas, forKey: .trailingCommas)
+            }
         }
     }
 
@@ -118,7 +129,7 @@ public extension StudioTestContext {
 }
 
 private enum CodeStyleKey: String, CodingKey, CaseIterable {
-    case maxLineLength, explicitTypes, maxBodyLines, typedLookups, maxFileLines
+    case maxLineLength, explicitTypes, maxBodyLines, typedLookups, maxFileLines, trailingCommas
 }
 
 private enum ElementNamingKey: String, CodingKey, CaseIterable {

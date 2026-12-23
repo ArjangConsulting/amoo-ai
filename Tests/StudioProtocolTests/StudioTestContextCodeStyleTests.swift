@@ -20,7 +20,9 @@ struct StudioTestContextCodeStyleTests {
         #expect(split.codeStyle == StudioTestContext.CodeStyle(maxBodyLines: 40))
         let short = try decode(#"{"codeStyle":{"maxFileLines":500}}"#)
         #expect(short.codeStyle == StudioTestContext.CodeStyle(maxFileLines: 500))
-        for context in [context, split, short] {
+        let commas = try decode(#"{"codeStyle":{"trailingCommas":true}}"#)
+        #expect(commas.codeStyle == StudioTestContext.CodeStyle(trailingCommas: true))
+        for context in [context, split, short, commas] {
             let encoded = try JSONEncoder().encode(context)
             #expect(try JSONDecoder().decode(StudioTestContext.self, from: encoded) == context)
         }

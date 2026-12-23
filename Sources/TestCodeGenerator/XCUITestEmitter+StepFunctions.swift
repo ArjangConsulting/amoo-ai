@@ -187,9 +187,16 @@ extension XCUITestEmitter {
 
     /// The lines `body` takes once wrapped to the context's `maxLineLength`, as the file will be.
     static func lineCount(_ body: String, wrappedAt test: StudioAuthoredTest) -> Int {
-        let wrapped = test.testContext?.codeStyle?.maxLineLength
-            .map { StatementWrapping.wrapping(body, limit: $0, language: .swift) } ?? body
-        return wrapped.split(separator: "\n", omittingEmptySubsequences: false).count
+        wrapped(body, for: test).split(separator: "\n", omittingEmptySubsequences: false).count
+    }
+
+    /// `source` wrapped as the context's `codeStyle` asks, or as it is without a `maxLineLength`.
+    static func wrapped(_ source: String, for test: StudioAuthoredTest) -> String {
+        guard let style = test.testContext?.codeStyle, let limit = style.maxLineLength else { return source }
+        let wrapped = StatementWrapping.wrapping(
+            source, limit: limit, language: .swift, trailingCommas: style.trailingCommas
+        )
+        return style.trailingCommas ? StatementWrapping.endingLiteralsWithCommas(wrapped) : wrapped
     }
 
     /// Whether `statement` uses a name `body` declares (an extension step's `let mark = …`) that it
