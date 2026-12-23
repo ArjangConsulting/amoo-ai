@@ -56,6 +56,11 @@ This repo now treats public commands as a release contract.
 
 A failure outranks an unknown result, in one run and across `--devices`.
 
+`amoo generate test` exits 0 when it generated the test, 65 when it read the plan but refuses to
+generate from it, and 64 for any other error. Most often 65 means steps that did not compile, which
+`--allow-incomplete` accepts; [the other causes](codegen-pipeline.md#the---allow-incomplete-gate) need
+the plan or the test context fixed.
+
 ## Blocking vs Informational
 
 - Blocking release coverage is deterministic command behavior on the repo-owned fixture apps.

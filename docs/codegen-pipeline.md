@@ -269,6 +269,14 @@ intended response. `--allow-incomplete` emits anyway and inserts a failing state
 first operation compiled from a later action, read from the operations' `step-<index>` ids
 (`UncompiledSteps`) — never for a lifecycle call (those are `.notApplicable`, see above).
 
+The refusal exits **65** and writes no file, so a script can tell a plan that needs
+`--allow-incomplete` or a better recording from a usage error (64). An extension that answers `emit`
+with `ok: false` exits 65 the same way. With the flag both are generated, and the exit code is 0
+although the test fails where the step is missing. The flag does not lift the other causes of exit 65,
+where nothing can stand in for the missing part: a redacted or undefined value in the plan, and
+extension code amoo cannot place (a mapped variable in an object key, or a launch environment key that
+two extensions set or the harness leaves no place for).
+
 ## Tests that lock this down
 
 - `Tests/AmooToolsTests/SessionPlanCompilerTests.swift`, `SessionPlanCompilerSemanticsTests.swift`,

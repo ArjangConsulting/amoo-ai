@@ -46,7 +46,8 @@ func renderGenerateHelp() -> String {
       --ui-toolkit        Override the plan's UI toolkit (defaults to its requirement, then view).
       --test-name         Override the recorded/semantic test name; sanitized for generated code.
       --allow-incomplete  Generate even though the plan records steps that could not be compiled.
-                          Without this, generation stops rather than emitting a test missing steps.
+                          Without this, generation stops with exit code 65 rather than emitting a
+                          test missing steps.
       --var               Override one of the plan's flow `vars` for flow extensions' `emit`, as
                           `amoo flow --var` does for `flow_start`. Repeatable.
 
