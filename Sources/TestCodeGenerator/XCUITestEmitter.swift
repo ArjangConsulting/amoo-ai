@@ -33,7 +33,7 @@ public struct XCUITestEmitter: StudioCodeEmitting {
     private func generateInScope(_ planned: StudioAuthoredTest) throws -> StudioTestExportResult {
         let placement = try Self.preLaunchPlacement(planned)
         let preLaunch = placement.split
-        let test = try SelectorPatterns.resolving(preLaunch.test, literal: Self.literal)
+        let test = try SelectorPatterns.resolving(ExpectationMerging.merging(preLaunch.test), literal: Self.literal)
         let operations = test.compiledPlan?.toolOperations ?? []
         try Self.checkTarget(target, supports: test)
         let (className, baseName) = TestIdentifierNaming.testClass(test.name)
@@ -333,7 +333,7 @@ public struct XCUITestEmitter: StudioCodeEmitting {
             )
             return try """
             \(declaration)
-            \(indent)\(waitCall("waitForExistence", variable, operation, context: context))
+            \(indent)\(presenceWait(variable, operation, context: context))
             \(indent)\(assertion)(\(variable).isEnabled)
             """
 
@@ -353,7 +353,7 @@ public struct XCUITestEmitter: StudioCodeEmitting {
                 "waitForSelection(\(variable), expected: \(expected), named: \(literal(variable)), timeout: \(timeout))"
             return try """
             \(declaration)
-            \(indent)\(waitCall("waitForExistence", variable, operation, context: context))
+            \(indent)\(presenceWait(variable, operation, context: context))
             \(indent)\(selectionWait)
             """
 
@@ -369,7 +369,7 @@ public struct XCUITestEmitter: StudioCodeEmitting {
             )
             return try """
             \(declaration)
-            \(indent)\(waitCall("waitForExistence", variable, operation, context: context))
+            \(indent)\(presenceWait(variable, operation, context: context))
             \(indent)XCTAssertEqual(\(variable).label, \(literal(expected)))
             """
 
@@ -389,7 +389,7 @@ public struct XCUITestEmitter: StudioCodeEmitting {
             }
             return try """
             \(declaration)
-            \(indent)\(waitCall("waitForExistence", variable, operation, context: context))
+            \(indent)\(presenceWait(variable, operation, context: context))
             \(indent)\(assertion)
             """
 

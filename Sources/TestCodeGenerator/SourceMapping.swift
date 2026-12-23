@@ -12,7 +12,8 @@ public extension XCUITestEmitter {
 
     private func generateMappedInScope(_ test: StudioAuthoredTest) throws -> StudioGeneratedSource {
         let result = try generate(test)
-        let operations = test.compiledPlan?.toolOperations ?? []
+        let merged = ExpectationMerging.merge(test)
+        let operations = merged.operations
         var localNames = try LocalNameAllocator(for: test.testContext)
         var lookups = [String: String]()
         let statements = try operations.map {
@@ -20,7 +21,7 @@ public extension XCUITestEmitter {
                 for: $0, context: test.testContext, localNames: &localNames, lookups: &lookups, target: target
             )
         }
-        return mapped(result, statements: statements, operations: operations)
+        return mapped(result, statements: statements, merged: merged)
     }
 }
 
@@ -31,8 +32,9 @@ public extension EspressoEmitter {
 
     private func generateMappedInScope(_ test: StudioAuthoredTest) throws -> StudioGeneratedSource {
         let result = try generate(test)
-        let operations = test.compiledPlan?.toolOperations ?? []
-        return try mapped(result, statements: bodyStatements(test), operations: operations)
+        let merged = ExpectationMerging.merge(test, mergesStateChecks: false)
+        let statements = try bodyStatements(ExpectationMerging.merging(test, mergesStateChecks: false))
+        return mapped(result, statements: statements, merged: merged)
     }
 }
 
@@ -43,26 +45,40 @@ public extension ComposeEspressoEmitter {
 
     private func generateMappedInScope(_ test: StudioAuthoredTest) throws -> StudioGeneratedSource {
         let result = try generate(test)
-        let operations = test.compiledPlan?.toolOperations ?? []
+        let merged = ExpectationMerging.merge(test)
+        let operations = merged.operations
         let statements = try Self.$answersSystemDialogs.withValue(test.compiledPlan?.dismissSystemDialogs == true) {
             try operations.indices.map { index in
                 let next = index + 1 < operations.count ? operations[index + 1] : nil
                 return try Self.statement(for: operations[index], next: next, context: test.testContext)
             }
         }
-        return mapped(result, statements: statements, operations: operations)
+        return mapped(result, statements: statements, merged: merged)
     }
 }
 
+/// Entries carry the plan's own operation indices; an expectation merged into the next step has none.
 private func mapped(
     _ result: StudioTestExportResult,
     statements: [String],
-    operations: [StudioToolOperation]
+    merged: ExpectationMerging.Result
 ) -> StudioGeneratedSource {
-    .init(
+    let entries = StudioSourceMapper.map(
+        statements: statements,
+        operationIds: merged.operations.map(\.id),
+        in: result.source
+    )
+    return .init(
         fileName: result.fileName,
         source: result.source,
         language: StudioGeneratedSource.language(forFileName: result.fileName),
-        sourceMap: StudioSourceMapper.map(statements: statements, operationIds: operations.map(\.id), in: result.source)
+        sourceMap: entries.map { entry in
+            .init(
+                operationIndex: merged.sources[entry.operationIndex],
+                operationId: entry.operationId,
+                startLine: entry.startLine,
+                endLine: entry.endLine
+            )
+        }
     )
 }

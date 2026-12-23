@@ -27,7 +27,7 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
     private func generateInScope(_ planned: StudioAuthoredTest) throws -> StudioTestExportResult {
         // Steps the flow ran before its first launch go before the launch, after the @Before setup.
         let preLaunch = try PreLaunchSteps.emitterSplit(planned, target: "Compose")
-        let test = try SelectorPatterns.resolving(preLaunch.test, literal: Self.literal)
+        let test = try SelectorPatterns.resolving(ExpectationMerging.merging(preLaunch.test), literal: Self.literal)
         let operations = test.compiledPlan?.toolOperations ?? []
         let (className, baseName) = TestIdentifierNaming.testClass(test.name)
         let methodName = "test\(baseName)"

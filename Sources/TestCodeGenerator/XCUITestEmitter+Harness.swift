@@ -60,6 +60,17 @@ extension XCUITestEmitter {
 
     /// One call to a generated wait helper. `named:` carries the local variable's name so a
     /// timeout failure says which element it was waiting on.
+    /// The wait of a check that needs its element only to exist, or to be visible when a tap's
+    /// expectation was merged into it.
+    static func presenceWait(
+        _ variable: String,
+        _ operation: StudioToolOperation,
+        context: StudioTestContext?
+    ) throws -> String {
+        let helper = ExpectationMerging.needsVisible(operation) ? "waitForHittability" : "waitForExistence"
+        return try waitCall(helper, variable, operation, context: context)
+    }
+
     static func waitCall(
         _ helper: String,
         _ variable: String,

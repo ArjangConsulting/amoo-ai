@@ -32,7 +32,7 @@ public struct EspressoEmitter: StudioCodeEmitting {
     private func generateInScope(_ planned: StudioAuthoredTest) throws -> StudioTestExportResult {
         // Steps the flow ran before its first launch go before the launch, after the @Before setup.
         let preLaunch = try PreLaunchSteps.emitterSplit(planned, target: "Espresso")
-        let test = preLaunch.test
+        let test = ExpectationMerging.merging(preLaunch.test, mergesStateChecks: false)
         let operations = test.compiledPlan?.toolOperations ?? []
         let (className, pascalName) = TestIdentifierNaming.testClass(test.name)
         let methodName = pascalName.prefix(1).lowercased() + pascalName.dropFirst()

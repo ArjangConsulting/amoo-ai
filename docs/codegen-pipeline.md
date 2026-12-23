@@ -91,6 +91,16 @@ That applies only to the derived check; the tap's own target, and an explicit `a
 as strict as written. The assertion-quality review counts it, so a flow that ends on such a tap gets
 no "final mutation has no following semantic assertion" warning.
 
+When the next step uses the same element (the same `id` / `label` / `contains_text`, with no `index` or
+`parent_id`), the emitters merge the check into it (`ExpectationMerging`), so the test waits once and
+declares one local. The next step's own lookup is the one kept, so it still fails on several matches
+unless it recorded `first`. Its wait takes the expectation's timeout and needs a visible element, also in
+a check that alone needs the element only to exist (`assert_text`, `assert_enabled`). The plan keeps both
+operations. Not merged: an authored `assert_visible`, a step with a bound helper or `assertionBindings`
+entry, an expectation with an uncompiled action after it, `scroll_to_element`, `drag`, and a state check
+(`assert_selected`, …) whose timeout differs from the expectation's, or any state check in Espresso, which
+waits for the view and its state in one call.
+
 ## `set_text` resolves its field as the live tool does
 
 Live, `set_text` / `fill_field` take the one text input among several matches when no pick was recorded
