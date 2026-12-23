@@ -62,6 +62,27 @@ final class SystemPromptCodegenTests: XCTestCase {
         try CompileVerification.verifySwiftCompiles(source, swiftVersion: 6, extraArguments: ["-warnings-as-errors"])
     }
 
+    /// SpringBoard draws the Apple Account prompt, and it draws permission alerts too: only a prompt with
+    /// a known title is answered, and Settings is never pressed. Safari's view service need not run.
+    func testAnAppleAccountPromptInSpringBoardIsAnsweredAndAPermissionAlertIsNot() throws {
+        let source = try XCUITestEmitter().generate(makeTest(answering: true)).source
+
+        XCTAssertTrue(source.contains(#"XCUIApplication(bundleIdentifier: "com.apple.springboard")"#), source)
+        XCTAssertTrue(source.contains("""
+                if onlyWhileItsServiceRuns, service.state == .notRunning || service.state == .unknown {
+                    hosts = [springboard]
+                }
+        """), source)
+        for title in ["Apple Account Verification", "Apple Account Required", "Apple ID Verification"] {
+            XCTAssertTrue(source.contains("\"\(title)\""), title)
+        }
+        XCTAssertTrue(source.contains(".matching(systemPasswordPromptPredicate())"), "only a known title matches")
+        XCTAssertTrue(source.contains(#"for label in ["Not Now", "Cancel", "No Thanks", "Don't Save"] {"#), source)
+        for label in ["Settings", "Allow", "Don't Allow", "Don’t Allow", "OK"] {
+            XCTAssertFalse(source.contains("\"\(label)\""), "never presses \(label)")
+        }
+    }
+
     /// The harness functions the binding tests call, as a team's base class would provide them.
     private static let harness = """
 
@@ -105,6 +126,7 @@ final class SystemPromptCodegenTests: XCTestCase {
         XCTAssertTrue(source.contains("func waitAnsweringSystemPrompt("), source)
         XCTAssertFalse(source.contains("func answerSystemPasswordPrompt("), source)
         XCTAssertFalse(source.contains("SafariViewService"), source)
+        XCTAssertFalse(source.contains("com.apple.springboard"), source)
         XCTAssertFalse(source.contains("systemPasswordPromptPredicate"), "the bound helper replaces its steps too")
         XCTAssertFalse(source.contains("pressSystemPromptButton"), source)
         XCTAssertTrue(
@@ -184,7 +206,7 @@ final class SystemPromptCodegenTests: XCTestCase {
             harnessOwnsApp: true
         )
         let source = try XCUITestEmitter().generate(makeTest(answering: true, context: context)).source
-        XCTAssertTrue(source.contains("let hosts: [XCUIApplication] = [app, service]"), source)
+        XCTAssertTrue(source.contains("var hosts: [XCUIApplication] = [springboard, app, service]"), source)
         let base = """
 
         @MainActor
@@ -225,6 +247,7 @@ final class SystemPromptCodegenTests: XCTestCase {
         let plain = try XCUITestEmitter().generate(makeTest(answering: false)).source
         XCTAssertFalse(plain.contains("answerSystemPasswordPrompt"), plain)
         XCTAssertFalse(plain.contains("waitAnsweringSystemPrompt"), plain)
+        XCTAssertFalse(plain.contains("com.apple.springboard"), plain)
     }
 
     func testTestCommonsWaitsArePrecededByOneThatAnswers() throws {

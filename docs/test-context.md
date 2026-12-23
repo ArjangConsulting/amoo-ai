@@ -273,9 +273,9 @@ generated before a variable was mapped still renders it.
 ## System prompts and dialogs
 
 A flow that asked amoo to answer system prompts (`dismiss_system_dialogs`) generates a test that answers
-them too: on iOS a wait helper that answers an Apple password prompt ("Save Password?") around each
-wait, on Android a wrapper that presses Wait on another app's "isn't responding" dialog around each
-Espresso call (only `pressBack()` in a Compose test). A harness that already answers them binds its own
+them too: on iOS a wait helper that answers an Apple password or account prompt ("Save Password?",
+"Apple Account Verification") around each wait, on Android a wrapper that presses Wait on another app's "isn't
+responding" dialog around each Espresso call (only `pressBack()` in a Compose test). A harness that already answers them binds its own
 code in `systemDialogBindings`, and amoo pastes only what is left unbound:
 
 ```jsonc

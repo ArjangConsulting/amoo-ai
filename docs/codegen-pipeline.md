@@ -146,15 +146,17 @@ A flow that sets `dismiss_system_dialogs` (at the top, or on any step) records
 `dismissSystemDialogs: true` in the plan. The generated iOS test then answers an Apple password
 prompt the way amoo does: a private `answerSystemPasswordPrompt()` looks for a sheet or alert titled
 like "Save Password?" in the app and in Safari's view service (`com.apple.SafariViewService`, which
-draws it) and presses Not Now or Cancel, never Save, pressing once more if the prompt stays (a
+draws it), or like "Apple Account Verification" in SpringBoard, and presses Not Now or Cancel, never
+Save or Settings; a permission alert is never answered. It presses once more if the prompt stays (a
 prompt still sliding in can drop a press). Each answer is an `XCTContext` activity named "Answered
 "<title>" with <button>", with a screenshot of the prompt kept in the results, so a passing run shows
 it met one. The `waitForExistence` / `waitForHittability` / `waitForAbsence` helpers give their
 condition up to two seconds, answer a prompt covering the app and wait again, so an answered prompt
 costs about two seconds, not the whole timeout; without one they wait out the rest and look for a
 prompt once more if that fails, as amoo answers a prompt behind a failed step and runs it again.
-A hittability wait first looks for a prompt while Safari's view service runs, since XCTest raises
-"Failed to determine hittability" for an element under the sheet instead of timing out. With
+A hittability wait first looks for a prompt in SpringBoard and, while Safari's view service runs, in
+that service and the app, since XCTest raises "Failed to determine hittability" for
+an element under the sheet instead of timing out. With
 TestCommonsXCUI helpers, a wait that answers comes first. Titles are matched in English, as amoo
 matches them, so a simulator in another language never answers the prompt. A test whose flow did not ask is unchanged, and waits bound to the app's own helpers
 (`waitBindings`) are the app's to handle; when every wait is bound, nothing calls the prompt helpers,
