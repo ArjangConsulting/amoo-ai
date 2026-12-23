@@ -407,7 +407,8 @@ func runIOSCompanionStart(
         deviceID: options.deviceID,
         port: config.port,
         appID: options.appID,
-        macInput: options.macInput
+        macInput: options.macInput,
+        staleBuild: manager.hasBuild(config: config) && !manager.isBuildCurrent(config: config)
     )
     defer { unregister() }
 
@@ -451,7 +452,11 @@ func runAndroidCompanionStart(
     )
     let manager = AndroidCompanionManager(processRunner: processRunner)
     let unregister = registerCompanionProcess(
-        platform: .android, deviceID: options.deviceID, port: config.port, appID: options.appID
+        platform: .android,
+        deviceID: options.deviceID,
+        port: config.port,
+        appID: options.appID,
+        staleBuild: manager.isBuildStale(config: config)
     )
     defer { unregister() }
 
@@ -486,14 +491,4 @@ func macInputPermissionProblem(
     return "--mac-input background needs \(missing.joined(separator: " and ")) for the app amoo runs in"
         + " (your terminal, or the app hosting your agent). Grant it in System Settings > Privacy & Security,"
         + " restart that app, and start the companion again; or start it without --mac-input."
-}
-
-extension CompanionCommandOptions {
-    /// These options aimed at this Mac: its device id, and the Mac companion's port unless one was given.
-    func forMac() -> Self {
-        var options = self
-        options.deviceID = MacHostBackend.deviceID
-        options.port = port ?? CompanionConfig.defaultMacPort
-        return options
-    }
 }

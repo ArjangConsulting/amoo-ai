@@ -396,6 +396,7 @@ private func runFlowOnce(path: String, overrides: FlowOverrides) async -> FlowOu
         context.screenshotPolicy = screenshotPolicy
         context.screenshotCapture = overrides.screenshots ?? runtime?.screenshotCapture ?? screenshotPolicy.capture
             ?? .failures
+        context.staleCompanionNote = staleCompanionNote(platform: platform, port: port)
         context.runDirectory = runtime?.runID.map(runScreenshotDirectory)
         let executor = DriverToolExecutor(
             driver: driver,

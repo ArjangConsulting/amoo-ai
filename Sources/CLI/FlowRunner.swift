@@ -19,6 +19,8 @@ struct FlowRunContext: Sendable {
     var screenshotCapture = ScreenshotCapture.failures
     /// The adopted runtime's run folder, where screens go without `--output-dir`.
     var runDirectory: URL?
+    /// What a failed step adds when the running companion is older than its sources.
+    var staleCompanionNote: String?
     /// Time source for waits, injectable so tests do not sleep.
     var sleep: @Sendable (Swift.Duration) async -> Void = { try? await Task.sleep(for: $0) }
     /// The flow extensions this run uses (`prefix.step` tools); `nil` when the flow uses none.
@@ -185,6 +187,7 @@ private func runFlowStepSequence(
                     runFlowStep(step, number: index + 1, executor: executor, context: context)
                 )
             }.redacted(using: context.secrets)
+                .notingStaleCompanion(step.optional ? nil : context.staleCompanionNote, tool: step.tool)
             let endedAt = Date().timeIntervalSince1970
             // The step's own time: the failure screenshot after it is not part of it.
             let elapsed = milliseconds(since: started)

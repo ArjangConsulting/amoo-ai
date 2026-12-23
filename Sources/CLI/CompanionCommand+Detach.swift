@@ -1,5 +1,6 @@
 import AmooCore
 import Foundation
+import IOSDriver
 import ProcessRunner
 #if canImport(Darwin)
 import Darwin
@@ -128,4 +129,14 @@ func runDetachedCompanionStart(
         output: "The companion did not become ready on port \(port):\n" + logTail(log),
         exitCode: 1
     )
+}
+
+extension CompanionCommandOptions {
+    /// These options aimed at this Mac: its device id, and the Mac companion's port unless one was given.
+    func forMac() -> Self {
+        var options = self
+        options.deviceID = MacHostBackend.deviceID
+        options.port = port ?? CompanionConfig.defaultMacPort
+        return options
+    }
 }

@@ -1,6 +1,6 @@
 import AmooCore
 
-extension DriverToolExecutor {
+public extension DriverToolExecutor {
     /// `result` with each note the driver added during the call (``DriverNotes``) as a warning:
     /// appended to `warnings` and shown after the message, as every other call warning is.
     /// `notes` defaults to the notes collected so far in the current call.

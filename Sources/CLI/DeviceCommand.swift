@@ -222,7 +222,7 @@ func runDeviceCommand(
         await withSpinner("Running \(options.tool)") {
             await executor.execute(toolName: options.tool, arguments: toolArguments)
         }
-    }
+    }.notingStaleCompanion(staleCompanionNote(platform: options.platform, port: options.port), tool: options.tool)
     await companion.shutdown()
 
     return deviceCommandResult(

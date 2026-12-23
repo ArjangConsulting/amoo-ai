@@ -120,6 +120,7 @@ func registerCompanionProcess(
     port: Int,
     appID: String?,
     macInput: MacInputMode? = nil,
+    staleBuild: Bool,
     registry: CompanionRegistry = CompanionRegistry()
 ) -> @Sendable () -> Void {
     let pid = getpid()
@@ -130,7 +131,8 @@ func registerCompanionProcess(
         port: port,
         appID: appID,
         startedAt: Date(),
-        macInput: macInput?.rawValue
+        macInput: macInput?.rawValue,
+        staleBuild: staleBuild
     ))
     return { registry.unregister(platform: platform.rawValue, port: port, pid: pid) }
 }
