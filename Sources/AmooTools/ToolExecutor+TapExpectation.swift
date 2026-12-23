@@ -109,11 +109,14 @@ extension DriverToolExecutor {
         // A system prompt that came up over the tap's result ("Save Password?" after a sign-in) hides
         // it. With dismissal on, answer the prompt and look again; the tap itself already landed and
         // is never repeated.
-        if status == .notMet, let answered = await dismissSystemDialog(arguments: context.arguments) {
-            fields["dismissed_dialog"] = answered.value
-            fields["dismissed_dialog_when"] = .string("after_gesture")
-            answeredNote = " (Answered the system dialog \(answered.shortDescription) and checked again;"
-                + " the tap was not repeated.)"
+        let dismissal = status == .notMet ? await dismissSystemDialog(arguments: context.arguments) : .leftAlone
+        if dismissal.frontIsClear {
+            if let answered = dismissal.answered {
+                fields["dismissed_dialog"] = answered.value
+                fields["dismissed_dialog_when"] = .string("after_gesture")
+                answeredNote = " (Answered the system dialog \(answered.shortDescription) and checked again;"
+                    + " the tap was not repeated.)"
+            }
             var recheck = expectation
             recheck.timeoutMilliseconds = min(expectation.timeoutMilliseconds, Self.recheckMilliseconds)
             status = await awaitExpectation(
@@ -178,7 +181,7 @@ extension DriverToolExecutor {
     ) async -> TapExpectationStatus {
         var failure: String?
         defer { failure.map(onError) }
-        return await (try? withSpan("tap.expect") { span in
+        return await withSpan("tap.expect") { span in
             span.attributes["amoo.expectation.kind"] = expectation.absent ? "absent" : "present"
             if expectation.absent, presentBeforeTap == false {
                 span.attributes["amoo.expectation.already_satisfied"] = true
@@ -232,7 +235,7 @@ extension DriverToolExecutor {
                     return TapExpectationStatus.unverified
                 }
             }
-        }) ?? .unverified
+        }
     }
 
     func expectationNote(_ status: TapExpectationStatus, _ expectation: TapExpectation) -> String {

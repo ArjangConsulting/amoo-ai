@@ -28,6 +28,17 @@ final class SystemDialogDismissalTests: XCTestCase {
         XCTAssertNotNil(result.structuredContent?.objectValue?["dismissed_dialog"])
     }
 
+    func testASheetUnderInvisibleWrappersIsStillAnswered() async {
+        let driver = DialogDriver(platform: .ios, dialog: .savePassword, wrapsSheetInHiddenNodes: true)
+        let result = await DriverToolExecutor(driver: driver).execute(
+            toolName: "assert_visible",
+            arguments: ["id": "account.sign_out", "timeout_ms": "200", "dismiss_system_dialogs": "true"]
+        )
+        XCTAssertFalse(result.isError, result.content)
+        let taps = await driver.taps
+        XCTAssertEqual(taps, ["Not Now"])
+    }
+
     /// Once the link that shows the sheet inside the app's tree drops, the app's tree is the application
     /// element and an unnamed container; only a read of Safari's view service, which draws it, finds it.
     func testASheetOnlyItsHostProcessShowsIsNamedAndAnswered() async {
@@ -45,7 +56,6 @@ final class SystemDialogDismissalTests: XCTestCase {
         XCTAssertEqual(taps, ["Not Now"])
         let hostReads = await driver.hostReads
         XCTAssertGreaterThan(hostReads, 0)
-        XCTAssertEqual(BlockingSystemDialog.iosSheetHosts, [DialogDriver.sheetHost])
     }
 
     func testAScreenWithoutASheetAnywhereIsAPlainMiss() async {
@@ -73,11 +83,27 @@ final class SystemDialogDismissalTests: XCTestCase {
         XCTAssertTrue(taps.isEmpty)
     }
 
+    /// SpringBoard draws Apple's account prompts, so one in the app's own tree is the app's.
+    func testAnAppAlertTitledLikeAnAccountPromptIsLeftAlone() async {
+        let driver = DialogDriver(platform: .ios, dialog: .appAccountAlert)
+        let result = await DriverToolExecutor(driver: driver).execute(
+            toolName: "assert_visible",
+            arguments: ["id": "account.sign_out", "timeout_ms": "200", "dismiss_system_dialogs": "true"]
+        )
+        XCTAssertTrue(result.isError)
+        XCTAssertEqual(result.structuredContent?.objectValue?["blocking_dialog"]?.objectValue?["system"], .bool(false))
+        let taps = await driver.taps
+        XCTAssertTrue(taps.isEmpty)
+    }
+
     func testOnlyKnownAppleTitlesAreSystemPrompts() {
-        XCTAssertTrue(BlockingSystemDialog.isAppleSystemPrompt("Save Password?"))
-        XCTAssertTrue(BlockingSystemDialog.isAppleSystemPrompt("Update Password?"))
-        XCTAssertFalse(BlockingSystemDialog.isAppleSystemPrompt("Discard changes?"))
-        XCTAssertFalse(BlockingSystemDialog.isAppleSystemPrompt("Delete password?"))
+        for host in [nil, ApplePromptPolicy.safari] {
+            let titles = ApplePromptPolicy.titles(for: host)
+            XCTAssertTrue(ApplePromptPolicy.matches("Save Password?", titles))
+            XCTAssertTrue(ApplePromptPolicy.matches("update password?", titles))
+            XCTAssertFalse(ApplePromptPolicy.matches("Discard changes?", titles))
+            XCTAssertFalse(ApplePromptPolicy.matches("Delete password?", titles))
+        }
     }
 
     func testAnotherAppsANRIsWaitedOutButTheTargetsOwnIsNot() async {

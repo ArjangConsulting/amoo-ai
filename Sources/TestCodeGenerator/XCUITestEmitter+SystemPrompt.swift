@@ -144,6 +144,11 @@ extension XCUITestEmitter {
         "TestCommonsXCUI.waitForAbsence"
     ]
 
+    /// `titles` as the lines of an array literal in `systemPromptHelpers`, one title each.
+    private static func titleLines(_ titles: [String]) -> String {
+        titles.map { "                \(literal($0))" }.joined(separator: ",\n")
+    }
+
     static let systemPromptHelpers = #"""
         /// Whether `condition` holds within `timeout`, answering an Apple password prompt that covers
         /// the app, as amoo's `dismiss_system_dialogs` does. `condition` waits for the time it is
@@ -199,7 +204,7 @@ extension XCUITestEmitter {
                 }
                 for label in [\#(ApplePromptPolicy.actions.map(literal).joined(separator: ", "))] {
                     let button: XCUIElement = prompt.buttons[label].firstMatch
-                    if button.exists {
+                    if button.exists && button.isEnabled {
                         return pressSystemPromptButton(button, labelled: label, on: prompt)
                     }
                 }
@@ -210,8 +215,12 @@ extension XCUITestEmitter {
         /// What an Apple password or account prompt matches: a sheet or an alert with its title.
         private func systemPasswordPromptPredicate(inSpringBoard: Bool) -> NSPredicate {
             let titles: [String] = inSpringBoard
-                ? [\#(ApplePromptPolicy.accountTitles.map(literal).joined(separator: ", "))]
-                : [\#(ApplePromptPolicy.passwordTitles.map(literal).joined(separator: ", "))]
+                ? [
+    \#(titleLines(ApplePromptPolicy.accountTitles))
+                ]
+                : [
+    \#(titleLines(ApplePromptPolicy.passwordTitles))
+                ]
             let titled: [NSPredicate] = titles.map { NSPredicate(format: "label BEGINSWITH[c] %@", $0) }
             let kinds = NSPredicate(
                 format: "elementType IN %@",
@@ -240,6 +249,10 @@ extension XCUITestEmitter {
                     guard (try? button.snapshot()) != nil else {
                         return true
                     }
+                    // A prompt still sliding in is not hittable yet.
+                    let ready: Bool = button.isEnabled
+                        && button.wait(for: \.isHittable, toEqual: true, timeout: timeout)
+                    guard ready else { return false }
                     button.tap()
                     if prompt.wait(for: \.exists, toEqual: false, timeout: timeout) {
                         return true

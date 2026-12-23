@@ -23,16 +23,8 @@ struct BlockingSystemDialog: Equatable {
     var frame: Rect?
     /// Every element inside the dialog's node, when it was found in a hierarchy read.
     var members: [ElementInfo] = []
-
-    /// iOS processes that draw a system sheet over the app: Safari's view service draws "Save
-    /// Password?" and "Update Password?" in a remote view that is not part of SpringBoard's tree. When
-    /// the link that shows the sheet inside the app's tree drops, only a read of its host finds it.
-    static let iosSheetHosts = [ApplePromptPolicy.safari]
-
-    /// SpringBoard draws the alerts iOS services post over any app, such as "Apple Account
-    /// Verification", and the app's tree never shows them. It always runs in the foreground, so unlike
-    /// `iosSheetHosts` its state says nothing about an alert on its way.
-    static let iosAlertHost = ApplePromptPolicy.springboard
+    /// The iOS process whose tree showed the dialog; nil for the app's own tree, and on Android.
+    var host: String?
 
     /// Android's own package, frontmost while one of its dialogs is up.
     static let androidSystemPackage = "android"
@@ -46,7 +38,7 @@ struct BlockingSystemDialog: Equatable {
         return Self(
             title: title,
             actions: buttons.map { "\($0.id): \($0.label)" },
-            harmlessButton: buttons.first { $0.id == "aerr_wait" }
+            harmlessButton: buttons.first { $0.id == "aerr_wait" && $0.isVisible && $0.isEnabled }
         )
     }
 
@@ -58,9 +50,9 @@ struct BlockingSystemDialog: Equatable {
                 && !$0.label.trimmingCharacters(in: .whitespaces).isEmpty
         }) else { return nil }
         let buttons = elements.filter { element in
-            guard element.type == .button, !element.label.isEmpty,
-                  let point = element.hitPoint ?? element.frame?.centre else { return false }
-            guard let frame = sheet.frame else { return true }
+            guard element.type == .button, element.isVisible, element.isEnabled, !element.label.isEmpty,
+                  let point = element.hitPoint ?? element.frame?.centre,
+                  let frame = sheet.frame else { return false }
             return (frame.x ... frame.x + frame.width).contains(point.x)
                 && (frame.y ... frame.y + frame.height).contains(point.y)
         }
@@ -70,14 +62,22 @@ struct BlockingSystemDialog: Equatable {
             harmlessButton: ApplePromptPolicy.actions.lazy.compactMap { label in
                 buttons.first { $0.label == label }
             }.first,
-            isSystemPrompt: isAppleSystemPrompt(sheet.label, host: host),
-            frame: sheet.frame
+            isSystemPrompt: ApplePromptPolicy.matches(sheet.label, ApplePromptPolicy.titles(for: host)),
+            frame: sheet.frame,
+            host: host
         )
     }
 
     /// An iOS alert or sheet in `root`, a hierarchy read, as ``findIOS(in:)-([ElementInfo])`` finds one
     /// among elements.
-    static func findIOS(in root: ViewNode) -> Self? {
+    static func findIOS(in root: ViewNode, host: String? = nil) -> Self? {
+        /// The companion reports an invisible parent of visible children, so visibility is judged on
+        /// the dialog and on each button, never on what contains them.
+        func firstDialog(_ node: ViewNode) -> ViewNode? {
+            if node.type == .sheet || node.type == .alert, node.isVisible, !node.label.isEmpty { return node }
+            return node.children.lazy.compactMap(firstDialog).first
+        }
+        guard let sheet = firstDialog(root) else { return nil }
         var elements: [ElementInfo] = []
         func collect(_ node: ViewNode) {
             elements.append(ElementInfo(
@@ -91,23 +91,9 @@ struct BlockingSystemDialog: Equatable {
             ))
             node.children.forEach(collect)
         }
-        collect(root)
-        guard var dialog = findIOS(in: elements) else { return nil }
-        func sheetNode(_ node: ViewNode) -> ViewNode? {
-            if node.type == .sheet || node.type == .alert, node.isVisible, node.label == dialog.title {
-                return node
-            }
-            return node.children.lazy.compactMap(sheetNode).first
-        }
-        if let sheet = sheetNode(root) {
-            var inside: [ElementInfo] = []
-            func members(_ node: ViewNode) {
-                inside.append(ElementInfo(id: node.id, label: node.label, type: node.type, frame: node.frame))
-                node.children.forEach(members)
-            }
-            sheet.children.forEach(members)
-            dialog.members = inside
-        }
+        collect(sheet)
+        guard var dialog = findIOS(in: elements, host: host) else { return nil }
+        dialog.members = Array(elements.dropFirst())
         return dialog
     }
 
@@ -130,18 +116,12 @@ struct BlockingSystemDialog: Equatable {
         return member || (actions.contains(element.label) && contains(frame))
     }
 
-    static func isAppleSystemPrompt(_ title: String, host: String? = nil) -> Bool {
-        let title = title.trimmingCharacters(in: .whitespaces).lowercased()
-        let titles = host == iosAlertHost ? ApplePromptPolicy.accountTitles : ApplePromptPolicy.passwordTitles
-        return titles.contains { title.hasPrefix($0.lowercased()) }
-    }
-
     /// Whether this is the target app's own "isn't responding" dialog, judged by a distinctive part of
     /// its package id appearing in the title ("Exampleapp isn't responding" for com.exampleapp.android.qa).
     /// Its own hang is a finding, so it is never answered. Apple's prompts never name the app.
     func belongs(to appID: String?) -> Bool {
-        guard let appID, !Self.isAppleSystemPrompt(title),
-              !Self.isAppleSystemPrompt(title, host: Self.iosAlertHost) else { return false }
+        let appleTitles = ApplePromptPolicy.passwordTitles + ApplePromptPolicy.accountTitles
+        guard let appID, !ApplePromptPolicy.matches(title, appleTitles) else { return false }
         let generic: Set = ["com", "org", "net", "android", "app", "apps", "ios", "qa", "debug", "dev", "staging"]
         let title = title.lowercased()
         return appID.lowercased().split(separator: ".")
@@ -183,8 +163,8 @@ extension DriverToolExecutor {
     /// On iOS the app's tree usually shows a sheet another process draws over it, through a link the
     /// system keeps between the two. When that link drops (after the app was deactivated and
     /// reactivated, say), the sheet stays on screen while the app's tree holds only the application
-    /// element, so a read that finds no dialog there reads each process in `iosSheetHosts`, and before
-    /// them SpringBoard, whose alerts are never in the app's tree and cover everything else.
+    /// element, so a read that finds no dialog there reads Safari's view service, and before it
+    /// SpringBoard, whose alerts are never in the app's tree and cover everything else.
     func frontSystemDialog(driver: any PlatformDriver, arguments: [String: String]) async -> BlockingSystemDialog? {
         guard let platform = await knownPlatform(driver: driver, arguments: arguments) else { return nil }
         if platform == .android {
@@ -195,8 +175,9 @@ extension DriverToolExecutor {
         if let dialog = BlockingSystemDialog.findIOS(in: elements) {
             return dialog
         }
-        let alertHosts = platform == .ios ? [BlockingSystemDialog.iosAlertHost] : []
-        for host in alertHosts + BlockingSystemDialog.iosSheetHosts {
+        let hosts = platform == .ios ? [ApplePromptPolicy.springboard, ApplePromptPolicy.safari]
+            : [ApplePromptPolicy.safari]
+        for host in hosts {
             logger.debug("Looking for a system sheet in its host process", context: "host=\(host)")
             let hosted = await (try? driver.findElements(ElementSelector(), appID: host)) ?? []
             if let dialog = BlockingSystemDialog.findIOS(in: hosted, host: host) {
@@ -226,11 +207,13 @@ extension DriverToolExecutor {
               Self.dialogSensitiveTools.union(["device_launch_app"]).contains(tool),
               result.structuredContent?.objectValue?["dispatch_status"] != .string("completed"),
               result.structuredContent?.objectValue?["dismissed_dialog"] == nil,
-              SystemDialogActivity.current?.actedBeforeGesture != true,
-              let answered = await dismissSystemDialog(arguments: arguments) else { return result }
+              SystemDialogActivity.current?.actedBeforeGesture != true else { return result }
+        let dismissal = await dismissSystemDialog(arguments: arguments)
+        guard dismissal.frontIsClear else { return result }
         let retried = try await CredentialDispatch.$fieldClass.withValue(credentialClass) {
             try await self.dispatch(toolName: tool, arguments: arguments)
         }
+        guard let answered = dismissal.answered else { return retried }
         return Self.notingAnsweredDialog(retried, answered)
     }
 
@@ -262,15 +245,16 @@ extension DriverToolExecutor {
                   SystemDialogActivity.current?.actedBeforeGesture != true else { throw error }
             failed = .now
             logger.debug("A thrown failure may be a system dialog in front", context: "tool=\(tool)")
-            guard let dialog = await dismissSystemDialog(arguments: arguments) else { throw error }
-            answered = dialog
-            logger.info("Retrying a thrown failure after answering a system dialog", context: "tool=\(tool)")
-            var retried = try await CredentialDispatch.$fieldClass.withValue(credentialClass) {
+            let dismissal = await dismissSystemDialog(arguments: arguments)
+            guard dismissal.frontIsClear else { throw error }
+            answered = dismissal.answered
+            logger.info("Retrying a thrown failure after a system dialog closed", context: "tool=\(tool)")
+            let retried = try await CredentialDispatch.$fieldClass.withValue(credentialClass) {
                 try await self.dispatch(toolName: tool, arguments: arguments)
             }
-            retried = Self.notingAnsweredDialog(retried, dialog)
+            guard let dialog = answered else { return retried }
             answered = nil
-            return retried
+            return Self.notingAnsweredDialog(retried, dialog)
         }
     }
 
@@ -395,82 +379,6 @@ extension DriverToolExecutor {
         }
         return front + " dismiss_system_dialogs is on, but amoo did not press \(button.label): \(why)."
             + " Answer it with tap_element, then retry."
-    }
-
-    /// With `dismiss_system_dialogs=true`, presses the harmless button of a system dialog in front of the
-    /// app (never the target app's own "isn't responding"), and returns what it answered.
-    /// `found` is a dialog the caller already read in front, which saves reading it again.
-    func dismissSystemDialog(
-        arguments: [String: String],
-        found: BlockingSystemDialog? = nil
-    ) async -> BlockingSystemDialog? {
-        guard boolArgument(arguments["dismiss_system_dialogs"]) ?? dismissSystemDialogsByDefault,
-              let driver = try? await resolveDriver(arguments: arguments)
-        else { return nil }
-        // nil when the look ran out of time; .some(nil) when it finished and found none. Only the
-        // second spares the failure's diagnosis a look of its own: a busy host can take longer.
-        let front: BlockingSystemDialog?? = if let found {
-            .some(found)
-        } else {
-            try? await OperationDeadline.read(until: .now + .milliseconds(2000)) {
-                await self.frontSystemDialog(driver: driver, arguments: arguments)
-            }
-        }
-        guard case let .some(.some(dialog)) = front else {
-            if front != nil {
-                SystemDialogActivity.current?.recordFoundNone()
-            } else {
-                logger.info("Looking for a system dialog ran out of time", context: "budget_ms=2000")
-            }
-            return nil
-        }
-        guard dialog.isSystemPrompt,
-              let button = dialog.harmlessButton, let point = button.hitPoint ?? button.frame?.centre
-        else { return nil }
-        var target = arguments["app_id"]
-        if target == nil {
-            target = try? await driver.currentApp().targetBundleID
-        }
-        guard !dialog.belongs(to: target) else {
-            logger.info("Left the target app's own dialog unanswered", context: "title_length=\(dialog.title.count)")
-            return nil
-        }
-        // A sheet still sliding in drops the press, so it is pressed once more if it stays.
-        for attempt in 1 ... 2 {
-            do {
-                try await driver.tap(at: point)
-            } catch {
-                logger.error("Could not answer a system dialog", error: error, context: "button=\(button.label)")
-                SystemDialogActivity.current?.record(button.label, sent: false)
-                return nil
-            }
-            SystemDialogActivity.current?.record(button.label, sent: true)
-            if await systemDialogClosed(dialog, driver: driver, arguments: arguments) {
-                logger.info("Answered a system dialog", context: "button=\(button.label) attempt=\(attempt)")
-                return dialog
-            }
-            logger.info("System dialog still in front after a press", context: "attempt=\(attempt)")
-        }
-        return nil
-    }
-
-    /// Whether `dialog` has left the front within about two seconds of a press.
-    private func systemDialogClosed(
-        _ dialog: BlockingSystemDialog,
-        driver: any PlatformDriver,
-        arguments: [String: String]
-    ) async -> Bool {
-        let deadline = ContinuousClock.now + .milliseconds(2000)
-        repeat {
-            try? await Task.sleep(for: .milliseconds(250))
-            let front = await Self.withinBudget(milliseconds: 1500) {
-                await self.frontSystemDialog(driver: driver, arguments: arguments)
-            }
-            if front?.title != dialog.title {
-                return true
-            }
-        } while ContinuousClock.now < deadline
-        return false
     }
 
     /// Why a launch did not reach the foreground, naming a system dialog or a stopped companion

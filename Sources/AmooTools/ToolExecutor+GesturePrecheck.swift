@@ -62,27 +62,27 @@ extension DriverToolExecutor {
         guard dialog.isSystemPrompt, let button = dialog.harmlessButton,
               !Self.startsInside(dialog, tool: tool, arguments: arguments)
         else { return outcome("left_alone") }
-        let activity = SystemDialogActivity.current
-        let (pressesBefore, failuresBefore) = (activity?.pressed.count ?? 0, activity?.failed.count ?? 0)
-        if let answered = await dismissSystemDialog(arguments: arguments, found: dialog) {
-            activity?.recordAnsweredBeforeGesture(answered)
-            logger.info("Answered a system dialog before a gesture", context: "tool=\(tool) button=\(button.label)")
-            let settled = await settlingAfterAnswer(driver: driver, arguments: arguments)
+        let dismissal = await dismissSystemDialog(arguments: arguments, found: dialog)
+        logger.info(
+            "Handled a system dialog before a gesture",
+            context: "tool=\(tool) result=\(dismissal.reportedResult)"
+        )
+        switch dismissal {
+        case .leftAlone:
+            return outcome(dismissal.reportedResult)
+        case .answered, .alreadyClosed:
+            if let answered = dismissal.answered {
+                SystemDialogActivity.current?.recordAnsweredBeforeGesture(answered)
+            }
+            let settled = await settlingAfterDialog(driver: driver, arguments: arguments)
             report["settle_ms"] = .int(Self.milliseconds(settled))
-            return outcome("answered")
+            return outcome(dismissal.reportedResult)
+        case let .stillInFront(pressed):
+            SystemDialogActivity.current?.recordActedBeforeGesture()
+            return outcome(dismissal.reportedResult, refusal: Self.refusedBehindSystemDialog(
+                dialog, button: button, pressed: pressed, tool: tool
+            ))
         }
-        let pressed = (activity?.pressed.count ?? 0) > pressesBefore
-        guard pressed || (activity?.failed.count ?? 0) > failuresBefore else { return outcome("left_alone") }
-        activity?.recordActedBeforeGesture()
-        logger.info("A system dialog stayed in front before a gesture", context: "tool=\(tool) pressed=\(pressed)")
-        let why = pressed ? "stayed in front after amoo pressed \(button.label)"
-            : "is in front, and amoo could not press \(button.label)"
-        return outcome("refused", refusal: ToolExecutionError(
-            code: "system_dialog_in_front",
-            message: "\(tool) refused: the system dialog \(dialog.shortDescription) \(why), so the gesture was"
-                + " not sent; it would land on the dialog. Answer it with tap_element on \(button.label).",
-            extra: ["dispatch_status": .string("not_dispatched"), "blocking_dialog": dialog.value]
-        ).result)
     }
 
     /// Looks for a system dialog in front now: on iOS in a fresh hierarchy read and the sheet's host,
@@ -101,21 +101,20 @@ extension DriverToolExecutor {
     /// How long the wait for an answered sheet's host to leave the foreground lasts at most.
     static let sheetDepartureMilliseconds = 2000
 
-    /// Waits, after a dialog was answered, until no sheet host is in the foreground and the screen has
+    /// Waits, after a dialog closed, until Safari's view service has left the foreground and the screen has
     /// stopped moving, so the gesture is not sent into a sheet still animating away. Returns how long.
-    func settlingAfterAnswer(driver: any PlatformDriver, arguments: [String: String]) async -> Swift.Duration {
+    func settlingAfterDialog(driver: any PlatformDriver, arguments: [String: String]) async -> Swift.Duration {
         let started = ContinuousClock.now
         if await knownPlatform(driver: driver, arguments: arguments) != .android {
             let deadline = started + .milliseconds(Self.sheetDepartureMilliseconds)
-            for host in BlockingSystemDialog.iosSheetHosts {
-                while ContinuousClock.now < deadline, await (try? driver.appState(appID: host)) == .running {
-                    try? await Task.sleep(for: .milliseconds(100))
-                }
+            while ContinuousClock.now < deadline,
+                  await (try? driver.appState(appID: ApplePromptPolicy.safari)) == .running {
+                try? await Task.sleep(for: .milliseconds(100))
             }
         }
         _ = await settledScreenLayout(driver: driver, appID: nil)
         let waited = started.duration(to: .now)
-        logger.info("Settled after answering a system dialog", context: "ms=\(Self.milliseconds(waited))")
+        logger.info("Settled after a system dialog closed", context: "ms=\(Self.milliseconds(waited))")
         return waited
     }
 
@@ -140,10 +139,14 @@ extension DriverToolExecutor {
             after["ms"] = .int(Self.milliseconds(started.duration(to: .now)))
             return Self.reportingAfterGesture(result, after)
         }
-        let answered = await dismissSystemDialog(arguments: arguments, found: dialog)
-        after["result"] = .string(answered != nil ? "answered" : "found")
+        let dismissal = await dismissSystemDialog(arguments: arguments, found: dialog)
+        let answered = dismissal.answered
+        after["result"] = .string(dismissal.frontIsClear ? dismissal.reportedResult : "found")
         after["ms"] = .int(Self.milliseconds(started.duration(to: .now)))
-        logger.info("A system dialog arrived during a gesture", context: "tool=\(tool) answered=\(answered != nil)")
+        logger.info(
+            "A system dialog arrived during a gesture",
+            context: "tool=\(tool) result=\(dismissal.reportedResult)"
+        )
         var fields = result.structuredContent?.objectValue ?? [:]
         if Self.tapTools.contains(tool) {
             if let answered, fields["dismissed_dialog"] == nil {

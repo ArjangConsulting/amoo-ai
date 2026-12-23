@@ -1,83 +1,8 @@
 import AmooCore
 @testable import AmooTools
 import Foundation
-import TestCommons
 import TestSession
 import XCTest
-
-final class LockedDataBuffer: Sendable {
-    private let storage = TestValueBox(Data())
-
-    func append(_ data: Data) {
-        storage.withValue { $0.append(data) }
-    }
-
-    func data() -> Data {
-        storage.get()
-    }
-}
-
-func waitForStdout(
-    _ buffer: LockedDataBuffer,
-    timeoutNanoseconds: UInt64 = 5_000_000_000,
-    condition: @escaping @Sendable (String) -> Bool
-) async throws -> Data {
-    do {
-        return try await waitUntil(
-            timeout: .seconds(Double(timeoutNanoseconds) / 1e9),
-            pollInterval: .milliseconds(50),
-            operation: { buffer.data() },
-            matching: { condition(String(data: $0, encoding: .utf8) ?? "<invalid UTF-8>") }
-        )
-    } catch let timeout as ObservationTimeout<Data> {
-        throw StdoutWaitTimeout(capturedOutput: timeout.lastObservation)
-    }
-}
-
-private struct StdoutWaitTimeout: Error, CustomStringConvertible {
-    let capturedOutput: Data
-    var description: String {
-        let output = String(data: capturedOutput, encoding: .utf8) ?? "<invalid UTF-8>"
-        return "Timed out waiting for MCP stdio response. Captured stdout: \(output)"
-    }
-}
-
-func waitForProcessExit(_ process: Process, timeoutNanoseconds: UInt64) async -> Bool {
-    let deadline = ContinuousClock.now.advanced(by: .seconds(Double(timeoutNanoseconds) / 1e9))
-    while process.isRunning {
-        if Task.isCancelled || ContinuousClock.now >= deadline {
-            return false
-        }
-        do { try await Task.sleep(for: .milliseconds(50)) } catch { return false }
-    }
-    return true
-}
-
-/// Every plausible location for the built `amoo` executable, most likely first.
-///
-/// Multiple candidates exist because the build layout varies with `--build-path`,
-/// architecture-specific subdirectories, and Xcode's own output location — and because a
-/// contributor testing both a native macOS build and a `--build-path .build-linux` container
-/// build from the same checkout can end up with a stale, wrong-format binary at an earlier
-/// candidate path. Callers should attempt each in order and fall through past a launch failure
-/// rather than trusting the first executable-bit match.
-func amooExecutableCandidates() -> [URL] {
-    let sourceURL = URL(fileURLWithPath: #filePath)
-    let packageRoot =
-        sourceURL
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-    let candidates = [
-        packageRoot.appendingPathComponent(".build/debug/amoo"),
-        packageRoot.appendingPathComponent(".build/out/Products/Debug/amoo"),
-        packageRoot.appendingPathComponent(".build/arm64-apple-macosx/debug/amoo"),
-        packageRoot.appendingPathComponent(".build-linux/debug/amoo"),
-        packageRoot.appendingPathComponent(".build-linux/x86_64-unknown-linux-gnu/debug/amoo"),
-        packageRoot.appendingPathComponent(".build-linux/aarch64-unknown-linux-gnu/debug/amoo")
-    ]
-    return candidates.filter { FileManager.default.isExecutableFile(atPath: $0.path) }
-}
 
 /// Mock driver that returns elements triggering audit rules.
 actor AuditMockDriver: PlatformDriver {
@@ -164,6 +89,11 @@ actor AuditMockDriver: PlatformDriver {
                 frame: Rect(x: 0, y: 0, width: 100, height: 44)
             )
         ]
+    }
+
+    /// The double is one app, so every scope reads it.
+    func getViewHierarchy(appID _: String?) async throws -> ViewNode {
+        try await getViewHierarchy()
     }
 
     func getViewHierarchy() async throws -> ViewNode {
@@ -391,6 +321,11 @@ actor MockDriver: PlatformDriver {
             frame: elementFrames[id],
             toolkitType: elementToolkitTypes[id]
         )]
+    }
+
+    /// The double is one app, so every scope reads it.
+    func getViewHierarchy(appID _: String?) async throws -> ViewNode {
+        try await getViewHierarchy()
     }
 
     func getViewHierarchy() async throws -> ViewNode {

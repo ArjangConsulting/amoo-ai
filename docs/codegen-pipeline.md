@@ -146,7 +146,11 @@ warning. Plans without references omit the key, and an older amoo ignores it and
 button labels to both the live driver tools and the XCUITest emitter. Generated tests
 embed those values and run independently. Account titles match only in SpringBoard.
 An app-owned alert titled "Apple Account Verification" stays open. Password titles
-match in the app or Safari view service. The live tap report includes
+match in the app or Safari view service. Before each press, amoo reads the dialog's
+hierarchy again and presses only a visible, enabled button inside the same dialog. When the
+dialog closed meanwhile, nothing is pressed and the step goes on; when it cannot be read, a tap
+or gesture is refused. A generated XCUITest presses only an enabled button and waits for one still
+sliding in to become hittable. The live tap report includes
 `system_dialog_precheck.springboard_read_ms` when it queries SpringBoard.
 
 A flow that sets `dismiss_system_dialogs` (at the top, or on any step) records

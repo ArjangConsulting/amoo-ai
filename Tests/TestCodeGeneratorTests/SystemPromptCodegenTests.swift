@@ -74,7 +74,7 @@ final class SystemPromptCodegenTests: XCTestCase {
                 }
         """), source)
         for title in ["Apple Account Verification", "Apple Account Required", "Apple ID Verification"] {
-            XCTAssertTrue(source.contains("\"\(title)\""), title)
+            XCTAssertTrue(source.contains("\n                \"\(title)\""), "\(title) is on its own line")
         }
         XCTAssertTrue(
             source.contains(".matching(systemPasswordPromptPredicate(inSpringBoard: host === springboard))"),
@@ -84,6 +84,15 @@ final class SystemPromptCodegenTests: XCTestCase {
         for label in ["Settings", "Allow", "Don't Allow", "Don’t Allow", "OK"] {
             XCTAssertFalse(source.contains("\"\(label)\""), "never presses \(label)")
         }
+    }
+
+    /// A sheet still sliding in is not hittable yet: the press waits for it instead of giving up.
+    func testAPressWaitsForTheButtonToBecomeHittable() throws {
+        let source = try XCUITestEmitter().generate(makeTest(answering: true)).source
+
+        XCTAssertTrue(source.contains("if button.exists && button.isEnabled {"), source)
+        XCTAssertTrue(source.contains("button.wait(for: \\.isHittable, toEqual: true, timeout: timeout)"), source)
+        XCTAssertFalse(source.contains("button.isHittable"), source)
     }
 
     /// The harness functions the binding tests call, as a team's base class would provide them.

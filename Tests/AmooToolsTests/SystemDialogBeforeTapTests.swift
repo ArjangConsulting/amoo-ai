@@ -5,6 +5,23 @@ import XCTest
 /// With `dismiss_system_dialogs` on, `tap_element` answers a system dialog it finds in front before it
 /// taps, since a tap the dialog absorbs reports `completed` and is never sent again.
 final class SystemDialogBeforeTapTests: XCTestCase {
+    /// An app button behind the sheet with the same label, or a hidden or disabled one, is never pressed.
+    func testDismissalRequiresAnEnabledVisibleDescendant() {
+        let frame = Rect(x: 0, y: 0, width: 200, height: 200)
+        let outside = ViewNode(id: "behind", label: "Cancel", type: .button, frame: frame)
+        var button = ViewNode(id: "inside", label: "Not Now", type: .button, frame: frame)
+        func candidate(_ child: ViewNode) -> ElementInfo? {
+            let sheet = ViewNode(id: "", label: "Save Password?", type: .sheet, frame: frame, children: [child])
+            return BlockingSystemDialog.findIOS(in: ViewNode(id: "", children: [outside, sheet]))?.harmlessButton
+        }
+        XCTAssertEqual(candidate(button)?.id, "inside")
+        button.isVisible = false
+        XCTAssertNil(candidate(button))
+        button.isVisible = true
+        button.isEnabled = false
+        XCTAssertNil(candidate(button))
+    }
+
     /// "Save Password?" covers the bottom half; a tap on a control above it would be absorbed by the
     /// sheet's backdrop yet report completed. The sheet is answered first and the control tapped once.
     func testASheetInFrontIsAnsweredBeforeTheTap() async {
@@ -25,6 +42,30 @@ final class SystemDialogBeforeTapTests: XCTestCase {
                 XCTAssertNotNil(fields?["stage_ms"]?.objectValue?["system_dialog_precheck"], "\(fields ?? [:])")
             }
         }
+    }
+
+    /// Nothing is in front once the sheet closed by itself, so the tap goes ahead with nothing pressed.
+    func testASheetThatClosesBeforeThePressLetsTheTapThrough() async {
+        let driver = DialogDriver(platform: .ios, dialog: .savePassword, appBehind: true, beforePress: .sheetCloses)
+        let result = await DriverToolExecutor(driver: driver).execute(
+            toolName: "tap_element", arguments: ["id": "account.sign_out", "dismiss_system_dialogs": "true"]
+        )
+        XCTAssertFalse(result.isError, result.content)
+        let taps = await driver.taps
+        XCTAssertEqual(taps, ["Sign out"])
+        XCTAssertNil(result.structuredContent?.objectValue?["dismissed_dialog"], "amoo answered nothing")
+    }
+
+    /// A read that fails says nothing about the sheet, so the tap is refused rather than sent onto it.
+    func testAnUnreadableSheetIsNotPressedAndRefusesTheTap() async {
+        let driver = DialogDriver(platform: .ios, dialog: .savePassword, appBehind: true, beforePress: .readFails)
+        let result = await DriverToolExecutor(driver: driver).execute(
+            toolName: "tap_element", arguments: ["id": "account.sign_out", "dismiss_system_dialogs": "true"]
+        )
+        XCTAssertEqual(result.structuredContent?.objectValue?["code"], .string("system_dialog_in_front"))
+        XCTAssertTrue(result.content.contains("amoo could not press Not Now"), result.content)
+        let taps = await driver.taps
+        XCTAssertTrue(taps.isEmpty)
     }
 
     func testWithoutTheSwitchTheTapIsSentAsToday() async {

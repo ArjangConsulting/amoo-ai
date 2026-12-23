@@ -64,6 +64,15 @@ private actor SignInDriver: PlatformDriver {
         return all.filter { element in selector.id.map { $0 == element.id } ?? true }
     }
 
+    func getViewHierarchy() async throws -> ViewNode {
+        let nodes = try await findElements(ElementSelector()).map { element in
+            ViewNode(id: element.id, label: element.label, type: element.type, frame: element.frame)
+        }
+        guard var sheet = nodes.first, sheet.type == .sheet else { return ViewNode(id: "app", children: nodes) }
+        sheet.children = Array(nodes.dropFirst())
+        return ViewNode(id: "app", children: [sheet])
+    }
+
     func waitForElement(_ selector: ElementSelector, timeout: AmooCore.Duration) async throws {
         guard try await !findElements(selector).isEmpty else {
             throw AmooError.timeout(operation: "waitForElement", duration: timeout)

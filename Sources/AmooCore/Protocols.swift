@@ -203,9 +203,13 @@ public protocol DeviceConfigurator: Sendable {
     /// Rotates the device, returning the orientation it reports afterwards — read back, not
     /// echoed, so a request the device ignored is visible to the caller.
     func setOrientation(_ orientation: DeviceOrientation) async throws -> DeviceOrientation
-    /// Changes a foldable emulator's or simulator's hinge posture and verifies it with a read. `timeout`
-    /// bounds the change; `nil` uses the driver's default. Throws ``PostureChangeFailure`` when the
-    /// change ran, or was refused, without ending in `posture`.
+    /// Changes a foldable emulator's or simulator's hinge posture and verifies it with a read; a device
+    /// already in `posture` is not touched. `timeout` bounds the change; `nil` uses the driver's default.
+    ///
+    /// Throws ``PostureChangeFailure`` for every change that does not end in `posture`, a spent budget
+    /// included; its `acted` says whether anything was sent to the device. A cancelled change throws
+    /// `CancellationError`, and a device with no posture, or none that can be changed,
+    /// ``AmooError/unsupportedCapability(key:reason:)``.
     func setPosture(_ posture: DevicePosture, timeout: Duration?) async throws -> PostureChange
     /// Reads a foldable device's hinge posture. Throws only when the device has no posture at all;
     /// a read that cannot settle on one posture returns the candidates it could not separate.
@@ -439,13 +443,16 @@ public extension AccessibilityProvider {
         throw AmooError.notImplemented("isKeyboardVisible")
     }
 
-    /// Defaults ignore the scope, preserving each driver's existing resolution.
-    func findElements(_ selector: ElementSelector, appID _: String?) async throws -> [ElementInfo] {
-        try await findElements(selector)
+    /// A driver without scoped queries answers only for the default resolution: reading the app under
+    /// test instead of the process asked for would report the wrong screen.
+    func findElements(_ selector: ElementSelector, appID: String?) async throws -> [ElementInfo] {
+        guard appID == nil else { throw AmooError.notImplemented("findElements(appID:)") }
+        return try await findElements(selector)
     }
 
-    func getViewHierarchy(appID _: String?) async throws -> ViewNode {
-        try await getViewHierarchy()
+    func getViewHierarchy(appID: String?) async throws -> ViewNode {
+        guard appID == nil else { throw AmooError.notImplemented("getViewHierarchy(appID:)") }
+        return try await getViewHierarchy()
     }
 
     var systemUIAppID: String? {

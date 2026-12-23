@@ -59,10 +59,9 @@ final class SpringBoardAlertTests: XCTestCase {
 
     func testTheAccountPromptTitlesAreSystemPrompts() {
         for title in ["Apple Account Verification", "Apple Account Required", "Apple ID Verification"] {
-            XCTAssertFalse(BlockingSystemDialog.isAppleSystemPrompt(title), title)
+            XCTAssertFalse(ApplePromptPolicy.matches(title, ApplePromptPolicy.titles(for: nil)), title)
             XCTAssertTrue(
-                BlockingSystemDialog.isAppleSystemPrompt(title, host: BlockingSystemDialog.iosAlertHost),
-                title
+                ApplePromptPolicy.matches(title, ApplePromptPolicy.titles(for: ApplePromptPolicy.springboard)), title
             )
         }
     }
