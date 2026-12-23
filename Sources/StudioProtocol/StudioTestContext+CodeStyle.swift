@@ -19,7 +19,8 @@ public extension StudioTestContext {
         /// closing brace, without blank or comment lines, as detekt's `LongMethod` counts. SwiftLint
         /// warns above its value and detekt reports at its threshold, so this is SwiftLint's warning
         /// value (40 → 40) or detekt's threshold − 1 (60 → 59). A longer test method moves runs of whole steps, in
-        /// order, into private step functions of the same class, named after the flow's called flow
+        /// order, into private step functions of the same class (in Swift, of its `private extension`, which
+        /// SwiftLint's `type_body_length` does not count), named after the flow's called flow
         /// when a run lies in one, else `steps1()`, `steps2()`, …; each function looks up again the
         /// elements it uses. The body is counted as wrapped to the line limit. Under a Kotlin
         /// `launchWrapper`, the split needs the context's `launchWrapperScope`.
@@ -34,17 +35,24 @@ public extension StudioTestContext {
         /// app later changes the element's type. Android lookups stay untyped: a Compose test tag and
         /// an Espresso resource id have no typed form.
         public var typedLookups: Bool
+        /// The most lines a generated file may have, every line counted, as SwiftLint's `file_length`
+        /// counts by default. A longer file is refused, since only the flow's author can say where to
+        /// split it: into shorter flows, or with fewer pasted helpers (`useTestCommons`, or bindings to
+        /// the repository's own). Checked last, on the wrapped file. Absent, any length is written.
+        public var maxFileLines: Int?
 
         public init(
             maxLineLength: Int? = nil,
             explicitTypes: Bool = false,
             maxBodyLines: Int? = nil,
-            typedLookups: Bool = false
+            typedLookups: Bool = false,
+            maxFileLines: Int? = nil
         ) {
             self.maxLineLength = maxLineLength
             self.explicitTypes = explicitTypes
             self.maxBodyLines = maxBodyLines
             self.typedLookups = typedLookups
+            self.maxFileLines = maxFileLines
         }
 
         public init(from decoder: Decoder) throws {
@@ -53,6 +61,7 @@ public extension StudioTestContext {
             explicitTypes = try container.decodeIfPresent(Bool.self, forKey: .explicitTypes) ?? false
             maxBodyLines = try container.decodeIfPresent(Int.self, forKey: .maxBodyLines)
             typedLookups = try container.decodeIfPresent(Bool.self, forKey: .typedLookups) ?? false
+            maxFileLines = try container.decodeIfPresent(Int.self, forKey: .maxFileLines)
         }
 
         public func encode(to encoder: Encoder) throws {
@@ -65,6 +74,7 @@ public extension StudioTestContext {
             if typedLookups {
                 try container.encode(typedLookups, forKey: .typedLookups)
             }
+            try container.encodeIfPresent(maxFileLines, forKey: .maxFileLines)
         }
     }
 
@@ -108,7 +118,7 @@ public extension StudioTestContext {
 }
 
 private enum CodeStyleKey: String, CodingKey, CaseIterable {
-    case maxLineLength, explicitTypes, maxBodyLines, typedLookups
+    case maxLineLength, explicitTypes, maxBodyLines, typedLookups, maxFileLines
 }
 
 private enum ElementNamingKey: String, CodingKey, CaseIterable {

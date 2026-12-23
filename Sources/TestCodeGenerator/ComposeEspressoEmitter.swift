@@ -166,10 +166,10 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
         """
         let packageLine = context?.kotlinPackage.map { "package \($0)\n\n" } ?? ""
         let finished = try KotlinSourceFinishing.applyingExtensionCode(test.extensionCode, to: source)
-        return try StudioTestExportResult(
+        return try GeneratedFileLength.checked(StudioTestExportResult(
             fileName: "\(className).kt",
             source: KotlinSourceFinishing.styled(packageLine + finished, for: test, preLaunchNames: preLaunch.declared)
-        )
+        ), for: test)
     }
 
     static let indent = "        "

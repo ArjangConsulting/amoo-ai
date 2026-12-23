@@ -192,13 +192,16 @@ public struct XCUITestEmitter: StudioCodeEmitting {
         source = Self.applyingIsolation(
             to: source, context: test.testContext, members: members, preLaunchHook: placement.hook
         )
-        let keptInClass = members + (steps?.names ?? []).map { "func \($0)(" }.joined(separator: "\n")
-        source = Self.movingHelpersToExtension(source, className: className, members: keptInClass)
+        source = Self.movingHelpersToExtension(
+            source, className: className, members: members, stepFunctions: steps?.names ?? []
+        )
         source = UnusedHelpers.removingSwift(from: source)
         if let limit = test.testContext?.codeStyle?.maxLineLength {
             source = StatementWrapping.wrapping(source, limit: limit, language: .swift)
         }
-        return StudioTestExportResult(fileName: "\(className).swift", source: source + "\n")
+        return try GeneratedFileLength.checked(
+            StudioTestExportResult(fileName: "\(className).swift", source: source + "\n"), for: test
+        )
     }
 
     static let indent = "        "

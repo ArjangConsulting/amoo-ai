@@ -167,8 +167,9 @@ amoo generate context --platform ios --plan out/plan.json
   // `function_body_length` warning value (40 → 40) or to detekt's `LongMethod` threshold − 1
   // (60 → 59). A longer test method splits, and every step function stays within it; a Kotlin test
   // method's launch wrapper and extras count, so even steps that fit one function move into one. Runs of whole steps
-  // move, in order, into private step functions of the same class, named after the called flow a
-  // run lies in, else `steps1()`, `steps2()`, …; each looks up again the elements it uses. A local a
+  // move, in order, into private step functions of the same class (in Swift, at the top of its
+  // `private extension`, which SwiftLint's `type_body_length` does not count), named after the called
+  // flow a run lies in, else `steps1()`, `steps2()`, …; each looks up again the elements it uses. A local a
   // flow extension's step declares (`let mark = …`, `val mark = …`) stays in one function with every
   // later step that uses it: a function starts at that step when it would not fit after the steps
   // before it, and splitting resumes after the last use. A span longer than the limit still runs
@@ -191,7 +192,13 @@ amoo generate context --platform ios --plan out/plan.json
   // Record the run with a companion built from this version, which reports `toolkit_type`. A typed
   // lookup fails when the app later changes the element's type, which is why it is opt-in. Android
   // lookups stay untyped: a Compose test tag and an Espresso resource id have no typed form.
-  "codeStyle": { "maxLineLength": 100, "explicitTypes": true, "maxBodyLines": 40, "typedLookups": true },
+  // `maxFileLines` (every platform, off by default) refuses a generated file with more lines, all of
+  // them counted after wrapping, as SwiftLint's `file_length` counts: set it to that rule's warning
+  // value. Splitting functions does not shorten a file, so generation stops and says to split the flow
+  // into shorter ones, or to paste fewer helpers with `useTestCommons` or bindings.
+  "codeStyle": {
+    "maxLineLength": 100, "explicitTypes": true, "maxBodyLines": 40, "typedLookups": true, "maxFileLines": 500
+  },
 
   // iOS only. The type word generated element variables end with. `suffixes` replaces the default
   // for a recorded element type (a text field otherwise ends in `Field`, static text in `Label`).

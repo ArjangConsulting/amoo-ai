@@ -3,7 +3,7 @@ import Foundation
 import StudioProtocol
 
 /// A test method longer than `codeStyle.maxBodyLines` moves runs of whole steps, in order, into
-/// private functions of the same class, which the test method calls one after another. Each function
+/// private functions of the class's extension, which the test method calls one after another. Each function
 /// looks up again the elements it uses, so no element is shared between functions.
 struct StepFunctions {
     /// The test method's body: one call per function.
