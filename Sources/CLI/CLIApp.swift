@@ -322,18 +322,7 @@ public struct CLIApp {
         if isHelpRequest(remaining) || remaining.isEmpty {
             return CLIResult(output: renderFlowHelp(), exitCode: remaining.isEmpty ? 64 : 0)
         }
-        var flags = EnvFlagReader(remaining)
-        do {
-            let overrides = try parseFlowOverrides(&flags)
-            let paths = flags.remainingPositionals()
-            try flags.finish()
-            guard paths.count == 1 else { return CLIResult(output: renderFlowHelp(), exitCode: 64) }
-            return await runFlowCommand(path: paths[0], overrides: overrides)
-        } catch let EnvCommandParseError.usage(message) {
-            return CLIResult(output: message + "\n\n" + renderFlowHelp(), exitCode: 64)
-        } catch {
-            return CLIResult(output: "\(error)", exitCode: 64)
-        }
+        return await runFlowCommandLine(remaining)
     }
 
     private func handleAuditCommand(remaining: [String]) async -> CLIResult {

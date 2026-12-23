@@ -96,15 +96,19 @@ struct FlowReport: Encodable {
     var formatVersion = flowReportFormatVersion
     /// The adopted runtime's run, whose ledger holds the flow's calls.
     var runID: String?
-    var flow: String
-    var platform: String
+    /// `nil`, so left out, when a command-line error left the flow file unclear.
+    var flow: String?
+    /// `nil` when the flow could not be read.
+    var platform: String?
     var deviceID: String?
-    var port: Int
+    /// `nil` when the run ended before it settled a port.
+    var port: Int?
     var amooCommit = AmooBuildInfo.current.sourceCommit
     /// The run's verdict: `fail` when any step failed, else `unknown` when a step could not tell, else
     /// `pass`. Read this, not `failed == 0`, which also holds for an unknown run.
     var verdict: ToolVerdict
-    /// What decided a run that did not pass: the deciding step's `failure_kind` or `code`.
+    /// What decided a run that did not pass: the deciding step's `failure_kind` or `code`, or for a run
+    /// no step of which ran, `flow_refused`, `flow_error` or `extension_not_started`.
     var verdictReason: String?
     var passed: Int
     var failed: Int
@@ -119,10 +123,10 @@ struct FlowReport: Encodable {
     var teardown: [FlowTeardownNote]?
 
     init(
-        flow: String,
-        platform: String,
+        flow: String?,
+        platform: String?,
         deviceID: String?,
-        port: Int,
+        port: Int?,
         result: FlowRunResult,
         elapsedMilliseconds: Int
     ) {

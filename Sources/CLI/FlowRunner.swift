@@ -86,7 +86,7 @@ func runFlowSteps(
         result.failed = 1
         result.stopped = true
         result.verdictReason = "extension_not_started"
-        result.notRun = flow.steps.reduce(0) { $0 + max(1, $1.repeatCount ?? 1) }
+        result.notRun = flow.stepRuns
         result.lines.append("✗ Flow extensions did not start: \(error)")
         return result
     }

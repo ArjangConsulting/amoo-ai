@@ -40,6 +40,9 @@ This repo now treats public commands as a release contract.
   the step status `unknown`, were added in place without a version bump, before 1.0. That is
   backward incompatible for a reader that took `failed == 0` as a pass: an UNKNOWN run also has
   `failed: 0`, so read `verdict`.
+- `amoo flow --output-dir` writes `report.json` on every exit it can, before step 1 included, where
+  `flow`, `platform` and `port` are left out when unknown. A missing one means the process never got to
+  write it ([when that is](device-tools.md#reusable-test-flows)).
 
 ## Exit Codes
 

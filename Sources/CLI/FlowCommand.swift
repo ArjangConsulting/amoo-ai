@@ -206,6 +206,8 @@ struct FlowStep: Codable, Equatable {
     }
 }
 
+// One help text, printed whole.
+// swiftlint:disable:next function_body_length
 func renderFlowHelp() -> String {
     """
     Usage: amoo flow check <path.amoo.json> [--var name=value]... [--json]
@@ -229,6 +231,8 @@ func renderFlowHelp() -> String {
     unless an earlier step failed, which outranks it).
     Every run ends with one line: Verdict: PASS|FAIL|UNKNOWN [(reason)]: N passed, N failed,
     N unknown, N not run. Exit codes: 0 pass, 1 fail, 4 unknown, 64 usage.
+    --output-dir gets report.json on every exit, a flow refused before step 1 included, and an earlier
+    run's is removed first: with none there, amoo was killed or could not write it.
 
     Flow-only steps:
       {"tool": "wait", "arguments": {"duration_ms": 500}}
@@ -307,30 +311,6 @@ struct FlowDeviceTarget: Equatable {
     }
 }
 
-/// The flags of `amoo flow` before its path.
-func parseFlowOverrides(_ flags: inout EnvFlagReader) throws -> FlowOverrides {
-    var overrides = try FlowOverrides(
-        deviceID: flags.value("--device"),
-        port: flags.int("--port"),
-        runtimeID: flags.value("--runtime-id")
-    )
-    overrides.outputDirectory = try flags.value("--output-dir")
-    overrides.continueOnError = flags.take("--continue-on-error")
-    overrides.recordVideo = flags.take("--record-video")
-    overrides.screenshots = try parseScreenshotCapture(flags.value("--screenshots"))
-    if overrides.recordVideo, overrides.outputDirectory == nil {
-        throw EnvCommandParseError.usage("--record-video saves <output-dir>/recording.mp4; pass --output-dir.")
-    }
-    try overrides.devices = flowDeviceTargets(from: flags.value("--devices"))
-    while let assignment = try flags.value("--var") {
-        guard let equals = assignment.firstIndex(of: "="), equals != assignment.startIndex else {
-            throw EnvCommandParseError.usage("--var expects name=value, got '\(assignment)'.")
-        }
-        overrides.variables[String(assignment[..<equals])] = String(assignment[assignment.index(after: equals)...])
-    }
-    return overrides
-}
-
 func runFlowCommand(path: String, overrides: FlowOverrides = FlowOverrides()) async -> CLIResult {
     guard !overrides.devices.isEmpty else {
         let outcome = await runFlowOnce(path: path, overrides: overrides)
@@ -355,15 +335,7 @@ private func runFlowOnDevices(path: String, overrides: FlowOverrides) async -> C
     let outcomes = await withTaskGroup(of: (FlowDeviceTarget, FlowOutcome).self) { group in
         for target in overrides.devices {
             group.addTask {
-                var perDevice = overrides
-                perDevice.devices = []
-                perDevice.deviceID = target.deviceID
-                perDevice.port = target.port ?? overrides.port
-                perDevice.variables["device"] = target.deviceID
-                if let base = overrides.outputDirectory {
-                    perDevice.outputDirectory = URL(fileURLWithPath: base).appending(path: target.deviceID).path
-                }
-                return await (target, runFlowOnce(path: path, overrides: perDevice))
+                await (target, runFlowOnce(path: path, overrides: overrides.targeting(target)))
             }
         }
         var collected: [(FlowDeviceTarget, FlowOutcome)] = []
@@ -380,12 +352,13 @@ private func runFlowOnDevices(path: String, overrides: FlowOverrides) async -> C
 // swiftlint:disable:next function_body_length
 private func runFlowOnce(path: String, overrides: FlowOverrides) async -> FlowOutcome {
     var openCompanion: GRPCCompanionClient?
+    var attempt = FlowRunAttempt(path: path, overrides: overrides)
     do {
         let fileURL = URL(fileURLWithPath: path).standardizedFileURL
         let data = try Data(contentsOf: fileURL)
-        if var refusal = await flowRunRefusal(data, at: fileURL, overrides: overrides) {
-            refusal.output += "\n" + flowNoStepVerdictLine(reason: "flow_refused")
-            return refusal
+        attempt.note(data, at: fileURL)
+        if let refusal = await flowRunRefusal(data, at: fileURL, overrides: overrides) {
+            return attempt.ended(refusal, reason: "flow_refused")
         }
         var flow = try FlowCall.expand(
             JSONDecoder().decode(TestFlow.self, from: data),
@@ -395,14 +368,20 @@ private func runFlowOnce(path: String, overrides: FlowOverrides) async -> FlowOu
         flow.deviceID = overrides.deviceID ?? flow.deviceID
         flow.port = overrides.port ?? flow.port
         let runtime = try adoptPresentedRuntime(&flow, overrides: overrides)
+        attempt.flow = flow
+        attempt.runID = runtime?.runID
         guard let platform = Platform(rawValue: flow.platform.lowercased()) else {
-            return FlowOutcome(output: "Unknown flow platform '\(flow.platform)'.", exitCode: 64)
+            let refusal = FlowOutcome(output: "Unknown flow platform '\(flow.platform)'.", exitCode: 64)
+            return attempt.ended(refusal, reason: "flow_refused")
         }
         guard !flow.steps.isEmpty else {
-            return FlowOutcome(output: "Flow has no steps: \(fileURL.path)", exitCode: 64)
+            let refusal = FlowOutcome(output: "Flow has no steps: \(fileURL.path)", exitCode: 64)
+            return attempt.ended(refusal, reason: "flow_refused")
         }
 
         let port = try await flowCompanionPort(&flow, platform: platform, overrides: overrides)
+        attempt.flow = flow
+        attempt.flow?.port = port
         let access = try acquireRuntimeDeviceAccess(deviceID: flow.deviceID, runtimeID: overrides.runtimeID)
         defer { access?.release() }
         let companion = try GRPCCompanionClient.makeLive(
@@ -452,9 +431,7 @@ private func runFlowOnce(path: String, overrides: FlowOverrides) async -> FlowOu
         if let openCompanion {
             await openCompanion.shutdown()
         }
-        return FlowOutcome(
-            output: "Flow failed: \(error)\n" + flowNoStepVerdictLine(reason: "flow_error"), exitCode: 1, failed: 1
-        )
+        return attempt.failed(error)
     }
 }
 
@@ -476,15 +453,4 @@ private func flowExtensionSession(
             deviceID: flow.deviceID
         )
     )
-}
-
-/// Parses `--devices a,b:22112` into targets, rejecting an entry that is not `id` or `id:port`.
-func flowDeviceTargets(from raw: String?) throws -> [FlowDeviceTarget] {
-    guard let raw else { return [] }
-    return try raw.split(separator: ",").map { entry in
-        guard let target = FlowDeviceTarget(parsing: String(entry)) else {
-            throw EnvCommandParseError.usage("--devices entries are <id> or <id>:<port>, got '\(entry)'.")
-        }
-        return target
-    }
 }

@@ -338,6 +338,30 @@ carries the same verdict as `verdict`, `verdict_reason`, `unknown` and `not_run`
 step's `status` is `unknown`; these keys were added without changing `format_version`, so read
 `verdict` rather than `failed == 0`, which an unknown run also satisfies.
 
+With `--output-dir`, a run that ends before its first step writes `report.json` too, with
+`verdict: "fail"`, `failed: 1`, `stopped: true`, an empty `steps`, and `not_run` counting the flow's
+steps (0 when the flow could not be read). Its `verdict_reason` says why; the details are in the output:
+
+| `verdict_reason` | Exit | The run |
+| --- | --- | --- |
+| `flow_refused` | 1 | The check before step 1 found a problem in the flow. |
+| `flow_refused` | 64 | The command line was wrong, or the flow has no steps or an unknown platform. |
+| `flow_error` | 1 | The flow file could not be read, or the runtime, port, device lock or companion client failed. |
+| `extension_not_started` | 1 | A flow extension is missing or did not start. |
+
+Keys the run never settled are left out: `platform` when the flow could not be read, `port` before a
+port was chosen, `flow` when a command-line error left the flow file unclear. With `--devices` each
+device's report is in `<output-dir>/<device>/`, and `<output-dir>` itself has one only when the
+`--devices` list is malformed.
+
+`report.json` from an earlier run in the same directory is removed when a run starts. So no
+`report.json` after `amoo flow --output-dir` means that amoo could not write one:
+
+- the process was killed or crashed first;
+- the directory cannot be created or written: the output says `Report not written: …`;
+- the command line gave `--output-dir` no value;
+- `--help` was asked for, which runs nothing.
+
 A step with `"optional": true` is
 reported when it fails but never stops the flow or fails the run; use it only for a step whose outcome
 does not matter to the check, never to make a failing check pass on some devices. Since nothing acts
