@@ -33,13 +33,15 @@ enum AppSwitching {
     private static let registryImport = "import androidx.test.platform.app.InstrumentationRegistry"
 
     private static let homeImports = [
+        "import android.os.SystemClock",
         "import androidx.test.uiautomator.By",
         "import androidx.test.uiautomator.UiDevice",
         "import androidx.test.uiautomator.Until"
     ]
 
     /// UiAutomator's `pressHome()` returns while the app is only paused, so a step right after it can
-    /// bring the app back before `onStop`. The app has stopped once its window is gone.
+    /// bring the app back before `onStop`. The window going is not the end of it:
+    /// `ProcessLifecycleOwner` reports the app in the background only 700 ms after the last pause.
     private static let pressHomeHelper = """
         // Presses Home and waits for the app's window to go, so the app really reaches the background.
         private fun pressHome() {
@@ -48,6 +50,8 @@ enum AppSwitching {
             val app = By.pkg(instrumentation.targetContext.packageName).depth(0)
             device.pressHome()
             check(device.wait(Until.gone(app), 5_000L) == true) { "The app was still on screen after pressing Home" }
+            // ProcessLifecycleOwner reports the background 700 ms after the last pause.
+            SystemClock.sleep(1_000L)
         }
 
     """

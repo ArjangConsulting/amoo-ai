@@ -9,7 +9,8 @@ import XCTest
 final class AppSwitchingCodegenTests: XCTestCase {
     private static let uiDeviceImport = "import androidx.test.uiautomator.UiDevice"
     private static let homeImports = [
-        uiDeviceImport, "import androidx.test.uiautomator.By", "import androidx.test.uiautomator.Until"
+        uiDeviceImport, "import android.os.SystemClock", "import androidx.test.uiautomator.By",
+        "import androidx.test.uiautomator.Until"
     ]
     private static let registryImport = "import androidx.test.platform.app.InstrumentationRegistry"
 
@@ -90,6 +91,9 @@ final class AppSwitchingCodegenTests: XCTestCase {
             source.range(of: "check(device.wait(Until.gone(app), 5_000L) == true)"), source
         )
         XCTAssertLessThan(press.lowerBound, wait.lowerBound, source)
+        // The window can be gone before ProcessLifecycleOwner's 700 ms delay has run out.
+        let outlast = try XCTUnwrap(source.range(of: "SystemClock.sleep(1_000L)"), source)
+        XCTAssertLessThan(wait.lowerBound, outlast.lowerBound, source)
         XCTAssertTrue(source.contains("By.pkg(instrumentation.targetContext.packageName).depth(0)"), source)
     }
 
