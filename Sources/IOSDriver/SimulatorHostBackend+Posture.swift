@@ -21,36 +21,21 @@ public extension SimulatorHostBackend {
 
     /// Presses Device Hub's fold button for the simulator and reads the hinge back. A simulator
     /// already in `posture` is not touched. Without `timeout` the whole change may take 180 seconds.
+    ///
+    /// The budget covers every host read and wait. Only putting Device Hub's selection back runs after it.
     func setPosture(device: String, posture: DevicePosture, timeout: AmooCore.Duration?) async throws -> PostureChange {
-        let udid: String
-        switch try await postureTarget(device) {
-        case let .unresolved(observation):
-            throw PostureChangeFailure(
-                kind: .postureUnknown,
-                message: "No single booted simulator could be picked, so nothing was read or changed.",
-                acted: false,
-                observation: observation,
-                recovery: ["Name the device with --runtime-id or --device."]
-            )
-        case let .simulator(resolved):
-            udid = resolved
-        }
-        let setter = SimulatorPostureSetter(
-            reader: postureReader, deviceHub: deviceHub, simulators: simulators, clock: clock
-        )
+        let duration = timeout.map { Swift.Duration.milliseconds(max(1, $0.milliseconds)) }
+            ?? SimulatorPostureSetter.defaultTimeout
+        let budget = OperationBudget(duration)
         do {
-            let change = try await throwingPostureErrors {
-                try await setter.setPosture(
-                    posture.foldPosture,
-                    of: udid,
-                    timeout: timeout.map { .milliseconds(max(1, $0.milliseconds)) }
-                        ?? SimulatorPostureSetter.defaultTimeout
-                )
+            let target = try await foldTarget(device, budget: budget)
+            return try await OperationDeadline.$current.withValue(budget.deadline) {
+                try await fold(target, into: posture)
             }
-            return await PostureChange(change, settable: deviceHub.availability().canControl)
-        } catch let failure as SimulatorPostureChangeFailure {
-            let settable = await deviceHub.availability().canControl
-            throw PostureChangeFailure(failure, udid: udid, settable: settable)
+        } catch is OperationDeadline.DeadlineExceeded {
+            throw PostureChangeFailure.expiredBeforeChange(
+                observation: .undetermined(.readFailed, source: SimulatorHingeLog.source)
+            )
         }
     }
 }
@@ -60,6 +45,67 @@ private extension SimulatorHostBackend {
         case simulator(String)
         /// `booted` did not name exactly one simulator; the observation says why.
         case unresolved(PostureObservation)
+    }
+
+    /// The simulator to fold, and the time left to fold it.
+    struct FoldTarget {
+        var udid: String
+        var settable: Bool
+        var remaining: Swift.Duration
+    }
+
+    /// Throws `DeadlineExceeded` only before Device Hub is reached: later expired reads name no posture instead.
+    func fold(_ target: FoldTarget, into posture: DevicePosture) async throws -> PostureChange {
+        let setter = SimulatorPostureSetter(
+            reader: postureReader,
+            deviceHub: deviceHub,
+            simulators: DeadlineSimulatorList(simulators: simulators),
+            clock: clock.endingSleepsAtDeadline
+        )
+        do {
+            let change = try await throwingPostureErrors {
+                try await setter.setPosture(posture.foldPosture, of: target.udid, timeout: target.remaining)
+            }
+            return PostureChange(change, settable: target.settable)
+        } catch let failure as SimulatorPostureChangeFailure {
+            // No session means the time ran out before any window of Device Hub was used.
+            if failure.kind == .deviceHub(.timeout), failure.session == nil {
+                let expired = PostureChangeFailure.expiredBeforeChange(
+                    observation: PostureObservation(failure.before, settable: target.settable)
+                )
+                throw PostureChangeFailure(
+                    kind: expired.kind,
+                    message: expired.message,
+                    acted: false,
+                    observation: expired.observation,
+                    recovery: expired.recovery + [
+                        "If a longer timeout_ms fails the same way, bring Device Hub to the front once so it loads."
+                    ]
+                )
+            }
+            throw PostureChangeFailure(failure, udid: target.udid, settable: target.settable)
+        }
+    }
+
+    func foldTarget(_ device: String, budget: OperationBudget) async throws -> FoldTarget {
+        let target = try await OperationDeadline.read(until: budget.deadline) { try await postureTarget(device) }
+        let udid: String
+        switch target {
+        case let .simulator(resolved):
+            udid = resolved
+        case let .unresolved(observation):
+            throw PostureChangeFailure(
+                kind: .postureUnknown,
+                message: "No single booted simulator could be picked, so nothing was read or changed.",
+                acted: false,
+                observation: observation,
+                recovery: ["Name the device with --runtime-id or --device."]
+            )
+        }
+        let settable = try await OperationDeadline.read(until: budget.deadline) {
+            await deviceHub.availability().canControl
+        }
+        return try FoldTarget(udid: udid, settable: settable, remaining: budget.remaining())
     }
 
     func postureTarget(_ device: String) async throws -> PostureTarget {

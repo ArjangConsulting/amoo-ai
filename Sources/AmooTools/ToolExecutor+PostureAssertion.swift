@@ -52,15 +52,33 @@ extension DriverToolExecutor {
 
     /// `set_posture` where the driver cannot move the hinge (a physical iOS foldable): the posture is read instead.
     /// Already in the requested posture is a success with `changed: false`; definitely in another fails as
-    /// `posture_not_controllable`; a read that cannot tell is unknown.
-    func uncontrollablePosture(requested: DevicePosture, driver: any PlatformDriver) async throws -> ToolResult {
+    /// `posture_not_controllable`; a read that cannot tell is unknown. `timeout` bounds the reading.
+    func uncontrollablePosture(
+        requested: DevicePosture,
+        timeout: Duration?,
+        driver: any PlatformDriver
+    ) async throws -> ToolResult {
         let logger = AmooLogger.forType(Self.self)
         let raw = requested.rawValue
-        let (observation, attempts) = try await settledPosture(driver: driver, action: "set_posture")
+        let (observation, attempts): (PostureObservation, Int)
+        do {
+            (observation, attempts) = try await settledPosture(
+                driver: driver,
+                action: "set_posture",
+                deadline: timeout.map { .now + .milliseconds(max(1, $0.milliseconds)) }
+            )
+        } catch is OperationDeadline.DeadlineExceeded {
+            throw ToolExecutionError(
+                code: "deadline_exceeded",
+                message: "The posture could not be read within the time budget. Nothing was changed on the device.",
+                extra: ["dispatch_status": .string("not_dispatched"), "acted": .bool(false)]
+            )
+        }
         var fields = Self.postureFields(observation, readAttempts: attempts)
         fields["requested"] = .string(raw)
         fields["observed"] = .string(observation.known?.rawValue ?? "unknown")
         guard let observed = observation.known else {
+            fields["acted"] = .bool(false)
             logger.info("Posture change could not be checked", context: "action=set_posture state=\(raw)")
             return Self.postureUnknown(
                 "set_posture could not tell whether the device is already \(raw), and amoo cannot fold a"
@@ -75,6 +93,7 @@ extension DriverToolExecutor {
                 "Posture not controllable",
                 context: "action=set_posture state=\(raw) observed=\(observed.rawValue)"
             )
+            fields["acted"] = .bool(false)
             fields["code"] = .string("posture_not_controllable")
             fields["failure_kind"] = .string("posture_not_controllable")
             fields["failure_class"] = .string(ToolFailureClass.precondition)

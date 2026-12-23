@@ -23,17 +23,27 @@ extension DriverToolExecutor {
     }
 
     /// A posture read, with a transient answer read once more after a second. Only a device with no
-    /// posture at all fails, as `unsupported_capability`.
-    func settledPosture(driver: any PlatformDriver, action: String) async throws -> (PostureObservation, Int) {
+    /// posture at all fails, as `unsupported_capability`. A read still running at `deadline` throws
+    /// `DeadlineExceeded`, and the second read is skipped when the wait before it would pass the deadline.
+    func settledPosture(
+        driver: any PlatformDriver,
+        action: String,
+        deadline: ContinuousClock.Instant? = nil
+    ) async throws -> (PostureObservation, Int) {
+        func read() async throws -> PostureObservation {
+            guard let deadline else { return try await driver.posture() }
+            return try await OperationDeadline.read(until: deadline) { try await driver.posture() }
+        }
         let logger = AmooLogger.forType(Self.self)
         do {
             logger.debug("Reading posture", context: "action=\(action)")
-            var observation = try await driver.posture()
+            var observation = try await read()
             var attempts = 1
-            if let reason = observation.indeterminacy, reason.isTransient {
+            let hasTimeToReread = deadline.map { .now + Self.postureRereadDelay < $0 } ?? true
+            if let reason = observation.indeterminacy, reason.isTransient, hasTimeToReread {
                 logger.debug("Posture read again", context: "action=\(action) reason=\(reason.rawValue)")
                 try await Task.sleep(for: Self.postureRereadDelay)
-                observation = try await driver.posture()
+                observation = try await read()
                 attempts = 2
             }
             logger.debug(

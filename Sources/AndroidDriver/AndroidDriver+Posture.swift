@@ -27,13 +27,13 @@ public extension AndroidDriver {
 extension AndroidDriver {
     static let postureSource = "android_device_state"
 
-    /// Bound on each `cmd device_state` call, as the posture change's read-back uses.
+    /// Bound on each `cmd device_state` call.
     private static let postureReadSeconds: TimeInterval = 2
 
     /// Longest error text kept as evidence.
     private static let maxPostureErrorLength = 200
 
-    private func readPosture() async throws -> PostureObservation {
+    func readPosture() async throws -> PostureObservation {
         if activeSerial == nil {
             let devices: [(serial: String, state: String)]
             do {

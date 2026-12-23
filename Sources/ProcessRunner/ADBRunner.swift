@@ -44,16 +44,6 @@ public protocol ADBRunning: Sendable {
     func removeForward(serial: String?, localPort: Int) async throws
 }
 
-public extension ADBRunning {
-    func run(_ arguments: [String], timeoutSeconds: TimeInterval) async throws -> ProcessResult {
-        try await run(arguments)
-    }
-
-    func launch(serial: String?, appID: String, arguments: [String], environment _: [String: String]) async throws {
-        try await launch(serial: serial, appID: appID, arguments: arguments)
-    }
-}
-
 public struct ADBRunner: ADBRunning {
     /// Deadline for the raw `run(_:)` passthrough; the typed operations use MobileDevices' own deadlines.
     private static let readTimeoutSeconds: TimeInterval = 20

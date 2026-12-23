@@ -8,6 +8,15 @@ import XCTest
 /// `ADBRunner` delegates to MobileDevices' `AndroidDeviceManager`; these pin the argv and error
 /// contract Amoo's callers rely on.
 final class ADBRunnerTests: XCTestCase {
+    func testPostureBudgetReachesTheShellWithoutRoundingUp() async throws {
+        let context = ShellContext(executor: MockExecutor { command, _ in
+            XCTAssertEqual(command.timeoutOverride, .milliseconds(125))
+            return ShellOutput(stdout: "OK", stderr: "", exitCode: 0)
+        })
+        let runner = ADBRunner(context: context, emulatorDiscoveryDirectories: [])
+        _ = try await runner.run(["emu", "posture", "1"], timeoutSeconds: 0.125)
+    }
+
     func testRawCommandsUseTheSDKsADBWhenTheEnvironmentNamesOne() throws {
         let sdk = try TemporaryDirectory()
         defer { try? sdk.remove() }
@@ -15,7 +24,9 @@ final class ADBRunnerTests: XCTestCase {
         try FileManager.default.createDirectory(
             at: adb.deletingLastPathComponent(), withIntermediateDirectories: true
         )
-        FileManager.default.createFile(atPath: adb.path, contents: Data(), attributes: [.posixPermissions: 0o755])
+        XCTAssertTrue(
+            FileManager.default.createFile(atPath: adb.path, contents: Data(), attributes: [.posixPermissions: 0o755])
+        )
 
         XCTAssertEqual(
             ADBRunner.executable(context: ShellContext(environment: ["ANDROID_HOME": sdk.url.path])), adb.path

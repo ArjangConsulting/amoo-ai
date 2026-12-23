@@ -68,7 +68,9 @@ extension PostureChange {
             changed: change.changed,
             observation: PostureObservation(change.observation, settable: settable),
             method: pressed ? Self.deviceHubMethod : nil,
-            deviceHub: change.session.map { DeviceHubActivity(session: $0, recovery: change.recovery) }
+            diagnostics: .init(deviceHub: change.session.map {
+                DeviceHubActivity(session: $0, recovery: change.recovery)
+            })
         )
     }
 }
@@ -120,10 +122,16 @@ extension PostureChangeFailure {
             acted: failure.acted,
             observation: PostureObservation(failure.observation ?? failure.before, settable: settable),
             recovery: [Self.recovery(for: failure, udid: udid)],
-            deviceHub: failure.session.map { DeviceHubActivity(session: $0, recovery: nil) },
-            candidates: failure.deviceHubCandidates.map {
-                DeviceHubCandidate(path: $0.path, version: $0.version, processID: $0.processIdentifier)
-            }
+            diagnostics: .init(
+                deviceHub: failure.session.map { DeviceHubActivity(session: $0, recovery: nil) },
+                candidates: failure.deviceHubCandidates.map {
+                    DeviceHubCandidate(
+                        path: $0.path,
+                        version: $0.version,
+                        processID: $0.processIdentifier
+                    )
+                }
+            )
         )
     }
 

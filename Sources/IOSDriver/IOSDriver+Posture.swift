@@ -36,12 +36,12 @@ public extension IOSDriver {
             logger.info(
                 "Device posture verified",
                 context: context + " changed=\(change.changed.map(String.init) ?? "unknown")"
-                    + " method=\(change.method ?? "none") recovery=\(change.deviceHub?.recovery ?? "n/a")"
+                    + " method=\(change.method ?? "none") recovery=\(change.diagnostics.deviceHub?.recovery ?? "n/a")"
             )
             Self.notePostureWarnings(change)
             return change
         } catch let failure as PostureChangeFailure {
-            Self.noteUnrestoredSelection(failure.deviceHub)
+            Self.noteUnrestoredSelection(failure.diagnostics.deviceHub)
             logger.error(
                 "Device posture change failed",
                 error: failure,
@@ -55,13 +55,13 @@ public extension IOSDriver {
     }
 
     private static func notePostureWarnings(_ change: PostureChange) {
-        if change.posture == .closed, change.observation?.activeDisplayStale == true {
+        if change.posture == .closed, change.observation.activeDisplayStale == true {
             DriverNotes.add(
                 "The device is closed, but iOS has not switched its reported display, so screenshots may show the"
                     + " dark inner display until an app comes to the front. Launch the app under test next."
             )
         }
-        noteUnrestoredSelection(change.deviceHub)
+        noteUnrestoredSelection(change.diagnostics.deviceHub)
     }
 
     /// A failed change can leave Device Hub's selection behind as well as a successful one.

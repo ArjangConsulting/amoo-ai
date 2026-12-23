@@ -75,7 +75,11 @@ private actor AdaptiveToolDriver: PlatformDriver {
 
     func setPosture(_ posture: DevicePosture, timeout _: Duration?) async throws -> PostureChange {
         calls.append("posture:\(posture.rawValue)")
-        return PostureChange(posture: self.posture ?? posture)
+        return PostureChange(
+            posture: self.posture ?? posture,
+            observation: .determined(self.posture ?? posture, source: "android_device_state", settable: true),
+            method: "emulator_console"
+        )
     }
 
     func setDisplayPreset(_ preset: DisplayPreset) async throws -> DeviceDisplayConfiguration {

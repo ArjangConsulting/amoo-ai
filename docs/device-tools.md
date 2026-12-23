@@ -182,13 +182,19 @@ the device is already there.
 amoo device --runtime-id <id> --json set_posture posture=closed
 ```
 
-`timeout_ms` bounds the change and its read-back: 180000 by default on iOS, because the first fold of a
-new simulator can take a minute and a half (later ones take seconds), and 5000 on an Android emulator.
-On Android, after the console accepts a command, a different committed state at the deadline
-reports `posture_not_reached`. A failed read reports `posture_unknown`. Both include
-`acted: true`. Check `get_posture` before retrying.
-Putting Device Hub's selection back runs after that budget. Give the command running amoo a limit above
-it, such as 240 seconds: killing amoo mid-fold leaves the device and Device Hub as they were at that moment.
+`timeout_ms` bounds the first read, the change and its read-back: 180000 by default on iOS, because the
+first fold of a new simulator can take a minute and a half (later ones take seconds), and 5000 on an
+Android emulator. On a busy Mac the first iOS read alone can take 30 seconds, so a short `timeout_ms`
+usually ends before anything is pressed.
+Both platforms read the posture first and leave a device already there alone (`changed: false`). A
+failure says in `acted` whether anything was sent to the device: `false` when the budget ran out first
+or the emulator console refused (`change_refused`), `true` once a command or press was sent. After one, a
+different posture at the deadline is `posture_not_reached` and no readable posture is `posture_unknown`.
+Check `get_posture` before retrying.
+Apart from a Device Hub press or window read already under way, only cleanup runs after that budget: an Accessibility call Device Hub has not answered yet (2 seconds),
+putting its selection back (about 10 seconds, only when it was changed) and the screenshot of a failed
+call (3 seconds). Give the command running amoo a limit above it, such as 240 seconds: killing amoo
+mid-fold leaves the device and Device Hub as they were at that moment.
 
 ### Folding an iOS simulator
 
@@ -225,7 +231,8 @@ export AMOO_DEVICE_HUB_PATH=/Applications/Xcode.app/Contents/Applications/Device
 | The device has no posture | fail | 1 | `unsupported_capability` / `posture_unsupported` |
 
 A success carries the `get_posture` fields, `requested`, `observed` and `changed`, and
-`method: "device_hub"` when a button was pressed. A failure adds `acted` (whether a button was pressed)
+`method` when the device was moved: `device_hub` for a press, `emulator_console` on Android, where the
+result also has the screen state, foreground app and viewport. A failure adds `acted`
 and `recovery`, the steps that fix it. When a Device Hub session ran, also one that failed or ended
 before a press, both carry a `device_hub` object: `window`, `launched`, `window_reopened`,
 `selection_changed`, `selection_restored`, `selection_restore_failed`, `press_attempts`,
@@ -235,6 +242,8 @@ attention: nothing was selected before, or someone picked another device meanwhi
 
 | `failure_kind` | Cause |
 | --- | --- |
+| `change_refused` | The Android emulator console answered `KO`. |
+| `posture_not_reached` | With `acted: false`, the time budget ran out before anything was sent; with `acted: true`, the hinge settled elsewhere. |
 | `accessibility_not_granted` | The app amoo runs in may not use Accessibility. |
 | `desktop_session_missing` | amoo runs outside the Mac's desktop session, for example over ssh. |
 | `unsupported_host` | The host is not a Mac. |
@@ -774,7 +783,8 @@ step, or `"dismiss_system_dialogs": true` at the top of a flow for every step, l
 dialog's harmless button (Wait, Not Now, Cancel) and run the step once more; the result carries
 `dismissed_dialog`. This covers a step that failed before anything was sent too, such as a
 `tap_element` whose selector matched nothing behind the sheet or a swipe the companion could not
-send. The press is checked: a sheet still sliding in can drop it, so amoo presses once more if the
+send. Before each press amoo reads the dialog again and presses only a visible, enabled button
+inside it; a dialog that closed meanwhile is not pressed and the step goes ahead. The press is checked: a sheet still sliding in can drop it, so amoo presses once more if the
 dialog stays. A gesture that already landed is never sent again, so `tap_element` also answers a system
 dialog it finds in front before it taps: a tap above a half sheet such as "Save Password?" is absorbed
 by the sheet's backdrop yet reports `completed`. On iOS it looks in the hierarchy of the hittable check
@@ -787,10 +797,10 @@ front. It looks for the target again for up to two seconds after the
 answer, and reports `dismissed_dialog_when: before_gesture` (`after_gesture` when an expectation
 answered one, `before_and_after_gesture` when both did, `after_failure` when a failed step was run
 again). Every tap the check runs for carries `system_dialog_precheck`: its `result` (`answered`,
-`refused`, `none_found`, `left_alone`, or `skipped_no_hierarchy` for an iOS tap with no hierarchy read,
+`refused`, `none_found`, `left_alone`, `already_closed` when the dialog left before amoo pressed anything, or `skipped_no_hierarchy` for an iOS tap with no hierarchy read,
 as with `check_hittable=false` and `check_effect=false`), where it `looked_in` (`hierarchy`,
 `springboard`, `host`, `foreground`), the sheet host's `host_state` and, when it was read, `host_elements` (how many elements
-its last read returned), with its time in `stage_ms.system_dialog_precheck`.
+its last read returned), with its time in `stage_ms.system_dialog_precheck`; `springboard_read_ms` is the time of a SpringBoard read, when one ran.
 
 A gesture that names no element (`tap`, `double_tap`, `long_press`, `swipe`, `swipe_in_direction`,
 `scroll`, `drag`, `pinch`) lands wherever it is sent and fails nowhere, so the same look runs before it
@@ -864,7 +874,7 @@ Screenshots report `capture_suspect` for nearly black, white, transparent or uni
 an advisory image-quality check, not an app-failure verdict. `screen_state` is `on`, `locked` or `off` on
 Android, where anything but `on` (`unknown` included, a read that failed) adds a warning. iOS and macOS
 offer no way to read it, so there it is `unsupported` and says nothing about the image. Unsupported decoding reports
-`analysis_unavailable` and omits `capture_suspect`. Posture/display operations return the same
+`analysis_unavailable` and omits `capture_suspect`. On Android, posture and display operations return the same
 device context; verified posture alone does not establish an unlocked screen or app readiness.
 
 Action responses and recorded diagnostic evidence carry `outcome_status`: `dispatched`,

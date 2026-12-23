@@ -130,7 +130,8 @@ let package = Package(
                 .product(name: "SwiftyShell", package: "SwiftyShell"),
                 .product(name: "MobileCore", package: "mobile-kits"),
                 .product(name: "MobileDevices", package: "mobile-kits"),
-                .product(name: "MobileDeviceHub", package: "mobile-kits")
+                .product(name: "MobileDeviceHub", package: "mobile-kits"),
+                .product(name: "XcrunKit", package: "cli-wrappers")
             ]
         ),
         .target(
@@ -331,4 +332,15 @@ if regenerateProtos {
             ]
         )
     )
+}
+
+// Warnings fail a strict build. Deprecations stay warnings, so a dependency tracking `main` can
+// deprecate an API without breaking CI. Plugin targets accept no build settings.
+if Context.environment["AMOO_STRICT_BUILD"] == "1" {
+    for target in package.targets where target.type != .plugin {
+        target.swiftSettings = (target.swiftSettings ?? []) + [
+            .treatAllWarnings(as: .error),
+            .treatWarning("DeprecatedDeclaration", as: .warning)
+        ]
+    }
 }

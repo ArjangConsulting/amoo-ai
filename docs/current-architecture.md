@@ -38,12 +38,35 @@ Foldable drivers implement `DeviceConfigurator.setPosture(_:timeout:)` and retur
 a verified `PostureChange`. A `nil` timeout selects the driver's default budget.
 Drivers without hinge control inherit the unsupported capability response.
 
-Use a monotonic deadline across dispatch and verification. Bound reads with
+Every successful change includes a `PostureObservation`. Its known posture must agree with
+the requested and returned values. `PostureDiagnostics` holds backend details such as
+Device Hub activity and candidate applications. `DeviceCapabilities` supplies the platform
+support shared by discovery and assertion reporting. Hardware availability is checked at runtime.
+
+A driver reads the posture before changing it: a device already there is not touched and
+returns `changed: false` with that read.
+
+Use `OperationBudget` across dispatch and verification. Bound reads with
 `OperationDeadline.read` and pass the remaining budget to the mutation's transport.
-Keep ownership until the mutation returns. After dispatch, throw `PostureChangeFailure`
-with `acted` set and the last observation. Distinguish a known different state
-(`postureNotReached`) from an unreadable state (`postureUnknown`). Test both outcomes,
-cancellation, unsupported targets and a successful read-back through the protocol.
+Keep ownership until the mutation returns. Every change that does not end in the requested
+posture throws `PostureChangeFailure` with the last observation. `acted` is `false` when nothing
+was sent: the budget ran out first (`expiredBeforeChange`) or the control refused (`changeRefused`).
+It is `true` once a command may have reached the device, including one that timed out. Distinguish a
+known different state (`postureNotReached`) from an unreadable state (`postureUnknown`). A
+`DeadlineExceeded` that reaches the tool layer belongs to the caller's own deadline and is reported
+as `deadline_exceeded`.
+
+Each driver's tests cover the same four cases: a success carries the read that verified it, an
+expired budget sends nothing, a cancelled change sends nothing, and a device that never settles
+ends at the budget with `acted: true`.
+
+## Flow variables
+
+`FlowVariableText` (StudioProtocol) is the one `${name}` scanner for calls, validation, execution and
+generation; `FlowVariableResolver` (CLI) adds a run's environment lookup. Runs recursively expand
+variables and insert environment values literally. Generation uses only file variables and preserves
+unresolved references. A called flow expands its defaults in its own scope and leaves passed values
+for the caller to resolve.
 
 ## Ownership and concurrency
 

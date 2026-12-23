@@ -16,6 +16,21 @@ final class SetPostureToolTests: XCTestCase {
 
     private static let unread = PostureObservation.undetermined(.readFailed, source: "simulator_hinge_log")
 
+    func testBothBackendsReportTheSameVerifiedPostureFields() async throws {
+        for (source, method) in [("android_device_state", "emulator_console"), ("simulator_hinge_log", "device_hub")] {
+            let result = await set(.success(PostureChange(
+                posture: .closed, observation: .determined(.closed, source: source, settable: true), method: method
+            )))
+            let fields = try XCTUnwrap(result.structuredContent?.objectValue)
+            XCTAssertEqual(fields["requested"], .string("closed"))
+            XCTAssertEqual(fields["observed"], .string("closed"))
+            XCTAssertEqual(fields["verified"], .bool(true))
+            XCTAssertEqual(fields["source"], .string(source))
+            XCTAssertEqual(fields["method"], .string(method))
+            XCTAssertEqual(fields["postcondition_verified"], .bool(false))
+        }
+    }
+
     func testAFoldReportsHowItWasDone() async throws {
         var activity = DeviceHubActivity()
         activity.window = "main"
@@ -28,7 +43,7 @@ final class SetPostureToolTests: XCTestCase {
         activity.recovery = "failed"
         let result = await set(.success(PostureChange(
             posture: .closed, changed: true, observation: Self.read(.closed, stale: true), method: "device_hub",
-            deviceHub: activity
+            diagnostics: .init(deviceHub: activity)
         )))
 
         XCTAssertEqual(result.verdict, .pass, result.content)
@@ -79,10 +94,10 @@ final class SetPostureToolTests: XCTestCase {
         let result = await set(.failure(PostureChangeFailure(
             kind: .deviceHubMultipleCopies, message: "Several copies.", acted: false,
             observation: Self.read(.opened), recovery: ["Choose one."],
-            candidates: [
+            diagnostics: .init(candidates: [
                 .init(path: "/A/DeviceHub.app", version: "27.3", processID: 42),
                 .init(path: "/B/DeviceHub.app")
-            ]
+            ])
         )))
 
         XCTAssertEqual(result.verdict, .fail)
@@ -120,6 +135,19 @@ final class SetPostureToolTests: XCTestCase {
         let fields = try XCTUnwrap(result.structuredContent?.objectValue)
         XCTAssertEqual(fields["failure_kind"], .string("posture_unknown"))
         XCTAssertEqual(fields["blocker"], .string("accessibility_not_granted"))
+    }
+
+    func testAnOuterDeadlineKeepsItsOwnCode() async {
+        let result = await set(.failure(OperationDeadline.DeadlineExceeded()))
+        XCTAssertEqual(result.structuredContent?.objectValue?["code"], .string("deadline_exceeded"))
+    }
+
+    func testABudgetSpentBeforeAChangeSaysNothingWasSent() async {
+        let result = await set(.failure(PostureChangeFailure.expiredBeforeChange(observation: Self.read(.opened))))
+        let fields = result.structuredContent?.objectValue
+        XCTAssertEqual(result.verdict, .fail)
+        XCTAssertEqual(fields?["acted"], .bool(false))
+        XCTAssertEqual(fields?["observed"], .string("opened"))
     }
 
     func testTimeoutReachesTheDriverAndMustBeANumber() async {

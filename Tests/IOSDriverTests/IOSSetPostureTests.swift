@@ -9,6 +9,40 @@ import XCTest
 /// `set_posture` on iOS through the driver: what is pressed, what comes back, and how Device Hub's
 /// failures are named.
 final class IOSSetPostureTests: XCTestCase {
+    func testExpiredParentDeadlinePreventsAPress() async throws {
+        let simulator = FakeFoldableSimulator(hinge: "Closed")
+        let failure = try await OperationDeadline.$current.withValue(.now - .seconds(1)) {
+            try await failure(of: .opened, on: simulator)
+        }
+        XCTAssertEqual(failure.kind, .postureUnknown)
+        XCTAssertFalse(failure.acted)
+        XCTAssertTrue(simulator.presses.isEmpty)
+    }
+
+    func testCancelledChangePressesNothing() async throws {
+        let simulator = FakeFoldableSimulator(hinge: "Closed")
+        let backend = simulator.backend
+        let operation = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await backend.setPosture(device: "SIM-A", posture: .opened, timeout: nil)
+        }
+        do {
+            _ = try await operation.value
+            XCTFail("Cancelled change succeeded")
+        } catch is CancellationError {
+            XCTAssertTrue(simulator.presses.isEmpty)
+        }
+    }
+
+    func testAHingeThatNeverMovesEndsAtTheBudgetAsActed() async throws {
+        let simulator = FakeFoldableSimulator(hinge: "Closed") { $0.ignoresPresses = true }
+        let failure = try await failure(of: .opened, on: simulator, timeout: Duration(milliseconds: 1000))
+        XCTAssertEqual(failure.kind, .postureNotReached)
+        XCTAssertTrue(failure.acted)
+        XCTAssertEqual(failure.observation.known, .closed)
+        XCTAssertLessThan(simulator.elapsed, .seconds(3))
+    }
+
     func testAPressIsVerifiedByTheHinge() async throws {
         let simulator = FakeFoldableSimulator(hinge: "Closed")
 
@@ -18,12 +52,12 @@ final class IOSSetPostureTests: XCTestCase {
         XCTAssertEqual(change.posture, .halfOpened)
         XCTAssertEqual(change.changed, true)
         XCTAssertEqual(change.method, "device_hub")
-        XCTAssertEqual(change.observation?.known, .halfOpened)
-        XCTAssertEqual(change.deviceHub?.window, "main")
-        XCTAssertEqual(change.deviceHub?.windowReopened, true)
-        XCTAssertEqual(change.deviceHub?.lockWaitMilliseconds, 250)
-        XCTAssertEqual(change.deviceHub?.recovery, "none")
-        XCTAssertEqual(change.deviceHub?.appVersion, "27.3")
+        XCTAssertEqual(change.observation.known, .halfOpened)
+        XCTAssertEqual(change.diagnostics.deviceHub?.window, "main")
+        XCTAssertEqual(change.diagnostics.deviceHub?.windowReopened, true)
+        XCTAssertEqual(change.diagnostics.deviceHub?.lockWaitMilliseconds, 250)
+        XCTAssertEqual(change.diagnostics.deviceHub?.recovery, "none")
+        XCTAssertEqual(change.diagnostics.deviceHub?.appVersion, "27.3")
         XCTAssertEqual(notes, [])
     }
 
@@ -34,7 +68,7 @@ final class IOSSetPostureTests: XCTestCase {
 
         XCTAssertEqual(change.changed, false)
         XCTAssertNil(change.method)
-        XCTAssertNil(change.deviceHub)
+        XCTAssertNil(change.diagnostics.deviceHub)
         XCTAssertTrue(simulator.presses.isEmpty)
     }
 
@@ -44,8 +78,8 @@ final class IOSSetPostureTests: XCTestCase {
         let (change, notes) = try await set(.closed, on: simulator)
 
         XCTAssertEqual(simulator.presses, [.closed, .partiallyOpen, .closed])
-        XCTAssertEqual(change.deviceHub?.recovery, "reclosed")
-        XCTAssertEqual(change.observation?.activeDisplayStale, false)
+        XCTAssertEqual(change.diagnostics.deviceHub?.recovery, "reclosed")
+        XCTAssertEqual(change.observation.activeDisplayStale, false)
         XCTAssertEqual(notes, [])
     }
 
@@ -55,8 +89,8 @@ final class IOSSetPostureTests: XCTestCase {
         let (change, notes) = try await set(.closed, on: simulator)
 
         XCTAssertEqual(change.posture, .closed)
-        XCTAssertEqual(change.deviceHub?.recovery, "failed")
-        XCTAssertEqual(change.observation?.activeDisplayStale, true)
+        XCTAssertEqual(change.diagnostics.deviceHub?.recovery, "failed")
+        XCTAssertEqual(change.observation.activeDisplayStale, true)
         XCTAssertEqual(notes.count, 1)
         XCTAssertTrue(notes.first?.contains("Launch the app under test next") == true, "\(notes)")
     }
@@ -82,7 +116,7 @@ final class IOSSetPostureTests: XCTestCase {
 
         let (change, notes) = try await set(.opened, on: simulator)
 
-        XCTAssertEqual(change.deviceHub?.selectionRestoreFailed, true)
+        XCTAssertEqual(change.diagnostics.deviceHub?.selectionRestoreFailed, true)
         XCTAssertEqual(notes.count, 1)
         XCTAssertTrue(notes.first?.contains("could not be put back") == true, "\(notes)")
     }
@@ -93,7 +127,7 @@ final class IOSSetPostureTests: XCTestCase {
 
         let (change, notes) = try await set(.opened, on: simulator)
 
-        XCTAssertEqual(change.deviceHub?.selectionRestored, false)
+        XCTAssertEqual(change.diagnostics.deviceHub?.selectionRestored, false)
         XCTAssertEqual(notes, [])
     }
 
@@ -107,8 +141,8 @@ final class IOSSetPostureTests: XCTestCase {
         let failure = try await failure(of: .opened, on: simulator, notes: notes)
 
         XCTAssertFalse(failure.acted)
-        XCTAssertEqual(failure.deviceHub?.pressAttempts, 0)
-        XCTAssertEqual(failure.deviceHub?.selectionRestoreFailed, true)
+        XCTAssertEqual(failure.diagnostics.deviceHub?.pressAttempts, 0)
+        XCTAssertEqual(failure.diagnostics.deviceHub?.selectionRestoreFailed, true)
         XCTAssertEqual(notes.all.count, 1)
     }
 
@@ -121,7 +155,7 @@ final class IOSSetPostureTests: XCTestCase {
 
         XCTAssertEqual(change.changed, true)
         XCTAssertEqual(change.method, "device_hub")
-        XCTAssertEqual(change.deviceHub?.pressAttempts, 1)
+        XCTAssertEqual(change.diagnostics.deviceHub?.pressAttempts, 1)
     }
 
     func testASessionWithoutAPressHasNoMethod() async throws {
@@ -133,13 +167,11 @@ final class IOSSetPostureTests: XCTestCase {
         let (change, _) = try await set(.closed, on: simulator)
 
         XCTAssertNil(change.method)
-        XCTAssertEqual(change.deviceHub?.pressAttempts, 0)
-        XCTAssertEqual(change.deviceHub?.recovery, "not_attempted")
+        XCTAssertEqual(change.diagnostics.deviceHub?.pressAttempts, 0)
+        XCTAssertEqual(change.diagnostics.deviceHub?.recovery, "not_attempted")
     }
 
     func testAHingeThatSettlesElsewhereIsNotReached() {
-        // Mapped from the kit's value: the fake clock never advances, so a real read-back that never
-        // matches would poll forever.
         let before = FoldPostureObservation.determined(.closed, source: "simulator_hinge_log")
         let failure = PostureChangeFailure(
             SimulatorPostureChangeFailure(
@@ -153,8 +185,8 @@ final class IOSSetPostureTests: XCTestCase {
         XCTAssertEqual(failure.kind, .postureNotReached)
         XCTAssertTrue(failure.acted)
         XCTAssertEqual(failure.observation.known, .halfOpened)
-        XCTAssertEqual(failure.deviceHub?.pressAttempts, 2)
-        XCTAssertNil(failure.deviceHub?.recovery)
+        XCTAssertEqual(failure.diagnostics.deviceHub?.pressAttempts, 2)
+        XCTAssertNil(failure.diagnostics.deviceHub?.recovery)
         XCTAssertFalse(failure.message.contains("Nothing was changed"), failure.message)
     }
 
@@ -185,7 +217,7 @@ final class IOSSetPostureTests: XCTestCase {
             XCTAssertFalse(failure.observation.settable)
             XCTAssertTrue(failure.recovery.joined().contains(hint), "\(failure.recovery)")
             XCTAssertTrue(failure.message.contains("Nothing was changed"), failure.message)
-            XCTAssertEqual(failure.candidates.map(\.path), availability.candidates.map(\.path))
+            XCTAssertEqual(failure.diagnostics.candidates.map(\.path), availability.candidates.map(\.path))
             XCTAssertTrue(simulator.presses.isEmpty)
         }
     }
@@ -239,20 +271,26 @@ final class IOSSetPostureTests: XCTestCase {
     // MARK: - Helpers
 
     private func set(
-        _ posture: DevicePosture, on simulator: FakeFoldableSimulator, notes: DriverNotes = DriverNotes()
+        _ posture: DevicePosture,
+        on simulator: FakeFoldableSimulator,
+        notes: DriverNotes = DriverNotes(),
+        timeout: Duration? = nil
     ) async throws -> (PostureChange, [String]) {
         let driver = IOSDriver(companion: MockCompanionClient(), backend: simulator.backend, deviceID: "SIM-A")
         let change = try await DriverNotes.$current.withValue(notes) {
-            try await driver.setPosture(posture, timeout: nil)
+            try await driver.setPosture(posture, timeout: timeout)
         }
         return (change, notes.all)
     }
 
     private func failure(
-        of posture: DevicePosture, on simulator: FakeFoldableSimulator, notes: DriverNotes = DriverNotes()
+        of posture: DevicePosture,
+        on simulator: FakeFoldableSimulator,
+        notes: DriverNotes = DriverNotes(),
+        timeout: Duration? = nil
     ) async throws -> PostureChangeFailure {
         do {
-            _ = try await set(posture, on: simulator, notes: notes)
+            _ = try await set(posture, on: simulator, notes: notes, timeout: timeout)
         } catch let failure as PostureChangeFailure {
             return failure
         }

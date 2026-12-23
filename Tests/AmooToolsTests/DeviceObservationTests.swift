@@ -3,8 +3,14 @@ import AmooCore
 import XCTest
 
 private struct FoldObservationDriver: PlatformDriver {
+    let canReadScreenState = true
+
     func setPosture(_ posture: DevicePosture, timeout _: Duration?) async throws -> PostureChange {
-        PostureChange(posture: posture)
+        PostureChange(
+            posture: posture,
+            observation: .determined(posture, source: "android_device_state", settable: true),
+            method: "emulator_console"
+        )
     }
 
     func screenState() async throws -> ScreenPowerState? {

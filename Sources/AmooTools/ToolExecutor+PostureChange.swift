@@ -24,32 +24,22 @@ extension DriverToolExecutor {
             guard await knownPlatform(driver: driver, arguments: arguments) == .ios else {
                 throw AmooError.unsupportedCapability(key: key, reason: reason)
             }
-            return try await uncontrollablePosture(requested: posture, driver: driver)
+            return try await uncontrollablePosture(requested: posture, timeout: timeout, driver: driver)
         }
-        guard change.posture == posture else {
+        guard change.posture == posture, change.observation.known == posture else {
             throw ToolExecutionError(
-                code: "postcondition_failed", message: "Requested \(raw) but device reports \(change.posture.rawValue)"
+                code: "postcondition_failed",
+                message: "Requested \(raw) but device reports \(change.observation.known?.rawValue ?? "unknown")"
             )
         }
-        if let observation = change.observation {
-            return Self.postureChanged(change, observation: observation)
-        }
-        var fields = await deviceObservation(driver: driver)
-        fields["posture"] = .string(raw)
-        fields["verified"] = .bool(true)
-        fields["postcondition_verified"] = .bool(false)
-        fields["outcome_status"] = .string("inconclusive")
-        return ToolResult(
-            content: "Posture verified: \(raw). Screen: \(fields["screen_state"] ?? .null);"
-                + " foreground: \(fields["foreground_app_id"] ?? .null). App state remains unverified;"
-                + " re-query after the display transition.",
-            structuredContent: .object(fields)
-        )
+        let facts = driver.canReadScreenState ? await deviceObservation(driver: driver) : [:]
+        return Self.postureChanged(change, facts: facts)
     }
 
-    private static func postureChanged(_ change: PostureChange, observation: PostureObservation) -> ToolResult {
+    private static func postureChanged(_ change: PostureChange, facts: [String: Value]) -> ToolResult {
         let raw = change.posture.rawValue
-        var fields = postureFields(observation)
+        let observation = change.observation
+        var fields = postureFields(observation).merging(facts) { current, _ in current }
         fields["requested"] = .string(raw)
         fields["observed"] = .string(raw)
         fields["verified"] = .bool(true)
@@ -59,7 +49,7 @@ extension DriverToolExecutor {
         if let method = change.method {
             fields["method"] = .string(method)
         }
-        if let deviceHub = change.deviceHub {
+        if let deviceHub = change.diagnostics.deviceHub {
             fields["device_hub"] = .object(deviceHubFields(deviceHub))
         }
         let headline = change.changed == false
@@ -81,9 +71,9 @@ extension DriverToolExecutor {
         fields["requested"] = .string(requested.rawValue)
         fields["observed"] = .string(failure.observation.known?.rawValue ?? "unknown")
         fields["acted"] = .bool(failure.acted)
-        var deviceHub = failure.deviceHub.map(deviceHubFields) ?? [:]
-        if !failure.candidates.isEmpty {
-            deviceHub["candidates"] = .array(failure.candidates.map(candidateFields))
+        var deviceHub = failure.diagnostics.deviceHub.map(deviceHubFields) ?? [:]
+        if !failure.diagnostics.candidates.isEmpty {
+            deviceHub["candidates"] = .array(failure.diagnostics.candidates.map(candidateFields))
         }
         if !deviceHub.isEmpty {
             fields["device_hub"] = .object(deviceHub)

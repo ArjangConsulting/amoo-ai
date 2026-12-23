@@ -160,6 +160,17 @@ final class AssertPostureToolTests: XCTestCase {
         XCTAssertEqual(result.structuredContent?.objectValue?["code"], .string("posture_unknown"))
     }
 
+    func testPhysicalReadBackCannotOutliveTheChangeBudget() async {
+        let driver = PostureScriptDriver(reads: [Self.unknown, Self.closed])
+        let result = await DriverToolExecutor(driver: driver, defaultPlatform: .ios)
+            .execute(toolName: "set_posture", arguments: ["posture": "closed", "timeout_ms": "50"])
+        XCTAssertEqual(result.verdict, .unknown)
+        XCTAssertEqual(result.structuredContent?.objectValue?["code"], .string("posture_unknown"))
+        XCTAssertEqual(result.structuredContent?.objectValue?["acted"], .bool(false))
+        let reads = await driver.reads
+        XCTAssertEqual(reads, 1, "the second read, a second later, would pass the budget")
+    }
+
     func testAndroidKeepsReportingThatItCannotSetThePosture() async {
         let driver = PostureScriptDriver(reads: [Self.closed])
 

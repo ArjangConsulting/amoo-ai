@@ -27,11 +27,20 @@ final class FakeFoldableSimulator: Sendable {
         var errorAfterPress: DeviceHubError?
         var selectionRestored = true
         var selectionRestoreFailed = false
+        /// Presses are taken and the hinge stays where it is.
+        var ignoresPresses = false
+        /// A command naming one of these subcommands (`log`, `displays` or `list`) answers only when cancelled.
+        var hungSubcommands: Set<String> = []
+        /// Subcommands that hang from the first press on.
+        var hungAfterPress: Set<String> = []
+        /// How far the code under test has slept, which takes no real time.
+        var elapsed = Swift.Duration.zero
         var presses: [DeviceHubPose] = []
         var commands: [[String]] = []
     }
 
     private let state: Mutex<State>
+    private let started = ContinuousClock.now
     let now = Date(timeIntervalSince1970: 1_800_000_000)
 
     init(hinge: String?, _ change: (inout State) -> Void = { _ in }) {
@@ -44,6 +53,10 @@ final class FakeFoldableSimulator: Sendable {
         state.withLock { $0.presses }
     }
 
+    var elapsed: Swift.Duration {
+        state.withLock { $0.elapsed }
+    }
+
     /// The devices commands named, by subcommand (`log` or `displays`).
     func devicesRead(by subcommand: String) -> [String] {
         state.withLock { $0.commands }.filter { $0.contains(subcommand) }.compactMap { arguments in
@@ -53,12 +66,25 @@ final class FakeFoldableSimulator: Sendable {
     }
 
     var shell: ShellContext {
-        ShellContext(executor: MockExecutor { command, _ in self.answer(command.arguments) })
+        ShellContext(executor: MockExecutor { command, _ in
+            let hung = self.state.withLock { $0.hungSubcommands }
+            if !hung.isDisjoint(with: command.arguments) {
+                try await Task.sleep(for: .seconds(60))
+            }
+            return self.answer(command.arguments)
+        })
     }
 
-    /// Time only moves for the log's timestamps, which are always a few seconds old.
+    /// Real time plus every sleep, and sleeping returns at once.
     var clock: AutomationClock {
-        AutomationClock(now: { self.now }, sleep: { _ in try Task.checkCancellation() }, timeZone: .gmt)
+        AutomationClock(
+            now: { self.now.addingTimeInterval((self.elapsed + self.started.duration(to: .now)) / .seconds(1)) },
+            sleep: { duration in
+                try Task.checkCancellation()
+                self.state.withLock { $0.elapsed += duration }
+            },
+            timeZone: .gmt
+        )
     }
 
     var reader: SimulatorPostureReader {
@@ -133,10 +159,13 @@ extension FakeFoldableSimulator: DeviceHubControlling, DeviceHubPoseControls {
 
     func withPoseControls<T: Sendable>(
         for _: DeviceHubTarget,
-        deadline _: Date,
+        deadline: Date,
         sessionEnded: @Sendable (DeviceHubSessionReport) -> Void,
         _ body: @Sendable (any DeviceHubPoseControls) async throws -> T
     ) async throws -> (value: T, report: DeviceHubSessionReport) {
+        guard clock.now() < deadline else {
+            throw DeviceHubError.timedOut(phase: "start", accessibilityTimeouts: 0)
+        }
         defer { sessionEnded(report) }
         if let error = state.withLock({ $0.sessionError }) {
             throw error
@@ -161,6 +190,8 @@ extension FakeFoldableSimulator: DeviceHubControlling, DeviceHubPoseControls {
     func press(_ pose: DeviceHubPose) async throws -> DeviceHubPressReport {
         state.withLock { state in
             state.presses.append(pose)
+            state.hungSubcommands.formUnion(state.hungAfterPress)
+            guard !state.ignoresPresses else { return }
             state.hinge = switch pose {
             case .closed: "Closed"
             case .partiallyOpen: "PartiallyOpen"
