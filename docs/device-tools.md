@@ -908,7 +908,8 @@ booting the simulator, through the `allowPasswordAutoFill` restriction in the si
 settings. Its outcome is reported as `password_autofill` on the device: `disabled`, `already_off`,
 `left_on` or `unsupported`. That changes the device from what users have, so it fits runs that do
 not test sign-in behaviour. iOS reads the setting only at boot, so a simulator that is already
-running is left on (`left_on`, with the `simctl shutdown` to run first), and one that has never
+running is left on (`left_on`, and a top-level `warnings` entry says why and names the
+`simctl shutdown` to run first), and one that has never
 booted is booted once to create its settings. The setting stays on the simulator. The key is iOS's
 own rather than a documented interface; `unsupported` means this iOS version has no such restriction
 and nothing was changed.

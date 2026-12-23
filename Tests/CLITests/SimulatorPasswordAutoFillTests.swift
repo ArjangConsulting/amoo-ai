@@ -117,4 +117,29 @@ final class SimulatorPasswordAutoFillTests: XCTestCase {
                 .contains("xcrun simctl shutdown 0000-SIM")
         )
     }
+
+    func testAutoFillLeftOnIsAWarningBesideAStaleCompanion() throws {
+        var report = EnvUpReport(ok: true, runtimeID: "r1", platform: "ios", port: 22093)
+        var device = EnvDeviceReport(id: "0000-SIM", name: "iPhone", bootedByEnv: false)
+        for outcome in [SimulatorPasswordAutoFill.Outcome.disabled, .alreadyOff] {
+            device.passwordAutoFill = outcome
+            report.device = device
+            XCTAssertNil(report.warnings, outcome.rawValue)
+            XCTAssertTrue(report.humanSummary.contains(outcome.summary(udid: "0000-SIM")))
+        }
+
+        device.passwordAutoFill = .leftOn
+        report.device = device
+        let warning = try XCTUnwrap(report.warnings?.first)
+        XCTAssertTrue(warning.contains("already running"), warning)
+        XCTAssertTrue(warning.contains("xcrun simctl shutdown 0000-SIM"), warning)
+        XCTAssertEqual(report.humanSummary.components(separatedBy: warning).count, 2, "said once")
+
+        // The companion report comes later and must not replace it.
+        report.companion = EnvCompanionReport(phases: [
+            CompanionStartPhase(name: "check", outcome: "stale", milliseconds: 1)
+        ])
+        XCTAssertEqual(report.warnings?.count, 2)
+        XCTAssertEqual(report.warnings?.first, warning)
+    }
 }

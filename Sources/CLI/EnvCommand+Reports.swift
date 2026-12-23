@@ -87,7 +87,10 @@ struct EnvUpReport: Codable {
     var ok: Bool
     var runtimeID: String?
     var platform: String
-    var device: EnvDeviceReport?
+    var device: EnvDeviceReport? {
+        didSet { updateWarnings() }
+    }
+
     var port: Int?
     var companionPID: Int32?
     var app: EnvAppReport?
@@ -101,7 +104,7 @@ struct EnvUpReport: Codable {
     var recovered: Bool?
     var recoveryMilliseconds: Int?
     var companion: EnvCompanionReport? {
-        didSet { warnings = staleCompanionWarning.map { [$0] } }
+        didSet { updateWarnings() }
     }
 
     /// What the caller should know although the start succeeded; absent when there is nothing.
@@ -143,11 +146,23 @@ struct EnvUpReport: Codable {
         if let app {
             lines.append("App \(app.id ?? app.path ?? "?"): installed=\(app.installed) launched=\(app.launched)")
         }
-        if let autoFill = device.passwordAutoFill {
+        // One left on is among the warnings below.
+        if let autoFill = device.passwordAutoFill, autoFill != .leftOn {
             lines.append(autoFill.summary(udid: device.id))
         }
         lines += (warnings ?? []).map { "Warning: \($0)" }
         return lines.joined(separator: "\n")
+    }
+
+    private mutating func updateWarnings() {
+        let current = [passwordAutoFillWarning, staleCompanionWarning].compactMap(\.self)
+        warnings = current.isEmpty ? nil : current
+    }
+
+    /// Says that `--disable-password-autofill` did nothing, why, and how to get it.
+    private var passwordAutoFillWarning: String? {
+        guard let device, device.passwordAutoFill == .leftOn else { return nil }
+        return SimulatorPasswordAutoFill.Outcome.leftOn.summary(udid: device.id)
     }
 
     /// Says that the companion is older than its sources and how to replace it: a start never builds one.
