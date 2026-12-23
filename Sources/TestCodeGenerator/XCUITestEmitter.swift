@@ -49,7 +49,9 @@ public struct XCUITestEmitter: StudioCodeEmitting {
             operations: operations,
             plan: test.compiledPlan
         ) { "        XCTFail(\(Self.literal($0)))" }
-        var body = Self.inliningWaitOnlyLookups(Self.collapsingRepeatedWaits(statements.joined(separator: "\n")))
+        var body = Self.inliningWaitOnlyLookups(
+            Self.collapsingRepeatedWaits(statements.joined(separator: "\n")), numbered: localNames.numbered
+        )
         let extensionCode = test.extensionCode ?? StudioExtensionCode()
         let imports = TestHelperRendering.imports(for: test.testContext)
         let contextImports = (imports + extensionCode.imports.filter { !imports.contains($0) })
@@ -100,7 +102,9 @@ public struct XCUITestEmitter: StudioCodeEmitting {
         let statementsText = steps.map { "\($0.calls)\n\($0.statements)" } ?? body
         body = steps?.calls ?? body
         let stepDeclarations = steps.map { "\n\n\($0.declarations)" } ?? ""
-        let selectionHelper = Self.bodyDrivenHelpers(statementsText, context: test.testContext)
+        let selectionHelper = Self.pasted(
+            Self.bodyDrivenHelpers(statementsText, context: test.testContext), context: test.testContext
+        )
 
         var source = """
         import XCTest\(idiomImport)\(contextImports.isEmpty ? "" : "\n\(contextImports)")
@@ -185,7 +189,9 @@ public struct XCUITestEmitter: StudioCodeEmitting {
         }
         if statementsText.contains("scrollToElement("), test.testContext?.waitBindings["scrollToElement"] == nil,
            let helpers = source.range(of: "    private func replaceText(") {
-            source.insert(contentsOf: Self.scrollToElementHelper, at: helpers.lowerBound)
+            source.insert(
+                contentsOf: Self.pasted(Self.scrollToElementHelper, context: test.testContext), at: helpers.lowerBound
+            )
         }
         source = Self.answeringSystemPrompts(source, test: test)
         source = Self.applyingHarness(to: source, context: test.testContext, requirements: test.requirements)

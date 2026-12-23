@@ -162,4 +162,29 @@ final class IdentifierLengthTests: XCTestCase {
             }
         }
     }
+
+    /// A first-match wait written into its statement frees its name, and the lookup numbered only
+    /// because of it takes the name back, also when the number shortened the name further.
+    func testALookupNumberedOnlyForAnInlinedWaitTakesTheNameBack() throws {
+        let id = "app.monthly_newsletter_subscription_field"
+        for limit in [nil, 20, 24, 34, 40] {
+            let test = StudioAuthoredTest(
+                formatVersion: 1,
+                name: "Newsletter",
+                description: "",
+                platform: .ios,
+                steps: [],
+                testContext: StudioTestContext(codeStyle: .init(maxIdentifierLength: limit)),
+                compiledPlan: .init(compiler: "test", compilerVersion: "1", toolOperations: [
+                    .init(id: "1", tool: "wait_for_element", arguments: ["id": id, "first": "true"]),
+                    .init(id: "2", tool: "tap_element", arguments: ["id": id])
+                ])
+            )
+            let source = try XCUITestEmitter().generate(test).source
+            var allocator = try LocalNameAllocator(for: test.testContext)
+            let name = allocator.next("monthlyNewsletterSubscriptionField")
+            XCTAssertEqual(try declared(in: source, #"\n        let (\w+) = app\."#), [name], source)
+            XCTAssertTrue(source.contains("        \(name).tap()\n"), source)
+        }
+    }
 }

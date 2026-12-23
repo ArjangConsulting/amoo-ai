@@ -127,4 +127,22 @@ final class GeneratedFileLengthTests: XCTestCase {
             }
         }
     }
+
+    /// No file has fewer than one line, so such a limit is a mistake in the context, not a long file.
+    func testALimitBelowOneIsRefusedAsAContextValue() throws {
+        let emitters: [(any StudioCodeEmitting, Platform)] = [
+            (XCUITestEmitter(), .ios), (EspressoEmitter(), .android), (ComposeEspressoEmitter(), .android)
+        ]
+        for (emitter, platform) in emitters {
+            for limit in [0, -1] {
+                let refused = test(platform: platform, context: .init(codeStyle: .init(maxFileLines: limit)))
+                XCTAssertThrowsError(try emitter.generate(refused)) { error in
+                    guard case let TestCodeGeneratorError.invalidContextValue(key, _) = error else {
+                        return XCTFail("\(error)")
+                    }
+                    XCTAssertEqual(key, "codeStyle.maxFileLines")
+                }
+            }
+        }
+    }
 }

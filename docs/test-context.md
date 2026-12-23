@@ -197,7 +197,7 @@ amoo generate context --platform ios --plan out/plan.json
   // value. Splitting functions does not shorten a file, so generation stops and says to split the flow
   // into shorter ones, or to paste fewer helpers with `useTestCommons` or bindings.
   // `trailingCommas` (iOS, off by default) ends the last entry of an array or dictionary literal that
-  // `maxLineLength` wrapped with a comma, for a SwiftLint `trailing_comma` set to `mandatory_comma:
+  // `maxLineLength` wrapped, and of those in the helpers amoo pastes, with a comma, for a SwiftLint `trailing_comma` set to `mandatory_comma:
   // true` (its default rejects the comma). It does nothing without `maxLineLength`, never adds a comma
   // to a function call, and does not apply to Kotlin, whose wrapped calls always have one.
   // `maxIdentifierLength` (every platform, off by default, at least 20) is the most characters of a

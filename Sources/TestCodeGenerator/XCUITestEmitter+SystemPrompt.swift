@@ -24,7 +24,7 @@ extension XCUITestEmitter {
         var source = source
         if bindings?.waitAnsweringSystemPrompt == nil {
             source.insert(
-                contentsOf: promptHelpers(answering: bindings?.answerSystemPasswordPrompt),
+                contentsOf: promptHelpers(answering: bindings?.answerSystemPasswordPrompt, context: test.testContext),
                 at: helpers.lowerBound
             )
         }
@@ -75,13 +75,14 @@ extension XCUITestEmitter {
     }
 
     /// The pasted prompt helpers; with `answer` bound, only the wait helper, calling the harness.
-    private static func promptHelpers(answering answer: String?) -> String {
-        guard let answer else { return systemPromptHelpers }
+    private static func promptHelpers(answering answer: String?, context: StudioTestContext?) -> String {
+        let helpers = pasted(systemPromptHelpers, context: context)
+        guard let answer else { return helpers }
         func call(onlyWhileItsServiceRuns: Bool) -> String {
             answer.replacingOccurrences(of: "{{onlyWhileItsServiceRuns}}", with: String(onlyWhileItsServiceRuns))
                 .replacingOccurrences(of: "{{app}}", with: "app")
         }
-        return promptAnsweringSteps.reduce("\n" + systemPromptHelpers) { removingMember(named: $1, from: $0) }
+        return promptAnsweringSteps.reduce("\n" + helpers) { removingMember(named: $1, from: $0) }
             .dropFirst()
             .replacingOccurrences(
                 of: "answerSystemPasswordPrompt(onlyWhileItsServiceRuns: true)",

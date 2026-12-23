@@ -14,6 +14,8 @@ struct LocalNameAllocator {
 
     private var used: Set<String> = []
     private let limit: Int?
+    /// Each name given out unnumbered → the names numbered because it was taken, in order.
+    private(set) var numbered: [String: [String]] = [:]
 
     init(for context: StudioTestContext?) throws {
         limit = context?.codeStyle?.maxIdentifierLength
@@ -34,6 +36,7 @@ struct LocalNameAllocator {
         while true {
             let candidate = "\(shortened(base, leaving: String(suffix).count))\(suffix)"
             if used.insert(candidate).inserted {
+                numbered[name, default: []].append(candidate)
                 return candidate
             }
             suffix += 1

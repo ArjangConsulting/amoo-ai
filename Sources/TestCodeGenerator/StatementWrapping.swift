@@ -154,6 +154,8 @@ private struct Wrapper {
               tail.isEmpty || tail == ","
         else { return nil }
         let inside = String(statement[statement.index(after: open.0) ..< close])
+        // `names: [String],` in a wrapped declaration is a parameter and its type, not a literal.
+        guard !(head.hasSuffix(": ") && SwiftTypeSpelling.matches(inside)) else { return nil }
         var elements: [String] = []
         var start = inside.startIndex
         for (index, character) in SourceScanner.topLevel(inside) where character == "," {

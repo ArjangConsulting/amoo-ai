@@ -44,4 +44,20 @@ final class AsciiIdentifierTests: XCTestCase {
         XCTAssertEqual(TestIdentifierNaming.testClass("Café menu").className, "CafeMenuTest")
         XCTAssertEqual(TestIdentifierNaming.testClass("2 factor").className, "_2FactorTest")
     }
+
+    /// The same for a mapped id, which the repository's accessor names.
+    func testANumberLeftOfALabelDoesNotNameAMappedElement() {
+        for (label, name) in ["مرحله 2": "nextButton", "Step 2": "nextButtonStep2View"] {
+            XCTAssertEqual(
+                TestIdentifierNaming.mappedElementVariableBase(
+                    expression: "AppID.nextButton",
+                    label: label,
+                    elementType: nil,
+                    queriedElementType: nil
+                ),
+                name,
+                label
+            )
+        }
+    }
 }

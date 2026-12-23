@@ -42,8 +42,9 @@ public extension StudioTestContext {
         public var maxFileLines: Int?
         /// Swift: a wrapped array or dictionary literal ends its last entry with a comma, as SwiftLint's
         /// `trailing_comma` asks under `mandatory_comma: true`. Off by default, since the rule's default
-        /// rejects that comma. Only a literal `maxLineLength` wraps is affected, so it does nothing
-        /// without that key. Function calls never take the comma; wrapped Kotlin always has it.
+        /// rejects that comma. Only a literal `maxLineLength` wraps, or one in a helper amoo pastes, is
+        /// affected, and it does nothing without that key. Function calls never take the comma; wrapped Kotlin always
+        /// has it.
         public var trailingCommas: Bool
         /// The most characters a name the generator makes up may have: an element local or a step
         /// function, in Swift and Kotlin, as SwiftLint's `identifier_name` limits (its default warns

@@ -29,7 +29,7 @@ extension TestIdentifierNaming {
     ) -> String? {
         guard let accessor = accessorCall(expression) else { return nil }
         // A combined SwiftUI label arrives comma-joined; only its first clause names the element.
-        let labelWords = words(from: label?.split(separator: ",").first.map(String.init))
+        let labelWords = textWords(from: label?.split(separator: ",").first.map(String.init))
         let tokens = words(from: accessor.member) + accessor.arguments.flatMap(argumentWords) + labelWords
         // A type whose word the member already ends in respells that word rather than repeating it.
         let typedEnding = elementType.flatMap { endsInRole(tokens, ofType: $0) ? $0 : nil }

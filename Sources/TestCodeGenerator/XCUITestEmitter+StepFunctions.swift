@@ -73,7 +73,8 @@ extension XCUITestEmitter {
 
         var body: String {
             XCUITestEmitter.inliningWaitOnlyLookups(
-                XCUITestEmitter.collapsingRepeatedWaits(statements.joined(separator: "\n"))
+                XCUITestEmitter.collapsingRepeatedWaits(statements.joined(separator: "\n")),
+                numbered: localNames.numbered
             )
         }
     }
@@ -194,10 +195,9 @@ extension XCUITestEmitter {
     /// `source` wrapped as the context's `codeStyle` asks, or as it is without a `maxLineLength`.
     static func wrapped(_ source: String, for test: StudioAuthoredTest) -> String {
         guard let style = test.testContext?.codeStyle, let limit = style.maxLineLength else { return source }
-        let wrapped = StatementWrapping.wrapping(
+        return StatementWrapping.wrapping(
             source, limit: limit, language: .swift, trailingCommas: style.trailingCommas
         )
-        return style.trailingCommas ? StatementWrapping.endingLiteralsWithCommas(wrapped) : wrapped
     }
 
     /// Whether `statement` uses a name `body` declares (an extension step's `let mark = …`) that it

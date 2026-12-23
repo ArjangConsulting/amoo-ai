@@ -69,7 +69,11 @@ final class TrailingCommaTests: XCTestCase {
     }
 
     private func generated(_ style: StudioTestContext.CodeStyle) throws -> String {
-        try XCUITestEmitter().generate(StudioAuthoredTest(
+        try XCUITestEmitter().generate(test(style: style)).source
+    }
+
+    private func test(style: StudioTestContext.CodeStyle) -> StudioAuthoredTest {
+        StudioAuthoredTest(
             formatVersion: 1,
             name: "Relaunch",
             description: "",
@@ -86,7 +90,7 @@ final class TrailingCommaTests: XCTestCase {
                 .init(id: "3", tool: "dismiss_keyboard", arguments: ["method": "return"]),
                 .init(id: "4", tool: "scroll_to_element", arguments: ["id": "result.row", "direction": "down"])
             ])
-        ).answeringSystemDialogs(true)).source
+        ).answeringSystemDialogs(true)
     }
 
     func testAGeneratedFilePassesMandatoryCommas() throws {
@@ -113,5 +117,52 @@ final class TrailingCommaTests: XCTestCase {
 
     func testItDoesNothingWithoutALineLimit() throws {
         XCTAssertEqual(try generated(.init(trailingCommas: true)), try generated(.init()))
+    }
+
+    /// A parameter's array type is not a literal: breaking it reads badly, and a comma in it does not
+    /// compile. A list of values under the same label still breaks.
+    func testAParametersArrayTypeIsNeverBroken() {
+        for type in [
+            "[AVeryLongElementTypeName]", "[Library.VeryLongElementTypeName]", "[any VeryLongProtocolName]",
+            "[String: AVeryLongValueTypeName]", "[[AVeryLongElementTypeName]]", "[AVeryLongElementTypeName?]",
+            "[Array<AVeryLongElementTypeName>]", "[(AVeryLongElementTypeName) -> Void]"
+        ] {
+            for commas in [false, true] {
+                XCTAssertEqual(wrapped("    elements: \(type),", commas: commas), "    elements: \(type),")
+            }
+        }
+        XCTAssertEqual(wrapped("    elements: [Identifier.firstElement],"), """
+            elements: [
+                Identifier.firstElement,
+            ],
+        """)
+    }
+
+    /// Only what amoo pastes gets commas; code the repository or an extension wrote stays as written.
+    func testCodeTheRepositoryWroteIsLeftAlone() throws {
+        let member = """
+        private func hosts(
+            _ names: [
+                String
+            ]
+        ) -> [String] {
+            let all: [String] = [
+                "first",
+                "second"
+                // the rest is optional
+            ]
+            let count = { [
+                weak self
+            ] in self?.name.count ?? 0 }
+            return count() > 0 ? all : names
+        }
+        """
+        var test = test(style: .init(maxLineLength: 100, trailingCommas: true))
+        test.extensionCode = StudioExtensionCode(members: [member])
+        let source = try XCUITestEmitter().generate(test).source
+        let written = member.split(separator: "\n").dropFirst().map { "    \($0)" }.joined(separator: "\n")
+        XCTAssertTrue(source.contains(written), source)
+        XCTAssertTrue(source.contains(".textView,\n"), source)
+        try CompileVerification.verifySwiftCompiles(source, swiftVersion: 6)
     }
 }

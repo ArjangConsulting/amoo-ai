@@ -9,6 +9,11 @@ enum GeneratedFileLength {
         for test: StudioAuthoredTest
     ) throws -> StudioTestExportResult {
         guard let limit = test.testContext?.codeStyle?.maxFileLines else { return result }
+        guard limit >= 1 else {
+            throw TestCodeGeneratorError.invalidContextValue(
+                key: "codeStyle.maxFileLines", reason: "\(limit) allows no file at all; use 1 or more."
+            )
+        }
         let pieces = result.source.split(separator: "\n", omittingEmptySubsequences: false)
         // The final newline ends the last line rather than starting another.
         let lines = pieces.last?.isEmpty == true ? pieces.count - 1 : pieces.count
