@@ -150,7 +150,8 @@ The reply needs `protocol: 1` and may carry:
 A reply with nothing but `protocol` emits nothing. `ok: false` with a `message` means the extension
 cannot express that part in this framework: generation stops and names it, as it does for a step
 with no equivalent, unless `--allow-incomplete` is passed, which puts a failing statement there (for a refused
-`setup` or `teardown`, in that method).
+`setup` or `teardown`, in that method). With `--out`, the generated file's
+[provenance sidecar](codegen-pipeline.md) then lists each one under `refused_steps`.
 A missing extension, a non-zero exit or a reply that is not JSON stops generation.
 
 ### Variables as code (protocol 2)

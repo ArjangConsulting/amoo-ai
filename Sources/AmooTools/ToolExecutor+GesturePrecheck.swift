@@ -158,7 +158,7 @@ extension DriverToolExecutor {
             return Self.reportingAfterGesture(noted, after)
         }
         fields["code"] = .string("system_dialog_after_gesture")
-        fields["failure_kind"] = .string("system_dialog_after_gesture")
+        fields["failure_kind"] = .failureKind(.systemDialogAfterGesture)
         fields["dispatch_status"] = .string("dispatched")
         fields["blocking_dialog"] = dialog.value
         if let answered {

@@ -91,7 +91,7 @@ extension DriverToolExecutor {
             )
         }
         fields["code"] = .string(failure.acted ? "postcondition_failed" : "posture_not_controllable")
-        fields["failure_kind"] = .string(kind)
+        fields["failure_kind"] = .postureChangeFailureKind(failure.kind)
         fields["failure_class"] = .string(ToolFailureClass.precondition)
         fields["recovery"] = .array(recovery)
         return ToolResult(

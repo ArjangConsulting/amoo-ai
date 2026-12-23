@@ -317,7 +317,7 @@ extension DriverToolExecutor {
             isError: true,
             structuredContent: .object([
                 "passed": .bool(false), "screen_token": .string(baseline),
-                "failure_kind": .string(observed ? "assertion_mismatch" : "observation_failed")
+                "failure_kind": .failureKind(observed ? .assertionMismatch : .observationFailed)
             ])
         )
     }

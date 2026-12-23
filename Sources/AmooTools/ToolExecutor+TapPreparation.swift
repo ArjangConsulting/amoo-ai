@@ -127,7 +127,7 @@ extension DriverToolExecutor {
             throw ToolExecutionError(
                 code: "element_not_found",
                 message: "tap_element failed: no element matched the selector",
-                extra: ["dispatch_status": .string("not_dispatched"), "failure_kind": .string("selector_miss")]
+                extra: ["dispatch_status": .string("not_dispatched"), "failure_kind": .failureKind(.selectorMiss)]
             )
         }
         guard matched.isVisible, matched.isEnabled else {

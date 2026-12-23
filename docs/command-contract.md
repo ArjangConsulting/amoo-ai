@@ -31,13 +31,13 @@ This repo now treats public commands as a release contract.
   `report.json` (`format_version`, `elapsed_ms`), `env` / `doctor` JSON and the flow-extension protocol.
 - Documents amoo saves through Swift's own coding are camelCase: the session `report.json`, the
   `plan.json` envelope (`formatVersion`, `compiledPlan`) and the test context. A plan's tool
-  `arguments` stay snake_case.
+  `arguments` stay snake_case, as does `refused_steps` in a generated test's provenance sidecar.
 - A flow-extension step's arguments belong to the extension; snake_case is recommended.
 - An unknown flow or step key fails the flow, and an unknown tool argument fails the call; both name
   the snake_case key when a camelCase spelling of one was given.
 - The flow `report.json` carries `format_version` (1 today), raised when a key is renamed or removed.
-  Its top-level `verdict` (`pass`, `fail`, `unknown`), `verdict_reason`, `unknown` and `not_run`, and
-  the step status `unknown`, were added in place without a version bump, before 1.0. That is
+  Its top-level `verdict` (`pass`, `fail`, `unknown`), `verdict_reason`, `message`, `unknown` and
+  `not_run`, and the step status `unknown`, were added in place without a version bump, before 1.0. That is
   backward incompatible for a reader that took `failed == 0` as a pass: an UNKNOWN run also has
   `failed: 0`, so read `verdict`.
 - `amoo flow --output-dir` writes `report.json` on every exit it can, before step 1 included, where

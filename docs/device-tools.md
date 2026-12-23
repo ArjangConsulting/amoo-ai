@@ -48,8 +48,8 @@ device, and the flags go after the subcommand. `amoo device` with no tool lists 
 `amoo generate` carries over from a flow (`pre_launch_steps`: extension steps before the first launch
 run before it in a generated test; `pre_launch_hook`: the XCUITest context's `preLaunchHook` holds them
 under a harness that launches the app; `member_dedupe`: a member several emit replies declare alike is
-declared once). Both companions bind IPv4 loopback; remote network
-exposure is not a supported deployment mode. Physical devices need USB forwarding; see
+declared once). Its `failure_kinds` lists every `failure_kind` amoo itself writes in a result; a flow
+extension's steps can add [their own](flow-extensions.md#a-steps-result). Both companions bind IPv4 loopback; remote network exposure is not a supported deployment mode. Physical devices need USB forwarding; see
 [prerequisites](prerequisites.md).
 
 Install the CLI with `brew install arjangconsulting/tap/amoo`; no source checkout is required.
@@ -340,14 +340,15 @@ step's `status` is `unknown`; these keys were added without changing `format_ver
 
 With `--output-dir`, a run that ends before its first step writes `report.json` too, with
 `verdict: "fail"`, `failed: 1`, `stopped: true`, an empty `steps`, and `not_run` counting the flow's
-steps (0 when the flow could not be read). Its `verdict_reason` says why; the details are in the output:
+steps (0 when the flow could not be read). Its `verdict_reason` says what kind of end it was, and `message`
+why, in the words the output has; a run whose steps ran has no `message`:
 
 | `verdict_reason` | Exit | The run |
 | --- | --- | --- |
 | `flow_refused` | 1 | The check before step 1 found a problem in the flow. |
 | `flow_refused` | 64 | The command line was wrong, or the flow has no steps or an unknown platform. |
 | `flow_error` | 1 | The flow file could not be read, or the runtime, port, device lock or companion client failed. |
-| `extension_not_started` | 1 | A flow extension is missing or did not start; `teardown` has [its message](flow-extensions.md#verbs). |
+| `extension_not_started` | 1 | A flow extension is missing or did not start; `teardown` also has [its message](flow-extensions.md#verbs). |
 
 Keys the run never settled are left out: `platform` when the flow could not be read, `port` before a
 port was chosen, `flow` when a command-line error left the flow file unclear. With `--devices` each

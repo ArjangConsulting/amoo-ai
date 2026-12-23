@@ -56,6 +56,8 @@ struct FlowRunResult: Equatable {
     var notRun = 0
     /// What decided a run that did not pass: the deciding step's `failure_kind`, else its `code`.
     var verdictReason: String?
+    /// Why no step of the run ran, for people; `nil` once one did.
+    var message: String?
     /// Whether the run ended early: a failed step with `on_error: stop`, a failed precondition, or an
     /// unknown step.
     var stopped = false
@@ -90,6 +92,7 @@ func runFlowSteps(
         result.notRun = flow.stepRuns
         // The extension's own words can quote a value the flow gave it.
         let message = context.secrets.redact(error.description)
+        result.message = message
         result.teardown = [FlowTeardownNote(extension: error.prefix, ok: false, message: message)]
         result.lines.append("✗ Flow extensions did not start: \(message)")
         return result
@@ -232,15 +235,15 @@ private func runFlowStepSequence(
 /// misleading "no element matched".
 func failingUnmetExpectation(_ outcome: ToolResult) -> ToolResult {
     guard !outcome.isError, var fields = outcome.structuredContent?.objectValue else { return outcome }
-    let failureKind: String
+    let failureKind: ToolFailureKind
     if fields["expected_effect_met"] == .bool(false) {
-        failureKind = "expectation_not_met"
+        failureKind = .expectationNotMet
     } else if fields["expectation_status"] == .string("unverified") {
-        failureKind = "expectation_unverified"
+        failureKind = .expectationUnverified
     } else {
         return outcome
     }
-    fields["failure_kind"] = .string(failureKind)
+    fields["failure_kind"] = .failureKind(failureKind)
     return ToolResult(content: outcome.content, isError: true, structuredContent: .object(fields))
 }
 

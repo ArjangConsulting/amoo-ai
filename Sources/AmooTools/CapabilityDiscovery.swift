@@ -46,6 +46,7 @@ public enum CapabilityDiscovery {
                 "coverage": .string("assertions with timeout_ms; tap_element expect_*; flow report.json"),
                 "profiles": .array(ToolProfile.allCases.map { .string($0.rawValue) })
             ])
+            fields["failure_kinds"] = .array(ToolFailureKind.allNames.map(Value.string))
             // What `amoo generate plan` and `generate test` carry over from a flow, for a tool that
             // decides which flows to hand them.
             fields["codegen"] = .object([

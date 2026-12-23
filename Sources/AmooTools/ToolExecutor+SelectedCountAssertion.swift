@@ -183,12 +183,12 @@ extension DriverToolExecutor {
         case .none:
             fields["observed"] = .string("no_observation")
             fields["resolution_failed"] = .bool(true)
-            fields["failure_kind"] = .string("observation_failed")
+            fields["failure_kind"] = .failureKind(.observationFailed)
             detail = "the device could not be queried before the deadline, so nothing was counted"
         case .noCandidates:
             fields["observed"] = .string("no_candidates")
             fields["resolution_failed"] = .bool(true)
-            fields["failure_kind"] = .string("selector_miss")
+            fields["failure_kind"] = .failureKind(.selectorMiss)
             fields["scope_status"] = .string(parentMissing ? "parent_not_found" : "no_candidates")
             detail = parentMissing
                 ? "the parent named by parent_id never appeared, so there was nothing to count"
@@ -202,7 +202,7 @@ extension DriverToolExecutor {
             })
             fields["selected_truncated"] = .bool(tally.selected.count > selectedCountListLimit)
             if !passed {
-                fields["failure_kind"] = .string("assertion_mismatch")
+                fields["failure_kind"] = .failureKind(.assertionMismatch)
                 detail = "observed \(tally.selected.count) selected of \(tally.candidates) candidates"
             }
         }

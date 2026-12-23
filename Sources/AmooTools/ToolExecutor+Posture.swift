@@ -61,7 +61,7 @@ extension DriverToolExecutor {
         ToolExecutionError(
             code: "unsupported_capability",
             message: reason,
-            extra: ["capability": .string(key), "failure_kind": .string("posture_unsupported")]
+            extra: ["capability": .string(key), "failure_kind": .failureKind(.postureUnsupported)]
         )
     }
 

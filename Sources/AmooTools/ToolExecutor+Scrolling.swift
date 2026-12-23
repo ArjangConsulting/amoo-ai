@@ -316,7 +316,7 @@ extension DriverToolExecutor {
     static let swipeSelectorMiss = ToolExecutionError(
         code: "element_not_found",
         message: "swipe_in_direction failed: no element matched the selector",
-        extra: ["dispatch_status": .string("not_dispatched"), "failure_kind": .string("selector_miss")]
+        extra: ["dispatch_status": .string("not_dispatched"), "failure_kind": .failureKind(.selectorMiss)]
     )
 
     /// A companion's answer to a swipe whose element it could not find; it sends nothing then. An

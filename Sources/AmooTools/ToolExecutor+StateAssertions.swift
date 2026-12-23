@@ -34,7 +34,7 @@ extension DriverToolExecutor {
         let capabilities = await driver.inspectionCapabilities()
         fields["provider"] = .string(capabilities.provider)
         if capabilities.assertions[tool] == "unsupported" {
-            fields["failure_kind"] = .string("unsupported_property")
+            fields["failure_kind"] = .failureKind(.unsupportedProperty)
             fields["code"] = .string("state_property_unsupported")
             return ToolResult(
                 content: "\(tool) unsupported by provider \(capabilities.provider). Required coverage remains blocked.",
@@ -63,7 +63,7 @@ extension DriverToolExecutor {
                         match.semantics?.stateDescription.map(Value.string)
                     }
                     guard let actual else {
-                        fields["failure_kind"] = .string("unsupported_property")
+                        fields["failure_kind"] = .failureKind(.unsupportedProperty)
                         fields["code"] = .string("state_property_unsupported")
                         return ToolResult(
                             content: "\(tool) unsupported: provider did not report the applicable native property.",
@@ -86,7 +86,7 @@ extension DriverToolExecutor {
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
-                fields["failure_kind"] = .string("observation_failed")
+                fields["failure_kind"] = .failureKind(.observationFailed)
                 fields["observation_error"] = .string(String(describing: error))
                 fields["companion_health"] = .string("unconfirmed")
                 break
@@ -96,7 +96,7 @@ extension DriverToolExecutor {
         let elapsed = started.duration(to: .now).components
         fields["elapsed_ms"] = .int(Int(elapsed.seconds * 1000 + elapsed.attoseconds / 1_000_000_000_000_000))
         fields["failure_kind"] = fields["failure_kind"]
-            ?? .string(fields["observed"] == .null ? "selector_miss" : "assertion_mismatch")
+            ?? .failureKind(fields["observed"] == .null ? .selectorMiss : .assertionMismatch)
         fields["device_health"] = .string("unconfirmed")
         let observed = fields["observed"].flatMap { $0 == .null ? nil : Self.plain($0) } ?? "no matching element"
         let target = fields["selector"].flatMap(Self.plain) ?? "the element"
@@ -117,7 +117,7 @@ extension DriverToolExecutor {
         var fields = fields
         let state = match.semantics?.stateDescription ?? ""
         fields["observed"] = match.semantics?.isChecked.map(Value.bool) ?? .null
-        fields["failure_kind"] = .string("checked_reports_selection")
+        fields["failure_kind"] = .failureKind(.checkedReportsSelection)
         fields["code"] = .string("checked_reports_selection")
         fields["state_description"] = .string(state)
         return ToolResult(

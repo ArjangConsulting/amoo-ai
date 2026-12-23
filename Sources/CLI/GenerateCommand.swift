@@ -202,6 +202,7 @@ func runGenerateTestCommand(
     )
     let emitter: any StudioCodeEmitting
     var test: StudioAuthoredTest
+    var refusedSteps: [RefusedExtensionStep] = []
     do {
         emitter = try pipeline.emitter(for: prepared, toolkit: options.uiToolkit)
         // A plan can record steps that never made it into toolOperations, or carry redacted values.
@@ -215,7 +216,8 @@ func runGenerateTestCommand(
             framework: extensionFramework(platform: prepared.platform, toolkit: toolkit),
             allowIncomplete: options.allowIncomplete,
             variables: options.variables,
-            emitter: extensionEmitter
+            emitter: extensionEmitter,
+            onRefused: { refusedSteps = $0 }
         )
     } catch let error as StudioGenerationError {
         if case .noEmitter = error {
@@ -253,7 +255,9 @@ func runGenerateTestCommand(
         collisionSuffix += 1
     }
     try generated.source.write(to: fileURL, atomically: true, encoding: .utf8)
-    try writeGenerationProvenance(plan: exportedTest, sourcePath: options.planPath, generatedFile: fileURL)
+    try writeGenerationProvenance(
+        plan: exportedTest, sourcePath: options.planPath, generatedFile: fileURL, refusedSteps: refusedSteps
+    )
     return CLIResult(output: "Wrote \(fileURL.path)\(launchWarning.map { "\n\($0)" } ?? "")", exitCode: 0)
 }
 

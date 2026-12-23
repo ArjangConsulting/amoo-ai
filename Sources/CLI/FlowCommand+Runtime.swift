@@ -110,6 +110,9 @@ struct FlowReport: Encodable {
     /// What decided a run that did not pass: the deciding step's `failure_kind` or `code`, or for a run
     /// no step of which ran, `flow_refused`, `flow_error` or `extension_not_started`.
     var verdictReason: String?
+    /// Why a run no step of which ran was refused or failed, as it was printed; `nil`, so left out, for
+    /// a run whose steps ran.
+    var message: String?
     var passed: Int
     var failed: Int
     var optionalFailed: Int
@@ -136,6 +139,7 @@ struct FlowReport: Encodable {
         self.port = port
         verdict = result.verdict
         verdictReason = result.verdict == .pass ? nil : result.verdictReason
+        message = result.message
         passed = result.passed
         failed = result.failed
         optionalFailed = result.optionalFailed
@@ -160,7 +164,7 @@ struct FlowReport: Encodable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case flow, platform, port, verdict, passed, failed, unknown, stopped, steps, recordings, teardown
+        case flow, platform, port, verdict, passed, failed, unknown, stopped, steps, recordings, teardown, message
         case verdictReason = "verdict_reason"
         case notRun = "not_run"
         case formatVersion = "format_version"

@@ -440,4 +440,7 @@ does not count. `generate test`'s "step(s) find their element by text" warning r
 
 Exports written with `--out` include a `<generated-file>.provenance.json` sidecar.
 It retains the effective plan after context/helper binding and name collision resolution,
-including warnings, plus the source plan path. Keep it with the input plan in tool storage; it is written under `provenance/` beside that plan.
+including warnings, plus the source plan path. When `--allow-incomplete` let through parts a flow
+extension refused, `refused_steps` lists them: `step` (`<prefix>.<tool>`, `<prefix> setup` or
+`<prefix> teardown`), the extension's `message`, and for a step the plan operation's `id`. Keep the sidecar with
+the input plan in tool storage; it is written under `provenance/` beside that plan.

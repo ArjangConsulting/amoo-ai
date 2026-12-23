@@ -12,9 +12,10 @@ extension DriverToolExecutor {
                 fields["failure_class"] = .string(ToolFailureClass.precondition)
             }
             fields["postcondition_verified"] = .bool(!original.isError && fields["passed"] == .bool(true))
+            let mismatched = fields["failure_kind"] == .failureKind(.assertionMismatch)
             fields["outcome_status"] = .string(
                 !original.isError && fields["passed"] == .bool(true) ? "target_state_confirmed"
-                    : fields["failure_kind"] == .string("assertion_mismatch") ? "target_state_mismatch" : "inconclusive"
+                    : mismatched ? "target_state_mismatch" : "inconclusive"
             )
         } else if !ToolCatalogMetadata.isReadOnly(tool), !Self.controlPlaneTools.contains(tool) {
             if fields["dispatch_status"] == nil {

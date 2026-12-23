@@ -33,7 +33,7 @@ extension DriverToolExecutor {
                 context: "action=assert_posture expected=\(raw) observed=\(observed.rawValue)"
             )
             fields["code"] = .string("posture_mismatch")
-            fields["failure_kind"] = .string("posture_mismatch")
+            fields["failure_kind"] = .failureKind(.postureMismatch)
             fields["failure_class"] = .string(ToolFailureClass.precondition)
             fields["recovery"] = .array(Self.mismatchRecovery(target: expected, observation: observation))
             return ToolResult(
@@ -95,7 +95,7 @@ extension DriverToolExecutor {
             )
             fields["acted"] = .bool(false)
             fields["code"] = .string("posture_not_controllable")
-            fields["failure_kind"] = .string("posture_not_controllable")
+            fields["failure_kind"] = .failureKind(.postureNotControllable)
             fields["failure_class"] = .string(ToolFailureClass.precondition)
             fields["recovery"] = .array([
                 .string(
@@ -127,7 +127,7 @@ extension DriverToolExecutor {
         var fields = fields
         fields["passed"] = .bool(false)
         fields["code"] = .string("posture_unknown")
-        fields["failure_kind"] = .string("posture_unknown")
+        fields["failure_kind"] = .failureKind(.postureUnknown)
         fields["recovery"] = .array(recovery)
         let steps = recovery.compactMap(\.stringValue).joined(separator: " ")
         return .unknown(headline + " " + postureSummary(observation) + " " + steps, structuredContent: fields)

@@ -260,7 +260,7 @@ extension DriverToolExecutor {
             return ToolExecutionError(
                 code: "element_not_found",
                 message: "set_text failed: no text field matched the selector",
-                extra: ["dispatch_status": .string("not_dispatched"), "failure_kind": .string("selector_miss")]
+                extra: ["dispatch_status": .string("not_dispatched"), "failure_kind": .failureKind(.selectorMiss)]
             )
         }
         return ToolExecutionError(

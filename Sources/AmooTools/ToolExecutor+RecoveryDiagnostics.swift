@@ -16,7 +16,7 @@ extension DriverToolExecutor {
         var fields = original.structuredContent?.objectValue ?? [:]
         let scoped = ["id", "label", "contains_text", "description", "parent_id"].contains { arguments[$0] != nil }
         let missing = fields["code"] == .string("element_not_found")
-            || fields["failure_kind"] == .string("selector_miss")
+            || fields["failure_kind"] == .failureKind(.selectorMiss)
             || (tool == "assert_visible" && fields["passed"] == .bool(false) && fields["query"] != nil)
             || fields["last_observed"] == .string("no_match")
             || fields["last_observation_status"] == .string("no_match")

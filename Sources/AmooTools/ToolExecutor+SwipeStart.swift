@@ -79,7 +79,7 @@ extension DriverToolExecutor {
         else { return nil }
         var fields: [String: Value] = [
             "dispatch_status": .string("not_dispatched"),
-            "failure_kind": .string("start_covered"),
+            "failure_kind": .failureKind(.startCovered),
             "start": .object(["x": .double(start.x), "y": .double(start.y)])
         ]
         let reason: String

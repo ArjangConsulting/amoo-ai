@@ -15,7 +15,7 @@ extension DriverToolExecutor {
         let milliseconds = Int(duration.seconds * 1000 + duration.attoseconds / 1_000_000_000_000_000)
         var fields: [String: Value] = [
             "passed": .bool(false),
-            "failure_kind": .string(observationError == nil ? "assertion_mismatch" : "observation_failed"),
+            "failure_kind": .failureKind(observationError == nil ? .assertionMismatch : .observationFailed),
             "property": .string(kind.rawValue),
             "elapsed_ms": .int(milliseconds),
             "completed_observations": .int(reads),

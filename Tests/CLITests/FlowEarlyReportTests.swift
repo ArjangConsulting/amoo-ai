@@ -50,6 +50,9 @@ final class FlowEarlyReportTests: XCTestCase {
         XCTAssertTrue(result.output.hasSuffix("Verdict: FAIL (flow_refused): no step ran"), result.output)
         let written = try report(in: output)
         assertNoStepRan(written, reason: "flow_refused", notRun: 3)
+        let message = try XCTUnwrap(written["message"] as? String)
+        XCTAssertTrue(message.contains("bogus"), message)
+        XCTAssertTrue(result.output.hasPrefix(message + "\nReport: "), result.output)
         XCTAssertEqual(written["flow"] as? String, path)
         XCTAssertEqual(written["platform"] as? String, "ios")
         XCTAssertEqual(written["device_id"] as? String, "NO-SUCH-DEVICE")
@@ -69,6 +72,9 @@ final class FlowEarlyReportTests: XCTestCase {
         let written = try report(in: output)
         assertNoStepRan(written, reason: "flow_error", notRun: 1)
         XCTAssertNil(written["port"])
+        let message = try XCTUnwrap(written["message"] as? String)
+        XCTAssertTrue(message.contains("no-such-runtime"), message)
+        XCTAssertTrue(result.output.hasPrefix("Flow failed: \(message)\n"), result.output)
     }
 
     func testAFlowThatCannotBeReadWritesAReportWithoutItsPlatform() async throws {
@@ -120,6 +126,9 @@ final class FlowEarlyReportTests: XCTestCase {
             assertNoStepRan(written, reason: "flow_refused", notRun: 0)
             let expected = flow.map { URL(fileURLWithPath: $0).standardizedFileURL.path }
             XCTAssertEqual(written["flow"] as? String, expected, "\(arguments)")
+            let message = try XCTUnwrap(written["message"] as? String)
+            XCTAssertTrue(result.output.hasPrefix(message + "\n"), result.output)
+            XCTAssertFalse(message.contains("amoo flow <"), "the help text is not the cause: \(message)")
         }
     }
 

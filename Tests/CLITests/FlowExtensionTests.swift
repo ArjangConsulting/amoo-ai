@@ -436,6 +436,7 @@ extension FlowExtensionTests {
         XCTAssertTrue(message.contains("no fixture for"), message)
         XCTAssertFalse(message.contains("hunter2"), message)
         XCTAssertEqual(result.lines, ["✗ Flow extensions did not start: \(message)"])
+        XCTAssertEqual(written["message"] as? String, message)
         let verbs = await invoker.calls.map(\.verb)
         XCTAssertEqual(verbs, ["describe", "flow_start", "describe", "flow_start", "flow_end", "flow_end"])
     }
