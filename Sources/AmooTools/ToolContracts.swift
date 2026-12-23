@@ -61,8 +61,7 @@ enum ToolContracts {
             definition.properties["timeout_ms"] = .init(
                 type: "integer",
                 description: "Field lookup budget in milliseconds: waits this long for the field to appear"
-                    + " visible and enabled. Without it one look decides, and only a capture that raced a"
-                    + " changing tree is retried, for up to 5000"
+                    + " visible and enabled; default 5000"
             )
         }
         if let schema = definition.outputSchema {
@@ -92,7 +91,10 @@ enum ToolContracts {
                 fields["recovery"] = .init(type: "array", description: "Bounded recovery suggestions")
                 fields["foreground_app_id"] = .init(type: "string", description: "Observed foreground app")
                 fields["target_app_id"] = .init(type: "string", description: "Bound inspection target")
-                fields["selector_hint"] = .init(type: "string", description: "Accessible text granularity guidance")
+                fields["selector_hint"] = .init(
+                    type: "string",
+                    description: "Why the selector likely missed: timing or text granularity"
+                )
                 fields["only_root_element"] = .init(
                     type: "boolean",
                     description: "The tree held only the application element; something outside it may cover the app"

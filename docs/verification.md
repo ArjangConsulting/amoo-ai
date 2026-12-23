@@ -42,10 +42,13 @@ failure before anything was sent, such as `tap_element` failing to read its targ
 safe) or `unknown` (the gesture may have landed; inspect the screen before retrying). `tap_element`,
 `set_text` and `fill_field` retry a read that raced a hierarchy still changing (Android's
 "Accessibility hierarchy changed during capture") until their `timeout_ms`, 5 seconds by default.
-`set_text` / `fill_field` with `timeout_ms` also wait that long for the field to appear; a miss is
+`set_text` / `fill_field` also wait that long for the field to appear, so a fill right after a launch
+does not race the first frame; a miss is
 `element_not_found` (`failure_kind: selector_miss`), a hidden or disabled field is
 `element_not_actionable`, and both are `not_dispatched`. A failure after the write began stays
-`unknown`. A `swipe_in_direction` whose `element_id` / `element_label` matched nothing is
+`unknown`. When the capture that explains a selector miss holds a visible element the selector matches,
+`selector_hint` says the element appeared after the lookup and suggests a longer `timeout_ms` or a
+`wait_for`. A `swipe_in_direction` whose `element_id` / `element_label` matched nothing is
 `element_not_found` and `not_dispatched` too; it never falls back to swiping the screen's centre. It
 keeps looking for its element for `timeout_ms` (2 seconds by default) before failing, since a tree can
 show only the application element for a moment after a system sheet closes.
