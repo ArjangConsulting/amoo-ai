@@ -54,6 +54,7 @@ final class CLIDefinitionTests: XCTestCase {
             let result = try CapabilityDiscovery.query(platform: platform)
             let support = try XCTUnwrap(result.objectValue?["device_support"]?.objectValue)
             XCTAssertEqual(support["set_posture"], .string(platform == .macos ? "unsupported" : "conditional"))
+            XCTAssertEqual(result.objectValue?["assertions"]?.objectValue?["assert_posture"], support["get_posture"])
             XCTAssertEqual(support["screen_state"], .string(platform == .android ? "supported" : "unsupported"))
         }
     }

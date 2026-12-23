@@ -62,12 +62,12 @@ public enum CapabilityDiscovery {
         }
         if let platform {
             fields["assertions"] = assertionSupport(platform: platform)
-            let posture: Value = platform == .macos ? .string("unsupported") : .string("conditional")
+            let support = DeviceCapabilities(platform: platform)
             fields["device_support"] = .object([
-                "get_posture": posture,
-                "set_posture": posture,
-                "screen_state": .string(platform == .android ? "supported" : "unsupported"),
-                "set_display_preset": .string(platform == .android ? "conditional" : "unsupported")
+                "get_posture": .string(support.posture.rawValue),
+                "set_posture": .string(support.posture.rawValue),
+                "screen_state": .string(support.screenState.rawValue),
+                "set_display_preset": .string(support.displayPreset.rawValue)
             ])
         }
         return .object(fields)
