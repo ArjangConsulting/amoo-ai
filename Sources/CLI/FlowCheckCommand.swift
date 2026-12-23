@@ -69,8 +69,8 @@ func runFlowCheckCommand(_ arguments: [String]) async -> CLIResult {
     do {
         let data = try Data(contentsOf: fileURL)
         (findings, expanded) = await checkFlowExpanding(data, context: FlowCheckContext(
-            variables: ["device": "booted", "output_dir": "<output-dir>", "evidence_dir": "<output-dir>"]
-                .merging(variables) { _, given in given },
+            variables: ["device": "booted"].merging(variables) { _, given in given },
+            outputDirectory: "<output-dir>",
             environment: ProcessInfo.processInfo.environment,
             describe: extensionDescriber(flowPath: fileURL.path, data: data),
             fileURL: fileURL
@@ -129,12 +129,12 @@ private func extensionDescriber(flowPath: String, data: Data) -> @Sendable (Stri
 func flowRunRefusal(_ data: Data, at fileURL: URL? = nil, overrides: FlowOverrides) async -> FlowOutcome? {
     var variables = overrides.variables
     variables["device"] = variables["device"] ?? overrides.deviceID ?? "booted"
-    if let outputDirectory = overrides.outputDirectory {
-        variables["output_dir"] = outputDirectory
-        variables["evidence_dir"] = variables["evidence_dir"] ?? outputDirectory
-    }
     let findings = await checkFlow(data, context: FlowCheckContext(
-        variables: variables, environment: ProcessInfo.processInfo.environment, describe: nil, fileURL: fileURL
+        variables: variables,
+        outputDirectory: overrides.outputDirectory,
+        environment: ProcessInfo.processInfo.environment,
+        describe: nil,
+        fileURL: fileURL
     )).filter { $0.code != "invalid_flow" }
     guard findings.contains(where: { $0.severity == .error }) else { return nil }
     logger.info("Refused a flow before step 1", context: "findings=\(findings.count)")

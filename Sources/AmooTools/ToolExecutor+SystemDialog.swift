@@ -16,7 +16,7 @@ struct BlockingSystemDialog: Equatable {
     /// iOS's Not Now or Cancel). nil when the dialog offers none, so it is never answered.
     var harmlessButton: ElementInfo?
     /// Whether the system drew it. Android's dialogs always are; on iOS an app's own alert has the same
-    /// element types as Apple's sheets, so only a title in `appleSystemPromptTitles` counts, and only
+    /// element types as Apple's sheets, so only a title allowed for its host counts, and only
     /// those are ever answered: cancelling the app's "Discard changes?" would hide a behaviour change.
     var isSystemPrompt = true
     /// The iOS alert or sheet's frame; nil on Android and when the capture reports none.
@@ -24,26 +24,15 @@ struct BlockingSystemDialog: Equatable {
     /// Every element inside the dialog's node, when it was found in a hierarchy read.
     var members: [ElementInfo] = []
 
-    /// Buttons that close a dialog without changing anything: never Save, Allow, Close app or OK.
-    static let harmlessLabels: Set = ["wait", "not now", "cancel", "dismiss", "no thanks", "don't save"]
-
-    /// Lowercased title prefixes of the Apple prompts that interrupt a run over the app.
-    static let appleSystemPromptTitles = [
-        "save password", "save this password", "would you like to save this password", "update password",
-        "update saved password", "sign in to apple account",
-        // The account daemon's reminders to sign in again, both with Not Now and Settings.
-        "apple account verification", "apple account required", "apple id verification"
-    ]
-
     /// iOS processes that draw a system sheet over the app: Safari's view service draws "Save
     /// Password?" and "Update Password?" in a remote view that is not part of SpringBoard's tree. When
     /// the link that shows the sheet inside the app's tree drops, only a read of its host finds it.
-    static let iosSheetHosts = ["com.apple.SafariViewService"]
+    static let iosSheetHosts = [ApplePromptPolicy.safari]
 
     /// SpringBoard draws the alerts iOS services post over any app, such as "Apple Account
     /// Verification", and the app's tree never shows them. It always runs in the foreground, so unlike
     /// `iosSheetHosts` its state says nothing about an alert on its way.
-    static let iosAlertHost = "com.apple.springboard"
+    static let iosAlertHost = ApplePromptPolicy.springboard
 
     /// Android's own package, frontmost while one of its dialogs is up.
     static let androidSystemPackage = "android"
@@ -63,7 +52,7 @@ struct BlockingSystemDialog: Equatable {
 
     /// An iOS alert or sheet in front ("Save Password?" with Not Now and Save), with the buttons inside
     /// its frame. It may be the app's own; `isSystemPrompt` says whether Apple's.
-    static func findIOS(in elements: [ElementInfo]) -> Self? {
+    static func findIOS(in elements: [ElementInfo], host: String? = nil) -> Self? {
         guard let sheet = elements.first(where: {
             ($0.type == .sheet || $0.type == .alert) && $0.isVisible
                 && !$0.label.trimmingCharacters(in: .whitespaces).isEmpty
@@ -78,8 +67,10 @@ struct BlockingSystemDialog: Equatable {
         return Self(
             title: sheet.label,
             actions: buttons.map(\.label),
-            harmlessButton: buttons.first { harmlessLabels.contains($0.label.lowercased()) },
-            isSystemPrompt: isAppleSystemPrompt(sheet.label),
+            harmlessButton: ApplePromptPolicy.actions.lazy.compactMap { label in
+                buttons.first { $0.label == label }
+            }.first,
+            isSystemPrompt: isAppleSystemPrompt(sheet.label, host: host),
             frame: sheet.frame
         )
     }
@@ -139,16 +130,18 @@ struct BlockingSystemDialog: Equatable {
         return member || (actions.contains(element.label) && contains(frame))
     }
 
-    static func isAppleSystemPrompt(_ title: String) -> Bool {
+    static func isAppleSystemPrompt(_ title: String, host: String? = nil) -> Bool {
         let title = title.trimmingCharacters(in: .whitespaces).lowercased()
-        return appleSystemPromptTitles.contains { title.hasPrefix($0) }
+        let titles = host == iosAlertHost ? ApplePromptPolicy.accountTitles : ApplePromptPolicy.passwordTitles
+        return titles.contains { title.hasPrefix($0.lowercased()) }
     }
 
     /// Whether this is the target app's own "isn't responding" dialog, judged by a distinctive part of
     /// its package id appearing in the title ("Exampleapp isn't responding" for com.exampleapp.android.qa).
     /// Its own hang is a finding, so it is never answered. Apple's prompts never name the app.
     func belongs(to appID: String?) -> Bool {
-        guard let appID, !Self.isAppleSystemPrompt(title) else { return false }
+        guard let appID, !Self.isAppleSystemPrompt(title),
+              !Self.isAppleSystemPrompt(title, host: Self.iosAlertHost) else { return false }
         let generic: Set = ["com", "org", "net", "android", "app", "apps", "ios", "qa", "debug", "dev", "staging"]
         let title = title.lowercased()
         return appID.lowercased().split(separator: ".")
@@ -206,7 +199,7 @@ extension DriverToolExecutor {
         for host in alertHosts + BlockingSystemDialog.iosSheetHosts {
             logger.debug("Looking for a system sheet in its host process", context: "host=\(host)")
             let hosted = await (try? driver.findElements(ElementSelector(), appID: host)) ?? []
-            if let dialog = BlockingSystemDialog.findIOS(in: hosted) {
+            if let dialog = BlockingSystemDialog.findIOS(in: hosted, host: host) {
                 logger.info("Found a system sheet in its host process", context: "host=\(host)")
                 return dialog
             }

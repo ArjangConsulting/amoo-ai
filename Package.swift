@@ -146,7 +146,7 @@ let package = Package(
         .target(name: "SessionCompiler", dependencies: ["AmooCore", "StudioProtocol", "TestSession"]),
         .target(name: "OllamaClient"),
         .target(name: "StudioProtocol", dependencies: ["AmooCore", "AmooLogging", "ProcessRunner"]),
-        .target(name: "TestCodeGenerator", dependencies: ["StudioProtocol"]),
+        .target(name: "TestCodeGenerator", dependencies: ["AmooCore", "StudioProtocol"]),
         .target(
             name: "GRPCService",
             dependencies: [

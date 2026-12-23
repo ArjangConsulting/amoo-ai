@@ -31,6 +31,8 @@ actor MockADBRunner: ADBRunning {
         "window": "isStatusBarKeyguard=false"
     ]
 
+    var commandTimeouts: [TimeInterval] = []
+
     func run(_ arguments: [String]) async throws -> ProcessResult {
         _rawCommands.append(arguments)
         let command = arguments.first == "-s" ? Array(arguments.dropFirst(2)) : arguments

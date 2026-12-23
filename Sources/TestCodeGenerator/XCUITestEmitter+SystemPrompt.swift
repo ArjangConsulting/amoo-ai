@@ -1,3 +1,4 @@
+import AmooCore
 import StudioProtocol
 
 extension XCUITestEmitter {
@@ -182,21 +183,21 @@ extension XCUITestEmitter {
             onlyWhileItsServiceRuns: Bool = false
         ) -> Bool {
             let service = XCUIApplication(
-                bundleIdentifier: "com.apple.SafariViewService"
+                bundleIdentifier: "\#(ApplePromptPolicy.safari)"
             )
-            let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+            let springboard = XCUIApplication(bundleIdentifier: "\#(ApplePromptPolicy.springboard)")
             var hosts: [XCUIApplication] = [springboard, app, service]
             if onlyWhileItsServiceRuns, service.state == .notRunning || service.state == .unknown {
                 hosts = [springboard]
             }
             for host in hosts where host.state != .notRunning && host.state != .unknown {
                 let prompt: XCUIElement = host.descendants(matching: .any)
-                    .matching(systemPasswordPromptPredicate())
+                    .matching(systemPasswordPromptPredicate(inSpringBoard: host === springboard))
                     .firstMatch
                 guard prompt.exists else {
                     continue
                 }
-                for label in ["Not Now", "Cancel", "No Thanks", "Don't Save"] {
+                for label in [\#(ApplePromptPolicy.actions.map(literal).joined(separator: ", "))] {
                     let button: XCUIElement = prompt.buttons[label].firstMatch
                     if button.exists {
                         return pressSystemPromptButton(button, labelled: label, on: prompt)
@@ -207,12 +208,10 @@ extension XCUITestEmitter {
         }
 
         /// What an Apple password or account prompt matches: a sheet or an alert with its title.
-        private func systemPasswordPromptPredicate() -> NSPredicate {
-            let titles: [String] = [
-                "Save Password", "Save this password", "Would you like to save this password",
-                "Update Password", "Update saved password", "Sign in to Apple Account",
-                "Apple Account Verification", "Apple Account Required", "Apple ID Verification"
-            ]
+        private func systemPasswordPromptPredicate(inSpringBoard: Bool) -> NSPredicate {
+            let titles: [String] = inSpringBoard
+                ? [\#(ApplePromptPolicy.accountTitles.map(literal).joined(separator: ", "))]
+                : [\#(ApplePromptPolicy.passwordTitles.map(literal).joined(separator: ", "))]
             let titled: [NSPredicate] = titles.map { NSPredicate(format: "label BEGINSWITH[c] %@", $0) }
             let kinds = NSPredicate(
                 format: "elementType IN %@",

@@ -5,6 +5,20 @@ import XCTest
 
 /// Variables that refer to other variables, and how an optional step's failure is printed.
 final class FlowVariableTests: XCTestCase {
+    func testEvidenceDefaultDoesNotHideBrokenFlowVariable() async {
+        let data = Data("""
+        { "platform": "ios", "vars": { "evidence_dir": "${missing_directory}/images" },
+          "steps": [{ "tool": "take_screenshot", "arguments": { "output": "${evidence_dir}/home.png" } }] }
+        """.utf8)
+        var overrides = FlowOverrides()
+        overrides.outputDirectory = "/tmp/run"
+        let refusal = await flowRunRefusal(data, overrides: overrides)
+        XCTAssertTrue(refusal?.output.contains("missing_directory") == true)
+        overrides.variables["evidence_dir"] = "/tmp/given"
+        let allowed = await flowRunRefusal(data, overrides: overrides)
+        XCTAssertNil(allowed)
+    }
+
     private actor RecordingExecutor: ToolExecutor {
         private(set) var calls: [(tool: String, arguments: [String: String])] = []
 

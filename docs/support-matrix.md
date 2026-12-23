@@ -8,6 +8,10 @@ what a particular device supports; interface availability alone is not evidence 
 | UI queries and gestures | XCUITest companion | Signed XCUITest runner | UIAutomator companion | UIAutomator companion |
 | Lifecycle/install | simctl | devicectl, pairing and signing | adb | adb authorization |
 | Host connection | loopback | iproxy USB tunnel | adb forward | adb forward |
+| Read posture | Foldable, hinge log | Foldable, active display | Foldable, committed state | Foldable, committed state |
+| Set posture | Foldable with Device Hub and Accessibility | Unsupported | Foldable with console support | Unsupported |
+| Set display preset | Unsupported | Unsupported | Resizable AVD | Unsupported |
+| Screen power state | Unsupported | Unsupported | adb | adb |
 | CI smoke | Added, requires successful hosted run | Opt-in dedicated runner | Added, requires successful hosted run | Opt-in dedicated runner |
 | OS/device qualification | No new qualification claimed by this change | No new qualification claimed | No new qualification claimed | No new qualification claimed |
 
@@ -17,6 +21,16 @@ Android companions require the SDK and JDK 17–26 for the checked-in AGP/Gradle
 Swift tests do not prove iOS behavior. WebView inspection, permissions, system UI, keyboard state,
 and gestures vary by OS and application framework; check advertised capabilities and assert the
 intended outcome rather than assuming parity from a tool name.
+
+## Discovering support
+
+`amoo capabilities --platform ios` and `amoo capabilities --platform android` return
+`device_support` without contacting a device. A conditional operation depends on the target
+and host. Use `get_posture` to inspect `settable` before a fold. On iOS, check
+`ios.device-hub-posture` in `amoo preflight --platform ios` and follow the
+[Device Hub recovery guide](device-tools.md#folding-an-ios-simulator).
+An Android screen power read can still fail, producing `unknown`. The iOS driver
+reports `unsupported` because it has no power state reader.
 
 ## CI and hardware setup
 

@@ -27,6 +27,24 @@ evaluates explicit screen evidence; `WebInspector` handles inspectable WebViews.
 source clients, while the CLI imports it directly. The plan model currently remains in `StudioProtocol`;
 extracting a separate plan model would be a later public API migration.
 
+## Driver contracts
+
+`cli-wrappers` runs platform commands. The `mobile-kits` libraries own reusable device
+operations, including Device Hub selection and hinge verification. Drivers translate
+platform results into `AmooCore` types. `AmooTools` turns those types into structured
+outcomes and recovery instructions. The CLI renders the result.
+
+Foldable drivers implement `DeviceConfigurator.setPosture(_:timeout:)` and return
+a verified `PostureChange`. A `nil` timeout selects the driver's default budget.
+Drivers without hinge control inherit the unsupported capability response.
+
+Use a monotonic deadline across dispatch and verification. Bound reads with
+`OperationDeadline.read` and pass the remaining budget to the mutation's transport.
+Keep ownership until the mutation returns. After dispatch, throw `PostureChangeFailure`
+with `acted` set and the last observation. Distinguish a known different state
+(`postureNotReached`) from an unreadable state (`postureUnknown`). Test both outcomes,
+cancellation, unsupported targets and a successful read-back through the protocol.
+
 ## Ownership and concurrency
 
 Each `amoo device` call is one process; `amoo env up` leases the device and keeps its companion

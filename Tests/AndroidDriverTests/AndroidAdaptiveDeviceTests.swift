@@ -2,8 +2,16 @@
 import AmooCore
 @testable import AndroidDriver
 import Foundation
+import ProcessRunner
 import TestCommons
 import XCTest
+
+extension MockADBRunner {
+    func run(_ arguments: [String], timeoutSeconds: TimeInterval) async throws -> ProcessResult {
+        commandTimeouts.append(timeoutSeconds)
+        return try await run(arguments)
+    }
+}
 
 final class AndroidAdaptiveDeviceTests: XCTestCase {
     func testEachPostureUsesEmulatorIDsAndVerifiesCommittedState() async throws {
@@ -65,10 +73,35 @@ final class AndroidAdaptiveDeviceTests: XCTestCase {
         do {
             _ = try await driver.setPosture(.halfOpened, timeout: Duration(milliseconds: 50))
             XCTFail("The posture never settled")
-        } catch let AmooError.commandFailed(_, output) {
-            XCTAssertTrue(output.contains("did not settle"), output)
+        } catch let failure as PostureChangeFailure {
+            XCTAssertEqual(failure.kind, .postureNotReached)
+            XCTAssertTrue(failure.acted)
+            XCTAssertEqual(failure.observation.known, .opened)
         }
+        let budgets = await adb.commandTimeouts
+        XCTAssertGreaterThanOrEqual(budgets.count, 2)
+        XCTAssertTrue(budgets.allSatisfy { $0 > 0 && $0 <= 0.05 })
         XCTAssertLessThan(started.duration(to: .now), .seconds(4))
+    }
+
+    func testFailedVerificationReportsUnknownAfterDispatch() async throws {
+        let adb = MockADBRunner()
+        await adb.stubRawCommand(["emu", "posture", "1"], outputs: ["OK"])
+        await adb.failRawCommand(["shell", "cmd", "device_state", "state"], times: 1)
+        let driver = AndroidDriver(
+            companion: MockCompanionClient(),
+            adb: adb,
+            emulator: MockEmulatorRunner(),
+            serial: "emulator-5554"
+        )
+        do {
+            _ = try await driver.setPosture(.closed, timeout: nil)
+            XCTFail("A failed read cannot verify posture")
+        } catch let failure as PostureChangeFailure {
+            XCTAssertEqual(failure.kind, .postureUnknown)
+            XCTAssertTrue(failure.acted)
+            XCTAssertNil(failure.observation.known)
+        }
     }
 
     func testConsoleKODoesNotSucceedEvenWithZeroExitStatus() async throws {

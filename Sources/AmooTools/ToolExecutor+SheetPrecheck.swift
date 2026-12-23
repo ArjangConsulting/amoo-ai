@@ -182,6 +182,7 @@ extension DriverToolExecutor {
         /// How many elements the last read of the sheet's host returned, so a host showing its own content
         /// (an in-app browser) reads apart from one about to show a sheet. Nil when it was not read.
         var hostElements: Int?
+        var springboardRead: Swift.Duration?
 
         var report: [String: Value] {
             var report: [String: Value] = [
@@ -190,6 +191,9 @@ extension DriverToolExecutor {
             ]
             if let hostState {
                 report["host_state"] = .string(hostState.rawValue)
+            }
+            if let springboardRead {
+                report["springboard_read_ms"] = .int(DriverToolExecutor.milliseconds(springboardRead))
             }
             if let waitedForSheet {
                 report["waited_for_sheet_ms"] = .int(DriverToolExecutor.milliseconds(waitedForSheet))
@@ -226,8 +230,11 @@ extension DriverToolExecutor {
         }
         if look.platform == .ios {
             look.lookedIn.append("springboard")
+            let started = ContinuousClock.now
             let alerts = await (try? driver.findElements(ElementSelector(), appID: BlockingSystemDialog.iosAlertHost))
-            if let alert = BlockingSystemDialog.findIOS(in: alerts ?? []), alert.frame != nil {
+            look.springboardRead = started.duration(to: .now)
+            if let alert = BlockingSystemDialog.findIOS(in: alerts ?? [], host: BlockingSystemDialog.iosAlertHost),
+               alert.frame != nil {
                 look.dialog = alert
                 return look
             }

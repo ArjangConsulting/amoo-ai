@@ -76,7 +76,10 @@ final class SystemPromptCodegenTests: XCTestCase {
         for title in ["Apple Account Verification", "Apple Account Required", "Apple ID Verification"] {
             XCTAssertTrue(source.contains("\"\(title)\""), title)
         }
-        XCTAssertTrue(source.contains(".matching(systemPasswordPromptPredicate())"), "only a known title matches")
+        XCTAssertTrue(
+            source.contains(".matching(systemPasswordPromptPredicate(inSpringBoard: host === springboard))"),
+            "only a known title matches"
+        )
         XCTAssertTrue(source.contains(#"for label in ["Not Now", "Cancel", "No Thanks", "Don't Save"] {"#), source)
         for label in ["Settings", "Allow", "Don't Allow", "Don’t Allow", "OK"] {
             XCTAssertFalse(source.contains("\"\(label)\""), "never presses \(label)")

@@ -142,6 +142,13 @@ warning. Plans without references omit the key, and an older amoo ignores it and
 
 ## System prompts in generated tests
 
+`AmooCore.ApplePromptPolicy` supplies the host identifiers, title prefixes and ordered
+button labels to both the live driver tools and the XCUITest emitter. Generated tests
+embed those values and run independently. Account titles match only in SpringBoard.
+An app-owned alert titled "Apple Account Verification" stays open. Password titles
+match in the app or Safari view service. The live tap report includes
+`system_dialog_precheck.springboard_read_ms` when it queries SpringBoard.
+
 A flow that sets `dismiss_system_dialogs` (at the top, or on any step) records
 `dismissSystemDialogs: true` in the plan. The generated iOS test then answers an Apple password
 prompt the way amoo does: a private `answerSystemPasswordPrompt()` looks for a sheet or alert titled

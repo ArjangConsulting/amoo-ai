@@ -184,6 +184,9 @@ amoo device --runtime-id <id> --json set_posture posture=closed
 
 `timeout_ms` bounds the change and its read-back: 180000 by default on iOS, because the first fold of a
 new simulator can take a minute and a half (later ones take seconds), and 5000 on an Android emulator.
+On Android, after the console accepts a command, a different committed state at the deadline
+reports `posture_not_reached`. A failed read reports `posture_unknown`. Both include
+`acted: true`. Check `get_posture` before retrying.
 Putting Device Hub's selection back runs after that budget. Give the command running amoo a limit above
 it, such as 240 seconds: killing amoo mid-fold leaves the device and Device Hub as they were at that moment.
 
@@ -288,8 +291,11 @@ as a secret (`password`, `token`, `secret`, `api_key`, `credential`, `authorizat
 a flow or a call cannot be expanded. `amoo capabilities --tool wait|wait_for|screenshot|call` describes the flow-only steps.
 
 Each step names a normal device tool. `${name}` in an argument value (anywhere in the string)
-resolves from the flow's `"vars"`, then `--var name=value`, then the process environment, so
-credentials do not enter source control. A run never prints those values: every `--var` value, every
+uses `--var name=value` over the flow's `"vars"` and falls back to the environment for missing names.
+At step execution, an extension can override a value. Keep credentials in the environment.
+For example, with `--output-dir run` and `"vars": {"evidence_dir": "${output_dir}/images"}`,
+`${evidence_dir}` resolves to `run/images`. Both validation and execution follow that reference.
+Passing `--var evidence_dir=shots` overrides the entire expression. A run never prints those values: every `--var` value, every
 environment value a step reads, and every flow var whose name reads as a secret (`password`, `token`,
 `secret`, …) shows as `<redacted>` in the step results, `report.json` and anything the executor records. `amoo generate plan --from-flow` resolves only `"vars"`;
 any other `${name}` stays in the plan as written, and `amoo generate test` refuses that plan rather

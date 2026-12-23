@@ -37,8 +37,9 @@ struct FlowCheckFinding: Equatable {
 
 /// What a check knows about the run beyond the file.
 struct FlowCheckContext {
-    /// Built-ins (`device`, `output_dir`, `evidence_dir`) and `--var` values, over the flow's own `vars`.
+    /// Built-ins (`device`, `output_dir`) and `--var` values, over the flow's own `vars`.
     var variables: [String: String]
+    var outputDirectory: String?
     var environment: [String: String]
     /// The steps the extension with this prefix offers, from its `describe`; `nil` skips that check.
     var describe: (@Sendable (String) async throws -> [String])?
@@ -112,8 +113,7 @@ func checkFlowExpanding(
         findings.append(FlowCheckFinding(code: "invalid_flow", key: "steps", message: "The flow has no steps."))
     }
     let offered = await offeredExtensionSteps(flow, context: context, findings: &findings)
-    var variables = flow.vars
-    variables.merge(context.variables) { _, given in given }
+    let variables = flow.resolvedVariables(context.variables, outputDirectory: context.outputDirectory)
     let checker = FlowStepChecker(
         variables: variables,
         environment: context.environment,

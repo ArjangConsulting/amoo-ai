@@ -7,28 +7,21 @@ public extension AndroidDriver {
         let logger = AmooLogger.forType(Self.self)
         logger.info("Changing emulator posture", context: "action=setPosture state=\(posture.rawValue)")
         do {
-            try await requireEmulator(capability: "device.posture.set")
+            let budget = Swift.Duration.milliseconds(max(1, timeout?.milliseconds ?? 5000))
+            let deadline = ContinuousClock.now + OperationDeadline.remaining(cappedAt: budget)
+            try await requireEmulator(capability: "device.posture.set", deadline: deadline)
             let identifier = switch posture {
             case .closed: 1
             case .halfOpened: 2
             case .opened: 3
             }
-            try await emulatorCommand(["posture", String(identifier)])
-            let deadline = ContinuousClock.now + .milliseconds(timeout?.milliseconds ?? 5000)
-            var observed = "unavailable"
-            repeat {
-                try Task.checkCancellation()
-                let result = try await adb.run(
-                    adbArgs() + ["shell", "cmd", "device_state", "state"], timeoutSeconds: 2
-                )
-                observed = result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-                if Self.committedPosture(observed) == posture {
-                    logger.info("Emulator posture verified", context: "action=setPosture state=\(posture.rawValue)")
-                    return PostureChange(posture: posture)
-                }
-                try await Task.sleep(for: .milliseconds(100))
-            } while ContinuousClock.now < deadline
-            throw AmooError.commandFailed(command: "setPosture", output: "Posture did not settle: \(observed)")
+            try Task.checkCancellation()
+            let seconds = Self.remainingSeconds(until: deadline)
+            guard seconds > 0 else { throw Self.postureFailure(nil, acted: false) }
+            try await emulatorCommand(["posture", String(identifier)], timeoutSeconds: min(3, seconds))
+            try await verifyPosture(posture, until: deadline)
+            logger.info("Emulator posture verified", context: "action=setPosture state=\(posture.rawValue)")
+            return PostureChange(posture: posture)
         } catch {
             logger.error(
                 "Emulator posture failed",
@@ -37,6 +30,49 @@ public extension AndroidDriver {
             )
             throw error
         }
+    }
+
+    private static func remainingSeconds(until deadline: ContinuousClock.Instant) -> TimeInterval {
+        let parts = ContinuousClock.now.duration(to: deadline).components
+        return Double(parts.seconds) + Double(parts.attoseconds) / 1e18
+    }
+
+    private func verifyPosture(_ posture: DevicePosture, until deadline: ContinuousClock.Instant) async throws {
+        var observed: DevicePosture?
+        while true {
+            try Task.checkCancellation()
+            let seconds = Self.remainingSeconds(until: deadline)
+            guard seconds > 0 else { throw Self.postureFailure(observed, acted: true) }
+            do {
+                let arguments = adbArgs() + ["shell", "cmd", "device_state", "state"]
+                let result = try await OperationDeadline.read(until: deadline) { [adb] in
+                    try await adb.run(arguments, timeoutSeconds: min(2, seconds))
+                }
+                try Task.checkCancellation()
+                observed = result.exitCode == 0 ? Self.committedPosture(result.stdout) : nil
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                try Task.checkCancellation()
+                throw Self.postureFailure(nil, acted: true)
+            }
+            if observed == posture { return }
+            try await Task.sleep(until: min(deadline, .now + .milliseconds(100)), clock: .continuous)
+        }
+    }
+
+    private static func postureFailure(_ observed: DevicePosture?, acted: Bool) -> PostureChangeFailure {
+        let observation = observed.map {
+            PostureObservation.determined($0, source: postureSource, settable: true)
+        } ?? .undetermined(.readFailed, source: postureSource, settable: true)
+        return PostureChangeFailure(
+            kind: observed == nil ? .postureUnknown : .postureNotReached,
+            message: observed == nil ? "Could not verify the committed state." :
+                "The requested posture did not settle.",
+            acted: acted,
+            observation: observation,
+            recovery: ["Check get_posture before retrying with a longer timeout_ms."]
+        )
     }
 
     func setDisplayPreset(_ preset: DisplayPreset) async throws -> DeviceDisplayConfiguration {
@@ -129,9 +165,14 @@ extension AndroidDriver {
         return expected
     }
 
-    private func requireEmulator(capability: String) async throws {
+    private func requireEmulator(capability: String, deadline: ContinuousClock.Instant? = nil) async throws {
         if activeSerial == nil {
-            let devices = try await connectedDevices().filter { $0.state == "device" }
+            let connected = if let deadline {
+                try await OperationDeadline.read(until: deadline) { try await self.connectedDevices() }
+            } else {
+                try await connectedDevices()
+            }
+            let devices = connected.filter { $0.state == "device" }
             guard devices.count == 1, let device = devices.first else {
                 throw AmooError.deviceNotFound("Select one Android emulator explicitly.")
             }
@@ -142,8 +183,8 @@ extension AndroidDriver {
         }
     }
 
-    private func emulatorCommand(_ arguments: [String]) async throws {
-        let result = try await adb.run(adbArgs() + ["emu"] + arguments, timeoutSeconds: 3)
+    private func emulatorCommand(_ arguments: [String], timeoutSeconds: TimeInterval = 3) async throws {
+        let result = try await adb.run(adbArgs() + ["emu"] + arguments, timeoutSeconds: timeoutSeconds)
         let output = result.stdout + result.stderr
         guard result.exitCode == 0, !output.split(whereSeparator: \.isNewline).contains(where: {
             $0.trimmingCharacters(in: .whitespaces).hasPrefix("KO")

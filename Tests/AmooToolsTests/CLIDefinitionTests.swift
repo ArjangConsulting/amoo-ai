@@ -49,6 +49,15 @@ final class CLIDefinitionTests: XCTestCase {
         ]))
     }
 
+    func testDeviceSupportDoesNotPromiseAConnectedFoldable() throws {
+        for platform in [Platform.ios, .android, .macos] {
+            let result = try CapabilityDiscovery.query(platform: platform)
+            let support = try XCTUnwrap(result.objectValue?["device_support"]?.objectValue)
+            XCTAssertEqual(support["set_posture"], .string(platform == .macos ? "unsupported" : "conditional"))
+            XCTAssertEqual(support["screen_state"], .string(platform == .android ? "supported" : "unsupported"))
+        }
+    }
+
     func testCapabilitiesForAToolOmitSessionArguments() throws {
         let value = try CapabilityDiscovery.query(tool: "assert_visible")
         let properties = value.objectValue?["arguments"]?.objectValue?["properties"]?.objectValue ?? [:]

@@ -11,7 +11,7 @@ func renderCapabilitiesHelp() -> String {
 
       --tool <name>         One tool's argument and result schema
       --command device      The `amoo device` invocation flags
-      --platform <p>        Assertion support on ios, android or macos
+      --platform <p>        Assertion and device support on ios, android or macos
       --runtime-id <id>     Include a leased runtime's identity (from `amoo env up`)
       --json                Accepted for symmetry; output is always JSON
 
