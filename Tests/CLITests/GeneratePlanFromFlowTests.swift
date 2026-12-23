@@ -227,8 +227,8 @@ final class GeneratePlanFromFlowTests: XCTestCase {
     /// A flow variable the flow does not define would be typed as the literal `${name}`, so
     /// generation refuses it; text that only looks like one, such as `${}` or `${a b}`, is input.
     func testOnlyIdentifierReferencesCountAsUnresolvedVariables() {
-        XCTAssertEqual(SessionPlanCompiler.unresolvedVariableNames(in: "${password} and ${_x1}"), ["password", "_x1"])
-        XCTAssertEqual(SessionPlanCompiler.unresolvedVariableNames(in: "${} ${a b} ${1x} $ {y} {z}"), [])
+        XCTAssertEqual(FlowVariableText.identifierReferences(in: "${password} and ${_x1}"), ["password", "_x1"])
+        XCTAssertEqual(FlowVariableText.identifierReferences(in: "${} ${a b} ${1x} $ {y} {z}"), [])
     }
 
     func testRejectsAnEmptyFlowAndAnUnknownPlatform() throws {

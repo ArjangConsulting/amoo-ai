@@ -1,6 +1,7 @@
 import AmooTools
 @testable import CLI
 import Foundation
+import StudioProtocol
 import XCTest
 
 /// Variables that refer to other variables, and how an optional step's failure is printed.
@@ -96,6 +97,40 @@ final class FlowVariableTests: XCTestCase {
         XCTAssertNil(accepted)
     }
 
+    /// `timeout_ms` accepts only a number, so a numeric device id shows what `${device}` became.
+    func testACheckFillsDeviceAsTheRunDoes() async {
+        let data = Data("""
+        { "platform": "ios", "device_id": "5000", "steps": [
+          { "tool": "set_posture", "arguments": { "posture": "closed", "timeout_ms": "${device}" } } ] }
+        """.utf8)
+        var context = FlowCheckContext(variables: [:], environment: [:])
+
+        let fromFile = await checkFlow(data, context: context)
+        context.deviceID = "not-a-number"
+        let fromFlag = await checkFlow(data, context: context)
+
+        XCTAssertEqual(fromFile, [])
+        XCTAssertEqual(fromFlag.map(\.key), ["timeout_ms"])
+        let own = TestFlow(platform: "ios", deviceID: "5000", steps: [])
+        XCTAssertEqual(FlowRunContext(flow: own, overrides: FlowOverrides()).variables["device"], "5000")
+    }
+
+    func testGenerationKeepsWhatItCannotFill() {
+        let vars = ["a": "${b}-${kept}", "b": "x", "kept": "y", "loop": "${loop}"]
+
+        let filled = FlowVariableText.filling("${a} ${loop} ${none} ${open", from: vars, keeping: ["kept"])
+
+        XCTAssertEqual(filled, "x-${kept} ${loop} ${none} ${open")
+    }
+
+    func testAnEnvironmentValueUnderAnyReferencedNameIsSecret() {
+        let steps = [TestFlow.Step(tool: "set_text", arguments: ["value": "${api-token}"])]
+
+        let secrets = flowSecretValues(flow(steps), overrides: [:], environment: ["api-token": "env-value-1"])
+
+        XCTAssertEqual(secrets, ["env-value-1"])
+    }
+
     private func flow(_ steps: [TestFlow.Step]) -> TestFlow {
         TestFlow(platform: "ios", steps: steps)
     }
@@ -122,7 +157,7 @@ final class FlowVariableTests: XCTestCase {
     }
 
     func testAnEnvironmentValueIsTakenAsWritten() throws {
-        let resolved = try interpolateFlowVariables(in: "${SECRET}", variables: [:], environment: ["SECRET": "p${w}d"])
+        let resolved = try FlowVariableResolver(variables: [:], environment: ["SECRET": "p${w}d"]).resolve("${SECRET}")
 
         XCTAssertEqual(resolved, "p${w}d")
     }
@@ -144,8 +179,8 @@ final class FlowVariableTests: XCTestCase {
     func testPlanResolutionExpandsNestedFlowVariablesAndKeepsTheRest() {
         let variables = ["env": "S=${session},T=${TOKEN}", "session": "s-1", "loop": "${loop}"]
 
-        XCTAssertEqual(resolvingFlowVariables(in: "${env}", from: variables), "S=s-1,T=${TOKEN}")
-        XCTAssertEqual(resolvingFlowVariables(in: "${loop}", from: variables), "${loop}")
+        XCTAssertEqual(FlowVariableText.filling("${env}", from: variables), "S=s-1,T=${TOKEN}")
+        XCTAssertEqual(FlowVariableText.filling("${loop}", from: variables), "${loop}")
     }
 
     func testAnOptionalFailurePrintsOnlyItsFirstLine() {

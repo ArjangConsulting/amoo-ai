@@ -127,25 +127,6 @@ func parseGeneratePlanOptions(args: [String]) throws -> GeneratePlanOptions {
     )
 }
 
-/// `value` with each `${name}` that `variables` defines replaced, including references inside a
-/// variable's own value; other references, and a variable that refers back to itself, are kept as
-/// written.
-func resolvingFlowVariables(in value: String, from variables: [String: String], resolving: [String] = []) -> String {
-    var output = ""
-    var rest = Substring(value)
-    while let open = rest.range(of: "${"), let close = rest[open.upperBound...].firstIndex(of: "}") {
-        let name = String(rest[open.upperBound ..< close])
-        output += rest[..<open.lowerBound]
-        if let variable = variables[name], !resolving.contains(name) {
-            output += resolvingFlowVariables(in: variable, from: variables, resolving: resolving + [name])
-        } else {
-            output += String(rest[open.lowerBound ... close])
-        }
-        rest = rest[rest.index(after: close)...]
-    }
-    return output + rest
-}
-
 /// Turns a hand-written flow into the session report a recording of it would have produced, so the
 /// one deterministic compiler serves both. The first `device_launch_app` step becomes the report's app
 /// id and launch configuration (a recording keeps those on the report, not as a step); every other
@@ -344,7 +325,7 @@ private func referencedVars(of test: StudioAuthoredTest, in vars: [String: Strin
     var pending = (test.compiledPlan?.toolOperations ?? []).flatMap { ($0.references ?? [:]).values }
     var kept: [String: String] = [:]
     while let value = pending.popLast() {
-        for name in VarExpressions.referencedNames(in: value) where kept[name] == nil {
+        for name in FlowVariableText.identifierReferences(in: value) where kept[name] == nil {
             guard let variable = vars[name] else { continue }
             kept[name] = variable
             pending.append(variable)

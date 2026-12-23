@@ -69,7 +69,7 @@ func runFlowCheckCommand(_ arguments: [String]) async -> CLIResult {
     do {
         let data = try Data(contentsOf: fileURL)
         (findings, expanded) = await checkFlowExpanding(data, context: FlowCheckContext(
-            variables: ["device": "booted"].merging(variables) { _, given in given },
+            variables: variables,
             outputDirectory: "<output-dir>",
             environment: ProcessInfo.processInfo.environment,
             describe: extensionDescriber(flowPath: fileURL.path, data: data),
@@ -127,10 +127,9 @@ private func extensionDescriber(flowPath: String, data: Data) -> @Sendable (Stri
 /// The run's own check before step 1: the problems that would make it refuse the flow or fail a step,
 /// as one refusal, or `nil` to run. A file that is not a flow at all is left to the run, which says so.
 func flowRunRefusal(_ data: Data, at fileURL: URL? = nil, overrides: FlowOverrides) async -> FlowOutcome? {
-    var variables = overrides.variables
-    variables["device"] = variables["device"] ?? overrides.deviceID ?? "booted"
     let findings = await checkFlow(data, context: FlowCheckContext(
-        variables: variables,
+        variables: overrides.variables,
+        deviceID: overrides.deviceID,
         outputDirectory: overrides.outputDirectory,
         environment: ProcessInfo.processInfo.environment,
         describe: nil,

@@ -20,18 +20,19 @@ struct ExpandedFlowStep {
 func expandedSteps(of flow: TestFlow) -> [ExpandedFlowStep] {
     let firstLaunch = flow.steps.firstIndex { $0.tool == "device_launch_app" || $0.tool == "start_session" }
     let firstLaunchedApp = firstLaunch.flatMap { flow.steps[$0].arguments["app_id"] }
-        .map { resolvingFlowVariables(in: $0, from: flow.vars) }
+        .map { FlowVariableText.filling($0, from: flow.vars) }
     return flow.steps.enumerated().flatMap { index, step -> [ExpandedFlowStep] in
         var resolved = step
         var written = step
-        resolved.arguments = step.arguments.mapValues { resolvingFlowVariables(in: $0, from: flow.vars) }
+        resolved.arguments = step.arguments.mapValues { FlowVariableText.filling($0, from: flow.vars) }
         if let firstLaunch, index < firstLaunch, step.tool == "device_terminate_app",
            resolved.arguments["app_id"] == firstLaunchedApp {
             return []
         }
         if let arguments = step.extensionArguments {
             // The extension that writes this step's code reads its arguments as JSON, as `amoo flow` sent them.
-            let filled = Value.object(arguments).mappingStrings { resolvingFlowVariables(in: $0, from: flow.vars) }
+            let filled = Value.object(arguments)
+                .mappingStrings { FlowVariableText.filling($0, from: flow.vars) }
             resolved.arguments = [StudioExtensionCode.argumentsJSONArgument: filled.jsonText]
             written.arguments = [StudioExtensionCode.argumentsJSONArgument: Value.object(arguments).jsonText]
         }

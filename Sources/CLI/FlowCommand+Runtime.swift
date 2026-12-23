@@ -7,6 +7,7 @@ import Foundation
 import IOSDriver
 import ProcessRunner
 import SessionCompiler
+import StudioProtocol
 import TestSession
 
 private let logger = AmooLogger.forType(FlowOverrides.self)
@@ -189,22 +190,13 @@ func writeFlowReport(_ report: FlowReport, to directory: URL) -> String {
     }
 }
 
-extension TestFlow {
-    func resolvedVariables(_ inputs: [String: String], outputDirectory: String?) -> [String: String] {
-        var values = vars
-        values["output_dir"] = outputDirectory
-        values["evidence_dir"] = values["evidence_dir"] ?? outputDirectory
-        return values.merging(inputs) { _, override in override }
-    }
-}
-
 extension FlowRunContext {
     /// The context for one run of `flow`: its `vars`, the device as `${device}`, `--output-dir` as
     /// `${output_dir}` (and as `${evidence_dir}` unless the flow's `vars` set that), then `--var`.
     init(flow: TestFlow, overrides: FlowOverrides) {
-        var inputs = overrides.variables
-        inputs["device"] = inputs["device"] ?? flow.deviceID ?? "booted"
-        let variables = flow.resolvedVariables(inputs, outputDirectory: overrides.outputDirectory)
+        let variables = flow.resolvedVariables(
+            overrides.variables, device: flow.deviceID, outputDirectory: overrides.outputDirectory
+        )
         self.init(
             variables: variables,
             outputDirectory: overrides.outputDirectory.map { URL(fileURLWithPath: $0) },
@@ -237,7 +229,7 @@ func flowSecretValues(_ flow: TestFlow, overrides: [String: String], environment
     values += flow.vars.filter { ArtifactRedactor.isSensitiveKey($0.key) }.map(\.value)
     let written = flow.steps.flatMap { Array($0.arguments.values) + Array(($0.callWith ?? [:]).values) }
         + Array(flow.vars.values)
-    for name in Set(written.flatMap(SessionPlanCompiler.unresolvedVariableNames))
+    for name in Set(written.flatMap(FlowVariableText.references))
         where flow.vars[name] == nil && overrides[name] == nil {
         values += environment[name].map { [$0] } ?? []
     }

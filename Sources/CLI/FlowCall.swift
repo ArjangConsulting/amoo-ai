@@ -1,6 +1,7 @@
 import AmooLogging
 import AmooTools
 import Foundation
+import StudioProtocol
 
 /// One expanded `call`: which flow it ran and with what, for a plan to keep beside the flat steps.
 struct FlowCallGroup: Equatable {
@@ -223,7 +224,7 @@ enum FlowCall {
     ) throws -> [String: Parameter] {
         let referenced = Set(called.steps.flatMap { step in
             (Array(step.arguments.values) + Array((step.callWith ?? [:]).values))
-                .flatMap { flowVariableReferences(in: $0) }
+                .flatMap { FlowVariableText.references(in: $0) }
         })
         let accepted = Set(called.vars.keys).union(referenced)
         if let unknown = with.keys.sorted().first(where: { !accepted.contains($0) }) {
@@ -279,19 +280,15 @@ enum FlowCall {
         at: String,
         resolving: [String]
     ) throws -> String {
-        var output = ""
-        var rest = Substring(text)
-        while let open = rest.range(of: "${"), let close = rest[open.upperBound...].firstIndex(of: "}") {
-            output += rest[..<open.lowerBound]
-            let name = String(rest[open.upperBound ..< close])
+        try FlowVariableText.replacing(text) { name in
             switch parameters[name] {
             case let .passed(value)?:
-                output += value
+                return value
             case let .default(value)?:
                 guard !resolving.contains(name) else {
                     throw FlowCallError(description: "\(at): the called flow's var \(name) refers to itself.")
                 }
-                output += try substitute(
+                return try substitute(
                     value, parameters: parameters, callerNames: callerNames, at: at, resolving: resolving + [name]
                 )
             case nil where callerNames.contains(name):
@@ -300,10 +297,8 @@ enum FlowCall {
                         + " pass it in with."
                 )
             case nil:
-                output += rest[open.lowerBound ... close]
+                return "${\(name)}"
             }
-            rest = rest[rest.index(after: close)...]
         }
-        return output + rest
     }
 }

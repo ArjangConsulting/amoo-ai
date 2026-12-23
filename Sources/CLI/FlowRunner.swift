@@ -65,54 +65,6 @@ struct FlowRunResult: Equatable {
     var teardown: [FlowTeardownNote] = []
 }
 
-/// Replaces each `${name}` in `value`, looking in `variables` and then the environment. A name found
-/// in neither is an error, so a typo does not silently type the literal text `${name}`.
-///
-/// A variable's own value may refer to other variables (`"env": "SESSION=${session}"` with
-/// `--var session=…`), and those are resolved too: a literal `${…}` reaching the app is never
-/// intended. Environment values are taken as written, since a secret may contain `${`.
-func interpolateFlowVariables(
-    in value: String,
-    variables: [String: String],
-    environment: [String: String]
-) throws -> String {
-    try interpolateFlowVariables(in: value, variables: variables, environment: environment, resolving: [])
-}
-
-private func interpolateFlowVariables(
-    in value: String,
-    variables: [String: String],
-    environment: [String: String],
-    resolving: [String]
-) throws -> String {
-    var output = ""
-    var rest = Substring(value)
-    while let open = rest.range(of: "${") {
-        output += rest[..<open.lowerBound]
-        guard let close = rest[open.upperBound...].firstIndex(of: "}") else {
-            output += rest[open.lowerBound...]
-            return output
-        }
-        let name = String(rest[open.upperBound ..< close])
-        if let variable = variables[name] {
-            guard !resolving.contains(name) else {
-                let chain = (resolving + [name]).map { "${\($0)}" }.joined(separator: " -> ")
-                throw AmooError.commandFailed(command: "flow", output: "Variable refers to itself: \(chain)")
-            }
-            output += try interpolateFlowVariables(
-                in: variable, variables: variables, environment: environment, resolving: resolving + [name]
-            )
-        } else if let resolved = environment[name] {
-            output += resolved
-        } else {
-            throw AmooError.commandFailed(command: "flow", output: "Missing variable or environment value: \(name)")
-        }
-        rest = rest[rest.index(after: close)...]
-    }
-    output += rest
-    return output
-}
-
 /// Runs `flow.steps` against `executor`, honouring `on_error`, `repeat`, variables and the
 /// flow-only steps in ``FlowPseudoTool``.
 func runFlowSteps(
@@ -320,9 +272,7 @@ private func runFlowStep(
         extensionEnvironment = await extensions.launchEnvironment
         variables.merge(extensionVariables) { _, fromExtension in fromExtension }
     }
-    let resolve = { (value: String) throws -> String in
-        try interpolateFlowVariables(in: value, variables: variables, environment: context.environment)
-    }
+    let resolve = FlowVariableResolver(variables: variables, environment: context.environment).resolve
     if let tool = FlowExtensionTool(toolName: step.tool) {
         guard let extensions = context.extensions else {
             return .error("\(step.tool) needs the \(tool.executableName) flow extension, which this run did not start.")

@@ -1,6 +1,7 @@
 import AmooCore
 import AmooTools
 import Foundation
+import StudioProtocol
 
 /// One problem `amoo flow check` found in a flow file, without a device.
 struct FlowCheckFinding: Equatable {
@@ -37,8 +38,10 @@ struct FlowCheckFinding: Equatable {
 
 /// What a check knows about the run beyond the file.
 struct FlowCheckContext {
-    /// Built-ins (`device`, `output_dir`) and `--var` values, over the flow's own `vars`.
+    /// The `--var` values.
     var variables: [String: String]
+    /// The `--device` the run would use, over the flow's `device_id`.
+    var deviceID: String?
     var outputDirectory: String?
     var environment: [String: String]
     /// The steps the extension with this prefix offers, from its `describe`; `nil` skips that check.
@@ -113,7 +116,9 @@ func checkFlowExpanding(
         findings.append(FlowCheckFinding(code: "invalid_flow", key: "steps", message: "The flow has no steps."))
     }
     let offered = await offeredExtensionSteps(flow, context: context, findings: &findings)
-    let variables = flow.resolvedVariables(context.variables, outputDirectory: context.outputDirectory)
+    let variables = flow.resolvedVariables(
+        context.variables, device: context.deviceID ?? flow.deviceID, outputDirectory: context.outputDirectory
+    )
     let checker = FlowStepChecker(
         variables: variables,
         environment: context.environment,
@@ -211,9 +216,10 @@ private struct FlowStepChecker {
         _ step: FlowStep,
         add: (String, String?, String, FlowCheckFinding.Severity) -> Void
     ) -> [String: String] {
+        let resolver = FlowVariableResolver(variables: variables, environment: environment)
         var resolved: [String: String] = [:]
         for (key, value) in step.arguments.sorted(by: { $0.key < $1.key }) {
-            let undefined = undefinedFlowVariables(in: value, variables: variables, environment: environment)
+            let undefined = resolver.undefined(in: value)
             for name in undefined {
                 let message = switch name {
                 case "output_dir":
@@ -232,9 +238,7 @@ private struct FlowStepChecker {
             }
             guard undefined.isEmpty else { continue }
             do {
-                resolved[key] = try interpolateFlowVariables(
-                    in: value, variables: variables, environment: environment
-                )
+                resolved[key] = try resolver.resolve(value)
             } catch let AmooError.commandFailed(_, output) {
                 add("undefined_variable", key, "\(key): \(output)", .error)
             } catch {
@@ -284,40 +288,6 @@ private struct FlowStepChecker {
             )
         }
     }
-}
-
-/// The names `value` needs that nothing defines, following references through `variables`, each once.
-func undefinedFlowVariables(
-    in value: String,
-    variables: [String: String],
-    environment: [String: String],
-    following: Set<String> = []
-) -> [String] {
-    var undefined: [String] = []
-    for name in flowVariableReferences(in: value) where !following.contains(name) {
-        let found: [String] = if let variable = variables[name] {
-            undefinedFlowVariables(
-                in: variable, variables: variables, environment: environment, following: following.union([name])
-            )
-        } else if environment[name] == nil {
-            [name]
-        } else {
-            []
-        }
-        undefined += found.filter { !undefined.contains($0) }
-    }
-    return undefined
-}
-
-/// The names `value` references as `${name}`, in order.
-func flowVariableReferences(in value: String) -> [String] {
-    var names: [String] = []
-    var rest = Substring(value)
-    while let open = rest.range(of: "${"), let close = rest[open.upperBound...].firstIndex(of: "}") {
-        names.append(String(rest[open.upperBound ..< close]))
-        rest = rest[rest.index(after: close)...]
-    }
-    return names
 }
 
 /// A decoding failure as a line a flow author can act on: where in the file, and what was expected.

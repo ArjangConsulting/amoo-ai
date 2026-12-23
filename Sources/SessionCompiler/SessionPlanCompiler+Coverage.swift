@@ -149,7 +149,7 @@ extension SessionPlanCompiler {
         action: SessionAction,
         _ arguments: [String: String]
     ) -> [SessionPlanWarning] {
-        let names = Set(arguments.values.flatMap(unresolvedVariableNames)).sorted()
+        let names = Set(arguments.values.flatMap(FlowVariableText.identifierReferences)).sorted()
         guard !names.isEmpty else { return [] }
         let list = names.map { "${\($0)}" }.joined(separator: ", ")
         return [SessionPlanWarning(
@@ -159,20 +159,5 @@ extension SessionPlanCompiler {
             reason: "uses \(list), which the flow's vars do not define; define it there with a fixture value,"
                 + " or replace the step with a context helper"
         )]
-    }
-
-    /// The names of the `${name}` references in `value`, where a name is an identifier.
-    public static func unresolvedVariableNames(in value: String) -> [String] {
-        var names: [String] = []
-        var rest = Substring(value)
-        while let open = rest.range(of: "${"), let close = rest[open.upperBound...].firstIndex(of: "}") {
-            let name = rest[open.upperBound ..< close]
-            if let first = name.first, first.isLetter || first == "_",
-               name.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") }) {
-                names.append(String(name))
-            }
-            rest = rest[rest.index(after: close)...]
-        }
-        return names
     }
 }
