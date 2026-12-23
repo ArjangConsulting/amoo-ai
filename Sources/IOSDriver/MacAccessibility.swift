@@ -4,7 +4,7 @@ import AppKit
 import ApplicationServices
 
 /// A running app on this Mac, addressed through the Accessibility API.
-struct MacTargetApp {
+struct MacTargetApp: MacAppTargeting {
     let pid: pid_t
     let element: AXUIElement
 
@@ -25,14 +25,14 @@ struct MacTargetApp {
 
     /// The app's own topmost element at `point`, whatever other app's window covers it: the element
     /// a click there reaches once the app is in front.
-    func element(at point: CGPoint) -> AXUIElement? {
+    func element(at point: CGPoint) -> (any MacUIElement)? {
         var hit: AXUIElement?
         let status = AXUIElementCopyElementAtPosition(element, Float(point.x), Float(point.y), &hit)
-        return status == .success ? hit : nil
+        return status == .success ? hit.map(MacAXElement.init) : nil
     }
 
-    func focusedElement() -> AXUIElement? {
-        MacAX.element(element, kAXFocusedUIElementAttribute)
+    func focusedElement() -> (any MacUIElement)? {
+        MacAX.element(element, kAXFocusedUIElementAttribute).map(MacAXElement.init)
     }
 
     /// The process whose window would still be over `point` once this app is in front, or nil.

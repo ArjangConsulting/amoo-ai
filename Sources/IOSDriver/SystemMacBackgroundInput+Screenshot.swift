@@ -16,7 +16,7 @@ extension SystemMacBackgroundInput {
     /// A display capture limited to the app's windows would be one call, but it draws them from the
     /// display's top-left corner instead of where they are, so each window is captured on its own.
     public func screenshot(appID: String, options: ScreenshotRequestOptions) async throws -> ScreenshotData {
-        guard let app = MacTargetApp(appID: appID) else {
+        guard let app = findApp(appID) else {
             throw AmooError.commandFailed(command: "screenshot \(appID)", output: "\(appID) is not running.")
         }
         let display = MacDisplays.hostDisplay(pid: app.pid)
@@ -48,17 +48,7 @@ extension SystemMacBackgroundInput {
         let canvas = try Self.canvas(for: display.bounds.size, scale: nativeScale)
         for (window, shareable) in shareable {
             let image = try await Self.capture(shareable, scale: nativeScale, appID: appID)
-            let origin = CGPoint(
-                x: (window.frame.minX - display.bounds.minX) * nativeScale,
-                y: (display.bounds.maxY - window.frame.maxY) * nativeScale
-            )
-            canvas.draw(
-                image,
-                in: CGRect(
-                    origin: origin,
-                    size: CGSize(width: window.frame.width * nativeScale, height: window.frame.height * nativeScale)
-                )
-            )
+            canvas.draw(image, in: Self.placement(of: window.frame, on: display.bounds, scale: nativeScale))
         }
         guard let composed = canvas.makeImage() else {
             throw AmooError.commandFailed(
@@ -69,7 +59,18 @@ extension SystemMacBackgroundInput {
         return try Self.encode(composed, display: display.bounds.size, nativeScale: nativeScale, options: options)
     }
 
-    private static func canvas(for size: CGSize, scale: Double) throws -> CGContext {
+    /// Where a window at `frame` is drawn on the canvas of `display`, in pixels. Both are in global
+    /// points, measured down from the top; the canvas measures up from the bottom.
+    static func placement(of frame: CGRect, on display: CGRect, scale: Double) -> CGRect {
+        CGRect(
+            x: (frame.minX - display.minX) * scale,
+            y: (display.maxY - frame.maxY) * scale,
+            width: frame.width * scale,
+            height: frame.height * scale
+        )
+    }
+
+    static func canvas(for size: CGSize, scale: Double) throws -> CGContext {
         guard let context = CGContext(
             data: nil,
             width: Int((size.width * scale).rounded()),
@@ -108,7 +109,7 @@ extension SystemMacBackgroundInput {
     }
 
     /// Scales and encodes `image` as the companion would have, reporting the same geometry.
-    private static func encode(
+    static func encode(
         _ image: CGImage,
         display: CGSize,
         nativeScale: Double,

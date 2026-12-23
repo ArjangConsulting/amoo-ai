@@ -1,4 +1,5 @@
 import AmooCore
+import CompanionProtocol
 import Foundation
 import IOSDriver
 import XCTest
@@ -151,6 +152,70 @@ final class MacBackgroundInputTests: XCTestCase {
         XCTAssertTrue(notes[0].hasPrefix("take_screenshot captured the whole display"), notes[0])
     }
 
+    /// A selector is pressed where a click on its element lands: its hit point, else its centre. One that
+    /// matches nothing goes to the companion, which says why.
+    func testTapElementPressesTheOneMatchAtItsCentre() async throws {
+        let input = FakeBackgroundInput()
+        let companion = MockCompanionClient()
+        let driver = try await launchedDriver(input: input, companion: companion)
+        let button = ElementInfo(id: "save", label: "Save", frame: Rect(x: 10, y: 20, width: 100, height: 40))
+        await companion.setFindElementsResponses([[button], []])
+
+        try await driver.tapElement(ElementSelector(id: "save"))
+        let notes = try await collectingNotes { try await driver.tapElement(ElementSelector(id: "missing")) }
+
+        XCTAssertEqual(input.presses, ["\(appID)@60,40"])
+        let fallback = await companion.lastTapElementContext
+        XCTAssertEqual(fallback?.selector.id, "missing")
+        XCTAssertEqual(notes.count, 1)
+        XCTAssertTrue(notes[0].contains("the selector does not match exactly one element"), notes[0])
+    }
+
+    func testKeysAndClearingStayInTheBackground() async throws {
+        let input = FakeBackgroundInput()
+        let companion = MockCompanionClient()
+        let driver = try await launchedDriver(input: input, companion: companion)
+
+        let notes = try await collectingNotes {
+            try await driver.pressKey(.returnKey, modifiers: [])
+            try await driver.clearText(characterCount: 3)
+        }
+
+        XCTAssertEqual(input.keys, ["\(appID):return"])
+        XCTAssertEqual(input.cleared, ["\(appID):3"])
+        let clearRequests = await companion.actionCalls().clearTextRequests
+        XCTAssertEqual(clearRequests, [])
+        XCTAssertEqual(notes, [])
+    }
+
+    /// A foreground step that fails has still moved the cursor, so it is put back all the same.
+    func testAFailedForegroundStepAlsoPutsTheCursorBack() async throws {
+        let input = FakeBackgroundInput(result: .needsForeground(reason: "it is a shortcut"))
+        let failure = AmooError.commandFailed(command: "pressKey", output: "no keyboard")
+        let companion = RecordingCompanionClient(
+            app: CurrentAppInfo(bundleID: "com.example.front", targetBundleID: appID),
+            failure: failure
+        )
+        let driver = IOSDriver(
+            companion: companion,
+            backend: MacHostBackend(workspace: FakeMacWorkspace(), activatesOnLaunch: false),
+            deviceID: MacHostBackend.deviceID,
+            macBackground: input
+        )
+
+        do {
+            try await driver.pressKey(.character("s"), modifiers: [.command])
+            XCTFail("The companion's failure should be reported")
+        } catch {
+            XCTAssertEqual(error as? AmooError, failure)
+        }
+
+        XCTAssertEqual(input.keys, ["\(appID):s"], "the bound app is addressed, not the frontmost one")
+        let calls = await companion.calls
+        XCTAssertEqual(calls, ["pressKey command+s"])
+        XCTAssertEqual(input.cursorMoves, [FakeBackgroundInput.userCursor])
+    }
+
     func testDriverNotesKeepEachNoteOnce() {
         let notes = DriverNotes()
         notes.append("a")
@@ -213,6 +278,14 @@ private final class FakeBackgroundInput: MacBackgroundInputting, @unchecked Send
 
     var replaced: [String] {
         entries("replace")
+    }
+
+    var keys: [String] {
+        entries("key")
+    }
+
+    var cleared: [String] {
+        entries("clear")
     }
 
     var cursorMoves: [Point] {

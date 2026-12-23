@@ -62,16 +62,16 @@ extension SystemMacBackgroundInput {
     }
 
     func postText(_ text: String, to pid: pid_t) async throws {
-        try await Self.send(Self.strokes(for: text)) { await Self.post($0, to: pid) }
+        try await Self.send(Self.strokes(for: text)) { await postStroke($0, pid) }
     }
 
     func postKey(_ code: CGKeyCode, to pid: pid_t) async throws {
-        try await Self.send([MacKeyStroke(code: code)]) { await Self.post($0, to: pid) }
+        try await Self.send([MacKeyStroke(code: code)]) { await postStroke($0, pid) }
     }
 
     /// Posts a stroke's key down and up straight to `pid`, from a private event source so keys
     /// the user is holding down are not mixed in.
-    private static func post(_ stroke: MacKeyStroke, to pid: pid_t) async {
+    static func post(_ stroke: MacKeyStroke, to pid: pid_t) async {
         let source = CGEventSource(stateID: .privateState)
         for isDown in [true, false] {
             guard let event = CGEvent(keyboardEventSource: source, virtualKey: stroke.code, keyDown: isDown) else {

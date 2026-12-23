@@ -13,9 +13,24 @@ import ApplicationServices
 public struct SystemMacBackgroundInput: MacBackgroundInputting {
     static let logger = AmooLogger.forType(Self.self)
 
-    public init() {}
-
     #if os(macOS)
+    /// Finds a running app by bundle id; nil when it is not running.
+    let findApp: @Sendable (String) -> (any MacAppTargeting)?
+    /// Posts one key stroke to a process.
+    let postStroke: @Sendable (MacKeyStroke, pid_t) async -> Void
+
+    public init() {
+        self.init(findApp: { MacTargetApp(appID: $0) }, postStroke: { await Self.post($0, to: $1) })
+    }
+
+    init(
+        findApp: @escaping @Sendable (String) -> (any MacAppTargeting)?,
+        postStroke: @escaping @Sendable (MacKeyStroke, pid_t) async -> Void
+    ) {
+        self.findApp = findApp
+        self.postStroke = postStroke
+    }
+
     /// Bounds every Accessibility call, so an app that stops answering cannot hang a step.
     static let messagingTimeout: Float = 3
     /// How far up from the hit element a press looks for a control: a click on a button's label
@@ -48,7 +63,7 @@ public struct SystemMacBackgroundInput: MacBackgroundInputting {
     }
 
     public func press(at point: Point, appID: String) async throws -> MacBackgroundResult {
-        guard let app = MacTargetApp(appID: appID) else {
+        guard let app = findApp(appID) else {
             return .needsForeground(reason: "\(appID) is not running")
         }
         let global = app.globalPoint(point)
@@ -60,10 +75,10 @@ public struct SystemMacBackgroundInput: MacBackgroundInputting {
                 reason: "\(cover) has a window over \(Self.describe(point)), so a click lands there"
             )
         }
-        var candidate: AXUIElement? = hit
+        var candidate: (any MacUIElement)? = hit
         var walked = 0
         while let element = candidate, walked <= Self.maxAncestorsWalked {
-            let role = MacAX.string(element, kAXRoleAttribute) ?? ""
+            let role = element.role ?? ""
             if role == kAXWindowRole as String || role == kAXApplicationRole as String {
                 break
             }
@@ -73,8 +88,8 @@ public struct SystemMacBackgroundInput: MacBackgroundInputting {
             if Self.textInputRoles.contains(role) {
                 return focus(element, role: role, caretAt: global, appID: appID)
             }
-            if MacAX.actions(element).contains(kAXPressAction as String) {
-                let status = AXUIElementPerformAction(element, kAXPressAction as CFString)
+            if element.actions.contains(kAXPressAction as String) {
+                let status = element.press()
                 guard status == .success else {
                     return try Self.pressFailed(status, role: role, appID: appID)
                 }
@@ -84,15 +99,15 @@ public struct SystemMacBackgroundInput: MacBackgroundInputting {
                 )
                 return .done
             }
-            candidate = MacAX.parent(element)
+            candidate = element.parent
             walked += 1
         }
-        let role = MacAX.string(hit, kAXRoleAttribute) ?? "element"
+        let role = hit.role ?? "element"
         return .needsForeground(reason: "the \(role) at \(Self.describe(point)) has no accessibility press action")
     }
 
     public func typeText(_ text: String, appID: String) async throws -> MacBackgroundResult {
-        guard let app = MacTargetApp(appID: appID) else {
+        guard let app = findApp(appID) else {
             return .needsForeground(reason: "\(appID) is not running")
         }
         guard app.focusedElement() != nil else {
@@ -107,17 +122,17 @@ public struct SystemMacBackgroundInput: MacBackgroundInputting {
     }
 
     public func replaceText(at point: Point, with text: String, appID: String) async throws -> MacBackgroundResult {
-        guard let app = MacTargetApp(appID: appID) else {
+        guard let app = findApp(appID) else {
             return .needsForeground(reason: "\(appID) is not running")
         }
         guard let field = app.element(at: app.globalPoint(point)).flatMap(Self.textInput(containing:)) else {
             return .needsForeground(reason: "no text field of \(appID) at \(Self.describe(point))")
         }
-        let focused = AXUIElementSetAttributeValue(field, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+        let focused = field.focus()
         guard focused == .success else {
             return .needsForeground(reason: "the text field would not take focus (AXError \(focused.rawValue))")
         }
-        guard MacAX.selectAll(field) else {
+        guard field.selectAll() else {
             return .needsForeground(reason: "the text field's contents could not be selected")
         }
         if text.isEmpty {
@@ -136,7 +151,7 @@ public struct SystemMacBackgroundInput: MacBackgroundInputting {
     }
 
     public func clearText(characterCount: Int?, appID: String) async throws -> MacBackgroundResult {
-        guard let app = MacTargetApp(appID: appID) else {
+        guard let app = findApp(appID) else {
             return .needsForeground(reason: "\(appID) is not running")
         }
         guard let focused = app.focusedElement() else {
@@ -148,7 +163,7 @@ public struct SystemMacBackgroundInput: MacBackgroundInputting {
             }
             return .done
         }
-        guard MacAX.selectAll(focused) else {
+        guard focused.selectAll() else {
             return .needsForeground(reason: "the focused element's contents could not be selected")
         }
         try await postKey(MacKeyCode.delete, to: app.pid)
@@ -163,7 +178,7 @@ public struct SystemMacBackgroundInput: MacBackgroundInputting {
         guard modifiers.isEmpty else {
             return .needsForeground(reason: "keyboard shortcuts go through the menu bar, which needs \(appID) in front")
         }
-        guard let app = MacTargetApp(appID: appID) else {
+        guard let app = findApp(appID) else {
             return .needsForeground(reason: "\(appID) is not running")
         }
         if let code = MacKeyCode.code(for: key) {
@@ -188,16 +203,16 @@ public struct SystemMacBackgroundInput: MacBackgroundInputting {
 
     /// Focuses `element` and puts the caret at the character under `point`, where a click would.
     private func focus(
-        _ element: AXUIElement,
+        _ element: any MacUIElement,
         role: String,
         caretAt point: CGPoint,
         appID: String
     ) -> MacBackgroundResult {
-        let status = AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+        let status = element.focus()
         guard status == .success else {
             return .needsForeground(reason: "the \(role) would not take focus (AXError \(status.rawValue))")
         }
-        MacAX.placeCaret(in: element, at: point)
+        element.placeCaret(at: point)
         Self.logger.debug(
             "Focused in the background",
             context: "feature=macos-background action=focus app=\(appID) role=\(role)"
@@ -207,26 +222,26 @@ public struct SystemMacBackgroundInput: MacBackgroundInputting {
 
     /// Whether `field` shows `text` within ``readBackTimeout``. A secure field hides its value, so
     /// there only the length is compared: old text left in place shows up as a longer field.
-    private static func reads(_ field: AXUIElement, _ text: String) async -> Bool {
-        let secure = MacAX.isSecure(field)
+    private static func reads(_ field: any MacUIElement, _ text: String) async -> Bool {
+        let secure = field.isSecure
         let deadline = ContinuousClock.now + readBackTimeout
         while secure
-            ? MacAX.textLength(field) != text.utf16.count
-            : MacAX.string(field, kAXValueAttribute) != text {
+            ? field.textLength != text.utf16.count
+            : field.value != text {
             guard ContinuousClock.now < deadline else { return false }
             try? await Task.sleep(for: .milliseconds(50))
         }
         return true
     }
 
-    private static func textInput(containing element: AXUIElement) -> AXUIElement? {
-        var candidate: AXUIElement? = element
+    private static func textInput(containing element: any MacUIElement) -> (any MacUIElement)? {
+        var candidate: (any MacUIElement)? = element
         var walked = 0
         while let current = candidate, walked <= maxAncestorsWalked {
-            if textInputRoles.contains(MacAX.string(current, kAXRoleAttribute) ?? "") {
+            if textInputRoles.contains(current.role ?? "") {
                 return current
             }
-            candidate = MacAX.parent(current)
+            candidate = current.parent
             walked += 1
         }
         return nil
@@ -237,6 +252,8 @@ public struct SystemMacBackgroundInput: MacBackgroundInputting {
     }
 
     #else
+    public init() {}
+
     public func missingPermissions() -> [String] {
         ["a Mac"]
     }

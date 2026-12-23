@@ -306,8 +306,21 @@ actor MockDeviceCtlRunner: DeviceCtlRunning {
         _recordingStarts
     }
 
+    private var commandAnswer: (@Sendable ([String]) throws -> ProcessResult)?
+
+    /// Answers every command passed to `run`; without one, a command succeeds and echoes its arguments.
+    func setCommandAnswer(_ answer: @escaping @Sendable ([String]) throws -> ProcessResult) {
+        commandAnswer = answer
+    }
+
+    func setListings(devices: String, apps: String) {
+        _devicesJSON = devices
+        _appsJSON = apps
+    }
+
     func run(_ arguments: [String]) async throws -> ProcessResult {
-        ProcessResult(exitCode: 0, stdout: arguments.joined(separator: " "), stderr: "")
+        try commandAnswer?(arguments)
+            ?? ProcessResult(exitCode: 0, stdout: arguments.joined(separator: " "), stderr: "")
     }
 
     func listDevices() async throws -> String {

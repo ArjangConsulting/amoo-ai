@@ -63,6 +63,18 @@ final class MacHostBackendTests: XCTestCase {
             ("uninstall", { try await backend.uninstallApp(device: "mac", appID: "com.example.notes") }),
             ("location", { try await backend.setLocation(device: "mac", latitude: 1, longitude: 2) }),
             ("appearance", { try await backend.setAppearance(device: "mac", appearance: .dark) }),
+            ("app files", {
+                _ = try await backend.pullAppFile(device: "mac", request: AppFileRequest(
+                    appID: "com.example.notes",
+                    container: .data,
+                    path: "Documents/a.txt",
+                    destination: URL(fileURLWithPath: "/tmp/amoo-never-written.txt")
+                ))
+            }),
+            ("text size", { _ = try await backend.displaySetting(device: "mac", setting: .textSize) }),
+            ("text size change", {
+                _ = try await backend.setDisplaySetting(device: "mac", setting: .textSize, value: "large")
+            }),
             ("recording", { _ = try await backend.startRecording(device: "mac", outputPath: "/tmp/x.mov") })
         ]
         for (name, operation) in refusals {
