@@ -190,8 +190,7 @@ enum GestureDirection: String {
 enum TestIdentifierNaming {
     /// PascalCases a free-form test name into a valid Swift/Kotlin identifier fragment.
     static func pascalCase(_ raw: String) -> String {
-        let words = raw.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
-        let camel = words.map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined()
+        let camel = identifierWords(raw).map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined()
         guard let first = camel.first else { return "GeneratedTest" }
         return first.isNumber ? "_\(camel)" : camel
     }
@@ -201,7 +200,7 @@ enum TestIdentifierNaming {
     /// review and maintain.
     static func camelCase(_ raw: String, fallback: String) -> String {
         let pascal = pascalCase(raw)
-        guard let first = pascal.first else { return fallback }
+        guard !identifierWords(raw).isEmpty, numberAlone(raw) == nil, let first = pascal.first else { return fallback }
         let identifier = first.lowercased() + pascal.dropFirst()
         guard identifier != "_" else { return fallback }
         return reservedLocalNames.contains(identifier) ? "\(identifier)Element" : identifier
@@ -290,7 +289,7 @@ enum TestIdentifierNaming {
         roleSegmentIndex: Int?
     ) -> (tokens: [String], fromLabel: Bool) {
         let labelClause = label?.split(separator: ",").first.map(String.init) ?? label
-        let fromLabel = words(from: labelClause)
+        let fromLabel = textWords(from: labelClause)
         if !fromLabel.isEmpty {
             return (fromLabel, true)
         }
@@ -305,7 +304,7 @@ enum TestIdentifierNaming {
         if let index = plainIndex, segments[index] != appRoot {
             return (words(from: segments[index]), false)
         }
-        return (words(from: containsText), false)
+        return (textWords(from: containsText), false)
     }
 
     /// A semantic container segment (`task_list` → `task`), trusted only when a label anchored
@@ -405,16 +404,6 @@ enum TestIdentifierNaming {
         return zip(groups, lengths).allSatisfy { group, length in
             group.count == length && group.allSatisfy(\.isHexDigit)
         }
-    }
-
-    static func words(from raw: String?) -> [String] {
-        guard let raw, !raw.isEmpty else { return [] }
-        // Drop apostrophes so "Don't" reads as one word ("dont"), not "Don" + "t".
-        return raw
-            .filter { $0 != "'" && $0 != "\u{2019}" }
-            .split(whereSeparator: { !$0.isLetter && !$0.isNumber })
-            .map(String.init)
-            .filter { !$0.isEmpty }
     }
 
     private static func dropAdjacentDuplicates(_ words: [String]) -> [String] {

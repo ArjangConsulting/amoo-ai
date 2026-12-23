@@ -236,7 +236,10 @@ Three cooperating layers — a change in the wrong one is silently overridden:
    then a type suffix from the recorded `element_type`, a role-named namespace (`AppID.Tab.tasks` →
    `tasksTab`), the lookup's typed query, or `View`. `AppID.card("featured.1440")` → `cardFeatured1440View`.
    With no recorded type, a step implies one for its own lookup (`set_text` a text field, a secure one
-   for a credential); a name already ending in a role word takes no fallback suffix.
+   for a credential); a name already ending in a role word takes no fallback suffix. Names hold ASCII
+   letters and digits only (`TestIdentifierNaming+Words.swift`): accents fold (`Café` → `cafe`), `ß`,
+   `æ`, `ø` and the like are spelled out, and a label in another script names nothing, so the id's
+   words name the element. A test name in such a script gives `GeneratedTest`.
 3. **Emitter, collision resolution** (`LocalNameAllocator`) — appends a deterministic numeric
    suffix only when two genuinely distinct selectors still derive the same base.
 
