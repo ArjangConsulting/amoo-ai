@@ -441,6 +441,28 @@ extension FlowExtensionTests {
         XCTAssertEqual(verbs, ["describe", "flow_start", "describe", "flow_start", "flow_end", "flow_end"])
     }
 
+    func testATeardownsFailureKindIsKeptInTheReport() async throws {
+        func note(_ reply: [String: Value]) async throws -> [String: Any] {
+            let fields = reply.merging(["protocol": .int(1)]) { given, _ in given }
+            let flow = try decodeFlow(#"{ "platform": "ios", "steps": [ { "tool": "moq.select_variant" } ] }"#)
+            let result = await runFlowSteps(
+                flow, executor: RecordingExecutor(), context: context(FakeInvoker(endReply: .object(fields)))
+            )
+            XCTAssertTrue(result.succeeded)
+            let notes = try XCTUnwrap(report(result)["teardown"] as? [[String: Any]])
+            return try XCTUnwrap(notes.first)
+        }
+
+        let kind: Value = .object(["failure_kind": .string("session_not_released")])
+        let named = try await note(["ok": .bool(false), "message": .string("still open"), "result": kind])
+        XCTAssertEqual(named["failure_kind"] as? String, "session_not_released")
+        XCTAssertEqual(named["message"] as? String, "still open")
+        XCTAssertEqual(named["ok"] as? Bool, false)
+
+        let unnamed = try await note(["ok": .bool(false), "message": .string("still open")])
+        XCTAssertEqual(Set(unnamed.keys), ["extension", "ok", "message"])
+    }
+
     func testAStepsResultNamesTheRunsReasonAndClass() async throws {
         func run(_ fields: [String: Value]) async throws -> FlowRunResult {
             let reply = Value.object([

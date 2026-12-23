@@ -71,7 +71,7 @@ An extension that speaks several versions answers in the highest one listed. Any
 | `describe` | Once per run, before anything else, for each extension the flow declares or a step uses | — | `steps`: the step names it offers (strings, or `{name}` objects). A flow step it does not list fails the run before any step runs. |
 | `flow_start` | Once per run, before the first step | `vars`: the flow's variables | `ok`; with `false`, `message` says why. `false` fails the run before any step runs. See below. |
 | `step` | For each of its steps | `step: {tool, name?, number, arguments}`; `tool` is the part after the dot | `ok`, `message` (the step's line in the output), `result` (any JSON, saved in `report.json`; amoo reads [some keys](#a-steps-result) of an object) |
-| `flow_end` | After the last step, or when the run's extensions did not all start, for each one that answered `flow_start` | `verdict`: the run's verdict, `pass`, `fail` or `unknown`; `passed`: `true` only for `pass`; `apps_launched`: how many apps the run launched (`device_launch_app`, `start_session`); `app_terminated`: whether amoo ended every app the run launched first, so `false` with `apps_launched: 0` means there was nothing to end | `ok`, optional `message`. See below. |
+| `flow_end` | After the last step, or when the run's extensions did not all start, for each one that answered `flow_start` | `verdict`: the run's verdict, `pass`, `fail` or `unknown`; `passed`: `true` only for `pass`; `apps_launched`: how many apps the run launched (`device_launch_app`, `start_session`); `app_terminated`: whether amoo ended every app the run launched first, so `false` with `apps_launched: 0` means there was nothing to end | `ok`, optional `message` and `result.failure_kind`. See below. |
 
 An app the run launched keeps running after the last step, and keeps calling with whatever the
 extension set up for the run, such as a mock-server session `flow_end` is about to release. A flow that
@@ -89,7 +89,9 @@ says there is not kept.
 `flow_end`'s reply never changes the run's result: it was decided before `flow_end` and sent as
 `verdict` and `passed`. A `message` with `ok: true` is printed as a note (`• flow_end <prefix>: …`). `ok: false`, or an
 extension that fails to answer, is printed as a teardown warning (`⚠ flow_end <prefix> teardown warning: …`).
-Both go in `report.json` under `teardown` as `{extension, ok, message}`. A check that should fail the
+Both go in `report.json` under `teardown` as `{extension, ok, message}`, plus `failure_kind` when the
+reply's `result` object has one (`{"ok": false, "message": "…", "result": {"failure_kind": "session_not_released"}}`),
+so a script can tell what kind of cleanup failed without parsing `message`. A check that should fail the
 run belongs in a step before the end, such as `<prefix>.assert_request`, where it is an ordinary
 failed step.
 
@@ -115,7 +117,8 @@ failed step.
 
 These names are part of protocol 1. Every other key is the extension's own. An extension that exits
 non-zero or does not reply with JSON leaves no `result`: to report a failure, exit 0 with `ok: false`.
-amoo reads them from `step` replies only, not from `flow_start` or `flow_end`.
+amoo reads them from `step` replies only, except `failure_kind`, which it also keeps from a
+[`flow_end`](#verbs) reply without letting it decide anything.
 
 ## Generated tests: `emit`
 

@@ -157,6 +157,13 @@ struct FlowTeardownNote: Encodable, Equatable {
     var `extension`: String
     var ok: Bool
     var message: String
+    /// `result.failure_kind` of the extension's `flow_end` reply; `nil`, so left out, when it sent none.
+    var failureKind: String?
+
+    enum CodingKeys: String, CodingKey {
+        case `extension`, ok, message
+        case failureKind = "failure_kind"
+    }
 
     var line: String {
         ok ? "• flow_end \(`extension`): \(message)" : "⚠ flow_end \(`extension`) teardown warning: \(message)"
@@ -273,6 +280,7 @@ actor FlowExtensionSession {
                 let fields = reply.objectValue ?? [:]
                 let ok = fields["ok"]?.boolValue == true
                 let message = fields["message"]?.stringValue
+                let failureKind = fields["result"]?.objectValue?["failure_kind"]?.stringValue
                 if !ok {
                     let failure = FlowExtensionError.failed(
                         executable: "amoo-ext-\(prefix)",
@@ -286,8 +294,10 @@ actor FlowExtensionSession {
                         context: "action=flow_end prefix=\(prefix)"
                     )
                 }
-                if !ok || message?.isEmpty == false {
-                    notes.append(FlowTeardownNote(extension: prefix, ok: ok, message: message ?? "no message"))
+                if !ok || message?.isEmpty == false || failureKind != nil {
+                    notes.append(FlowTeardownNote(
+                        extension: prefix, ok: ok, message: message ?? "no message", failureKind: failureKind
+                    ))
                 }
             } catch {
                 logger.error("Extension did not end cleanly", error: error, context: "action=flow_end prefix=\(prefix)")
