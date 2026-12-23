@@ -292,7 +292,7 @@ private let flowStepSpacingSeconds = 5.0
 
 /// Mirrors how the recorder classifies a live call: queries are diagnostics, `assert_*` are
 /// assertions, everything else is a step to reproduce.
-private func flowIntent(forTool tool: String, arguments: [String: String]) -> SessionAction.Intent {
+func flowIntent(forTool tool: String, arguments: [String: String]) -> SessionAction.Intent {
     if tool.hasPrefix("assert_") || tool == "check_accessibility"
         || (tool == "audit_accessibility_native" && boolFlowArgument(arguments["fail_on_issues"]) == true) {
         return .assertion
@@ -383,6 +383,8 @@ private struct PlanInput {
     var groups: [StudioPlanGroup] = []
     var writtenArguments: [Int: [String: String]] = [:]
     var preLaunchActions = 0
+    /// The flow's pauses before absence checks, which the plan leaves out.
+    var droppedWaits: [StudioPlanWarning] = []
 }
 
 private func planInput(_ options: GeneratePlanOptions) throws -> PlanInput {
@@ -404,7 +406,8 @@ private func planInput(_ options: GeneratePlanOptions) throws -> PlanInput {
             flow: flow,
             groups: planned.groups,
             writtenArguments: planned.session.writtenArguments,
-            preLaunchActions: planned.session.preLaunchActions
+            preLaunchActions: planned.session.preLaunchActions,
+            droppedWaits: DroppedWaits.warnings(for: flow, actionSteps: planned.session.actionSteps)
         )
     }
     guard let reportPath = options.reportPath else {
@@ -445,10 +448,13 @@ func runGeneratePlanCommand(options: GeneratePlanOptions) throws -> CLIResult {
     )
     studioTest = studioTest.declaringVars(referencedVars(of: studioTest, in: input.flow?.vars ?? [:]))
     studioTest = SessionPlanCompiler.launching(studioTest, afterActions: input.preLaunchActions)
+    if let plan = studioTest.compiledPlan, !input.droppedWaits.isEmpty {
+        studioTest = studioTest.replacingPlan(plan.replacingWarnings((plan.warnings ?? []) + input.droppedWaits))
+    }
     result = CompileSessionToPlanResult(
         testFlow: result.testFlow,
         studioTest: studioTest,
-        warnings: result.warnings,
+        warnings: result.warnings + input.droppedWaits,
         retryRunObservations: result.retryRunObservations,
         retryTapIntervalSeconds: result.retryTapIntervalSeconds
     )

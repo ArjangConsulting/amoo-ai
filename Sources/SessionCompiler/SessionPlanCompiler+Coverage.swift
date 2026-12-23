@@ -29,7 +29,7 @@ extension SessionPlanCompiler {
     ]
 
     /// `id=…, contains_text=…` for the selector fields in `arguments`, or `nil` when it has none.
-    static func selectorSummary(_ arguments: [String: String]) -> String? {
+    public static func selectorSummary(_ arguments: [String: String]) -> String? {
         let parts = selectorFieldOrder.compactMap { key -> String? in
             guard let value = arguments[key], !value.isEmpty else { return nil }
             return "\(key)=\(value)"

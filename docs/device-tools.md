@@ -356,7 +356,7 @@ Flow-only steps cover what used to need a shell loop:
 
 | Step | Arguments | Does |
 | --- | --- | --- |
-| `wait` | `duration_ms` or `seconds` | Pauses. |
+| `wait` | `duration_ms` or `seconds` | Pauses. A generated test has no such pause; before an `assert_absent`, `generate plan` records a warning that `generate test` prints. |
 | `wait_for` | `id`/`label`/`contains_text`, `timeout_ms` (default 10000) | Waits for the element (an `assert_visible` with a timeout). |
 | `wait_for` | `idle: true`, `stable_ms` (500), `timeout_ms` | Waits until the screen stops changing — first frame after a launch, end of a rotation, a dialog still animating in (the system can drop a tap made during that animation). |
 | `screenshot` | `name` (optional) | Saves `<--output-dir>/NN-<name>.png`, numbered by step. |

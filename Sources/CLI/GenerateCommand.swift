@@ -264,7 +264,8 @@ func generateWarnings(for test: StudioAuthoredTest, toolkitFlag: UIToolkit? = ni
         KotlinStepFunctions.wholeUnderWrapperWarning(for: test),
         StableSelectorWarning.warning(for: test),
         WarmRelaunchWarning.warning(for: test),
-        UntranslatableStepsWarning.warning(for: test)
+        UntranslatableStepsWarning.warning(for: test),
+        DroppedWaitWarning.warning(for: test)
     ].compactMap(\.self)
     return warnings.isEmpty ? nil : warnings.joined(separator: "\n")
 }
