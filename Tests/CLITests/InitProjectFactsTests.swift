@@ -16,7 +16,7 @@ final class InitProjectFactsTests: XCTestCase {
             app.launchArguments = [
                 "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
                 "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL",
-                "-CalendarScrollMode", "vertical"
+                "-ListScrollMode", "vertical"
             ]
             return app
         }
@@ -48,7 +48,7 @@ final class InitProjectFactsTests: XCTestCase {
     private static let project = """
     {
       "targets": [
-        { "settings": { "PRODUCT_BUNDLE_IDENTIFIER": "com.example.SwiftUICalendarSample", "SWIFT_VERSION": "6.4" } },
+        { "settings": { "PRODUCT_BUNDLE_IDENTIFIER": "com.example.ExampleApp", "SWIFT_VERSION": "6.4" } },
         { "settings": { "PRODUCT_BUNDLE_IDENTIFIER": "com.example.SampleUITests", "SWIFT_VERSION": "6.4" } },
         { "settings": { "PRODUCT_BUNDLE_IDENTIFIER": "$(inherited).extension" } }
       ]
@@ -92,7 +92,7 @@ final class InitProjectFactsTests: XCTestCase {
                 "UICTContentSizeCategoryL"
             ]
         )
-        XCTAssertFalse(found.launchArguments.contains("-CalendarScrollMode"), "a scenario switch is not seeded")
+        XCTAssertFalse(found.launchArguments.contains("-ListScrollMode"), "a scenario switch is not seeded")
         XCTAssertEqual(found.launchSites.first?.path, "UITests/SelectionUITests.swift")
         XCTAssertEqual(found.launchSites.first?.line, 5)
     }
@@ -134,11 +134,11 @@ final class InitProjectFactsTests: XCTestCase {
         ])
         XCTAssertEqual(found.swiftLanguageModes, ["6.4 (App.xcodeproj/project.xcproj)"])
         XCTAssertEqual(found.baseClassMainActor, false)
-        XCTAssertEqual(found.appIdentifiers, ["com.example.SwiftUICalendarSample"], "tests and variables are excluded")
+        XCTAssertEqual(found.appIdentifiers, ["com.example.ExampleApp"], "tests and variables are excluded")
         let markdown = found.markdown()
         XCTAssertTrue(markdown.contains("not main-actor isolated"), markdown)
         XCTAssertTrue(markdown.contains("async `setUp()`"), markdown)
-        XCTAssertTrue(markdown.contains("`com.example.SwiftUICalendarSample`"), markdown)
+        XCTAssertTrue(markdown.contains("`com.example.ExampleApp`"), markdown)
     }
 
     func testAnIsolatedBaseClassIsRecognised() throws {
@@ -231,6 +231,9 @@ final class InitProjectFactsTests: XCTestCase {
         XCTAssertTrue(profile.contains("## Concurrency"), profile)
         XCTAssertTrue(profile.contains("## App identifiers"), profile)
         XCTAssertTrue(profile.contains("UITests/SelectionUITests.swift:5"), profile)
+        XCTAssertTrue(profile.contains("## Scenario launch and data rules"), profile)
+        XCTAssertTrue(profile.contains("- Date-dependent selectors:"), profile)
+        XCTAssertFalse(profile.localizedCaseInsensitiveContains("calendar"), profile)
 
         let context = try RepositoryTestProfile.load(root.appendingPathComponent("amoo.md"))
         XCTAssertEqual(
@@ -245,6 +248,22 @@ final class InitProjectFactsTests: XCTestCase {
             ]
         )
         XCTAssertTrue(context.launchEnvironment.isEmpty)
+    }
+
+    func testALineNamingAnIdentifierCatalogIsListedAsAnObservedConvention() throws {
+        let root = try repository([
+            "UITests/SampleUITestCase.swift": Self.support,
+            "UITests/RowUITests.swift": """
+            import XCTest
+            class RowUITests: SampleUITestCase {
+                func testRow() { XCUIApplication().buttons[ExampleAccessibilityID.row].tap() }
+            }
+
+            """
+        ])
+        try saveInitTestProfile(at: root)
+        let profile = try String(contentsOf: root.appendingPathComponent("amoo.md"), encoding: .utf8)
+        XCTAssertTrue(profile.contains("- `UITests/RowUITests.swift:3`: `func testRow()"), profile)
     }
 
     func testAContextWithoutLaunchFieldsKeepsItsSerializedForm() throws {

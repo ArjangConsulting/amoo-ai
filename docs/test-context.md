@@ -610,7 +610,7 @@ Assertion bindings are keyed by Studio assertion tool and additionally accept a 
 `{{value}}` (or `{{contains}}` for substring expectations). A binding that drops a recorded
 expectation is rejected. Only configure bindings whose semantics match the recorded assertion.
 
-Document onboarding, initial reset, language, persistence, and relative calendar rules in the
+Document onboarding, initial reset, language, persistence, and relative date rules in the
 profile. Apply the appropriate factory expression and relative catalog mappings for the scenario;
 the deterministic compiler cannot infer relative date intent from a literal recorded date.
 Adjacent successful `device_terminate_app` / `device_launch_app` calls for the session app,
