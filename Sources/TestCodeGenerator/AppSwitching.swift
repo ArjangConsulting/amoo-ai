@@ -3,10 +3,10 @@ import StudioProtocol
 /// `press_home` and `activate_application` on Android: the app under test leaves the screen and comes
 /// back with its process and Activity kept, unlike a relaunch.
 ///
-/// Home is a system action, so it goes through UiAutomator, which the test then needs as
-/// `androidTestImplementation("androidx.test.uiautomator:uiautomator:<version>")`. Activating sends
-/// the launcher's own intent, which brings the existing task forward. The shared library has no
-/// equivalent of either, so their helpers are pasted in that mode too.
+/// Neither uses UiAutomator, so a generated test also runs while another instrumentation, such as a
+/// companion, holds the device's one UiAutomation connection. Home is opened as the launcher's own
+/// activity, activating sends the launcher icon's intent, and both wait on the lifecycle monitor. The
+/// shared library has no equivalent of either, so their helpers are pasted in that mode too.
 enum AppSwitching {
     static let kotlinPressHome = "pressHome()"
     static let kotlinActivate = "activateApplication()"
@@ -15,14 +15,18 @@ enum AppSwitching {
     /// already holds.
     static func kotlinImports(body: String, existing: [String] = []) -> [String] {
         let pressesHome = calls(kotlinPressHome, in: body)
-        let registry = pressesHome || calls(kotlinActivate, in: body) ? [registryImport] : []
-        return (registry + (pressesHome ? homeImports : [])).filter { !existing.contains($0) }
+        guard pressesHome || calls(kotlinActivate, in: body) else { return [] }
+        let imports = sharedImports + (pressesHome ? homeImports : [])
+        return imports.filter { !existing.contains($0) }
     }
 
     /// The pasted helpers `body` calls, at member indentation, each followed by a blank line.
     static func kotlinHelpers(body: String) -> String {
-        (calls(kotlinPressHome, in: body) ? pressHomeHelper + "\n" : "")
-            + (calls(kotlinActivate, in: body) ? activateHelper + "\n" : "")
+        let pressesHome = calls(kotlinPressHome, in: body)
+        let activates = calls(kotlinActivate, in: body)
+        return (pressesHome ? pressHomeHelper + "\n" : "")
+            + (activates ? activateHelper + "\n" : "")
+            + (pressesHome || activates ? awaitHelper + "\n" : "")
     }
 
     /// Whether a statement of `body` is `call` itself, not a call of the same name on another receiver.
@@ -30,26 +34,30 @@ enum AppSwitching {
         body.split(separator: "\n").contains { $0.drop { $0 == " " } == call }
     }
 
-    private static let registryImport = "import androidx.test.platform.app.InstrumentationRegistry"
-
-    private static let homeImports = [
+    private static let sharedImports = [
         "import android.os.SystemClock",
-        "import androidx.test.uiautomator.By",
-        "import androidx.test.uiautomator.UiDevice",
-        "import androidx.test.uiautomator.Until"
+        "import androidx.test.platform.app.InstrumentationRegistry",
+        "import androidx.test.runner.lifecycle.ActivityLifecycleMonitor",
+        "import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry",
+        "import androidx.test.runner.lifecycle.Stage"
     ]
 
-    /// UiAutomator's `pressHome()` returns while the app is only paused, so a step right after it can
-    /// bring the app back before `onStop`. The window going is not the end of it:
-    /// `ProcessLifecycleOwner` reports the app in the background only 700 ms after the last pause.
+    private static let homeImports = ["import android.content.Intent"]
+
+    /// The app has left once no Activity of it is resumed, paused or started. `ProcessLifecycleOwner`
+    /// reports the background only 700 ms after the last pause, so the helper outlasts that.
     private static let pressHomeHelper = """
-        // Presses Home and waits for the app's window to go, so the app really reaches the background.
+        // Goes to the home screen and waits until the app has stopped, so it really is in the background.
         private fun pressHome() {
-            val instrumentation = InstrumentationRegistry.getInstrumentation()
-            val device = UiDevice.getInstance(instrumentation)
-            val app = By.pkg(instrumentation.targetContext.packageName).depth(0)
-            device.pressHome()
-            check(device.wait(Until.gone(app), 5_000L) == true) { "The app was still on screen after pressing Home" }
+            val context = InstrumentationRegistry.getInstrumentation().targetContext
+            val home =
+                Intent(Intent.ACTION_MAIN)
+                    .addCategory(Intent.CATEGORY_HOME)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(home)
+            awaitActivities("The app was still on screen after going home") {
+                listOf(Stage.RESUMED, Stage.PAUSED, Stage.STARTED).all { getActivitiesInStage(it).isEmpty() }
+            }
             // ProcessLifecycleOwner reports the background 700 ms after the last pause.
             SystemClock.sleep(1_000L)
         }
@@ -64,6 +72,24 @@ enum AppSwitching {
             val context = InstrumentationRegistry.getInstrumentation().targetContext
             val intent = checkNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
             context.startActivity(intent.setPackage(null))
+            awaitActivities("The app did not come back to the foreground") {
+                getActivitiesInStage(Stage.RESUMED).isNotEmpty()
+            }
+        }
+
+    """
+
+    private static let awaitHelper = """
+        // Polls the lifecycle monitor on the main thread, where it has to be read.
+        private fun awaitActivities(failure: String, reached: ActivityLifecycleMonitor.() -> Boolean) {
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            val deadline = SystemClock.uptimeMillis() + 5_000L
+            var done = false
+            while (!done && SystemClock.uptimeMillis() < deadline) {
+                instrumentation.runOnMainSync { done = ActivityLifecycleMonitorRegistry.getInstance().reached() }
+                if (!done) SystemClock.sleep(50L)
+            }
+            check(done) { failure }
         }
 
     """

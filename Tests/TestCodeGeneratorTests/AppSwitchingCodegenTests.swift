@@ -7,12 +7,10 @@ import XCTest
 /// `press_home` and `activate_application` in each emitter: the app goes to the background and comes
 /// back without a relaunch. A test without them carries no helper and no UiAutomator import.
 final class AppSwitchingCodegenTests: XCTestCase {
-    private static let uiDeviceImport = "import androidx.test.uiautomator.UiDevice"
-    private static let homeImports = [
-        uiDeviceImport, "import android.os.SystemClock", "import androidx.test.uiautomator.By",
-        "import androidx.test.uiautomator.Until"
-    ]
+    private static let monitorImport = "import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry"
+    private static let intentImport = "import android.content.Intent"
     private static let registryImport = "import androidx.test.platform.app.InstrumentationRegistry"
+    private static let homeImports = [intentImport, monitorImport]
 
     private func makeTest(
         _ tools: [String],
@@ -69,6 +67,9 @@ final class AppSwitchingCodegenTests: XCTestCase {
                         source.contains("            pressHome()\n            activateApplication()\n"), source
                     )
                     try assertPressHomeWaitsForTheAppToLeave(source)
+                    if !answeringDialogs {
+                        XCTAssertFalse(source.contains("uiautomator"), source)
+                    }
                     XCTAssertTrue(source.contains("    private fun activateApplication() {"), source)
                     XCTAssertTrue(source.contains("context.startActivity(intent.setPackage(null))"), source)
                     for line in Self.homeImports + [Self.registryImport] {
@@ -80,21 +81,22 @@ final class AppSwitchingCodegenTests: XCTestCase {
         }
     }
 
-    /// Pressing Home returns while the app is only paused, so a step after it could bring the app back
-    /// before it ever stopped: the helper waits for the app's window to go, and fails if it stays.
+    /// A step right after Home could bring the app back before it stopped, so the helper waits for every
+    /// Activity to stop and then outlasts `ProcessLifecycleOwner`. UiAutomator would clash with a
+    /// companion holding the device's UiAutomation.
     private func assertPressHomeWaitsForTheAppToLeave(_ source: String) throws {
         let helper = try XCTUnwrap(source.range(of: "    private fun pressHome() {"), source)
-        let press = try XCTUnwrap(
-            source.range(of: "device.pressHome()", range: helper.upperBound ..< source.endIndex), source
+        let home = try XCTUnwrap(
+            source.range(of: "Intent.CATEGORY_HOME", range: helper.upperBound ..< source.endIndex), source
         )
         let wait = try XCTUnwrap(
-            source.range(of: "check(device.wait(Until.gone(app), 5_000L) == true)"), source
+            source.range(of: "listOf(Stage.RESUMED, Stage.PAUSED, Stage.STARTED)"), source
         )
-        XCTAssertLessThan(press.lowerBound, wait.lowerBound, source)
-        // The window can be gone before ProcessLifecycleOwner's 700 ms delay has run out.
+        XCTAssertLessThan(home.lowerBound, wait.lowerBound, source)
         let outlast = try XCTUnwrap(source.range(of: "SystemClock.sleep(1_000L)"), source)
         XCTAssertLessThan(wait.lowerBound, outlast.lowerBound, source)
-        XCTAssertTrue(source.contains("By.pkg(instrumentation.targetContext.packageName).depth(0)"), source)
+        XCTAssertFalse(source.contains("device.pressHome()"), source)
+        XCTAssertEqual(source.components(separatedBy: "private fun awaitActivities(").count, 2, source)
     }
 
     func testAndroidBringsOnlyWhatEachStepUses() throws {
@@ -103,7 +105,8 @@ final class AppSwitchingCodegenTests: XCTestCase {
                 EspressoEmitter(useTestCommons: shared), ComposeEspressoEmitter(useTestCommons: shared)
             ] {
                 let home = try emitter.generate(makeTest(["press_home"], platform: .android)).source
-                XCTAssertTrue(home.contains(Self.uiDeviceImport), home)
+                XCTAssertTrue(home.contains(Self.monitorImport), home)
+                XCTAssertFalse(home.contains("uiautomator"), home)
                 XCTAssertFalse(home.contains("activateApplication"), home)
                 try assertPressHomeWaitsForTheAppToLeave(home)
 
@@ -111,9 +114,11 @@ final class AppSwitchingCodegenTests: XCTestCase {
                 XCTAssertFalse(activate.contains("uiautomator"), activate)
                 XCTAssertFalse(activate.contains("pressHome"), activate)
                 XCTAssertTrue(activate.contains(Self.registryImport), activate)
+                XCTAssertTrue(activate.contains("getActivitiesInStage(Stage.RESUMED).isNotEmpty()"), activate)
 
                 let neither = try emitter.generate(makeTest([], platform: .android)).source
                 XCTAssertFalse(neither.contains("uiautomator"), neither)
+                XCTAssertFalse(neither.contains("awaitActivities"), neither)
                 XCTAssertFalse(neither.contains("pressHome"), neither)
                 XCTAssertFalse(neither.contains("activateApplication"), neither)
             }

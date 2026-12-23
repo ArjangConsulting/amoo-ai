@@ -69,12 +69,14 @@ So `assert_not_visible` in an emitter or fixture is correct; agent-facing text m
 ## Background and foreground
 
 `press_home` compiles to `XCUIDevice.shared.press(.home)` on iOS and to a pasted `pressHome()` helper
-on Android. The helper presses Home through UiAutomator, then waits up to 5 seconds for the app's window
-to go and fails if it stays: UiAutomator returns while the app is only paused, and a step right after it
-could bring the app back before it ever stopped. The test then needs
-`androidTestImplementation("androidx.test.uiautomator:uiautomator:<version>")`. `activate_application`
+on Android. The helper opens the home screen, waits up to 5 seconds until no Activity of the app is
+resumed, paused or started, and then 1 more second, because `ProcessLifecycleOwner` reports the
+background 700 ms after the last pause. Neither Android helper uses UiAutomator, so the test runs while
+a companion holds the device's UiAutomation. The system-dialog helpers do use it: stop the companion
+before running a test that has them. `activate_application`
 brings the app back without relaunching it: `app.activate()` in an XCUITest, a pasted
-`activateApplication()` helper that sends the launcher's intent on Android. It exists only in the plan
+`activateApplication()` helper that sends the launcher's intent and waits for a resumed Activity on
+Android. It exists only in the plan
 vocabulary: there is no live or flow tool for it, so add it to `plan.json` by hand. `device_launch_app`
 never compiles to it, because a live launch always restarts the app.
 
