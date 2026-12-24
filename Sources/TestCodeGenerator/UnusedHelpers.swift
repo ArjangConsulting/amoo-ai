@@ -5,7 +5,8 @@ import Foundation
 /// decided per tool, and a body can take another path than the one a helper serves (a Compose scroll
 /// that only needs the container, not the viewport page), so the finished text decides: a helper
 /// stays while its name appears anywhere outside its own declaration, and the check repeats, since
-/// dropping one helper can leave another it called unused.
+/// dropping one helper can leave another it called unused. Overloads share a name, so they are kept or
+/// dropped together: one calling another is no use of either.
 enum UnusedHelpers {
     /// `source` without its unused Kotlin `private fun` members, keeping any named in `keeping`
     /// (members the context supplies, which are the repository's to keep or drop).
@@ -39,37 +40,57 @@ enum UnusedHelpers {
         helperName: (String, Position) -> String?
     ) -> String {
         var lines = source.components(separatedBy: "\n")
-        var removed = true
         var anyRemoved = false
-        while removed {
-            removed = false
-            var inExtension = false
-            for index in lines.indices {
-                let line = lines[index]
-                if line.hasPrefix("private extension ") {
-                    inExtension = true
-                } else if line == "}" {
-                    inExtension = false
-                }
-                guard let name = helperName(line, Position(isInPrivateExtension: inExtension)),
-                      !keeping.contains(name)
-                else { continue }
-                let block = blockRange(at: index, in: lines)
-                // A call qualified with the library's module reaches the library's function, not this helper.
-                let rest = (lines[..<block.lowerBound] + lines[block.upperBound...]).joined(separator: "\n")
-                    .replacingOccurrences(of: "TestCommonsXCUI.\(name)(", with: "")
-                guard rest.range(of: "\\b\(name)\\b", options: .regularExpression) == nil else { continue }
+        while let unused = unusedBlocks(in: lines, keeping: keeping, helperName: helperName) {
+            for block in unused.reversed() {
                 lines.removeSubrange(block)
-                removed = true
-                anyRemoved = true
-                break
             }
+            anyRemoved = true
         }
         guard anyRemoved else { return source }
         return lines.joined(separator: "\n")
             .replacingOccurrences(of: #"\n([ \t]*\n){2,}"#, with: "\n\n", options: .regularExpression)
             .replacingOccurrences(of: #"\{\n\n+(    \S)"#, with: "{\n$1", options: .regularExpression)
             .replacingOccurrences(of: #"\n\n+(\}\n?)"#, with: "\n$1", options: .regularExpression)
+    }
+
+    /// The declarations of the first helper name that nothing outside them mentions, in file order, or nil
+    /// when every helper is used.
+    private static func unusedBlocks(
+        in lines: [String],
+        keeping: Set<String>,
+        helperName: (String, Position) -> String?
+    ) -> [Range<Int>]? {
+        var names: [String] = []
+        var blocks: [String: [Range<Int>]] = [:]
+        var inExtension = false
+        for (index, line) in lines.enumerated() {
+            if line.hasPrefix("private extension ") {
+                inExtension = true
+            } else if line == "}" {
+                inExtension = false
+            }
+            guard let name = helperName(line, Position(isInPrivateExtension: inExtension)),
+                  !keeping.contains(name)
+            else { continue }
+            if blocks[name] == nil {
+                names.append(name)
+            }
+            blocks[name, default: []].append(blockRange(at: index, in: lines))
+        }
+        for name in names {
+            guard let declared = blocks[name] else { continue }
+            var rest = lines
+            for block in declared.reversed() {
+                rest.removeSubrange(block)
+            }
+            // A call qualified with the library's module reaches the library's function, not this helper.
+            let text = rest.joined(separator: "\n").replacingOccurrences(of: "TestCommonsXCUI.\(name)(", with: "")
+            if text.range(of: "\\b\(name)\\b", options: .regularExpression) == nil {
+                return declared
+            }
+        }
+        return nil
     }
 
     /// The member declared at `index`, with its comments and attributes above it: through its body's
