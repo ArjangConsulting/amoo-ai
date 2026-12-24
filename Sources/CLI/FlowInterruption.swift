@@ -45,22 +45,25 @@ enum FlowInterruptionLimit {
 /// Turns SIGINT and SIGTERM into an orderly end of a flow run.
 ///
 /// The first signal stops further steps and puts a time limit on whatever the run still does, through
-/// ``limited(to:operation:)``. A later one exits at once, killing what the run started. Signals are read by dispatch
-/// sources on a queue
-/// of their own, never in a signal handler, so a busy or stuck run cannot hold them up.
+/// ``limited(to:operation:)``. The same signal again exits at once, killing what the run started. The other
+/// one changes nothing: a Ctrl-C followed by a caller's SIGTERM is no demand to skip the cleanup, which
+/// ``FlowInterruptionLimit/exit`` bounds anyway. Signals are read by dispatch sources on a queue of their
+/// own, never in a signal handler, so a busy or stuck run cannot hold them up.
 ///
 /// Extensions, adb and simctl run in process groups of their own, so a Ctrl-C at the terminal or a signal
 /// to amoo's group does not reach them: `flow_end` still has a working extension to talk to.
 final class FlowInterruption: @unchecked Sendable {
     /// How long cancelled work gets to stop before the run goes on without it.
     static let cancellationGrace = Duration.milliseconds(500)
-    /// Signals this close together are one request: `timeout` signals its child and then the child's
+    /// Two of one signal this close together are one request: `timeout` signals its child and then the child's
     /// group, and a wrapper may forward a Ctrl-C that the terminal already delivered.
     static let repeatWindow = Duration.milliseconds(500)
 
     private let lock = NSLock()
     private let queue = DispatchQueue(label: "amoo.flow.interruption", qos: .userInitiated)
     private var received: (signal: FlowSignal, at: ContinuousClock.Instant)?
+    /// When each signal first came. Only `queue` touches it.
+    private var firstArrivals: [Int32: ContinuousClock.Instant] = [:]
     private var observers: [UUID: @Sendable () -> Void] = [:]
     private var sources: [any DispatchSourceSignal] = []
     /// Runs that have not written their report yet, one per device.
@@ -94,7 +97,7 @@ final class FlowInterruption: @unchecked Sendable {
     }
 
     /// Gives the signals their default action back. After a signal it does nothing: the process is about
-    /// to exit, and the next one must still end it at once.
+    /// to exit, and the same one again must still end it at once.
     func disarm() {
         let armed = lock.withLock {
             guard received == nil else { return [any DispatchSourceSignal]() }
@@ -120,6 +123,9 @@ final class FlowInterruption: @unchecked Sendable {
     }
 
     private func receive(_ signal: FlowSignal) {
+        let now = ContinuousClock.now
+        let firstArrival = firstArrivals[signal.number]
+        firstArrivals[signal.number] = firstArrival ?? now
         guard isInterrupted else {
             queue.asyncAfter(deadline: .now() + FlowInterruptionLimit.exit.timeInterval) { [self] in
                 exitNow(signal)
@@ -127,7 +133,7 @@ final class FlowInterruption: @unchecked Sendable {
             interrupt(by: signal)
             return
         }
-        if elapsed > Self.repeatWindow {
+        if let firstArrival, now - firstArrival > Self.repeatWindow {
             exitNow(signal)
         }
     }

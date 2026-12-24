@@ -360,7 +360,7 @@ device's report is in `<output-dir>/<device>/`, and `<output-dir>` itself has on
 `report.json` from an earlier run in the same directory is removed when a run starts. So no
 `report.json` after `amoo flow --output-dir` means that amoo could not write one:
 
-- the process crashed, or was killed by SIGKILL or a second signal;
+- the process crashed, or was killed by SIGKILL or by a repeated SIGINT or SIGTERM;
 - the directory cannot be created or written: the output says `Report not written: …`;
 - the command line gave `--output-dir` no value;
 - `--help` was asked for, which runs nothing.
@@ -385,10 +385,12 @@ at `fail` with its own reason, and a signal that comes after the last step leave
 
 A device or extension that does not answer cannot hold this up: app ends are given up on 3 seconds after
 the signal, extensions after 6 (shared among those left) and recordings after 7, and the process exits
-after 9 whatever is still running. A second signal exits at once, without the rest of the cleanup, so
-allow about 10 seconds between SIGTERM and SIGKILL. Both of these exits first kill the extension, `adb` and
-`simctl` processes the run started, and say on stderr when `report.json` was not written. Signals within half a second of the first count as
-the same one, since `timeout` and some wrappers deliver theirs twice.
+after 9 whatever is still running, so allow about 10 seconds between SIGTERM and SIGKILL. The same signal
+again (a second Ctrl-C, a second SIGTERM) exits at once, without the rest of the cleanup. The other one,
+such as a SIGTERM after a Ctrl-C, does not: the cleanup goes on within the same limits, and the exit code
+and report stay those of the first signal. Exiting at once and after 9 seconds both kill the extension,
+`adb` and `simctl` processes the run started first, and say on stderr when `report.json` was not written. A
+signal repeated within half a second counts once, since `timeout` and some wrappers deliver theirs twice.
 
 The runtime from `amoo env up` and its companion are processes of their own and stay up; run
 `amoo env down` as after any other flow. A device lock the flow took itself is released.

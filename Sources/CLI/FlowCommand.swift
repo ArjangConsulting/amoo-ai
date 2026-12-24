@@ -232,8 +232,8 @@ func renderFlowHelp() -> String {
     Every run ends with one line: Verdict: PASS|FAIL|UNKNOWN [(reason)]: N passed, N failed,
     N unknown, N not run. Exit codes: 0 pass, 1 fail, 4 unknown, 64 usage, 130/143 ended by a signal.
     SIGINT and SIGTERM stop the run at the step in flight, end its apps (terminate_app_at_end) and
-    extensions and write report.json, in about 7 seconds at most; a second one kills what the run started
-    and exits at once.
+    extensions and write report.json, in about 7 seconds at most. The same signal
+    again kills what the run started and exits at once; the other one lets the run finish ending.
     --output-dir gets report.json on every exit, a flow refused before step 1 included, and an earlier
     run's is removed first: with none there, amoo was killed or could not write it.
 

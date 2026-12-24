@@ -349,24 +349,57 @@ final class FlowSignalProcessTests: XCTestCase {
         try await assertNothingLeftRunning(run)
     }
 
-    func testASecondSignalExitsAtOnce() async throws {
+    /// Starts a run whose `flow_end` hangs and sends it `signals`, each far enough apart to count.
+    private func interruptedRun(by signals: [Int32]) async throws -> Run {
         let run = try start(hangingEnd: true)
         try await wait(for: "step", in: run)
+        for (index, signal) in signals.enumerated() {
+            if index > 0 {
+                try await wait(for: "flow_end", in: run)
+                try await Task.sleep(for: FlowInterruption.repeatWindow + .milliseconds(200))
+            }
+            run.send(signal)
+        }
+        return run
+    }
 
-        run.send(SIGINT)
-        try await wait(for: "flow_end", in: run)
-        try await Task.sleep(for: FlowInterruption.repeatWindow + .milliseconds(200))
-        run.send(SIGTERM)
-        let took = try await exit(of: run)
+    func testTheSameSignalAgainExitsAtOnce() async throws {
+        for (signals, name, status) in [
+            ([SIGINT, SIGINT], "SIGINT", Int32(130)),
+            ([SIGTERM, SIGTERM], "SIGTERM", 143),
+            ([SIGINT, SIGTERM, SIGINT], "SIGINT", 130)
+        ] {
+            let run = try await interruptedRun(by: signals)
+            let took = try await exit(of: run)
 
-        XCTAssertEqual(run.process.terminationStatus, 143)
-        XCTAssertLessThan(took, .seconds(3))
-        XCTAssertThrowsError(try flowReport(in: run.directory))
-        XCTAssertEqual(
-            run.stderr.split(separator: "\n").filter { $0.hasPrefix("amoo: ") },
-            ["amoo: SIGTERM ended the flow at once, before its report was written."]
-        )
-        try await assertNothingLeftRunning(run)
+            XCTAssertEqual(run.process.terminationReason, .exit)
+            XCTAssertEqual(run.process.terminationStatus, status)
+            XCTAssertLessThan(took, .seconds(3))
+            XCTAssertThrowsError(try flowReport(in: run.directory))
+            XCTAssertEqual(
+                run.stderr.split(separator: "\n").filter { $0.hasPrefix("amoo: ") },
+                ["amoo: \(name) ended the flow at once, before its report was written."]
+            )
+            try await assertNothingLeftRunning(run)
+        }
+    }
+
+    /// The hung `flow_end` is given up on at its own limit, and the first signal names the run's end.
+    func testADifferentSignalLetsTheCleanupFinish() async throws {
+        for (signals, name, status) in [
+            ([SIGINT, SIGTERM], "SIGINT", Int32(130)), ([SIGTERM, SIGINT], "SIGTERM", 143)
+        ] {
+            let run = try await interruptedRun(by: signals)
+            let took = try await exit(of: run)
+
+            XCTAssertEqual(run.process.terminationReason, .exit)
+            XCTAssertEqual(run.process.terminationStatus, status)
+            XCTAssertGreaterThan(took, .seconds(3))
+            XCTAssertLessThan(took, .seconds(12))
+            try assertInterrupted(run, by: name)
+            XCTAssertFalse(run.stderr.contains("before its report was written"), run.stderr)
+            try await assertNothingLeftRunning(run)
+        }
     }
 
     /// A caller that stopped reading stdout blocks the last print, which no cancellation reaches.
