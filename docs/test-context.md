@@ -117,11 +117,11 @@ amoo generate context --platform ios --plan out/plan.json
   "launchEnvironment": { "OS_ACTIVITY_MODE": "disable" },
 
   // Studio assertion tool -> call template, replacing the generated check. Placeholders:
-  // {{element}}, {{timeout}}, {{value}} / {{contains}} (string literals) and, for
-  // `assert_selected`, {{selected}} (a Bool literal). A template that drops a recorded expectation
-  // is rejected — `assert_selected` requires {{selected}}. There is no placeholder for a disabled
-  // control, so an `assert_enabled` with `expected: false` and a binding for it is rejected; name a
-  // helper whose template takes {{expected}} instead. `assert_selected_count` cannot be bound here:
+  // {{element}}, {{timeout}}, {{value}} / {{contains}} (string literals), {{selected}} for
+  // `assert_selected` and {{expected}} for `assert_enabled` (Bool literals). Any other placeholder
+  // stops generation, as does a template that drops a recorded expectation: `assert_selected`
+  // requires {{selected}}, and `assert_enabled` with `expected: false` requires {{expected}}.
+  // `assert_selected_count` cannot be bound here:
   // {{element}} names one element and a count needs a query, so a binding for it is rejected.
   "assertionBindings": { "assert_selected": "expectSelected({{element}}, {{selected}})" },
 
@@ -603,7 +603,13 @@ The keys of `waitBindings` for XCUITest are the waits generation would otherwise
 | `waitForExistence`, `waitForAbsence` | checks that an element exists or is gone |
 | `waitForHittability` | steps that send a gesture |
 | `waitForVisibility` | `assert_visible`: a part of the element is on screen, whether or not a tap would reach it |
+| `waitForEnabled`, `waitForSelection` | the state check of `assert_enabled` and `assert_selected` |
 | `scrollToElement` | `scroll_to_element` |
+
+A wait's template takes `{{element}}`, `{{timeout}}` and `{{answersSystemPrompts}}`; `waitForEnabled` and
+`waitForSelection` also take `{{expected}}` (a Bool literal), which a `false` check requires. Any other
+placeholder stops generation, as does a `waitForSelectedCount` binding: a count needs its candidates as
+a query, which no placeholder carries.
 
 A bound `waitForVisibility` serves `assert_visible`. A context that binds `waitForHittability` and no
 `waitForVisibility` uses the hittability helper for `assert_visible` as well. `amoo init` binds the

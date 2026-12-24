@@ -17,27 +17,60 @@ extension XCUITestEmitter {
                 value: "a binding names one element, so it cannot carry a selected count"
             )
         }
-        // `expected` of a selection check is a state, not text; it has its own placeholder below.
+        let expected = try boundExpectation(operation, template: template)
+        let (_, variable, declaration) = try lookup(
+            operation, context: context, localNames: &localNames, lookups: &lookups
+        )
+        let call = try fillingPromptFlag(template).replacingOccurrences(of: "{{element}}", with: variable)
+            .replacingOccurrences(of: "{{timeout}}", with: timeoutExpression(operation, context: context))
+            .replacingOccurrences(of: "{{value}}", with: literal(expected.value ?? ""))
+            .replacingOccurrences(of: "{{contains}}", with: literal(expected.contains ?? ""))
+            .replacingOccurrences(of: "{{selected}}", with: expected.selected.map(String.init) ?? "")
+            .replacingOccurrences(of: "{{expected}}", with: expected.enabled.map(String.init) ?? "")
+        return "\(declaration)\n\(indent)\(call)"
+    }
+
+    /// What a binding's placeholders stand for, after refusing a template that would drop any of it.
+    private static func boundExpectation(
+        _ operation: StudioToolOperation,
+        template: String
+    ) throws -> BoundExpectation {
+        let dropped = TestCodeGeneratorError.invalidArgument(
+            tool: operation.tool, argument: "assertionBindings", value: "template drops the recorded expectation"
+        )
+        // `expected` of a selection or enabled check is a state, not text; each has its own placeholder.
         let isSelection = operation.tool == StudioTool.assertSelected.rawValue
-        let value = operation.arguments["value"] ?? (isSelection ? nil : operation.arguments["expected"])
+        let isEnabledCheck = operation.tool == StudioTool.assertEnabled.rawValue
+        var known = ["element", "timeout", "value", "contains", "answersSystemPrompts"]
+        if isSelection {
+            known.append("selected")
+        }
+        if isEnabledCheck {
+            known.append("expected")
+        }
+        try checkPlaceholders(of: template, named: "assertionBindings.\(operation.tool)", known: known)
+        var enabled: Bool?
+        if isEnabledCheck, !template.contains("{{value}}") {
+            let expected = try EnabledAssertion.expectation(operation)
+            guard expected || template.contains("{{expected}}") else {
+                throw dropped
+            }
+            enabled = expected
+        }
+        let isState = isSelection || (isEnabledCheck && !template.contains("{{value}}"))
+        let value = operation.arguments["value"] ?? (isState ? nil : operation.arguments["expected"])
         let contains = operation.arguments["contains"]
         // A binding must preserve the recorded expectation, including substring semantics.
         if (value != nil && !template.contains("{{value}}"))
             || (contains != nil && !template.contains("{{contains}}")) {
-            throw TestCodeGeneratorError.invalidArgument(
-                tool: operation.tool, argument: "assertionBindings", value: "template drops the recorded expectation"
-            )
+            throw dropped
         }
         // The selected state has no string form to match on, so it has its own placeholder, and the
         // template must carry it or selected and unselected would render the same call.
         var selected: Bool?
         if operation.tool == StudioTool.assertSelected.rawValue {
             guard template.contains("{{selected}}") else {
-                throw TestCodeGeneratorError.invalidArgument(
-                    tool: operation.tool,
-                    argument: "assertionBindings",
-                    value: "template drops the recorded expectation"
-                )
+                throw dropped
             }
             selected = try SelectedAssertion.expectation(operation)
         }
@@ -47,15 +80,14 @@ extension XCUITestEmitter {
         if template.contains("{{contains}}"), contains == nil {
             throw TestCodeGeneratorError.missingArgument(tool: operation.tool, argument: "contains")
         }
-        let (_, variable, declaration) = try lookup(
-            operation, context: context, localNames: &localNames, lookups: &lookups
-        )
-        let call = try fillingPromptFlag(template).replacingOccurrences(of: "{{element}}", with: variable)
-            .replacingOccurrences(of: "{{timeout}}", with: timeoutExpression(operation, context: context))
-            .replacingOccurrences(of: "{{value}}", with: literal(value ?? ""))
-            .replacingOccurrences(of: "{{contains}}", with: literal(contains ?? ""))
-            .replacingOccurrences(of: "{{selected}}", with: selected.map(String.init) ?? "")
-        return "\(declaration)\n\(indent)\(call)"
+        return BoundExpectation(value: value, contains: contains, selected: selected, enabled: enabled)
+    }
+
+    private struct BoundExpectation {
+        let value: String?
+        let contains: String?
+        let selected: Bool?
+        let enabled: Bool?
     }
 
     /// One call to a generated wait helper. `named:` carries the local variable's name so a
@@ -85,6 +117,8 @@ extension XCUITestEmitter {
             return optionalWait(helper, variable, timeout: timeout)
         }
         if let template = context?.waitBindings[helper.name] {
+            let known = ["element", "timeout", "answersSystemPrompts"]
+            try checkPlaceholders(of: template, named: "waitBindings.\(helper.name)", known: known)
             let call = fillingPromptFlag(template).replacingOccurrences(of: "{{element}}", with: variable)
                 .replacingOccurrences(of: "{{timeout}}", with: timeout)
             return answeringBeforeBoundWait(call, of: helper, variable, timeout: timeout, context: context)
@@ -93,14 +127,39 @@ extension XCUITestEmitter {
             "\(helper.name)(\(variable), named: \(literal(name ?? variable)), timeout: \(timeout))"
     }
 
-    /// A call of a helper that waits for a state to equal `expected`. No `waitBindings` entry replaces it.
+    /// Refuses a binding with a placeholder generation does not fill, which would reach the file as written.
+    static func checkPlaceholders(of template: String, named helper: String, known: [String]) throws {
+        let unknown = template.matches(of: #/\{\{([^{}]*)\}\}/#).first { !known.contains(String($0.output.1)) }
+        if let unknown {
+            throw TestCodeGeneratorError.invalidTestHelperTemplate(
+                helper: helper, placeholder: String(unknown.output.0)
+            )
+        }
+    }
+
+    /// A call of a helper that waits for a state to equal `expected`, or the `waitBindings` call that
+    /// replaces it. A bound call takes `{{expected}}`; without it, only a `true` expectation can be bound,
+    /// since `false` would render the same call. A count cannot be bound: a binding names one element.
     static func stateWait(
         _ helper: XCUITestWait,
         _ variable: String,
         expected: String,
-        timeout: String
-    ) -> String {
-        "\(helper.name)(\(variable), expected: \(expected), named: \(literal(variable)), timeout: \(timeout))"
+        timeout: String,
+        context: StudioTestContext?
+    ) throws -> String {
+        guard let template = context?.waitBindings[helper.name] else {
+            return "\(helper.name)(\(variable), expected: \(expected), named: \(literal(variable)),"
+                + " timeout: \(timeout))"
+        }
+        guard helper != .selectedCount, expected == "true" || template.contains("{{expected}}") else {
+            let value = "template drops the recorded expectation"
+            throw TestCodeGeneratorError.invalidArgument(tool: helper.name, argument: "waitBindings", value: value)
+        }
+        let known = ["element", "timeout", "expected", "answersSystemPrompts"]
+        try checkPlaceholders(of: template, named: "waitBindings.\(helper.name)", known: known)
+        return fillingPromptFlag(template).replacingOccurrences(of: "{{element}}", with: variable)
+            .replacingOccurrences(of: "{{timeout}}", with: timeout)
+            .replacingOccurrences(of: "{{expected}}", with: expected)
     }
 
     static func timeoutExpression(_ operation: StudioToolOperation, context: StudioTestContext?) throws -> String {

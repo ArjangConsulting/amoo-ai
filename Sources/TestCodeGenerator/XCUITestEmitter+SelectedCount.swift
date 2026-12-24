@@ -23,10 +23,12 @@ extension XCUITestEmitter {
         let existence = try waitCall(
             .existence, "\(variable).firstMatch", operation, context: context, named: variable
         )
-        let count = usesTestCommons
+        let count = usesTestCommons && context?.waitBindings[XCUITestWait.selectedCount.name] == nil
             ? "\(variable).waitForSelectedCount(\(expected), timeout: .seconds(\(timeout)),"
             + " named: \(literal(variable)))"
-            : stateWait(.selectedCount, variable, expected: "\(expected)", timeout: timeout)
+            : try stateWait(
+                .selectedCount, variable, expected: "\(expected)", timeout: timeout, context: context
+            )
         return """
         \(indent)let \(variable)\(type) = \(candidates)
         \(indent)\(existence)

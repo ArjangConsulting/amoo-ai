@@ -357,7 +357,9 @@ public struct XCUITestEmitter: StudioCodeEmitting {
                 operation, context: context, localNames: &localNames, lookups: &lookups
             )
             let timeout = try timeoutExpression(operation, context: context)
-            let enabledWait = stateWait(.enabled, variable, expected: "\(expected)", timeout: timeout)
+            let enabledWait = try stateWait(
+                .enabled, variable, expected: "\(expected)", timeout: timeout, context: context
+            )
             return try """
             \(declaration)
             \(indent)\(presenceWait(variable, operation, context: context))
@@ -376,7 +378,9 @@ public struct XCUITestEmitter: StudioCodeEmitting {
                 operation, context: context, localNames: &localNames, lookups: &lookups
             )
             let timeout = try timeoutExpression(operation, context: context)
-            let selectionWait = stateWait(.selection, variable, expected: "\(expected)", timeout: timeout)
+            let selectionWait = try stateWait(
+                .selection, variable, expected: "\(expected)", timeout: timeout, context: context
+            )
             return try """
             \(declaration)
             \(indent)\(presenceWait(variable, operation, context: context))
