@@ -132,8 +132,8 @@ not public. An element the app's snapshot leaves out has to be hittable. On macO
 the element's own frame with the display showing the app's window, and so does the helper. Gestures keep
 `waitForHittability`, so an `assert_visible` before a tap on the same element leaves two waits.
 
-A context that binds `waitForHittability` in `waitBindings` keeps that binding for `assert_visible` too; to
-give the assertion a wait of its own, bind `assert_visible` in `assertionBindings`. On Android nothing
+A context that binds `waitForHittability` and no `waitForVisibility` in `waitBindings` keeps that binding for
+`assert_visible` too; to give the assertion a wait of its own, bind `waitForVisibility`. On Android nothing
 differs: the companion reads `isVisibleToUser`, and `isDisplayed()` / `assertIsDisplayed()` ask for a
 visible part of the view as well.
 

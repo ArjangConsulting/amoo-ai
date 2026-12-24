@@ -8,15 +8,16 @@ import StudioProtocol
 /// .contain)`), which XCUITest never reports as hittable, is visible. A missing, zero-sized, off-screen or
 /// scrolled-out element is not. Steps that send a gesture still wait with `waitForHittability`.
 extension XCUITestEmitter {
-    /// The wait of `assert_visible`. A context that binds `waitForHittability` owns this wait too, as it
-    /// did before the two were told apart.
+    /// The wait of `assert_visible`. A context that binds `waitForHittability` and no `waitForVisibility`
+    /// owns this wait too, as it did before the two were told apart.
     static func visibilityWait(
         _ variable: String,
         _ operation: StudioToolOperation,
         context: StudioTestContext?
     ) throws -> String {
-        let isBound = context?.waitBindings[XCUITestWait.hittability.name] != nil
-        return try waitCall(isBound ? .hittability : .visibility, variable, operation, context: context)
+        let usesHittability = context?.waitBindings[XCUITestWait.hittability.name] != nil
+            && context?.waitBindings[XCUITestWait.visibility.name] == nil
+        return try waitCall(usesHittability ? .hittability : .visibility, variable, operation, context: context)
     }
 
     /// Emitted only into a test that calls `waitForVisibility`.

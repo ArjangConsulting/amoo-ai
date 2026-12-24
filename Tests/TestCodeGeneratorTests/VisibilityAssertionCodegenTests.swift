@@ -57,6 +57,16 @@ final class VisibilityAssertionCodegenTests: XCTestCase {
         XCTAssertFalse(source.contains("waitForVisibility"), source)
     }
 
+    func testABoundVisibilityWaitWinsOverABoundHittabilityWait() throws {
+        let context = StudioTestContext(waitBindings: [
+            "waitForHittability": "waitUntilShown({{element}})",
+            "waitForVisibility": "waitUntilOnScreen({{element}})",
+        ])
+        let source = try generated([visible], context: context)
+        XCTAssertTrue(source.contains("waitUntilOnScreen(dashboardCard)"), source)
+        XCTAssertFalse(source.contains("waitUntilShown"), source)
+    }
+
     func testAVisibilityWaitAnswersASystemPrompt() throws {
         for shared in [false, true] {
             let source = try generated([visible], shared: shared, answeringPrompts: true)
