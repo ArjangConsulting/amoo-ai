@@ -376,8 +376,8 @@ without `--output-dir`:
    included.
 3. Every extension that answered `flow_start` gets `flow_end` with `verdict: "unknown"`. A `flow_start` in
    flight may first finish.
-4. Recordings are saved and `report.json` is written, with `message: "Interrupted by SIGTERM."` (or
-   `SIGINT`) and `stopped: true`.
+4. Recordings, one still starting included, are saved while the apps and extensions end. Then
+   `report.json` is written, with `message: "Interrupted by SIGTERM."` (or `SIGINT`) and `stopped: true`.
 5. amoo exits 143 for SIGTERM or 130 for SIGINT, whatever the verdict and with `--devices` too.
 
 The verdict is `unknown` with `verdict_reason: "interrupted"`, except that an earlier failed step keeps it

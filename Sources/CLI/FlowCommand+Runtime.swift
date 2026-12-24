@@ -281,9 +281,48 @@ func startFlowRecording(
     return await executor.execute(toolName: "start_recording", arguments: ["output": output.path])
 }
 
-/// Saves every recording still running and reports it; a recording that failed fails the run.
-func finishFlowRecordings(
+/// Runs the flow's steps, ends its apps and extensions, and saves its recordings.
+///
+/// Once a signal ended the run, the recordings are saved while the apps and extensions still end: a video
+/// takes seconds to finalize, which a `flow_end` that hangs would otherwise use up.
+func runRecordedFlowSteps(
+    _ flow: TestFlow,
+    executor: DriverToolExecutor,
+    overrides: FlowOverrides,
+    context: FlowRunContext
+) async -> FlowRunResult {
+    let interruption = context.interruption
+    let early = Task { () -> [Result<SavedVideo, any Error>] in
+        guard await interruption.signalled() else { return [] }
+        return try await stopFlowRecordings(executor: executor, interruption: interruption)
+    }
+    let start = try? await interruption.limited(to: FlowInterruptionLimit.step) {
+        await startFlowRecording(overrides: overrides, context: context, executor: executor)
+    }
+    var result = await runFlowSteps(flow, executor: executor, context: context)
+    if !interruption.isInterrupted {
+        early.cancel()
+    }
+    await finishFlowRecordings(
+        start: start, early: early.result, executor: executor, interruption: interruption, into: &result
+    )
+    return result
+}
+
+private func stopFlowRecordings(
+    executor: DriverToolExecutor,
+    interruption: FlowInterruption
+) async throws -> [Result<SavedVideo, any Error>] {
+    try await interruption.limited(to: FlowInterruptionLimit.finish) {
+        await executor.stopActiveRecordings()
+    }
+}
+
+/// Saves every recording still running and reports it with the ones saved `early`; a recording that failed
+/// fails the run.
+private func finishFlowRecordings(
     start: ToolResult?,
+    early: Result<[Result<SavedVideo, any Error>], any Error>,
     executor: DriverToolExecutor,
     interruption: FlowInterruption,
     into result: inout FlowRunResult
@@ -292,15 +331,14 @@ func finishFlowRecordings(
         result.failed += 1
         result.lines.append("✗ --record-video: \(start.content)")
     }
-    let outcomes: [Result<SavedVideo, any Error>]
+    var outcomes: [Result<SavedVideo, any Error>] = []
     do {
-        outcomes = try await interruption.limited(to: FlowInterruptionLimit.finish) {
-            await executor.stopActiveRecordings()
-        }
+        outcomes = try early.get()
+        // Again after an early stop: a step in flight at the signal may have started one since.
+        outcomes += try await stopFlowRecordings(executor: executor, interruption: interruption)
     } catch {
         logger.error("Did not stop the recordings", error: error, context: "action=finish")
-        result.lines.append("– Recordings were not saved: \(error)")
-        return
+        result.lines.append("– \(outcomes.isEmpty ? "Recordings" : "Later recordings") were not saved: \(error)")
     }
     for outcome in outcomes {
         switch outcome {

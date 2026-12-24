@@ -450,13 +450,7 @@ private func runFlowOnce(
         )
         await prepareFlowExecutor(executor, flow: flow, overrides: overrides, context: context)
         let started = ContinuousClock.now
-        let recordingStart = try? await interruption.limited(to: FlowInterruptionLimit.step) { [context] in
-            await startFlowRecording(overrides: overrides, context: context, executor: executor)
-        }
-        var result = await runFlowSteps(flow, executor: executor, context: context)
-        await finishFlowRecordings(
-            start: recordingStart, executor: executor, interruption: interruption, into: &result
-        )
+        var result = await runRecordedFlowSteps(flow, executor: executor, overrides: overrides, context: context)
         result.note(interruption.signal)
 
         try? await interruption.limited(to: FlowInterruptionLimit.finish) { await companion.shutdown() }

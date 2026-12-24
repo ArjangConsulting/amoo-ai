@@ -43,12 +43,7 @@ extension DriverToolExecutor {
 
     func executeStartRecording(driver: any PlatformDriver, arguments: [String: String]) async throws -> ToolResult {
         let key = recordingKey(arguments)
-        if let active = activeRecordings[key], active.stop == nil {
-            throw ToolExecutionError(
-                code: "recording_active",
-                message: "A recording to \(active.output.path) is already running. Call stop_recording first."
-            )
-        }
+        try refuseSecondRecording(key: key)
         let output = try NativeVideo.validatedOutput(arguments["output"])
         let platform: Platform? = if let defaultPlatform {
             defaultPlatform
@@ -57,9 +52,13 @@ extension DriverToolExecutor {
         }
         let maxSeconds = try RecordingLimits.maxSeconds(arguments["max_seconds"], platform: platform)
         recordingLogger.info("Starting recording", context: "key=\(key) max_seconds=\(maxSeconds)")
-        let session: RecordingSession
+        // The reads above suspended: another start may have come in, or the caller may be gone.
+        try refuseSecondRecording(key: key)
+        try Task.checkCancellation()
+        let start = Task { try await self.startRecorder(driver, key: key, output: output, maxSeconds: maxSeconds) }
+        startingRecordings[key] = start
         do {
-            session = try await driver.startRecording()
+            try await start.value
         } catch {
             recordingLogger.error(
                 "Recording failed to start",
@@ -68,6 +67,39 @@ extension DriverToolExecutor {
             )
             throw error
         }
+        recordingLogger.info("Recording started", context: "key=\(key)")
+        return .success(
+            "Recording to \(output.path). Call stop_recording to save it; it stops by itself after"
+                + " \(Int(maxSeconds)) seconds.",
+            structuredContent: .object([
+                "output": .string(output.path), "max_seconds": .double(maxSeconds), "recording": .bool(true)
+            ])
+        )
+    }
+
+    private func refuseSecondRecording(key: String) throws {
+        if let active = activeRecordings[key], active.stop == nil {
+            throw ToolExecutionError(
+                code: "recording_active",
+                message: "A recording to \(active.output.path) is already running. Call stop_recording first."
+            )
+        }
+        if startingRecordings[key] != nil {
+            throw ToolExecutionError(
+                code: "recording_active", message: "A recording is already starting. Call stop_recording first."
+            )
+        }
+    }
+
+    /// Starts the recorder and registers it, before anyone waiting for the start learns of it.
+    private func startRecorder(
+        _ driver: any PlatformDriver,
+        key: String,
+        output: URL,
+        maxSeconds: Double
+    ) async throws {
+        defer { startingRecordings[key] = nil }
+        let session = try await driver.startRecording()
         let autoStop = Task { [weak self] in
             try? await Task.sleep(for: .seconds(maxSeconds))
             guard !Task.isCancelled else { return }
@@ -78,14 +110,6 @@ extension DriverToolExecutor {
             session: session,
             output: output,
             autoStop: autoStop
-        )
-        recordingLogger.info("Recording started", context: "key=\(key)")
-        return .success(
-            "Recording to \(output.path). Call stop_recording to save it; it stops by itself after"
-                + " \(Int(maxSeconds)) seconds.",
-            structuredContent: .object([
-                "output": .string(output.path), "max_seconds": .double(maxSeconds), "recording": .bool(true)
-            ])
         )
     }
 
@@ -114,8 +138,13 @@ extension DriverToolExecutor {
         }
     }
 
-    /// Stops and saves every recording still running, so a flow that ends never leaves a recorder behind.
+    /// Stops and saves every recording still running or starting, so a flow that ends never leaves a
+    /// recorder behind.
     public func stopActiveRecordings() async -> [Result<SavedVideo, any Error>] {
+        while let starting = startingRecordings.first {
+            // One that fails to start is its caller's to report.
+            _ = await starting.value.result
+        }
         var outcomes: [Result<SavedVideo, any Error>] = []
         for key in activeRecordings.keys.sorted() {
             guard let stop = beginStoppingRecording(key: key, stoppedBy: "run_end") else { continue }

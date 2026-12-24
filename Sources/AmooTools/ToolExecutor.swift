@@ -62,6 +62,9 @@ public actor DriverToolExecutor: ToolExecutor {
     var credentialLaunches: [String: CredentialLaunch] = [:]
     /// `start_recording` calls not yet stopped, by session id (`default` without one).
     var activeRecordings: [String: ActiveToolRecording] = [:]
+    /// `start_recording` calls whose recorder is still starting. Not cancelled with their caller, so that
+    /// ``stopActiveRecordings()`` can wait for one and end its recorder instead of losing track of it.
+    var startingRecordings: [String: Task<Void, any Error>] = [:]
 
     public init(
         driver: any PlatformDriver,

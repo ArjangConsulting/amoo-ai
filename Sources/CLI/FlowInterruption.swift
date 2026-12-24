@@ -199,6 +199,20 @@ final class FlowInterruption: @unchecked Sendable {
         }
     }
 
+    /// Waits for the signal that ends the run; `false` when the waiting task was cancelled first.
+    func signalled() async -> Bool {
+        let (signals, continuation) = AsyncStream.makeStream(of: Void.self)
+        let observer = observe {
+            continuation.yield()
+            continuation.finish()
+        }
+        defer { lock.withLock { observers[observer] = nil } }
+        for await _ in signals {
+            return true
+        }
+        return isInterrupted
+    }
+
     /// The limit for the next of `count` calls that share the time up to `limit`, so one that hangs
     /// leaves the others theirs.
     func share(of limit: Duration, among count: Int) -> Duration {
