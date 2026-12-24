@@ -80,7 +80,8 @@ sends the launcher's intent when no task is left), waits for a resumed Activity,
 to resume is not the one the test left on top, unless that one has finished or was destroyed.
 The live tool of the same name compiles to it from a flow or a recording. The operation takes
 no arguments and always means the app under test: the step's `app_id` and `timeout_ms` are left out,
-and a step that activated another app is excluded with a warning. `device_launch_app` never compiles to
+and a step that activated another app, or named one when the recording does not say which app is under
+test, is excluded with a warning. `device_launch_app` never compiles to
 it, because a live launch always restarts the app. How the live tool works is in
 [`device-tools.md`](device-tools.md#background-and-foreground).
 

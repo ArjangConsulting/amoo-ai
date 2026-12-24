@@ -97,6 +97,35 @@ final class SessionRelaunchCompilerTests: XCTestCase {
         }
     }
 
+    /// The operation always means the app under test, so a step that names an app is left out when that is
+    /// another app, or when the recording does not say which app is under test.
+    func testActivatingAnAppThatIsNotKnownToBeUnderTestIsExcluded() throws {
+        for (appID, given, isKept) in [
+            ("com.example.app", "com.example.app", true),
+            ("com.example.app", "com.example.other", false),
+            ("", "com.example.other", false),
+            ("", nil, true)
+        ] {
+            let plan = try XCTUnwrap(
+                compile(
+                    tools: ["find_elements", "activate_application"],
+                    platform: "ios",
+                    appID: appID,
+                    activated: given
+                )
+                .studioTest.compiledPlan
+            )
+            let tools = ["assert_visible"] + (isKept ? ["activate_application"] : [])
+            XCTAssertEqual(plan.toolOperations?.map(\.tool), tools, "\(appID) \(given ?? "-")")
+            XCTAssertEqual(plan.excludedWarnings.count, isKept ? 0 : 1)
+            if !isKept {
+                let warning = try XCTUnwrap(plan.excludedWarnings.first)
+                XCTAssertEqual(warning.category, .actionExcluded)
+                XCTAssertTrue(warning.reason.contains("brought com.example.other to the front"), warning.reason)
+            }
+        }
+    }
+
     func testRelaunchUsesTheSameEnvironmentSyntaxAsTheLiveTool() throws {
         let result = try compileLaunch(environment: "AUTOMATED=a,b\nSKIP=", initialEnvironment: [
             "AUTOMATED": "a,b", "SKIP": "", "RESET": "1"
@@ -118,16 +147,24 @@ final class SessionRelaunchCompilerTests: XCTestCase {
         XCTAssertEqual(RelaunchConfiguration(of: relaunch), RelaunchConfiguration(arguments: [], environment: [:]))
     }
 
-    private func compile(tools: [String], platform: String) throws -> CompileSessionToPlanResult {
+    private func compile(
+        tools: [String],
+        platform: String,
+        appID: String = "com.example.app",
+        activated: String? = nil
+    ) throws -> CompileSessionToPlanResult {
         let now = Date()
-        let actions = tools.map {
-            SessionAction(
-                timestamp: now, toolName: $0, arguments: $0 == "find_elements" ? ["id": "task"] : [:],
-                result: "ok", isError: false
+        let actions = tools.map { tool in
+            var arguments = tool == "find_elements" ? ["id": "task"] : [:]
+            if tool == "activate_application" {
+                arguments["app_id"] = activated
+            }
+            return SessionAction(
+                timestamp: now, toolName: tool, arguments: arguments, result: "ok", isError: false
             )
         }
         let report = SessionReport(
-            sessionID: "session", appID: "com.example.app", deviceID: "device", platform: platform,
+            sessionID: "session", appID: appID, deviceID: "device", platform: platform,
             startedAt: now, endedAt: now, durationSeconds: 1, actionCount: actions.count, errorCount: 0,
             isActive: false, actions: actions
         )
