@@ -159,7 +159,7 @@ final class ExpectationMergingTests: XCTestCase {
             let operations = flow(expecting: ["id": "tasks.count"], then: (tool, next))
             let swift = try ios(operations)
             XCTAssertEqual(count("\"tasks.count\"", in: swift), 1, "\(tool)\n\(swift)")
-            XCTAssertTrue(swift.contains("waitForHittability(count, "), "\(tool)\n\(swift)")
+            XCTAssertTrue(swift.contains("waitForVisibility(count, "), "\(tool)\n\(swift)")
             XCTAssertFalse(swift.contains("waitForExistence(count, "), "\(tool)\n\(swift)")
 
             let kotlin = try compose(operations)

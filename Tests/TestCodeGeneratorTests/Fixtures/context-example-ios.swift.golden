@@ -31,7 +31,7 @@ final class ContextExampleTest: MyAppUITestCase {
         let tasksTab = app.descendants(matching: .any)["app.tab.tasks"]
         waitForHittability(tasksTab, named: "tasksTab", timeout: 5.0)
         tasksTab.tap()
-        waitForHittability(tasksTab, named: "tasksTab", timeout: 5.0)
+        waitForVisibility(tasksTab, named: "tasksTab", timeout: 5.0)
     }
 }
 
@@ -49,5 +49,61 @@ private extension ContextExampleTest {
             file: file,
             line: line
         )
+    }
+
+    @MainActor func waitForVisibility(
+        _ element: XCUIElement,
+        named name: String = "Element",
+        timeout: TimeInterval? = nil,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        XCTAssertTrue(
+            isOnScreen(element, timeout: timeout ?? defaultTimeout),
+            "\(name) was not visible before the timeout.\n\(element.debugDescription)",
+            file: file,
+            line: line
+        )
+    }
+
+    @MainActor func isOnScreen(_ element: XCUIElement, timeout: TimeInterval) -> Bool {
+        let deadline: Date = .now.addingTimeInterval(timeout)
+        while !isOnScreen(element) {
+            guard Date.now < deadline else {
+                return false
+            }
+            RunLoop.current.run(until: .now.addingTimeInterval(0.1))
+        }
+        return true
+    }
+
+    /// Whether a part of `element` lies inside the app and every container it is in. An element
+    /// that something covers, or that takes no taps, still counts.
+    @MainActor func isOnScreen(_ element: XCUIElement) -> Bool {
+        guard let target: any XCUIElementSnapshot = try? element.snapshot(),
+              !target.frame.isEmpty,
+              let root: any XCUIElementSnapshot = try? app.snapshot() else {
+            return false
+        }
+        var matches: [(frame: CGRect, visible: CGRect)] = []
+        var pending: [(node: any XCUIElementSnapshot, area: CGRect)] = [(root, root.frame)]
+        while let (node, area): (any XCUIElementSnapshot, CGRect) = pending.popLast() {
+            let isWindow: Bool = node.elementType == .window
+            let visible: CGRect = isWindow ? node.frame : node.frame.intersection(area)
+            if node.elementType == target.elementType,
+               node.identifier == target.identifier,
+               node.label == target.label {
+                matches.append((node.frame, visible))
+            }
+            pending += node.children.map { ($0, visible) }
+        }
+        guard !matches.isEmpty else {
+            return element.exists && element.isHittable
+        }
+        // One that moved between the two snapshots is still the element when nothing else matches.
+        let same: [(frame: CGRect, visible: CGRect)] = matches.count == 1
+            ? matches
+            : matches.filter { $0.frame == target.frame }
+        return same.contains { !$0.visible.isEmpty && $0.visible.intersects(root.frame) }
     }
 }

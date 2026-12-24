@@ -168,7 +168,7 @@ final class TaskListCodegenFixtureTests: XCTestCase {
         // Semantic assertions for both mutations.
         XCTAssertTrue(source.contains(#"waitForAbsence(laundry, named: "laundry""#))
         XCTAssertTrue(
-            source.range(of: #"waitForHittability\(laundry, named: "laundry""#, options: .regularExpression) != nil
+            source.range(of: #"waitForVisibility\(laundry, named: "laundry""#, options: .regularExpression) != nil
         )
 
         // No lifecycle/control-plane contamination.

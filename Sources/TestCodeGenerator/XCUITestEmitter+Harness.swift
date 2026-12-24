@@ -67,8 +67,9 @@ extension XCUITestEmitter {
         _ operation: StudioToolOperation,
         context: StudioTestContext?
     ) throws -> String {
-        let helper = ExpectationMerging.needsVisible(operation) ? "waitForHittability" : "waitForExistence"
-        return try waitCall(helper, variable, operation, context: context)
+        try ExpectationMerging.needsVisible(operation)
+            ? visibilityWait(variable, operation, context: context)
+            : waitCall("waitForExistence", variable, operation, context: context)
     }
 
     static func waitCall(

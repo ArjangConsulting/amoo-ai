@@ -717,6 +717,15 @@ The same constraints reach `report.json`, `plan.json` and every emitter: XCUITes
 `.matching(identifier:)` and `NSPredicate` filters, Espresso uses `allOf(…)` with
 `isDescendantOfA(…)`, and Compose joins matchers with `and` and `hasAnyAncestor(…)`.
 
+#### Asserting visibility
+
+`assert_visible` passes when a part of the element is on screen: its frame, cut to the containers
+around it, has a size and overlaps the app's. It does not ask whether a tap would reach the element,
+so a plain container that nothing taps passes, and so does an element that something covers. A
+missing, zero-sized, off-screen or scrolled-out element fails. The generated check means the same:
+`waitForVisibility(element, …)` in XCUITest, `isDisplayed()` in Espresso and `assertIsDisplayed()` in
+Compose. The steps that tap or drag an element still wait for it to be hittable in XCUITest.
+
 #### Asserting enabled or disabled
 
 `assert_enabled` (`expected=true|false`, default `true`, plus the usual selector, `timeout_ms`,

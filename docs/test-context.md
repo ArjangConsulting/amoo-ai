@@ -439,7 +439,7 @@ final class ContextExampleTest: MyAppUITestCase {
         waitForHittability(tasksTab, named: "tasksTab", timeout: 5.0)
         tasksTab.tap()
 
-        waitForHittability(tasksTab, named: "tasksTab", timeout: 5.0)
+        waitForVisibility(tasksTab, named: "tasksTab", timeout: 5.0)
     }
 }
 ```

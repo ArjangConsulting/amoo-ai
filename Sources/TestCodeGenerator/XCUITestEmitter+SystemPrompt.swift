@@ -136,7 +136,8 @@ extension XCUITestEmitter {
     private static let waitConditions = [
         "element.waitForExistence(timeout: timeout ?? defaultTimeout)",
         "element.wait(for: \\.isHittable, toEqual: true, timeout: timeout ?? defaultTimeout)",
-        "element.wait(for: \\.exists, toEqual: false, timeout: timeout ?? defaultTimeout)"
+        "element.wait(for: \\.exists, toEqual: false, timeout: timeout ?? defaultTimeout)",
+        "isOnScreen(element, timeout: timeout ?? defaultTimeout)"
     ]
 
     private static let testCommonsCalls = [

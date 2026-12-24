@@ -117,6 +117,23 @@ entry, an expectation with an uncompiled action after it, `scroll_to_element`, `
 (`assert_selected`, `assert_enabled`, …) whose timeout differs from the expectation's, or any state check in Espresso, which
 waits for the view and its state in one call.
 
+## `assert_visible` reads geometry, not hittability
+
+Live, the iOS companion takes XCTest's `visibleFrame` (the element's frame cut to each container's, up
+to its window) and requires it to have a size and overlap the app's frame. Hittability is a different
+question: XCUITest reports a plain container (`.accessibilityElement(children: .contain)`) and a covered
+element as not hittable, though both are visible live. So `assert_visible`, and a tap's expectation
+merged into a presence check, become `waitForVisibility`, a helper pasted only when used, in
+TestCommonsXCUI mode too. It walks `app.snapshot()` and cuts the frames itself, since `visibleFrame` is
+not public. An element the app's snapshot leaves out has to be hittable. On macOS the companion compares
+the element's own frame with the display showing the app's window, and so does the helper. Gestures keep
+`waitForHittability`, so an `assert_visible` before a tap on the same element leaves two waits.
+
+A context that binds `waitForHittability` in `waitBindings` keeps that binding for `assert_visible` too; to
+give the assertion a wait of its own, bind `assert_visible` in `assertionBindings`. On Android nothing
+differs: the companion reads `isVisibleToUser`, and `isDisplayed()` / `assertIsDisplayed()` ask for a
+visible part of the view as well.
+
 ## `set_text` resolves its field as the live tool does
 
 Live, `set_text` / `fill_field` take the one text input among several matches when no pick was recorded
@@ -187,7 +204,7 @@ draws it), or like "Apple Account Verification" in SpringBoard, and presses Not 
 Save or Settings; a permission alert is never answered. It presses once more if the prompt stays (a
 prompt still sliding in can drop a press). Each answer is an `XCTContext` activity named "Answered
 "<title>" with <button>", with a screenshot of the prompt kept in the results, so a passing run shows
-it met one. The `waitForExistence` / `waitForHittability` / `waitForAbsence` helpers give their
+it met one. The `waitForExistence` / `waitForHittability` / `waitForVisibility` / `waitForAbsence` helpers give their
 condition up to two seconds, answer a prompt covering the app and wait again, so an answered prompt
 costs about two seconds, not the whole timeout; without one they wait out the rest and look for a
 prompt once more if that fails, as amoo answers a prompt behind a failed step and runs it again.

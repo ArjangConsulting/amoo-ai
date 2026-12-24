@@ -108,7 +108,7 @@ final class XCUITestMacCodegenTests: XCTestCase {
             op("take_screenshot")
         ])
 
-        XCTAssertTrue(source.contains("waitForHittability(title"), source)
+        XCTAssertTrue(source.contains("waitForVisibility(title"), source)
         XCTAssertTrue(source.contains(#"XCTAssertEqual(title.value as? String, "Groceries")"#), source)
         XCTAssertTrue(source.contains(#"app.typeText("hi")"#), source)
         XCTAssertTrue(source.contains("XCTAttachment(screenshot: app.screenshot())"), source)

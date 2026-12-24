@@ -1,0 +1,180 @@
+import AmooCore
+import Foundation
+import StudioProtocol
+@testable import TestCodeGenerator
+import TestCommons
+import XCTest
+
+/// The live `assert_visible` reads geometry, not hittability, so a generated XCUITest passes on a plain
+/// container nothing taps and still fails on an element that is missing, zero-sized or off screen.
+final class VisibilityAssertionCodegenTests: XCTestCase {
+    private func generated(
+        _ operations: [StudioToolOperation],
+        context: StudioTestContext? = nil,
+        target: XCUITestEmitter.Target = .ios,
+        shared: Bool = false,
+        answeringPrompts: Bool = false
+    ) throws -> String {
+        let test = StudioAuthoredTest(
+            formatVersion: 1,
+            name: "Dashboard",
+            description: "",
+            platform: target == .macos ? .macos : .ios,
+            steps: [.init(id: "s", instruction: "Open", expected: "Dashboard")],
+            testContext: context,
+            compiledPlan: .init(compiler: "t", compilerVersion: "1", toolOperations: operations)
+        )
+        return try XCUITestEmitter(useTestCommons: shared, target: target)
+            .generate(test.answeringSystemDialogs(answeringPrompts)).source
+    }
+
+    private let visible = StudioToolOperation(
+        id: "op-1", tool: "assert_visible", arguments: ["id": "dashboard.card", "timeout_ms": "8000"]
+    )
+    private let tap = StudioToolOperation(id: "op-2", tool: "tap_element", arguments: ["id": "dashboard.card"])
+
+    func testAssertVisibleDoesNotNeedAHittableElement() throws {
+        for shared in [false, true] {
+            let source = try generated([visible], shared: shared)
+            XCTAssertTrue(
+                source.contains(#"waitForVisibility(dashboardCard, named: "dashboardCard", timeout: 8.0)"#), source
+            )
+            XCTAssertFalse(source.contains("waitForHittability("), source)
+        }
+    }
+
+    func testATapStillWaitsForHittabilityAfterAVisibleCheck() throws {
+        let source = try generated([visible, tap])
+        XCTAssertTrue(source.contains("waitForVisibility(dashboardCard, "), source)
+        XCTAssertTrue(source.contains("waitForHittability(dashboardCard, "), source)
+        XCTAssertFalse(try generated([tap]).contains("waitForVisibility"))
+    }
+
+    func testABoundHittabilityWaitKeepsServingAssertVisible() throws {
+        let context = StudioTestContext(waitBindings: ["waitForHittability": "waitUntilShown({{element}})"])
+        let source = try generated([visible], context: context)
+        XCTAssertTrue(source.contains("waitUntilShown(dashboardCard)"), source)
+        XCTAssertFalse(source.contains("waitForVisibility"), source)
+    }
+
+    func testAVisibilityWaitAnswersASystemPrompt() throws {
+        for shared in [false, true] {
+            let source = try generated([visible], shared: shared, answeringPrompts: true)
+            XCTAssertTrue(source.contains("isOnScreen(element, timeout: $0)"), source)
+        }
+    }
+
+    func testTheHelperCompilesUnderSwift6() throws {
+        try CompileVerification.verifySwiftCompiles(generated([visible, tap]), swiftVersion: 6)
+        try CompileVerification.verifySwiftCompiles(generated([visible], answeringPrompts: true), swiftVersion: 6)
+        try CompileVerification.verifySwiftCompiles(
+            generated([visible, tap], target: .macos), swiftVersion: 6, sdk: .macOS
+        )
+    }
+
+    #if os(macOS)
+    /// Runs the pasted iOS helper against stand-ins for XCTest's snapshot types.
+    func testTheHelperReadsVisibilityAsTheLiveToolDoes() throws {
+        let source = try generated([visible])
+        let start = try XCTUnwrap(source.range(of: "    @MainActor func isOnScreen(_ element: XCUIElement) -> Bool {"))
+        let end = try XCTUnwrap(source.range(of: "\n    }\n", range: start.upperBound ..< source.endIndex))
+        let script = Self.standIns + source[start.lowerBound ..< end.upperBound] + Self.cases
+        let scratch = try TemporaryDirectory()
+        defer { try? scratch.remove() }
+        let file = try scratch.write(Data(script.utf8), named: "main.swift")
+        let result = CompileVerification.run("/usr/bin/xcrun", ["swift", "-swift-version", "6", file.path])
+        XCTAssertEqual(result.exitCode, 0, result.output)
+        XCTAssertEqual(
+            result.output.split(separator: "\n").map(String.init),
+            [
+                "container true", "covered true", "partly scrolled true", "scrolled out false",
+                "off screen false", "zero-sized false", "missing false", "second window true",
+                "moved true", "outside the app's tree true"
+            ],
+            result.output
+        )
+    }
+    #endif
+
+    private static let standIns = """
+    import CoreGraphics
+    import Foundation
+
+    enum ElementType { case application, window, scrollView, other, button, pickerWheel }
+
+    @MainActor protocol XCUIElementSnapshot {
+        var elementType: ElementType { get }
+        var identifier: String { get }
+        var label: String { get }
+        var frame: CGRect { get }
+        var children: [any XCUIElementSnapshot] { get }
+    }
+
+    struct Node: XCUIElementSnapshot {
+        var elementType: ElementType
+        var identifier = ""
+        var label = ""
+        var frame: CGRect
+        var children: [any XCUIElementSnapshot] = []
+    }
+
+    struct Missing: Error {}
+
+    @MainActor final class XCUIElement {
+        let node: Node?
+        let isHittable: Bool
+        init(_ node: Node?, isHittable: Bool = false) {
+            self.node = node
+            self.isHittable = isHittable
+        }
+        var exists: Bool { node != nil }
+        func snapshot() throws -> any XCUIElementSnapshot {
+            guard let node else { throw Missing() }
+            return node
+        }
+    }
+
+    var app = XCUIElement(nil)
+
+
+    """
+
+    private static let cases = """
+
+    func rect(_ x: Double, _ y: Double, _ width: Double, _ height: Double) -> CGRect {
+        CGRect(x: x, y: y, width: width, height: height)
+    }
+
+    let screen = rect(0, 0, 400, 800)
+    let card = Node(elementType: .other, identifier: "card", frame: rect(20, 100, 360, 200))
+    let covered = Node(elementType: .button, identifier: "covered", frame: rect(20, 400, 360, 40))
+    let cover = Node(elementType: .other, identifier: "cover", frame: rect(0, 380, 400, 80))
+    let partly = Node(elementType: .button, identifier: "partly", frame: rect(20, 580, 360, 40))
+    let scrolled = Node(elementType: .button, identifier: "scrolled", frame: rect(20, 700, 360, 40))
+    let list = Node(elementType: .scrollView, frame: rect(0, 500, 400, 100), children: [partly, scrolled])
+    let below = Node(elementType: .button, identifier: "below", frame: rect(20, 900, 360, 40))
+    let empty = Node(elementType: .other, identifier: "empty", frame: rect(20, 100, 0, 0))
+    let key = Node(elementType: .button, identifier: "key", frame: rect(0, 760, 40, 40))
+    let keyboard = Node(elementType: .window, frame: screen, children: [key])
+    let holder = Node(elementType: .other, frame: rect(0, 0, 400, 10), children: [keyboard])
+    let window = Node(
+        elementType: .window, frame: screen, children: [card, covered, cover, list, below, empty, holder]
+    )
+    app = XCUIElement(Node(elementType: .application, frame: screen, children: [window]))
+
+    var moved = card
+    moved.frame.origin.y += 3
+    let wheel = Node(elementType: .pickerWheel, identifier: "wheel", frame: rect(0, 0, 40, 40))
+
+    print("container", isOnScreen(XCUIElement(card)))
+    print("covered", isOnScreen(XCUIElement(covered)))
+    print("partly scrolled", isOnScreen(XCUIElement(partly)))
+    print("scrolled out", isOnScreen(XCUIElement(scrolled)))
+    print("off screen", isOnScreen(XCUIElement(below)))
+    print("zero-sized", isOnScreen(XCUIElement(empty)))
+    print("missing", isOnScreen(XCUIElement(nil)))
+    print("second window", isOnScreen(XCUIElement(key)))
+    print("moved", isOnScreen(XCUIElement(moved)))
+    print("outside the app's tree", isOnScreen(XCUIElement(wheel, isHittable: true)))
+    """
+}

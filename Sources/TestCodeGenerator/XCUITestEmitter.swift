@@ -103,7 +103,7 @@ public struct XCUITestEmitter: StudioCodeEmitting {
         body = steps?.calls ?? body
         let stepDeclarations = steps.map { "\n\n\($0.declarations)" } ?? ""
         let selectionHelper = Self.pasted(
-            Self.bodyDrivenHelpers(statementsText, context: test.testContext), context: test.testContext
+            Self.bodyDrivenHelpers(statementsText, context: test.testContext, target: target), context: test.testContext
         )
 
         var source = """
@@ -445,16 +445,15 @@ public struct XCUITestEmitter: StudioCodeEmitting {
             lookups: &lookups,
             checksSingleMatch: exists && operation.tool != StudioTool.waitForElement.rawValue
         )
-        let helper =
-            exists
-                ? (operation.tool == "assert_visible" ? "waitForHittability" : "waitForExistence")
-                : "waitForAbsence"
+        let wait = operation.tool == StudioTool.assertVisible.rawValue
+            ? try visibilityWait(variable, operation, context: context)
+            : try waitCall(exists ? "waitForExistence" : "waitForAbsence", variable, operation, context: context)
         // The wait already asserts, and `continueAfterFailure = false` stops the test there, so a
         // trailing XCTAssert would be unreachable. Name the element in the wait instead — that is
         // what makes the failure readable.
-        return try """
+        return """
         \(declaration)
-        \(indent)\(waitCall(helper, variable, operation, context: context))
+        \(indent)\(wait)
         """
     }
 

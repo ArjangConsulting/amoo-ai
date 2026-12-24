@@ -89,8 +89,9 @@ extension XCUITestEmitter {
     """
 
     /// Drops the blank line a re-used element's empty declaration leaves behind, and a wait that
-    /// repeats the line before it. `assert_visible(x)` followed by `tap_element(x)` waited for the same
-    /// element twice in a row — the second wait proves nothing the first did not.
+    /// repeats the line before it: two waits in a row for the same state of the same element, where the
+    /// second proves nothing the first did not. `assert_visible(x)` followed by `tap_element(x)` keeps
+    /// both, since a visible element need not be hittable.
     static func collapsingRepeatedWaits(_ body: String) -> String {
         var kept: [Substring] = []
         for line in body.split(separator: "\n", omittingEmptySubsequences: false) {
@@ -114,7 +115,7 @@ extension XCUITestEmitter {
             return nil
         }
         let helper = line[..<open].split(separator: ".").last
-        guard helper == "waitForHittability" || helper == "waitForExistence",
+        guard ["waitForHittability", "waitForVisibility", "waitForExistence"].contains(helper),
               line[..<open].allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" || $0 == "." }) else {
             return nil
         }

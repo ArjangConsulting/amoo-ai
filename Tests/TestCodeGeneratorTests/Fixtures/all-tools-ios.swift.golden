@@ -41,7 +41,7 @@ nonisolated final class _2FALoginTest: XCTestCase {
         waitForExistence(spinner, named: "spinner", timeout: 2.0)
         let welcome = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Welcome")).firstMatch
         requireSingleMatch(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Welcome")), named: "welcome", timeout: 5.0)
-        waitForHittability(welcome, named: "welcome", timeout: 5.0)
+        waitForVisibility(welcome, named: "welcome", timeout: 5.0)
         waitForAbsence(spinner, named: "spinner", timeout: 5.0)
         let greeting = app.descendants(matching: .any)["greeting"]
         waitForExistence(greeting, named: "greeting", timeout: 5.0)
@@ -123,6 +123,62 @@ private extension _2FALoginTest {
         } else {
             app.swipeRight()
         }
+    }
+
+    @MainActor func waitForVisibility(
+        _ element: XCUIElement,
+        named name: String = "Element",
+        timeout: TimeInterval? = nil,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        XCTAssertTrue(
+            isOnScreen(element, timeout: timeout ?? defaultTimeout),
+            "\(name) was not visible before the timeout.\n\(element.debugDescription)",
+            file: file,
+            line: line
+        )
+    }
+
+    @MainActor func isOnScreen(_ element: XCUIElement, timeout: TimeInterval) -> Bool {
+        let deadline: Date = .now.addingTimeInterval(timeout)
+        while !isOnScreen(element) {
+            guard Date.now < deadline else {
+                return false
+            }
+            RunLoop.current.run(until: .now.addingTimeInterval(0.1))
+        }
+        return true
+    }
+
+    /// Whether a part of `element` lies inside the app and every container it is in. An element
+    /// that something covers, or that takes no taps, still counts.
+    @MainActor func isOnScreen(_ element: XCUIElement) -> Bool {
+        guard let target: any XCUIElementSnapshot = try? element.snapshot(),
+              !target.frame.isEmpty,
+              let root: any XCUIElementSnapshot = try? app.snapshot() else {
+            return false
+        }
+        var matches: [(frame: CGRect, visible: CGRect)] = []
+        var pending: [(node: any XCUIElementSnapshot, area: CGRect)] = [(root, root.frame)]
+        while let (node, area): (any XCUIElementSnapshot, CGRect) = pending.popLast() {
+            let isWindow: Bool = node.elementType == .window
+            let visible: CGRect = isWindow ? node.frame : node.frame.intersection(area)
+            if node.elementType == target.elementType,
+               node.identifier == target.identifier,
+               node.label == target.label {
+                matches.append((node.frame, visible))
+            }
+            pending += node.children.map { ($0, visible) }
+        }
+        guard !matches.isEmpty else {
+            return element.exists && element.isHittable
+        }
+        // One that moved between the two snapshots is still the element when nothing else matches.
+        let same: [(frame: CGRect, visible: CGRect)] = matches.count == 1
+            ? matches
+            : matches.filter { $0.frame == target.frame }
+        return same.contains { !$0.visible.isEmpty && $0.visible.intersects(root.frame) }
     }
 
     @MainActor func waitForEnabled(

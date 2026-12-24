@@ -148,7 +148,7 @@ final class ElementNamingContextTests: XCTestCase {
         ]
         let unmapped = try names(operations, naming: consumer)
         XCTAssertTrue(unmapped.contains(
-            #"waitForHittability(app.descendants(matching: .any).matching(identifier: "app.toolbar.searchField")"#
+            #"waitForVisibility(app.descendants(matching: .any).matching(identifier: "app.toolbar.searchField")"#
                 + ".firstMatch,"
                 + #" named: "searchTextField""#
         ), unmapped)

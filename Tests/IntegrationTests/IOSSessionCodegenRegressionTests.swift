@@ -131,7 +131,7 @@ final class IOSSessionCodegenRegressionTests: XCTestCase {
         XCTAssertTrue(source.contains(#"waitForAbsence(groceries, named: "groceries""#), file: file, line: line)
         XCTAssertTrue(
             source
-                .range(of: #"waitForHittability\(groceries, named: "groceries""#, options: .regularExpression) != nil,
+                .range(of: #"waitForVisibility\(groceries, named: "groceries""#, options: .regularExpression) != nil,
             file: file,
             line: line
         )

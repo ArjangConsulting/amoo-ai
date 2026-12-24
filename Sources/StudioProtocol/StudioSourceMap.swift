@@ -96,7 +96,7 @@ public enum StudioSourceMapper {
     }
 
     private static func isWait(_ line: String) -> Bool {
-        line.hasPrefix("waitForHittability(") || line.hasPrefix("waitForExistence(")
+        ["waitForHittability(", "waitForVisibility(", "waitForExistence("].contains(where: line.hasPrefix)
     }
 }
 

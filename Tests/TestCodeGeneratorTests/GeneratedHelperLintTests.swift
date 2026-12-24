@@ -103,7 +103,7 @@ final class GeneratedHelperLintTests: XCTestCase {
         let helpers = try helpers(of: source)
         for name in [
             "scrollToElement", "textInput", "dismissKeyboard", "requireSingleMatch", "waitForSelection",
-            "waitForSelectedCount", "waitForEnabled"
+            "waitForSelectedCount", "waitForEnabled", "waitForVisibility"
         ] {
             XCTAssertTrue(helpers.contains("func \(name)("), "\(name) missing:\n\(helpers)")
         }
