@@ -75,8 +75,10 @@ background 700 ms after the last pause. Neither Android helper uses UiAutomator,
 a companion holds the device's UiAutomation. The system-dialog helpers do use it: stop the companion
 before running a test that has them. `activate_application`
 brings the app back without relaunching it: `app.activate()` in an XCUITest, a pasted
-`activateApplication()` helper that sends the launcher's intent and waits for a resumed Activity on
-Android. The live tool of the same name compiles to it from a flow or a recording. The operation takes
+`activateApplication()` helper on Android. That one moves the app's most recent task to the front (or
+sends the launcher's intent when no task is left), waits for a resumed Activity, and fails if the first
+to resume is not the one the test left on top, unless that one has finished or was destroyed.
+The live tool of the same name compiles to it from a flow or a recording. The operation takes
 no arguments and always means the app under test: the step's `app_id` and `timeout_ms` are left out,
 and a step that activated another app is excluded with a warning. `device_launch_app` never compiles to
 it, because a live launch always restarts the app. How the live tool works is in

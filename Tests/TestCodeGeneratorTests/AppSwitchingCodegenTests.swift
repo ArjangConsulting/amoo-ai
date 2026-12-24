@@ -71,7 +71,7 @@ final class AppSwitchingCodegenTests: XCTestCase {
                         XCTAssertFalse(source.contains("uiautomator"), source)
                     }
                     XCTAssertTrue(source.contains("    private fun activateApplication() {"), source)
-                    XCTAssertTrue(source.contains("context.startActivity(intent.setPackage(null))"), source)
+                    try assertActivateResumesTheRunningTask(source)
                     for line in Self.homeImports + [Self.registryImport] {
                         XCTAssertEqual(source.components(separatedBy: line + "\n").count, 2, "\(line)\n\(source)")
                     }
@@ -97,6 +97,15 @@ final class AppSwitchingCodegenTests: XCTestCase {
         XCTAssertLessThan(wait.lowerBound, outlast.lowerBound, source)
         XCTAssertFalse(source.contains("device.pressHome()"), source)
         XCTAssertEqual(source.components(separatedBy: "private fun awaitActivities(").count, 2, source)
+    }
+
+    /// An intent resumes the task only when it equals the one that started it, so the task itself is moved
+    /// to the front, and the intent serves an app with no task left. The test fails on another Activity.
+    private func assertActivateResumesTheRunningTask(_ source: String) throws {
+        let move = try XCTUnwrap(source.range(of: "task.moveToFront()"), source)
+        let intent = try XCTUnwrap(source.range(of: "context.startActivity(intent.setPackage(null))"), source)
+        XCTAssertLessThan(move.lowerBound, intent.lowerBound, source)
+        XCTAssertTrue(source.contains("check(returned in left || "), source)
     }
 
     func testAndroidBringsOnlyWhatEachStepUses() throws {
