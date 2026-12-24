@@ -354,7 +354,9 @@ checks became:
 | `action_excluded` | `excluded` | A required action has no plan equivalent; blocks generation. |
 | `selector_constraint_discarded` | `approximate` | A recorded selector field is not part of the compiled selector. |
 | `device_state_untranslatable` | `notApplicable` | A step sets or checks host device state no generated test can reproduce (`set_posture`, `assert_posture`); left out, `generate test` warns that the test cannot be accurately translated to code, and generation is **not** blocked. |
-| `wait_before_absence_dropped` | `notApplicable` | A flow paused with `wait` before an `assert_absent`, with no step driving the app between them. The plan holds no waits, so the generated check passes as soon as the element is absent and misses one that would appear during the pause; `generate test` repeats the warning, naming the wait and the check by flow step. The same for an extension's `assert_*` step whose `times` is a whole number, `0` included (`moq.assert_request` with `"times": 1`): the pause was for a request beyond that count. |
+| `wait_before_absence_dropped` | `notApplicable` | A flow paused with `wait` before an `assert_absent`, with no step driving the app between them. The plan holds no waits, so the generated check passes as soon as the element is absent and misses one that would appear during the pause; `generate test` repeats the warning, naming the wait and the check by flow step. |
+| `exact_count_wait_dropped` | `notApplicable` | The same pause before an extension's `assert_*` step whose `times` is a whole number, `0` included (`moq.assert_request` with `"times": 1`). It was there for a request beyond that count, which the generated check can miss; `generate test` repeats the warning. |
+| `expect_absent_never_shown` | `approximate` | A tap's `expect_absent` names an element no earlier step showed. The check is kept, but the flow may have passed without looking after the tap; see [Assertion-quality review](#assertion-quality-review). |
 
 `assert_selected_count` reaches the plan as itself, with an `assertion_preserved` warning stating
 `expected selected_count=N`; an unreadable `expected`, or a `description`, `index` or `first`, is
@@ -452,7 +454,7 @@ heuristics, not proof that a test is incorrect, and do not block legitimate gues
 or other initial absence assertions. Retain the source report and plan with finalized
 tests so their action indexes remain traceable.
 
-A tap's `expect_absent` on an element no earlier step showed is flagged too. Live, an element missing
+A tap's `expect_absent` on an element no earlier step showed is flagged too (`expect_absent_never_shown`). Live, an element missing
 before the tap is `already_satisfied` and is not looked at again; the generated absence check runs after
 the tap, so it fails if the tap brings the element up. The check itself is kept as authored. An assertion
 or gesture on the element, an earlier tap's `expect_*` for it, or a recorded observation counts as shown,

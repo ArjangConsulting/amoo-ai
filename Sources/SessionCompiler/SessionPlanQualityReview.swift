@@ -77,6 +77,7 @@ public enum SessionPlanQualityReview {
                 + " If it is not on screen before the tap, the flow passes as already_satisfied without looking"
                 + " after it, while the generated test waits for the element to be absent after the tap and fails"
                 + " if the tap brings it up. Assert it visible before the tap, or expect what the tap shows instead.",
+            category: .expectAbsentNeverShown,
             selector: selector
         )
     }

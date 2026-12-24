@@ -85,7 +85,7 @@ enum DroppedWaits {
                 + " \(waits.count == 1 ? "is" : "are") not in the generated test, whose check can pass as soon as the"
                 + " count is \(count), so it can miss a request that would arrive during the pause. Before the check,"
                 + " assert something visible that shows the app is done, or keep this check in the flow.",
-            category: .waitBeforeAbsenceDropped
+            category: .exactCountWaitDropped
         )
     }
 

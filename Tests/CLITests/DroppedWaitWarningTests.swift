@@ -23,7 +23,8 @@ final class DroppedWaitWarningTests: XCTestCase {
     }
 
     private func planWarnings(_ test: StudioAuthoredTest) -> [StudioPlanWarning] {
-        (test.compiledPlan?.warnings ?? []).filter { $0.category?.rawValue == "wait_before_absence_dropped" }
+        let categories = ["wait_before_absence_dropped", "exact_count_wait_dropped"]
+        return (test.compiledPlan?.warnings ?? []).filter { categories.contains($0.category?.rawValue ?? "") }
     }
 
     func testAWaitBeforeAnAbsenceCheckIsNamedInThePlanAndByGenerateTest() throws {
@@ -35,6 +36,7 @@ final class DroppedWaitWarningTests: XCTestCase {
         XCTAssertEqual(warning.kind, .notApplicable)
         XCTAssertEqual(warning.actionIndex, 1)
         XCTAssertEqual(warning.toolName, "assert_absent")
+        XCTAssertEqual(warning.category?.rawValue, "wait_before_absence_dropped")
         XCTAssertEqual(warning.selector, "id=error.banner")
         XCTAssertTrue(warning.reason.contains("wait at flow step 3 (duration_ms=2000)"), warning.reason)
         XCTAssertTrue(warning.reason.contains("assert_absent at flow step 4 (id=error.banner)"), warning.reason)
@@ -92,6 +94,7 @@ final class DroppedWaitWarningTests: XCTestCase {
             XCTAssertEqual(warning.kind, .notApplicable)
             XCTAssertEqual(warning.actionIndex, 1)
             XCTAssertEqual(warning.toolName, "example.assert_request")
+            XCTAssertEqual(warning.category?.rawValue, "exact_count_wait_dropped")
             XCTAssertTrue(warning.reason.contains("wait at flow step 3 (duration_ms=2000)"), warning.reason)
             XCTAssertTrue(
                 warning.reason.contains("example.assert_request at flow step 4 (times=\(count))"), warning.reason
@@ -110,6 +113,7 @@ final class DroppedWaitWarningTests: XCTestCase {
     func testAPauseCountsForEachCheckAfterIt() throws {
         let test = try plan([launch, tap, wait, request(#""times": 1"#), absent, tap, request(#""times": 0"#)])
         XCTAssertEqual(planWarnings(test).map(\.actionIndex), [1, 2])
+        XCTAssertEqual(planWarnings(test).map(\.category), [.exactCountWaitDropped, .waitBeforeAbsenceDropped])
     }
 
     func testRequestStepsWithoutAnExactCountStayQuiet() throws {

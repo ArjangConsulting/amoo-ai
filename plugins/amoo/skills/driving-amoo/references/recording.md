@@ -29,7 +29,8 @@ passes twice → `amoo generate plan --from-flow <flow> --out <dir>` → read `p
 5. **Read the plan warnings before generating.** Each `compiledPlan.warnings` entry carries a
    `category` (`inspection_omitted`, `observation_approximated`, `selected_state_not_asserted`,
    `assertion_preserved`, `assertion_weakened`, `assertion_unsupported`, `action_excluded`,
-   `selector_constraint_discarded`) plus the step, selector and state. An `excluded` /
+   `selector_constraint_discarded`, `device_state_untranslatable`, `wait_before_absence_dropped`,
+   `exact_count_wait_dropped`, `expect_absent_never_shown`) plus the step, selector and state. An `excluded` /
    incomplete-plan warning means a required app action was dropped: treat that as a **failed**
    codegen result. Fix the flow (add an identifier, drive through an addressable ancestor) rather than
    reaching for `--allow-incomplete`.

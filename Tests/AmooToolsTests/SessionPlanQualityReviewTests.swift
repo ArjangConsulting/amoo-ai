@@ -57,6 +57,7 @@ final class SessionPlanQualityReviewTests: XCTestCase {
         XCTAssertEqual(warnings.count, 1)
         let warning = try XCTUnwrap(warnings.first)
         XCTAssertEqual(warning.kind, .approximate)
+        XCTAssertEqual(warning.category?.rawValue, "expect_absent_never_shown")
         XCTAssertEqual(warning.actionIndex, 1)
         XCTAssertEqual(warning.toolName, "tap_element")
         XCTAssertEqual(warning.selector, "id=sheet.title")
