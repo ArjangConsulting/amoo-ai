@@ -25,7 +25,8 @@ struct ProcessFlowExtensionEmitter: FlowExtensionEmitting {
 
 extension ProcessFlowExtensionInvoker {
     /// Runs one request and waits for the reply, which must be in one of `protocols`. For the one-shot
-    /// `amoo generate` commands. With a `timeout`, a program still running after it is killed.
+    /// `amoo generate` commands. With a `timeout`, a program still running after it is killed, with the
+    /// programs it started.
     func reply(
         prefix: String,
         verb: String,
@@ -51,6 +52,9 @@ extension ProcessFlowExtensionInvoker {
         let ended = DispatchSemaphore(value: 0)
         process.terminationHandler = { _ in ended.signal() }
         try process.run()
+        // Foundation starts each program as the leader of a process group of its own, which the programs it
+        // starts join. Checked, since a signal to any other group could end amoo itself.
+        let leadsGroup = getpgid(process.processIdentifier) == process.processIdentifier
         // Written from another thread: a request larger than the pipe's buffer would otherwise block here
         // for as long as the extension does not read it.
         let writer = input.fileHandleForWriting
@@ -62,7 +66,7 @@ extension ProcessFlowExtensionInvoker {
         // The end is not awaited after the kill: on Linux, Foundation reports it only once every program that
         // the killed one started has ended too.
         guard ended.wait(timeout: limit) == .success else {
-            kill(process.processIdentifier, SIGKILL)
+            kill(leadsGroup ? -process.processIdentifier : process.processIdentifier, SIGKILL)
             throw FlowExtensionError.failed(
                 executable: name, verb: verb, exitCode: SIGKILL, stderr: "no reply in time, so amoo ended it"
             )
@@ -95,7 +99,7 @@ extension ProcessFlowExtensionInvoker {
 }
 
 /// The files a program writes its output to. With files instead of pipes, a chatty extension cannot fill
-/// a pipe nothing reads yet, and a program that a killed wrapper script leaves behind cannot keep amoo
+/// a pipe nothing reads yet, and a program that an extension leaves behind cannot keep amoo
 /// waiting for the end of one.
 private struct CapturedOutput {
     static let stdoutName = "stdout"

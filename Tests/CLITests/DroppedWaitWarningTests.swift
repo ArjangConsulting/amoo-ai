@@ -360,7 +360,7 @@ extension DroppedWaitWarningTests {
         XCTAssertTrue(version.contains("protocol 7"), version)
     }
 
-    /// The second script leaves a child behind that still holds its output open.
+    /// The second script waits for a child that holds its output open.
     func testAProgramThatDoesNotAnswerInTimeRefusesThePlan() throws {
         for script in ["exec sleep 30", "sleep 30; exit 0"] {
             let started = ContinuousClock.now
@@ -370,6 +370,21 @@ extension DroppedWaitWarningTests {
             XCTAssertTrue(hung.contains("no reply in time"), hung)
             XCTAssertLessThan(started.duration(to: .now), .seconds(20), script)
         }
+    }
+
+    /// The child writes for 20 seconds unless it is ended with the script that started it.
+    func testWhatAProgramThatDoesNotAnswerStartedIsEndedToo() async throws {
+        let log = try makeScratchDirectory().url.appending(path: "child.log")
+        let script = """
+        (i=0; while [ $i -lt 200 ]; do echo tick >> '\(log.path)'; sleep 0.1; i=$((i+1)); done) &
+        wait
+        """
+        let hung = try refusal(request(#""count": 1"#), describer: program(script, timeout: .seconds(2)))
+        XCTAssertTrue(hung.contains("no reply in time"), hung)
+        let written = try Data(contentsOf: log)
+        XCTAssertFalse(written.isEmpty, "the child ran")
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertEqual(try Data(contentsOf: log), written)
     }
 }
 
