@@ -95,7 +95,9 @@ extension XCUITestEmitter {
     """
 
     /// On a Mac, XCTest's `visibleFrame` falls back to the element's own frame when a container leaves
-    /// nothing of it, and the companion compares that with the display that shows the app's window.
+    /// nothing of it, and the companion compares that with the display that shows the app's window: the
+    /// largest, since `firstMatch` can be a strip such as the app's menu-bar extra on another display. The
+    /// bounds are the companion's too (`XCUITestBridge.macFrontWindow`).
     private static let macOnScreenHelper = """
         /// Whether a part of `element` lies on the display that shows the app's window. An element
         /// that something covers, or that takes no clicks, still counts.
@@ -104,7 +106,13 @@ extension XCUITestEmitter {
                 return false
             }
             var display: CGDirectDisplayID = CGMainDisplayID()
-            if let window: CGRect = try? app.windows.firstMatch.snapshot().frame, !window.isEmpty {
+            // Each frame is a query of its own, so only the first few windows are read. One this
+            // short is a strip, such as a menu-bar extra, not the window the app is shown in.
+            let windows: [CGRect] = app.windows.allElementsBoundByIndex.prefix(8)
+                .compactMap { try? $0.snapshot().frame.standardized }
+                .filter { !$0.isEmpty && $0.height > 60 }
+            if let window: CGRect = windows
+                .max(by: { $0.width * $0.height < $1.width * $1.height }) {
                 var found: CGDirectDisplayID = 0
                 var count: UInt32 = 0
                 let centre = CGPoint(x: window.midX, y: window.midY)

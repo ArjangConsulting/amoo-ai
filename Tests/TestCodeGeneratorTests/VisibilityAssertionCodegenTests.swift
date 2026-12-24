@@ -72,6 +72,14 @@ final class VisibilityAssertionCodegenTests: XCTestCase {
         )
     }
 
+    /// `firstMatch` can be the app's menu-bar extra, on another display than its window.
+    func testTheMacHelperReadsTheDisplayOfTheLargestWindow() throws {
+        let source = try generated([visible], target: .macos)
+        XCTAssertFalse(source.contains("app.windows.firstMatch"), source)
+        XCTAssertTrue(source.contains(".filter { !$0.isEmpty && $0.height > 60 }"), source)
+        XCTAssertTrue(source.contains(".max(by: { $0.width * $0.height < $1.width * $1.height })"), source)
+    }
+
     #if os(macOS)
     /// Runs the pasted iOS helper against stand-ins for XCTest's snapshot types.
     func testTheHelperReadsVisibilityAsTheLiveToolDoes() throws {
