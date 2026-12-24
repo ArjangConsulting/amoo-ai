@@ -69,6 +69,7 @@ final class FlowExtensionDescriptionTests: XCTestCase {
             (step(#""LEAK""#), "steps[1]"),
             (step(#"{ "description": "B." }"#), "steps[1].name"),
             (step(#"{ "name": "LEAK", "description": "B." }"#), "steps[1].name"),
+            (step(#"{ "name": "a", "description": "LEAK", "check": { "kind": "absence" } }"#), "steps[1].name"),
             (step(#"{ "name": "b" }"#), "steps[1].description"),
             (step(#"{ "name": "b", "description": "" }"#), "steps[1].description"),
             (named(#""check": "LEAK""#), "steps[1].check"),

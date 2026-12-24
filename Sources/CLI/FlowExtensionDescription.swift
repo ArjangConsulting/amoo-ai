@@ -41,7 +41,14 @@ struct FlowExtensionDescription: Equatable, Sendable {
         guard let items = fields["steps"]?.arrayValue else {
             throw reader.refusal("steps", "must be a list of step objects")
         }
-        steps = try items.enumerated().map { try reader.step($1, at: "steps[\($0)]") }
+        steps = []
+        for (index, item) in items.enumerated() {
+            let step = try reader.step(item, at: "steps[\(index)]")
+            guard self.step(named: step.name) == nil else {
+                throw reader.refusal("steps[\(index)].name", "must differ from the name of every step before it")
+            }
+            steps.append(step)
+        }
         logger.debug(
             "Read an extension's description",
             context: "prefix=\(prefix) steps=\(steps.count) checks=\(steps.count { $0.check != nil })"

@@ -132,7 +132,7 @@ the extension.
 | --- | --- | --- |
 | `description` | yes | What the extension is for. |
 | `steps` | yes | Every step it offers, as objects. May be empty. |
-| `steps[].name` | yes | The step's name, the part after the dot. |
+| `steps[].name` | yes | The step's name, the part after the dot. Each step has its own. |
 | `steps[].description` | yes | What the step does, for whoever writes a flow. amoo prints it where it lists the steps an extension offers. |
 | `steps[].check` | no | The step asserts something that more activity could turn from pass to fail. `kind` is `exact_count` or `absence`. |
 | `steps[].check.argument` | for `exact_count` | The top-level argument that holds the count. When it is a whole number (digits only, with no sign: `0` included, or a string that is one once `${name}` resolves), the step asserts exactly that many. With any other value, or without it, that call is no such check. |
@@ -145,8 +145,8 @@ names of steps and arguments mean nothing to it.
 - A property or `check.kind` amoo does not know is ignored, so an extension may declare more than the amoo
   that runs it reads. A known property never changes shape or meaning.
 - A property that starts with `x_` is the extension's own; amoo will never define one.
-- A known property with the wrong shape, a step that is only a name, and a missing or empty `description` make
-  the reply invalid. The error names the place (`steps[1].check.argument`), never the value.
+- A known property with the wrong shape, a step that is only a name, a second step with the same name, and a
+  missing or empty `description` make the reply invalid. The error names the place (`steps[1].check.argument`), never the value.
 - `kind`, `argument` and the names in `needs_settle_when` are lowercase ASCII letters, digits and `_`, starting
   with a letter, as step names are.
 - Descriptions are static text, not built from configuration: amoo masks only the values it knows are secret
