@@ -200,6 +200,8 @@ actor FlowExtensionSession {
     private var started: [String] = []
     private(set) var launchEnvironment: [String: String] = [:]
     private(set) var variables: [String: String] = [:]
+    /// What an extension says can quote a value the flow gave it; ``call`` masks these in every reply.
+    private var secrets = ArtifactRedactor()
 
     init(invoker: any FlowExtensionInvoking, run: FlowExtensionRun) {
         self.invoker = invoker
@@ -207,6 +209,11 @@ actor FlowExtensionSession {
     }
 
     static let defaultTimeout = Swift.Duration.seconds(60)
+
+    /// Masks `secrets` in what the extensions say from now on.
+    func maskReplies(with secrets: ArtifactRedactor) {
+        self.secrets = secrets
+    }
 
     /// Describes and starts each of `prefixes`: the flow's declared extensions and those its `steps`
     /// use. Throws on the first one that is missing, speaks another protocol, does not offer a step,
@@ -297,14 +304,12 @@ actor FlowExtensionSession {
     /// teardown warning, not a failed step: the run's result is already decided and was sent to the
     /// extension as `verdict` (and `passed`, true only for a pass).
     ///
-    /// Once a signal ended the run, the calls share ``FlowInterruptionLimit/extensionEnd``. What an
-    /// extension says can quote a value the flow gave it, so `secrets` are masked in it.
+    /// Once a signal ended the run, the calls share ``FlowInterruptionLimit/extensionEnd``.
     func end(
         verdict: ToolVerdict,
         appsLaunched: Int = 0,
         appTerminated: Bool = false,
-        interruption: FlowInterruption,
-        secrets: ArtifactRedactor = ArtifactRedactor()
+        interruption: FlowInterruption
     ) async -> [FlowTeardownNote] {
         var notes: [FlowTeardownNote] = []
         while let prefix = started.popLast() {
@@ -320,9 +325,8 @@ actor FlowExtensionSession {
                 }
                 let fields = reply.objectValue ?? [:]
                 let ok = fields["ok"]?.boolValue == true
-                let message = (fields["message"]?.stringValue).map(secrets.redact)
+                let message = fields["message"]?.stringValue
                 let failureKind = fields["result"]?.objectValue?["failure_kind"]?.stringValue
-                    .map(secrets.redact)
                 if !ok {
                     let failure = FlowExtensionError.failed(
                         executable: "amoo-ext-\(prefix)",
@@ -349,6 +353,9 @@ actor FlowExtensionSession {
         return notes
     }
 
+    /// Every request goes through here, so what a reply says for people (`message`, `result`) is masked for
+    /// every verb before it can be logged, printed or reported. What it hands to the run and to its own
+    /// later requests (`state`, `vars`, `launch_environment`) must arrive as sent.
     private func call(
         prefix: String,
         verb: String,
@@ -363,7 +370,10 @@ actor FlowExtensionSession {
         request["state"] = states[prefix] ?? .null
         logger.debug("Calling extension: prefix=\(prefix) verb=\(verb)")
         let reply = try await invoker.invoke(prefix: prefix, verb: verb, request: .object(request), timeout: timeout)
-        let replyFields = reply.objectValue ?? [:]
+        var replyFields = reply.objectValue ?? [:]
+        for key in ["message", "result"] {
+            replyFields[key] = replyFields[key]?.redacted(using: secrets)
+        }
         let version = replyFields["protocol"]?.intValue
         guard let version, flowExtensionSupportedProtocols.contains(version) else {
             throw FlowExtensionError.unsupportedProtocol(executable: "amoo-ext-\(prefix)", version: version)
@@ -378,7 +388,7 @@ actor FlowExtensionSession {
             variables[key] = value.stringValue ?? value.jsonText
         }
         logger.debug("Extension replied: prefix=\(prefix) verb=\(verb) ok=\(replyFields["ok"]?.boolValue ?? false)")
-        return reply
+        return .object(replyFields)
     }
 
     private func requireOK(_ reply: Value, prefix: String, verb: String) throws {

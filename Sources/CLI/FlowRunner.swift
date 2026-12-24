@@ -90,6 +90,7 @@ func runFlowSteps(
         return result
     }
     let interruption = context.interruption
+    await extensions.maskReplies(with: context.secrets)
     do {
         try await extensions.start(
             prefixes: flow.extensionPrefixes,
@@ -100,9 +101,7 @@ func runFlowSteps(
     } catch {
         guard !error.interrupted else {
             var result = flowInterrupted(FlowRunResult(), before: 0, repetition: 0, flow)
-            result.teardown = await extensions.end(
-                verdict: result.verdict, interruption: interruption, secrets: context.secrets
-            )
+            result.teardown = await extensions.end(verdict: result.verdict, interruption: interruption)
             result.lines += result.teardown.map(\.line)
             return result
         }
@@ -127,8 +126,7 @@ func runFlowSteps(
         verdict: result.verdict,
         appsLaunched: launched,
         appTerminated: terminated,
-        interruption: interruption,
-        secrets: context.secrets
+        interruption: interruption
     )
     result.lines += result.teardown.map(\.line)
     return result
