@@ -88,7 +88,8 @@ func runIOSCompanionStatus(options: CompanionCommandOptions) async -> CLIResult 
         port: config.port,
         store: CompanionStatusStore(companionDir: config.companionDir),
         hasBuild: { manager.hasBuild(config: config) },
-        isBuildCurrent: { manager.isBuildCurrent(config: config) }
+        isBuildCurrent: { manager.isBuildCurrent(config: config) },
+        builtAt: { manager.builtAt(config: config) }
     )
 }
 
@@ -121,7 +122,8 @@ func runAndroidCompanionStatus(
         port: config.port,
         store: CompanionStatusStore(companionDir: config.companionDir),
         hasBuild: { manager.hasBuild(config: config) },
-        isBuildCurrent: { manager.isBuildCurrent(config: config) }
+        isBuildCurrent: { manager.isBuildCurrent(config: config) },
+        builtAt: { manager.builtAt(config: config) }
     )
 }
 
@@ -134,13 +136,16 @@ func runAndroidCompanionStatus(
 ///     says so.
 ///   - isBuildCurrent: asks the companion manager whether that build is up to date with its sources.
 ///     An older one is reported as `stale` instead of `built`.
+///   - builtAt: asks the companion manager when that build was made. One made after a `warm` failed
+///     answers for itself; the failure is history.
 func companionStatusResult(
     platform: String,
     host: String,
     port: Int,
     store: CompanionStatusStore,
     hasBuild: (@Sendable () -> Bool)? = nil,
-    isBuildCurrent: (@Sendable () -> Bool)? = nil
+    isBuildCurrent: (@Sendable () -> Bool)? = nil,
+    builtAt: (@Sendable () -> Date?)? = nil
 ) async -> CLIResult {
     let reachable = await isCompanionReady(host: host, port: port)
     let record = store.read()
@@ -149,7 +154,7 @@ func companionStatusResult(
     if reachable {
         phase = .ready
         detail = "companion API responding on port \(port)"
-    } else if let record, ![.ready, .built].contains(record.phase) {
+    } else if let record, ![.ready, .built].contains(record.phase), !isOutdatedFailure(record, builtAt: builtAt?()) {
         phase = record.phase
         detail = record.detail
     } else if !(hasBuild?() ?? (record != nil)) {
@@ -167,4 +172,11 @@ func companionStatusResult(
         + (detail.map { " — \($0)" } ?? "")
         + " (\(platform), port \(port))"
     return CLIResult(output: line, exitCode: phase.exitCode)
+}
+
+/// Whether `record` tells of a failure that a build made since has overtaken. The record's time is kept in
+/// whole seconds, so a build made within the same second may still be the one that failed.
+private func isOutdatedFailure(_ record: CompanionStatusRecord, builtAt: Date?) -> Bool {
+    guard record.phase == .failed, let builtAt else { return false }
+    return builtAt >= record.updatedAt.addingTimeInterval(1)
 }

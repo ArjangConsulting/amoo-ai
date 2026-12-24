@@ -181,6 +181,7 @@ extension DefaultSessionBootstrapper {
         let dir: String
         let hasBuild: @Sendable () -> Bool
         let isBuildCurrent: @Sendable () -> Bool
+        let builtAt: @Sendable () -> Date?
         let runner = processRunner
         switch platform {
         case .ios:
@@ -189,17 +190,20 @@ extension DefaultSessionBootstrapper {
             (host, port, dir) = (config.host, config.port, config.companionDir)
             hasBuild = { CompanionManager(processRunner: runner).hasBuild(config: config) }
             isBuildCurrent = { CompanionManager(processRunner: runner).isBuildCurrent(config: config) }
+            builtAt = { CompanionManager(processRunner: runner).builtAt(config: config) }
         case .android:
             let resolvedPort = try await resolveAndroidCompanionPort(deviceID: deviceHint, processRunner: processRunner)
             let config = AndroidCompanionConfig(port: resolvedPort, serial: deviceHint)
             (host, port, dir) = (config.host, config.port, config.companionDir)
             hasBuild = { AndroidCompanionManager(processRunner: runner).hasBuild(config: config) }
             isBuildCurrent = { AndroidCompanionManager(processRunner: runner).isBuildCurrent(config: config) }
+            builtAt = { AndroidCompanionManager(processRunner: runner).builtAt(config: config) }
         case .macos:
             let config = macCompanionConfig(appID: nil)
             (host, port, dir) = (config.host, config.port, config.companionDir)
             hasBuild = { CompanionManager(processRunner: runner).hasBuild(config: config) }
             isBuildCurrent = { CompanionManager(processRunner: runner).isBuildCurrent(config: config) }
+            builtAt = { CompanionManager(processRunner: runner).builtAt(config: config) }
         }
         let store = CompanionStatusStore(companionDir: dir)
         let result = await companionStatusResult(
@@ -208,7 +212,8 @@ extension DefaultSessionBootstrapper {
             port: port,
             store: store,
             hasBuild: hasBuild,
-            isBuildCurrent: isBuildCurrent
+            isBuildCurrent: isBuildCurrent,
+            builtAt: builtAt
         )
         return result.output
     }

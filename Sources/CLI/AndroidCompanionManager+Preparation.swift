@@ -10,6 +10,13 @@ extension AndroidCompanionManager {
         return FileManager.default.fileExists(atPath: paths.app) && FileManager.default.fileExists(atPath: paths.test)
     }
 
+    /// When the newer APK of the pair a start would install was made; `nil` without a whole pair.
+    func builtAt(config: AndroidCompanionConfig) -> Date? {
+        guard hasBuild(config: config) else { return nil }
+        let paths = apkPaths(companionDir: config.companionDir, useBundled: usesBundledAPKs(config: config))
+        return [paths.app, paths.test].compactMap { modificationDate(URL(fileURLWithPath: $0)) }.max()
+    }
+
     /// True when `start_session` would reuse the existing APKs as is. `prepareBuild` reuses under
     /// this rule and `companion status` reports `stale` under it, so the two cannot disagree.
     func isBuildCurrent(config: AndroidCompanionConfig) -> Bool {

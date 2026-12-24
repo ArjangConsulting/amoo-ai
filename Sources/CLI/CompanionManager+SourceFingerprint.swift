@@ -132,6 +132,12 @@ extension CompanionManager {
         findXCTestRun(productsDir: companionProductsDirectory(config: config), config: config) != nil
     }
 
+    /// When the build a start would launch was made; `nil` without one.
+    func builtAt(config: CompanionConfig) -> Date? {
+        findXCTestRun(productsDir: companionProductsDirectory(config: config), config: config)
+            .flatMap { modificationDate(URL(fileURLWithPath: $0)) }
+    }
+
     /// True when a start would launch the existing build as is: products exist and nothing that
     /// would trigger a rebuild has changed.
     func isBuildCurrent(config: CompanionConfig) -> Bool {

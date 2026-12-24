@@ -84,6 +84,40 @@ final class CompanionStaleAndDetachTests: XCTestCase {
         XCTAssertTrue(status.output.contains("companion status: built"), status.output)
     }
 
+    /// `make companion-build` writes no record, so only the products tell that a failed warm was overtaken.
+    func testABuildMadeAfterAFailedWarmIsReportedInsteadOfTheFailure() async throws {
+        let dir = try makeTemporaryDirectory()
+        let androidPaths = AndroidCompanionManager().apkPaths(companionDir: dir, useBundled: false)
+        let products = [
+            "android": [androidPaths.app, androidPaths.test],
+            "ios": [dir + "/build/Build/Products/Amoo_iphonesimulator.xctestrun"]
+        ]
+        for (platform, paths) in products {
+            let arguments = ["status", "--platform", platform, "--companion-dir", dir, "--port", "59998"]
+            for (builtAfter, expected) in [(-60.0, "failed"), (60, "built")] {
+                CompanionStatusStore(companionDir: dir)
+                    .write(warmRecord(.failed, platform: platform, device: "", port: 59998, detail: "no signing"))
+                for path in paths {
+                    let url = URL(fileURLWithPath: path)
+                    try FileManager.default.createDirectory(
+                        at: url.deletingLastPathComponent(), withIntermediateDirectories: true
+                    )
+                    try Data("x".utf8).write(to: url)
+                    try FileManager.default.setAttributes(
+                        [.modificationDate: Date().addingTimeInterval(builtAfter)], ofItemAtPath: path
+                    )
+                }
+                let status = try await runCompanionCommand(
+                    options: parseCompanionCommandOptions(args: arguments).get(),
+                    processRunner: MockCLIProcessRunner(results: [])
+                )
+                XCTAssertTrue(
+                    status.output.contains("companion status: \(expected)"), "\(platform): \(status.output)"
+                )
+            }
+        }
+    }
+
     func testStalenessOnlyRewritesTheBuiltPhase() async throws {
         let dir = try makeTemporaryDirectory()
         let store = CompanionStatusStore(companionDir: dir)
