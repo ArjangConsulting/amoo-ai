@@ -3,7 +3,7 @@
 ///
 /// Only a line that holds a whole statement is wrapped: its brackets balance and it is not a comment
 /// or a declaration header. In order, a long statement breaks after its assignment's `=`, inside its
-/// trailing lambda, before each `.` of a call chain, and finally between its outermost call's
+/// trailing lambda, before each `.` (or Kotlin `?.`) of a call chain, and finally between its outermost call's
 /// arguments, one per line with the closing parenthesis on its own line (Kotlin adds a trailing
 /// comma); a Swift array or dictionary literal breaks between its entries the same way, without the
 /// trailing comma unless `trailingCommas` asks for it. Each part that still does not fit is wrapped the same way. A
@@ -199,7 +199,8 @@ private struct Wrapper {
 
     /// The links of a call chain, split before each top-level `.` (not one inside a number), the
     /// receiver's included, as ktlint's `chain-method-continuation` lays a multiline chain out. A
-    /// receiver made only of properties is one link.
+    /// receiver made only of properties is one link. Kotlin's `?.` is one token and starts its link whole;
+    /// Swift's `?` belongs to the receiver and stays on its line.
     private func chain(_ statement: String) -> [String] {
         var links: [String] = []
         var start = statement.startIndex
@@ -209,8 +210,9 @@ private struct Wrapper {
             guard character == ".", index > statement.startIndex, !previous.isNumber,
                   ![" ", "(", ","].contains(previous)
             else { continue }
-            links.append(String(statement[start ..< index]))
-            start = index
+            let link = language == .kotlin && previous == "?" ? statement.index(before: index) : index
+            links.append(String(statement[start ..< link]))
+            start = link
         }
         links.append(String(statement[start...]))
         // A receiver of plain properties (`context.applicationInfo`) stays together up to its first
