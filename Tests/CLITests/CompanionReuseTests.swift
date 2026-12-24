@@ -41,6 +41,16 @@ final class CompanionReuseTests: XCTestCase {
         try await body(port)
     }
 
+    /// The real readiness check, asked again until it passes: the server is known to be serving, but on a
+    /// loaded machine it can miss the check's short deadlines, and the manager would then launch another.
+    @Sendable
+    private static func answersEventually(host: String, port: Int) async -> Bool {
+        let ready = try? await waitUntil(timeout: .seconds(60)) {
+            await isCompanionReady(host: host, port: port)
+        } matching: { $0 }
+        return ready ?? false
+    }
+
     /// A checkout whose Android build is older than its sources when `stale`.
     private func companionDirectory(stale: Bool) throws -> String {
         let companion = try makeScratchDirectory().url
@@ -79,7 +89,9 @@ final class CompanionReuseTests: XCTestCase {
                 startedAt: Date(),
                 staleBuild: before
             ))
-            let manager = AndroidCompanionManager(processRunner: MockCLIProcessRunner(results: []))
+            let manager = AndroidCompanionManager(
+                processRunner: MockCLIProcessRunner(results: []), isReady: Self.answersEventually
+            )
             let config = AndroidCompanionConfig(port: port, companionDir: directory, serial: "emulator-5554")
             XCTAssertEqual(manager.isBuildStale(config: config), staleOnDisk)
             let record = registerCompanionProcess(

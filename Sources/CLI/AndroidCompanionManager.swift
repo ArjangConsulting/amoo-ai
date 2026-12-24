@@ -172,8 +172,14 @@ final class AndroidCompanionManager: @unchecked Sendable {
     var fallbackPorts: [String: Int] = [:]
     let stateLock = NSLock()
     let shellContext: ShellContext
+    /// Whether a companion answers at a host and port; decides if `ensureRunning` reuses the one there.
+    private let isReady: @Sendable (_ host: String, _ port: Int) async -> Bool
 
-    init(processRunner: any ProcessRunner = SystemProcessRunner()) {
+    init(
+        processRunner: any ProcessRunner = SystemProcessRunner(),
+        isReady: @escaping @Sendable (_ host: String, _ port: Int) async -> Bool = isCompanionReady
+    ) {
+        self.isReady = isReady
         // Gradle inherits JAVA_HOME from here. AGP 8.7 cannot run on a JDK newer than 21, and
         // the failures it produces name neither Java nor the JDK — see `AndroidJDK`.
         shellContext = ShellContext(
@@ -235,7 +241,7 @@ final class AndroidCompanionManager: @unchecked Sendable {
 
         if !force, !requiresReplacement,
            !isPortHeldByOtherDevice(config: config),
-           await isCompanionReady(host: config.host, port: config.port) {
+           await isReady(config.host, config.port) {
             print(
                 "Android companion already running on port \(config.port) for"
                     + " \(config.serial ?? "default device")."
@@ -468,7 +474,7 @@ final class AndroidCompanionManager: @unchecked Sendable {
         let started = Date()
         let deadline = started.addingTimeInterval(Double(timeoutSeconds))
         while Date() < deadline {
-            if await isCompanionReady(host: host, port: port) {
+            if await isReady(host, port) {
                 return
             }
             // A warm launch is ready within a few seconds, so poll tightly there; a cold one takes
