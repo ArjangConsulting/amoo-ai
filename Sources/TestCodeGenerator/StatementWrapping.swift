@@ -76,6 +76,9 @@ private struct Wrapper {
         if language == .kotlin, let (head, value) = assignment(statement) {
             return [indent + head] + wrap(value, indent: inner)
         }
+        if language == .swift, let guarded = wrappedGuard(statement, indent: indent) {
+            return guarded
+        }
         if let (head, body) = trailingLambda(statement) {
             return [indent + head + " {"] + wrap(body, indent: inner) + [indent + "}"]
         }
@@ -116,6 +119,21 @@ private struct Wrapper {
         return wrappedCollection(statement, indent: indent)
             ?? wrappedSwiftAssignment(statement, indent: indent)
             ?? [indent + statement]
+    }
+
+    /// `guard condition else { return }` with the condition wrapped as a statement of its own when the line
+    /// that opens the block does not fit either; nil for anything else.
+    private func wrappedGuard(_ statement: String, indent: String) -> [String]? {
+        guard statement.hasPrefix("guard "), let (head, body) = trailingLambda(statement),
+              head.hasSuffix(" else") else {
+            return nil
+        }
+        // Two more characters: the ` {` after it.
+        guard indent.count + head.count + 2 > limit else { return nil }
+        var lines = wrap(String(head.dropLast(" else".count)), indent: indent)
+        guard lines.count > 1 else { return nil }
+        lines[lines.count - 1] += " else {"
+        return lines + wrap(body, indent: indent + "    ") + [indent + "}"]
     }
 
     /// A Swift assignment broken after its `=`, the value wrapped below it; nil for anything else.

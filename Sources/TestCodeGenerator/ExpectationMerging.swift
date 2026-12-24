@@ -52,6 +52,12 @@ enum ExpectationMerging {
         var pending: StudioToolOperation?
         for (index, operation) in operations.enumerated() {
             var current = operation
+            // An optional tap's own check belongs to the tap's block, where a skipped tap skips it too.
+            if operation.isOptional, index > 0, operations[index - 1].isOptional,
+               isExpectation(operation, of: operations[index - 1], orAbsence: true), let tap = result.operations.last {
+                result.operations[result.operations.count - 1] = OptionalSteps.carrying(operation, by: tap)
+                continue
+            }
             if let expectation = pending {
                 current = merged(expectation, into: operation)
                 pending = nil
@@ -75,9 +81,17 @@ enum ExpectationMerging {
     }
 
     /// The compiler gives the check its tap's `step-<n>` id; an authored assertion has one of its own.
-    private static func isExpectation(_ operation: StudioToolOperation, of tap: StudioToolOperation) -> Bool {
-        operation.tool == StudioTool.assertVisible.rawValue && tap.tool == StudioTool.tapElement.rawValue
-            && operation.id == tap.id && operation.helper == nil && operation.arguments["first"] == "true"
+    /// `orAbsence` counts the check of an `expect_absent` too, and one bound to a context helper.
+    private static func isExpectation(
+        _ operation: StudioToolOperation,
+        of tap: StudioToolOperation,
+        orAbsence: Bool = false
+    ) -> Bool {
+        (operation.tool == StudioTool.assertVisible.rawValue
+            || orAbsence && operation.tool == StudioTool.assertNotVisible.rawValue)
+            && tap.tool == StudioTool.tapElement.rawValue
+            && operation.id == tap.id && (orAbsence || operation.helper == nil)
+            && operation.arguments["first"] == "true"
             && operation.arguments.keys.allSatisfy(expectationKeys.contains)
     }
 
@@ -86,7 +100,9 @@ enum ExpectationMerging {
         into next: StudioToolOperation,
         mergesStateChecks: Bool
     ) -> Bool {
-        guard let tool = StudioTool(rawValue: next.tool), next.helper == nil,
+        // An optional step's wait fails nothing, so it cannot stand in for a required check.
+        guard !expectation.isOptional, !next.isOptional,
+              let tool = StudioTool(rawValue: next.tool), next.helper == nil,
               next.arguments["index"] == nil, (next.arguments["parent_id"] ?? "").isEmpty,
               selector(of: expectation, tool: .assertVisible) == selector(of: next, tool: tool)
         else { return false }
@@ -124,12 +140,6 @@ enum ExpectationMerging {
         if let tool = StudioTool(rawValue: next.tool), !visibleSteps.contains(tool) {
             arguments[visibleArgument] = "true"
         }
-        return StudioToolOperation(
-            id: next.id,
-            tool: next.tool,
-            arguments: arguments,
-            helper: next.helper,
-            references: next.references
-        )
+        return next.replacingArguments(arguments)
     }
 }

@@ -15,6 +15,9 @@ extension XCUITestEmitter {
         _ operation: StudioToolOperation,
         context: StudioTestContext?
     ) throws -> String {
+        if rendersOptionalStep {
+            return try waitCall(.visibility, variable, operation, context: context)
+        }
         let usesHittability = context?.waitBindings[XCUITestWait.hittability.name] != nil
             && context?.waitBindings[XCUITestWait.visibility.name] == nil
         return try waitCall(usesHittability ? .hittability : .visibility, variable, operation, context: context)

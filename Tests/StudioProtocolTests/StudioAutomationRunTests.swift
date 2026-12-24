@@ -60,6 +60,33 @@ struct StudioAutomationRunTests {
         #expect(status.message.contains("operation-1"))
     }
 
+    @Test("a failing optional operation does not stop or fail the run")
+    func optionalFailure() async throws {
+        let service = LiveStudioAutomationService(
+            workspace: AutomationWorkspace(),
+            reportsURL: nil,
+            toolExecutor: FailingToolExecutor()
+        )
+        let plan = StudioCompiledPlan(
+            compiler: "studio",
+            compilerVersion: "1",
+            toolOperations: [
+                .init(id: "operation-1", tool: "tap_element", optional: true),
+                .init(id: "operation-2", tool: "tap_element", optional: true)
+            ]
+        )
+
+        let started = await service.start(.init(test: authoredTest(plan: plan), deviceId: "device", providerId: nil))
+        let status = try await waitUntil(
+            timeout: .seconds(1),
+            operation: { try await service.status(runId: started.runId) },
+            matching: { $0.state != .running }
+        )
+
+        #expect(status.state == .passed)
+        #expect(status.currentOperation == 2)
+    }
+
     @Test("reports persist and reload from disk")
     func reportPersistence() async throws {
         let scratch = try TemporaryDirectory()

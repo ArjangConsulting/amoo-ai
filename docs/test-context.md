@@ -262,6 +262,13 @@ Generated `setUp` then constructs the app through the factory and does **not** a
 the create-button tap resolves through `AppUIAutomationID.taskList.createButton`; and any
 operation the planner bound to `assertRowVisible` emits that call rather than an inline predicate.
 
+## Optional steps and bound waits
+
+A step the flow marks `"optional": true` does not call `waitBindings` for its waits (`scrollToElement` is still
+used): a bound wait fails the test when it times out, and an optional step skips instead. It waits with a plain
+condition, for the time the flow states. Bound helpers and `assertionBindings` are called, and a failure they
+record does not fail the test. See [optional steps](codegen-pipeline.md#optional-steps).
+
 ## Flow variables as expressions
 
 A flow can type a value the test only knows when it runs: a per-run account created by the base

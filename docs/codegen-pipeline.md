@@ -309,6 +309,52 @@ operation carrying its lines, and attaches imports, members, setup, teardown and
 XCUITest places setup and teardown in its lifecycle overrides, and the Kotlin emitters add `@Before` /
 `@After` through `KotlinSourceFinishing.applyingExtensionCode`.
 
+## Optional steps
+
+`amoo flow` tries a step with `"optional": true`, reports its failure whatever the cause, and goes on. The
+generated test does the same. `GeneratePlanCommand` passes the flagged steps to the compiler, which writes
+`"optional": true` on the operation (`StudioToolOperation.optional`, left out when the step is required) and on
+the step in `flow.json`. The emitters put the operation in a call of a pasted `optionalStep` helper
+(`OptionalSteps`, `XCUITestEmitter+OptionalSteps`, `KotlinOptionalStep`):
+
+```swift
+optionalStep("tap_element promo.close") {
+    let close = app.buttons["promo.close"]
+    guard close.wait(for: \.isHittable, toEqual: true, timeout: 3.0) else { return }
+    close.tap()
+}
+```
+
+| Step | In the generated test |
+| --- | --- |
+| Gesture or text entry | Waits for the element as long as the flow states; when it does not come, the rest of the block is skipped. |
+| `wait_for`, `assert_visible` | Waits as long as the flow states; the outcome decides nothing. |
+| `assert_absent` | Waits as long as the flow states; an element that stays is recorded without failing the test. |
+| Any other assertion | Skipped when the element is absent. On a present element it is made, and a failure is recorded without failing the test. |
+| No element (`press_back`, a screen swipe, a relaunch), a bound helper, extension code | Run; a failure is recorded without failing the test. |
+| An action that fails on a present element | The same: recorded, not fatal. |
+
+XCUITest records such a failure as an expected one (`XCTExpectFailure`, not strict). The helper turns
+`continueAfterFailure` on while the step runs, since with it off XCTest ends the test at an expected failure
+too and reports it passed with the later steps never run. An element that never came, or a label or text
+that matches several elements, which live refuses too, leaves only the step's activity in the results.
+Kotlin runs the statement a required step gets, catches what it throws and writes it to logcat under
+`OptionalStep`.
+
+A required step is never weakened by an optional neighbour: a block's locals and waits are not reused after
+it, a required tap's `expect_*` is not merged into an optional step, and a Compose `scroll` does not look for an
+optional step's element. An optional tap's own `expect_*` goes in the tap's block, so a skipped tap skips it.
+Optional steps prove nothing to the [assertion-quality review](#assertion-quality-review).
+
+What stays required, and says so:
+
+- The flow's first launch, which the test cannot do without: an `approximate` plan warning.
+- A relaunch with only one of its two steps (terminate and launch) optional: an `approximate` plan warning.
+- An extension step whose code declares a local a later step uses, which the block would hide: a
+  `generate test` warning.
+- A step with no plan equivalent, or one its extension refuses, still blocks generation, and with
+  `--allow-incomplete` gets a failing statement, as a required one does.
+
 ## The `--allow-incomplete` gate
 
 `amoo generate test` refuses to emit when `compiledPlan` has `excluded` warnings (a recorded step

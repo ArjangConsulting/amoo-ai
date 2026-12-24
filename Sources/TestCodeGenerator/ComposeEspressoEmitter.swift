@@ -24,7 +24,8 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
 
     // SwiftLint measures the generated Kotlin template as Swift function body lines.
     // swiftlint:disable:next function_body_length
-    private func generateInScope(_ planned: StudioAuthoredTest) throws -> StudioTestExportResult {
+    private func generateInScope(_ authored: StudioAuthoredTest) throws -> StudioTestExportResult {
+        let planned = OptionalSteps.wrappingExtensionSteps(authored, language: .kotlin)
         // Steps the flow ran before its first launch go before the launch, after the @Before setup.
         let preLaunch = try PreLaunchSteps.emitterSplit(planned, target: "Compose")
         let test = try SelectorPatterns.resolving(ExpectationMerging.merging(preLaunch.test), literal: Self.literal)
@@ -157,6 +158,7 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
         \(ruleDeclaration)\(needsScrollHelper ? Self.scrollHelper + "\n" : "")\(
             (dialogs.helpers.map { $0 + "\n" } ?? "") + ComposeNodeHelpers.source(body: body)
                 + (shared ? "" : Self.selectedCountHelper(body: body)) + AppSwitching.kotlinHelpers(body: body)
+                + KotlinOptionalStep.helper(preLaunch.statements + body)
         )
             @Test
             fun \(methodName)() {
@@ -227,11 +229,11 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
     // A direct switch keeps the supported Studio-tool-to-Compose mapping auditable in one place.
     // Exhaustive tool rendering is clearer as one switch than as disconnected partial mappings.
     // swiftlint:disable:next cyclomatic_complexity function_body_length
-    static func statement(
+    static func requiredStatement(
         for operation: StudioToolOperation,
         next: StudioToolOperation?,
         context: StudioTestContext?,
-        useTestCommons: Bool = false
+        useTestCommons: Bool
     ) throws -> String {
         if let lines = StudioExtensionCode.lines(of: operation) {
             return lines.map { "\(indent)\($0)" }.joined(separator: "\n")

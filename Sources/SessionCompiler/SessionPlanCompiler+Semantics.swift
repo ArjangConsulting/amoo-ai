@@ -178,13 +178,7 @@ extension SessionPlanCompiler {
                   operations[(index + 1)...].contains(where: isConfirmationTap) else { return operation }
             var arguments = operation.arguments
             arguments["name_hint"] = "\(label) preset option"
-            return StudioToolOperation(
-                id: operation.id,
-                tool: operation.tool,
-                arguments: arguments,
-                helper: operation.helper,
-                references: operation.references
-            )
+            return operation.replacingArguments(arguments)
         }
     }
 

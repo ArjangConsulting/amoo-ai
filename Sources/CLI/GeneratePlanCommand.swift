@@ -383,8 +383,10 @@ private struct PlanInput {
     var groups: [StudioPlanGroup] = []
     var writtenArguments: [Int: [String: String]] = [:]
     var preLaunchActions = 0
-    /// The flow's pauses before absence and exact-count checks, which the plan leaves out.
-    var droppedWaits: [StudioPlanWarning] = []
+    var optionalActions: Set<Int> = []
+    /// What the plan changes of the flow that compiling the report cannot see: the pauses before absence
+    /// and exact-count checks it leaves out, and an optional launch it requires.
+    var flowWarnings: [StudioPlanWarning] = []
 }
 
 private func planInput(_ options: GeneratePlanOptions) throws -> PlanInput {
@@ -401,13 +403,16 @@ private func planInput(_ options: GeneratePlanOptions) throws -> PlanInput {
             }
         }
         let planned = planSession(flow, at: flowURL, recordedTypes: recordedTypes)
+        let actionSteps = planned.session.actionSteps
         return PlanInput(
             report: planned.session.report,
             flow: flow,
             groups: planned.groups,
             writtenArguments: planned.session.writtenArguments,
             preLaunchActions: planned.session.preLaunchActions,
-            droppedWaits: DroppedWaits.warnings(for: flow, actionSteps: planned.session.actionSteps)
+            optionalActions: OptionalFlowSteps.actions(of: flow, actionSteps: actionSteps),
+            flowWarnings: OptionalFlowSteps.launchWarnings(for: flow, actionSteps: actionSteps)
+                + DroppedWaits.warnings(for: flow, actionSteps: actionSteps)
         )
     }
     guard let reportPath = options.reportPath else {
@@ -439,7 +444,8 @@ func runGeneratePlanCommand(options: GeneratePlanOptions) throws -> CLIResult {
         report: report,
         testName: options.testName ?? options.flowPath.flatMap { testName(forFlowAt: URL(fileURLWithPath: $0)) },
         testDescription: options.testDescription,
-        context: context
+        context: context,
+        optionalActions: input.optionalActions
     )
     var studioTest = result.studioTest
     studioTest = declaringFlowOptions(studioTest, flow: input.flow, report: report).declaringGroups(input.groups)
@@ -448,13 +454,13 @@ func runGeneratePlanCommand(options: GeneratePlanOptions) throws -> CLIResult {
     )
     studioTest = studioTest.declaringVars(referencedVars(of: studioTest, in: input.flow?.vars ?? [:]))
     studioTest = SessionPlanCompiler.launching(studioTest, afterActions: input.preLaunchActions)
-    if let plan = studioTest.compiledPlan, !input.droppedWaits.isEmpty {
-        studioTest = studioTest.replacingPlan(plan.replacingWarnings((plan.warnings ?? []) + input.droppedWaits))
+    if let plan = studioTest.compiledPlan, !input.flowWarnings.isEmpty {
+        studioTest = studioTest.replacingPlan(plan.replacingWarnings((plan.warnings ?? []) + input.flowWarnings))
     }
     result = CompileSessionToPlanResult(
         testFlow: result.testFlow,
         studioTest: studioTest,
-        warnings: result.warnings + input.droppedWaits,
+        warnings: result.warnings + input.flowWarnings,
         retryRunObservations: result.retryRunObservations,
         retryTapIntervalSeconds: result.retryTapIntervalSeconds
     )

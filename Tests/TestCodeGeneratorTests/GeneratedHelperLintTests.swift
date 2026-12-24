@@ -112,6 +112,22 @@ final class GeneratedHelperLintTests: XCTestCase {
         try assertLintClean(helpers)
     }
 
+    /// The helpers optional steps call, and with `codeStyle` the steps themselves.
+    func testOptionalStepsPassAStrictConfiguration() throws {
+        let operations = OptionalStepCodegenTests.operations(.ios)
+        let helpers = try helpers(of: generated(operations))
+        for name in ["optionalStep", "hasSingleMatch", "distinctMatches", "isOnScreen"] {
+            XCTAssertTrue(helpers.contains("func \(name)("), "\(name) missing:\n\(helpers)")
+        }
+        try assertLintClean(helpers)
+        let style = StudioTestContext.CodeStyle(maxLineLength: 100, explicitTypes: true, maxBodyLines: 40)
+        for target in [XCUITestEmitter.Target.ios, .macos] {
+            // A Mac has no back gesture, and its app is relaunched by the same steps.
+            let steps = operations.filter { target == .ios || $0.tool != "press_back" }
+            try assertLintClean(generated(steps, context: .init(codeStyle: style), target: target))
+        }
+    }
+
     /// The helpers a Mac test pastes in place of the touch ones.
     func testPastedMacHelpersPassAStrictConfiguration() throws {
         let source = try generated([

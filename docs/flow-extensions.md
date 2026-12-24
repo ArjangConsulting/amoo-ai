@@ -169,6 +169,13 @@ with no equivalent, unless `--allow-incomplete` is passed, which puts a failing 
 [provenance sidecar](codegen-pipeline.md) then lists each one under `refused_steps`.
 A missing extension, a non-zero exit or a reply that is not JSON stops generation.
 
+### Optional steps
+
+A step with `"optional": true` needs nothing from the extension: amoo puts the emitted `step` lines in a block
+whose failure does not fail the test (with `await` when the lines await). `emit` can write its ordinary code,
+including failing assertions. When those lines declare a local that a later step's lines use, the block would
+hide it, so amoo leaves the step required and `generate test` says so; keep such a value in a member.
+
 ### Variables as code (protocol 2)
 
 When the test context maps a flow variable in `varExpressions`, the generated test reads it from code

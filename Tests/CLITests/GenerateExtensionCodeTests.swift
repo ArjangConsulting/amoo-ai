@@ -161,6 +161,29 @@ final class GenerateExtensionCodeTests: XCTestCase {
         )
     }
 
+    /// An optional extension step runs in a block that fails nothing. One the extension cannot write is a gap
+    /// in the test whatever the flow says of it, so its placeholder still fails.
+    func testAnOptionalStepIsWrappedUnlessTheExtensionRefusesIt() throws {
+        let emitter = FakeEmitter()
+        let planPath = try plan(fromFlow: flow.replacingOccurrences(
+            of: #""tool": "moq.assert_request","#,
+            with: #""tool": "moq.assert_request", "optional": true,"#
+        ))
+        let options = GenerateTestOptions(planPath: planPath, outputDirectory: nil, allowIncomplete: true)
+        let written = try runGenerateTestCommand(options: options, emitters: emitters, extensionEmitter: emitter)
+        XCTAssertTrue(
+            written.output.contains("optionalStep(\"moq.assert_request\") {\n            try mock.assert_request("),
+            written.output
+        )
+        emitter.refuse = ["assert_request"]
+        let refused = try runGenerateTestCommand(options: options, emitters: emitters, extensionEmitter: emitter)
+        XCTAssertTrue(
+            refused.output.contains("\n        XCTFail(\"moq.assert_request has no xcuitest equivalent\")"),
+            refused.output
+        )
+        XCTAssertFalse(refused.output.contains("optionalStep("), refused.output)
+    }
+
     /// A refused setup or teardown fails the test there under `--allow-incomplete`, as a refused step
     /// does, instead of being left out.
     func testARefusedSetupOrTeardownFailsThereWhenIncompleteIsAllowed() throws {

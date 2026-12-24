@@ -15,6 +15,31 @@ extension XCUITestEmitter {
         context: StudioTestContext?,
         lookups: [String: String]
     ) throws -> String? {
+        guard let matches = try textInputMatches(operation, context: context, lookups: lookups) else { return nil }
+        let timeout = try timeoutExpression(operation, context: context)
+        let label = usesTestCommons ? "in: " : ""
+        return "textInput(\(label)\(matches), timeout: \(timeout))"
+    }
+
+    /// For an optional step, the guard before `textInput(…)`, which waits for the field but answers with an
+    /// element either way: without it, an absent field would be waited for twice. Empty for a required step.
+    static func optionalFieldGuard(
+        _ operation: StudioToolOperation,
+        context: StudioTestContext?,
+        lookups: [String: String]
+    ) throws -> String {
+        guard rendersOptionalStep,
+              let matches = try textInputMatches(operation, context: context, lookups: lookups) else { return "" }
+        let timeout = try timeoutExpression(operation, context: context)
+        return "\(indent)\(optionalWait(.existence, "\(matches).firstMatch", timeout: timeout))\n"
+    }
+
+    /// The query `textInput` resolves to one field, or `nil` when the normal lookup is used.
+    private static func textInputMatches(
+        _ operation: StudioToolOperation,
+        context: StudioTestContext?,
+        lookups: [String: String]
+    ) throws -> String? {
         guard try elementPick(operation) == nil, try lookups[query(operation, context: context)] == nil else {
             return nil
         }
@@ -40,9 +65,7 @@ extension XCUITestEmitter {
             }
             matches = String(element.dropLast(narrowing.count))
         }
-        let timeout = try timeoutExpression(operation, context: context)
-        let label = usesTestCommons ? "in: " : ""
-        return "textInput(\(label)\(matches), timeout: \(timeout))"
+        return matches
     }
 
     /// Emitted only into a test that calls it.

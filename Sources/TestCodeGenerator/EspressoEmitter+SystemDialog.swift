@@ -15,12 +15,17 @@ extension EspressoEmitter {
     func bodyStatements(_ test: StudioAuthoredTest) throws -> [String] {
         let shared = usesSharedHelpers(test)
         let answers = test.compiledPlan?.dismissSystemDialogs == true
-        return try (test.compiledPlan?.toolOperations ?? []).map { operation in
+        func required(_ operation: StudioToolOperation) throws -> String {
             let statement = try Self.statement(for: operation, context: test.testContext, useTestCommons: shared)
             guard answers, StudioExtensionCode.lines(of: operation) == nil,
                   try TestHelperRendering.call(for: operation, context: test.testContext, literal: Self.literal) == nil
             else { return statement }
             return KotlinSystemDialog.wrapping(statement, calls: KotlinSystemDialog.espressoCalls)
+        }
+        return try (test.compiledPlan?.toolOperations ?? []).map { operation in
+            guard operation.isOptional else { return try required(operation) }
+            let body = try OptionalSteps.operations(of: operation).map(required).joined(separator: "\n")
+            return KotlinOptionalStep.wrapping(body, for: operation)
         }
     }
 }

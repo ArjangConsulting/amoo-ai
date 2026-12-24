@@ -18,7 +18,8 @@ extension SessionPlanCompiler {
         interval: TimeInterval,
         appID: String,
         platform: Platform,
-        session: SessionLaunch = SessionLaunch()
+        session: SessionLaunch = SessionLaunch(),
+        optionalActions: Set<Int> = []
     ) -> [ProcessedAction] {
         let gapsByIndex = Dictionary(
             uniqueKeysWithValues: retries.observations.map { ($0.actionIndex, $0.gaps) }
@@ -105,7 +106,10 @@ extension SessionPlanCompiler {
                 recentElements = []
             }
         }
-        return processed
+        return optionalActions.isEmpty
+            ? processed
+            : processed
+            .map { markingOptional($0, optionalActions: optionalActions, actions: actions, platform: platform) }
     }
 
     // swiftlint:enable function_body_length
@@ -243,12 +247,14 @@ extension SessionPlanCompiler {
     static func qualityWarnings(
         _ actions: [SessionAction],
         _ operations: [StudioToolOperation],
-        context: StudioTestContext?
+        context: StudioTestContext?,
+        optionalActions: Set<Int>
     ) -> [SessionPlanWarning] {
         SessionPlanQualityReview.warnings(
             for: actions,
             operations: operations,
-            labelExpressions: context?.labelExpressions ?? [:]
+            labelExpressions: context?.labelExpressions ?? [:],
+            optionalActions: optionalActions
         )
     }
 

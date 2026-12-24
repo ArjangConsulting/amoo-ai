@@ -232,7 +232,8 @@ private func codeOperations(
         let step = try ExtensionStepArguments(
             operation: operation, vars: vars, expressions: expressions, framework: framework
         ).request(tool: parts[1])
-        let lines = try ask(parts[0], step, operation.id)
+        let written = try ask(parts[0], step, operation.id)
+        let lines = written
             ?? [failingStatement(framework: framework, message: "\(operation.tool) has no \(framework) equivalent")]
         return StudioToolOperation(
             id: operation.id,
@@ -240,7 +241,9 @@ private func codeOperations(
             arguments: [
                 StudioExtensionCode.codeArgument: lines.joined(separator: "\n"),
                 StudioExtensionCode.stepArgument: operation.tool
-            ]
+            ],
+            // The failing statement for a refused step marks a gap in the test, so it must fail.
+            optional: operation.isOptional && written != nil
         )
     }
 }

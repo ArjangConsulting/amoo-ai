@@ -10,8 +10,9 @@ public extension XCUITestEmitter {
             .withScope(of: test) { try Self.withPromptScope(of: test) { try generateMappedInScope(test) } }
     }
 
-    private func generateMappedInScope(_ test: StudioAuthoredTest) throws -> StudioGeneratedSource {
-        let result = try generate(test)
+    private func generateMappedInScope(_ authored: StudioAuthoredTest) throws -> StudioGeneratedSource {
+        let result = try generate(authored)
+        let test = OptionalSteps.wrappingExtensionSteps(authored, language: .swift)
         let merged = ExpectationMerging.merge(test)
         let operations = merged.operations
         var localNames = try LocalNameAllocator(for: test.testContext)
@@ -30,8 +31,9 @@ public extension EspressoEmitter {
         try VarExpressions.withScope(of: test) { try generateMappedInScope(test) }
     }
 
-    private func generateMappedInScope(_ test: StudioAuthoredTest) throws -> StudioGeneratedSource {
-        let result = try generate(test)
+    private func generateMappedInScope(_ authored: StudioAuthoredTest) throws -> StudioGeneratedSource {
+        let result = try generate(authored)
+        let test = OptionalSteps.wrappingExtensionSteps(authored, language: .kotlin)
         let merged = ExpectationMerging.merge(test, mergesStateChecks: false)
         let statements = try bodyStatements(ExpectationMerging.merging(test, mergesStateChecks: false))
         return mapped(result, statements: statements, merged: merged)
@@ -43,8 +45,9 @@ public extension ComposeEspressoEmitter {
         try VarExpressions.withScope(of: test) { try generateMappedInScope(test) }
     }
 
-    private func generateMappedInScope(_ test: StudioAuthoredTest) throws -> StudioGeneratedSource {
-        let result = try generate(test)
+    private func generateMappedInScope(_ authored: StudioAuthoredTest) throws -> StudioGeneratedSource {
+        let result = try generate(authored)
+        let test = OptionalSteps.wrappingExtensionSteps(authored, language: .kotlin)
         let merged = ExpectationMerging.merge(test)
         let operations = merged.operations
         let statements = try Self.$answersSystemDialogs.withValue(test.compiledPlan?.dismissSystemDialogs == true) {

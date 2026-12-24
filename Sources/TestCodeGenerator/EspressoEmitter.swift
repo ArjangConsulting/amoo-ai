@@ -29,7 +29,8 @@ public struct EspressoEmitter: StudioCodeEmitting {
 
     // SwiftLint measures the generated Kotlin template as Swift function body lines.
     // swiftlint:disable:next function_body_length
-    private func generateInScope(_ planned: StudioAuthoredTest) throws -> StudioTestExportResult {
+    private func generateInScope(_ authored: StudioAuthoredTest) throws -> StudioTestExportResult {
+        let planned = OptionalSteps.wrappingExtensionSteps(authored, language: .kotlin)
         // Steps the flow ran before its first launch go before the launch, after the @Before setup.
         let preLaunch = try PreLaunchSteps.emitterSplit(planned, target: "Espresso")
         let test = ExpectationMerging.merging(preLaunch.test, mergesStateChecks: false)
@@ -85,6 +86,7 @@ public struct EspressoEmitter: StudioCodeEmitting {
         let systemDialogBlock = dialogs.helpers.map { "\n\n" + $0 } ?? ""
         let helperBlock = "\n\(matcherHelpers)\n\(waitHelpers)\(stateDescriptionBlock)\(systemDialogBlock)\n"
             + AppSwitching.kotlinHelpers(body: body)
+            + KotlinOptionalStep.helper(preLaunch.statements + body)
         let gestureImports = needsGestureHelpers ? Self.gestureImports : ""
         let contextImports = TestHelperRendering.imports(for: test.testContext)
             .map { "import \($0)" }

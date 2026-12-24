@@ -7,18 +7,27 @@ public enum SessionPlanQualityReview {
     public static func warnings(
         for actions: [SessionAction],
         operations: [StudioToolOperation],
-        labelExpressions: [String: String]
+        labelExpressions: [String: String],
+        optionalActions: Set<Int> = []
     ) -> [StudioPlanWarning] {
-        visibleCopyWarnings(for: operations, labelExpressions: labelExpressions) + warnings(for: actions)
+        visibleCopyWarnings(for: operations, labelExpressions: labelExpressions)
+            + warnings(for: actions, optionalActions: optionalActions)
     }
 
-    public static func warnings(for actions: [SessionAction]) -> [StudioPlanWarning] {
+    /// The checks of `actions`. An optional one, whose failure the test ignores, proves nothing and
+    /// changes nothing a check has to follow, so it is left out, except that an optional restart may
+    /// have taken everything shown before it off the screen.
+    public static func warnings(
+        for actions: [SessionAction],
+        optionalActions: Set<Int> = []
+    ) -> [StudioPlanWarning] {
         var result: [StudioPlanWarning] = []
         var observed = Set<String>()
         // Everything an earlier step proved was on screen, for a tap that expects its element to go.
         var shown = ShownElements()
         var lastMutation: Int?
-        for (index, action) in actions.enumerated() where !action.isError {
+        for (index, action) in actions.enumerated() {
+            guard shown.isReviewed(action, optional: optionalActions.contains(index)) else { continue }
             let tool = action.toolName
             let target = selector(action.arguments)
             shown.record(action)
@@ -44,11 +53,8 @@ public enum SessionPlanQualityReview {
                 lastMutation = nil
             }
             if ["tap_element", "set_text", "type_text", "press_back", "swipe_in_direction"].contains(tool) {
-                lastMutation = index
                 // A tap with `expect_*` carries its own postcondition, which compiles to an assertion.
-                if SessionPlanCompiler.tapPostcondition(action) != nil {
-                    lastMutation = nil
-                }
+                lastMutation = SessionPlanCompiler.tapPostcondition(action) == nil ? index : nil
             }
         }
         if let index = lastMutation {

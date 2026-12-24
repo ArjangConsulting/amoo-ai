@@ -80,6 +80,10 @@ extension XCUITestEmitter {
         named name: String? = nil
     ) throws -> String {
         let timeout = try timeoutExpression(operation, context: context)
+        // A bound wait fails the test when it times out, as the pasted one does.
+        if rendersOptionalStep {
+            return optionalWait(helper, variable, timeout: timeout)
+        }
         if let template = context?.waitBindings[helper.name] {
             return fillingPromptFlag(template).replacingOccurrences(of: "{{element}}", with: variable)
                 .replacingOccurrences(of: "{{timeout}}", with: timeout)

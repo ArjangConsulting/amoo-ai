@@ -656,28 +656,76 @@ public struct StudioToolOperation: Codable, Equatable, Sendable {
     /// `arguments` holds the same values with the flow's `vars` filled in. `generate test` renders an
     /// argument from its written form when a name in it maps to an expression. `nil` when none.
     public let references: [String: String]?
+    /// `true` for a step the flow marked `"optional": true`: it is tried, and when it fails or its element
+    /// is not there in time the test goes on. `nil` for a required step.
+    public let optional: Bool?
+
+    /// Whether the flow marked the step optional.
+    public var isOptional: Bool {
+        optional == true
+    }
 
     public init(
         id: String,
         tool: String,
         arguments: [String: String] = [:],
         helper: String? = nil,
-        references: [String: String]? = nil
+        references: [String: String]? = nil,
+        optional: Bool? = nil
     ) {
         self.id = id; self.tool = tool; self.arguments = arguments; self.helper = helper
         self.references = references?.isEmpty == true ? nil : references
+        self.optional = optional == true ? true : nil
     }
 
     /// A copy that routes through `helper` instead of the tool's default emission. Used by the
     /// `generate test` context pass to bind an operation to a declared helper whose call template
     /// matches its selector shape — never overrides a helper the planner already chose.
     public func bindingHelper(_ helper: String) -> Self {
-        Self(id: id, tool: tool, arguments: arguments, helper: self.helper ?? helper, references: references)
+        Self(
+            id: id,
+            tool: tool,
+            arguments: arguments,
+            helper: self.helper ?? helper,
+            references: references,
+            optional: optional
+        )
     }
 
     /// A copy carrying `references`, the written form of the arguments that held a `${name}`.
     public func referencing(_ references: [String: String]) -> Self {
-        Self(id: id, tool: tool, arguments: arguments, helper: helper, references: references)
+        Self(
+            id: id,
+            tool: tool,
+            arguments: arguments,
+            helper: helper,
+            references: references,
+            optional: optional
+        )
+    }
+
+    /// A copy with `arguments` in place of its arguments.
+    public func replacingArguments(_ arguments: [String: String]) -> Self {
+        Self(
+            id: id,
+            tool: tool,
+            arguments: arguments,
+            helper: helper,
+            references: references,
+            optional: optional
+        )
+    }
+
+    /// A copy marked optional, or required.
+    public func markingOptional(_ optional: Bool) -> Self {
+        Self(
+            id: id,
+            tool: tool,
+            arguments: arguments,
+            helper: helper,
+            references: references,
+            optional: optional
+        )
     }
 }
 

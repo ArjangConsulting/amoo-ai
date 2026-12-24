@@ -166,11 +166,24 @@ private extension SignInFlowTest {
         line: UInt = #line
     ) {
         guard query.firstMatch.waitForExistence(timeout: timeout ?? defaultTimeout) else { return }
+        let found: Int = distinctMatches(of: query)
+        XCTAssertLessThanOrEqual(
+            found,
+            1,
+            "\(name) matched \(found) elements. Name it by id, scope it with parent_id, or"
+                + " record first or index to pick one.\n\(query.debugDescription)",
+            file: file,
+            line: line
+        )
+    }
+
+    /// How many elements `query` matches, a control and the text that repeats its label being one.
+    @MainActor func distinctMatches(of query: XCUIElementQuery) -> Int {
         let matches: [any XCUIElementSnapshot] = query.allElementsBoundByIndex
             .compactMap { try? $0.snapshot() }
         let controls: [any XCUIElementSnapshot] = matches
             .filter { $0.elementType != .staticText && !$0.label.isEmpty }
-        let distinct: [any XCUIElementSnapshot] = matches.filter { match in
+        return matches.filter { match in
             let scrollBar: Bool = match.label.hasPrefix("Vertical scroll bar")
                 || match.label.hasPrefix("Horizontal scroll bar")
             if match.identifier.isEmpty, scrollBar {
@@ -181,14 +194,6 @@ private extension SignInFlowTest {
                 return true
             }
             return !controls.contains { $0.label == match.label && $0.frame.contains(match.frame) }
-        }
-        XCTAssertLessThanOrEqual(
-            distinct.count,
-            1,
-            "\(name) matched \(distinct.count) elements. Name it by id, scope it with parent_id, or"
-                + " record first or index to pick one.\n\(query.debugDescription)",
-            file: file,
-            line: line
-        )
+        }.count
     }
 }

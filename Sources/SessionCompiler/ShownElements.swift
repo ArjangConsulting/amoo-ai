@@ -54,6 +54,16 @@ struct ShownElements {
 
     private var elements = Set<Element>()
 
+    /// Whether the review reads `action`: a failed or an `optional` one proves nothing. An optional restart
+    /// of the app still makes this forget what was shown before it.
+    mutating func isReviewed(_ action: SessionAction, optional: Bool) -> Bool {
+        guard !action.isError else { return false }
+        if optional, Self.restartingTools.contains(action.toolName) {
+            elements.removeAll()
+        }
+        return !optional
+    }
+
     /// Adds what a successful `action` proved was on screen, and removes what it proved was gone.
     mutating func record(_ action: SessionAction) {
         if Self.restartingTools.contains(action.toolName) {

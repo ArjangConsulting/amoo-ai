@@ -21,9 +21,10 @@ enum SelectorPatterns {
         let patterns = try context.selectorExpressions.compactMap { try Pattern(key: $0.key, expression: $0.value) }
         guard !patterns.isEmpty else { return test }
         var resolved = context.selectorExpressions.filter { !Pattern.isPattern($0.key) }
-        let ids = (test.compiledPlan?.toolOperations ?? []).flatMap { operation in
-            identityKeys.compactMap { operation.arguments[$0] }.filter { !$0.isEmpty }
-        }
+        let ids = (test.compiledPlan?.toolOperations ?? []).flatMap(OptionalSteps.operations(of:))
+            .flatMap { operation in
+                identityKeys.compactMap { operation.arguments[$0] }.filter { !$0.isEmpty }
+            }
         for id in Set(ids).sorted() where resolved[id] == nil {
             if let expression = try expression(for: id, patterns: patterns, literal: literal) {
                 resolved[id] = expression

@@ -131,7 +131,11 @@ final class GeneratedKotlinLintTests: XCTestCase {
         }
     }
 
-    private func test(context: StudioTestContext?, answeringDialogs: Bool) -> StudioAuthoredTest {
+    private func test(
+        context: StudioTestContext?,
+        answeringDialogs: Bool,
+        operations: [StudioToolOperation] = operations
+    ) -> StudioAuthoredTest {
         StudioAuthoredTest(
             formatVersion: 1,
             name: "Search Results",
@@ -145,7 +149,7 @@ final class GeneratedKotlinLintTests: XCTestCase {
                 "UI_TEST_PROFILE": "clean"
             ]),
             testContext: context,
-            compiledPlan: .init(compiler: "test", compilerVersion: "1", toolOperations: Self.operations)
+            compiledPlan: .init(compiler: "test", compilerVersion: "1", toolOperations: operations)
         ).answeringSystemDialogs(answeringDialogs)
     }
 
@@ -189,6 +193,28 @@ final class GeneratedKotlinLintTests: XCTestCase {
                     let output = try findings(result, ktlint: ktlint)
                     XCTAssertEqual(output, "", "\(toolkit), \(name), dialogs \(answeringDialogs):\n\(result.source)")
                 }
+            }
+        }
+    }
+
+    /// Every step in an optional step's block passes ktlint and compiles too, at both line limits.
+    func testOptionalStepsPassKtlintAndCompile() throws {
+        let ktlint = try ktlint()
+        let operations = Self.operations.map { $0.markingOptional(true) }
+        let contexts: [(String, StudioTestContext?)] = [
+            ("standalone", nil),
+            ("shared library", StudioTestContext(useTestCommons: true)),
+            ("narrow", StudioTestContext(codeStyle: .init(maxLineLength: 80, maxBodyLines: 40)))
+        ]
+        for (name, context) in contexts {
+            let test = test(context: context, answeringDialogs: true, operations: operations)
+            for result in try [EspressoEmitter().generate(test), ComposeEspressoEmitter().generate(test)] {
+                XCTAssertEqual(result.source.unreferencedKotlinHelpers, [], "\(name):\n\(result.source)")
+                // ktlint's configuration allows 120 columns and joins what a narrower limit wraps.
+                if context?.codeStyle == nil {
+                    XCTAssertEqual(try findings(result, ktlint: ktlint), "", "\(name):\n\(result.source)")
+                }
+                try CompileVerification.verifyKotlinCompiles(result.source)
             }
         }
     }

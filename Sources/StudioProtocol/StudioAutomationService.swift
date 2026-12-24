@@ -272,6 +272,8 @@ public actor LiveStudioAutomationService: StudioAutomationServing {
                 artifacts.append(contentsOf: result.artifacts)
             } catch is CancellationError {
                 throw CancellationError()
+            } catch where operation.isOptional {
+                logger.info("Optional step failed", context: "operation=\(operation.id) tool=\(operation.tool)")
             } catch {
                 failures.append("\(operation.id) (\(operation.tool)): \(error)")
                 break

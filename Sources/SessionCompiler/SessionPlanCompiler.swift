@@ -13,11 +13,14 @@ public struct CompiledSessionFlow: Codable, Equatable, Sendable {
         public let name: String?
         public let tool: String
         public let arguments: [String: String]
+        /// `true` for a step whose failure does not fail the run, `nil` for a required one.
+        public let optional: Bool?
 
-        public init(name: String? = nil, tool: String, arguments: [String: String]) {
+        public init(name: String? = nil, tool: String, arguments: [String: String], optional: Bool? = nil) {
             self.name = name
             self.tool = tool
             self.arguments = arguments
+            self.optional = optional == true ? true : nil
         }
     }
 
@@ -343,22 +346,26 @@ public enum SessionPlanCompiler {
     /// - Parameter context: The app's test context, else the one the recording's codegen intent
     ///   carries. Its `labelExpressions` decide which text selectors are the project's own localized
     ///   lookups rather than visible copy.
+    /// - Parameter optionalActions: The indexes of the report's actions the flow marked optional. Their
+    ///   operations are too, and they prove nothing to the assertion-quality review.
     public static func compile(
         report: SessionReport,
         testName: String?,
         testDescription: String?,
         retryTapInterval: TimeInterval? = nil,
-        context: StudioTestContext? = nil
+        context: StudioTestContext? = nil,
+        optionalActions: Set<Int> = []
     ) throws -> CompileSessionToPlanResult {
         let interval = retryTapInterval ?? retryTapIntervalFromEnvironment()
         guard let platform = Platform(lenient: report.platform) else {
             throw SessionPlanCompilerError.unsupportedPlatform(report.platform)
         }
         // The relaunch acknowledgement is for the plan; the live tool takes no such argument.
-        let flowSteps = report.actions.map {
+        let flowSteps = report.actions.enumerated().map { index, action in
             CompiledSessionFlow.Step(
-                tool: $0.toolName,
-                arguments: $0.arguments.filter { $0.key != RelaunchConfiguration.warmRelaunchOKKey }
+                tool: action.toolName,
+                arguments: action.arguments.filter { $0.key != RelaunchConfiguration.warmRelaunchOKKey },
+                optional: optionalActions.contains(index)
             )
         }
         let testFlow = CompiledSessionFlow(
@@ -374,12 +381,15 @@ public enum SessionPlanCompiler {
             interval: interval,
             appID: report.appID,
             platform: platform,
-            session: SessionLaunch(arguments: report.launchArguments, environment: report.launchEnvironment)
+            session: SessionLaunch(arguments: report.launchArguments, environment: report.launchEnvironment),
+            optionalActions: optionalActions
         )
         let toolOperations = annotatePresetOptionTaps(processed.compactMap(\.operation))
         let steps = processed.compactMap(\.step)
         let context = try context ?? recordedContext(of: report)
-        var warnings = processed.flatMap(\.warnings) + qualityWarnings(report.actions, toolOperations, context: context)
+        var warnings = processed.flatMap(\.warnings) + qualityWarnings(
+            report.actions, toolOperations, context: context, optionalActions: optionalActions
+        )
         if (report.launchArguments + Array(report.launchEnvironment.values))
             .contains(where: { $0.contains("<redacted") }) {
             warnings.append(SessionPlanWarning(

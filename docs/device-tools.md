@@ -400,7 +400,8 @@ reported when it fails but never stops the flow or fails the run; use it only fo
 does not matter to the check, never to make a failing check pass on some devices. Since nothing acts
 on its failure, an optional step that fails returns when its own work ends, at about its `timeout_ms`:
 it answers no system dialog to run again and makes no reads to explain the miss (no
-`available_controls`), and its result says `"failure_follow_up": "skipped"`. `"warm_relaunch_ok": true` on a `device_launch_app` after the first
+`available_controls`), and its result says `"failure_follow_up": "skipped"`. A generated test
+skips or tolerates the step the same way ([details](codegen-pipeline.md#optional-steps)). `"warm_relaunch_ok": true` on a `device_launch_app` after the first
 launch accepts that a generated Android test keeps the app's process there, and silences that
 `generate test` warning ([details](test-context.md)); a run ignores it, and `amoo flow check` refuses it
 on any other step (`misplaced_step_key`). `"repeat": N` runs a step N times. `scroll_to_element`, `tap_element`

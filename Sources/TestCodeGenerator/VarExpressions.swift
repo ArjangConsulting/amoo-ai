@@ -125,13 +125,7 @@ public enum VarExpressions {
             if remaining.allSatisfy({ expressions[$0] != nil }) {
                 settled.insert(operation.id)
             }
-            return StudioToolOperation(
-                id: operation.id,
-                tool: operation.tool,
-                arguments: arguments,
-                helper: operation.helper,
-                references: operation.references
-            )
+            return operation.replacingArguments(arguments)
         }
         let warnings = plan.warnings.map { warnings in
             warnings.filter { warning in

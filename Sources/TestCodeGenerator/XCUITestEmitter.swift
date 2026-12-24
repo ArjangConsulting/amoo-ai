@@ -30,7 +30,8 @@ public struct XCUITestEmitter: StudioCodeEmitting {
 
     // SwiftLint measures the generated XCTest helper template as Swift function body lines.
     // swiftlint:disable:next function_body_length
-    private func generateInScope(_ planned: StudioAuthoredTest) throws -> StudioTestExportResult {
+    private func generateInScope(_ authored: StudioAuthoredTest) throws -> StudioTestExportResult {
+        let planned = OptionalSteps.wrappingExtensionSteps(authored, language: .swift)
         let placement = try Self.preLaunchPlacement(planned)
         let preLaunch = placement.split
         let test = try SelectorPatterns.resolving(ExpectationMerging.merging(preLaunch.test), literal: Self.literal)
@@ -103,7 +104,9 @@ public struct XCUITestEmitter: StudioCodeEmitting {
         body = steps?.calls ?? body
         let stepDeclarations = steps.map { "\n\n\($0.declarations)" } ?? ""
         let selectionHelper = Self.pasted(
-            Self.bodyDrivenHelpers(statementsText, context: test.testContext, target: target), context: test.testContext
+            Self.bodyDrivenHelpers(statementsText, context: test.testContext, target: target)
+                + Self.optionalStepHelpers(statementsText + preLaunch.statements),
+            context: test.testContext
         )
 
         var source = """
@@ -210,14 +213,31 @@ public struct XCUITestEmitter: StudioCodeEmitting {
 
     static let indent = "        "
 
-    // A direct switch keeps the supported Studio-tool-to-XCUITest mapping auditable in one place.
-    // swiftlint:disable:next cyclomatic_complexity function_body_length
+    /// The statements `operation` becomes: an optional one's in a block that fails nothing.
     static func statement(
         for operation: StudioToolOperation,
         context: StudioTestContext?,
         localNames: inout LocalNameAllocator,
         lookups: inout [String: String],
         target: Target = .ios
+    ) throws -> String {
+        operation.isOptional
+            ? try optionalStatement(
+                for: operation, context: context, localNames: localNames, lookups: &lookups, target: target
+            )
+            : try requiredStatement(
+                for: operation, context: context, localNames: &localNames, lookups: &lookups, target: target
+            )
+    }
+
+    // A direct switch keeps the supported Studio-tool-to-XCUITest mapping auditable in one place.
+    // swiftlint:disable:next cyclomatic_complexity function_body_length
+    static func requiredStatement(
+        for operation: StudioToolOperation,
+        context: StudioTestContext?,
+        localNames: inout LocalNameAllocator,
+        lookups: inout [String: String],
+        target: Target
     ) throws -> String {
         if let lines = StudioExtensionCode.lines(of: operation) {
             return lines.map { "\(indent)\($0)" }.joined(separator: "\n")
@@ -255,12 +275,17 @@ public struct XCUITestEmitter: StudioCodeEmitting {
             guard let value = operation.arguments["value"] else {
                 throw TestCodeGeneratorError.missingArgument(tool: operation.tool, argument: "value")
             }
-            let (_, variable, declaration) = try lookup(
+            let field = try optionalFieldGuard(operation, context: context, lookups: lookups)
+            let (_, variable, declared) = try lookup(
                 operation, context: context, localNames: &localNames, lookups: &lookups,
                 element: textInputElement(operation, context: context, lookups: lookups)
             )
+            let declaration = field + declared
             if target == .ios, let call = try testCommonsReplaceText(operation, variable: variable, context: context) {
-                return "\(declaration)\n\(indent)\(call)"
+                // The library's wait fails the test, so an optional step looks for the field first.
+                let wait = try rendersOptionalStep
+                    ? "\n\(indent)\(waitCall(.hittability, variable, operation, context: context))" : ""
+                return "\(declaration)\(wait)\n\(indent)\(call)"
             }
             return try """
             \(declaration)
