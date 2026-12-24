@@ -326,17 +326,20 @@ final class CompanionManager: @unchecked Sendable {
             throw CompanionError.buildFailed("xcodegen failed: \(genResult.stderr)")
         }
 
-        // Build for testing. Resolves `booted` the same way the launch does — `build-for-testing`
-        // takes the same `-destination` and rejects the alias just as readily.
-        let buildDeviceUDID = try await resolvedDeviceUDID(for: config)
-        let buildResult = try await XcodeBuild(context: shellContext)
+        var build = XcodeBuild(context: shellContext)
             .buildForTesting()
             .project(config.companionDir + "/AmooCompanion.xcodeproj")
             .option(.scheme(config.scheme))
-            .option(.destination(xcodeDestination(for: config, deviceUDID: buildDeviceUDID)))
             .option(.derivedDataPath(config.companionDir + "/build"))
-            .run()
-            .processResult
+        if Self.buildsForAnySimulator(config) {
+            // No simulator was named, so none is borrowed: another session may own the booted one, and
+            // there may be none. Only the host's architecture is built, as for a named simulator.
+            build = build.option(.destination(.generic(platform: .iOSSimulator)))
+                .buildSetting("ARCHS", Self.hostArchitecture)
+        } else {
+            build = build.option(.destination(xcodeDestination(for: config, deviceUDID: config.deviceUDID)))
+        }
+        let buildResult = try await build.run().processResult
 
         if buildResult.exitCode != 0 {
             let message = buildResult.stderr.isEmpty ? buildResult.stdout : buildResult.stderr
@@ -350,6 +353,17 @@ final class CompanionManager: @unchecked Sendable {
         throw CompanionError.unsupportedPlatform
         #endif
     }
+
+    /// Whether a build of `config` needs no particular simulator.
+    static func buildsForAnySimulator(_ config: CompanionConfig) -> Bool {
+        !config.isPhysicalDevice && !config.isMac && (config.deviceUDID.isEmpty || config.deviceUDID == "booted")
+    }
+
+    #if arch(arm64)
+    private static let hostArchitecture = "arm64"
+    #else
+    private static let hostArchitecture = "x86_64"
+    #endif
 
     private func xcodeDestination(for config: CompanionConfig, deviceUDID: String) -> XcodeBuildDestinationSpecifier {
         if config.isMac {

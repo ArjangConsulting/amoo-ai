@@ -97,7 +97,7 @@ func renderCompanionHelp() -> String {
                  older than its sources. Skips an up-to-date build unless --force.
                  Options:
                    --platform ios|android|macos  Target platform (default: ios)
-                   --device <id>           iOS: simulator whose destination to build for (default: booted)
+                   --device <id>           iOS: simulator to build for (default: any simulator)
                    --companion-dir <path>  Override companion app directory
                    --force                 Rebuild even when the build is current
 
