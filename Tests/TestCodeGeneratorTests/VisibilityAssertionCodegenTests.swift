@@ -84,9 +84,18 @@ final class VisibilityAssertionCodegenTests: XCTestCase {
     /// Runs the pasted iOS helper against stand-ins for XCTest's snapshot types.
     func testTheHelperReadsVisibilityAsTheLiveToolDoes() throws {
         let source = try generated([visible])
-        let start = try XCTUnwrap(source.range(of: "    @MainActor func isOnScreen(_ element: XCUIElement) -> Bool {"))
-        let end = try XCTUnwrap(source.range(of: "\n    }\n", range: start.upperBound ..< source.endIndex))
-        let script = Self.standIns + source[start.lowerBound ..< end.upperBound] + Self.cases
+        // Both overloads of `isOnScreen` and the failure message's reason.
+        let helpers = try [
+            "isOnScreen(_ element: XCUIElement) ",
+            "isOnScreen(_ element: XCUIElement, ",
+            "snapshotError("
+        ]
+        .map { signature in
+            let start = try XCTUnwrap(source.range(of: "    @MainActor func " + signature), source)
+            let end = try XCTUnwrap(source.range(of: "\n    }\n", range: start.upperBound ..< source.endIndex))
+            return source[start.lowerBound ..< end.upperBound]
+        }
+        let script = Self.standIns + helpers.joined(separator: "\n") + Self.cases
         let scratch = try TemporaryDirectory()
         defer { try? scratch.remove() }
         let file = try scratch.write(Data(script.utf8), named: "main.swift")
@@ -97,7 +106,8 @@ final class VisibilityAssertionCodegenTests: XCTestCase {
             [
                 "container true", "covered true", "partly scrolled true", "scrolled out false",
                 "off screen false", "zero-sized false", "missing false", "second window true",
-                "moved true", "outside the app's tree true"
+                "moved true", "outside the app's tree true", "missing, waited for false 0 snapshots",
+                "ambiguous false Multiple matching elements found", "readable true"
             ],
             result.output
         )
@@ -127,16 +137,27 @@ final class VisibilityAssertionCodegenTests: XCTestCase {
     }
 
     struct Missing: Error {}
+    struct Ambiguous: LocalizedError {
+        var errorDescription: String? { "Multiple matching elements found" }
+    }
 
     @MainActor final class XCUIElement {
         let node: Node?
         let isHittable: Bool
-        init(_ node: Node?, isHittable: Bool = false) {
+        let isAmbiguous: Bool
+        var snapshots = 0
+        init(_ node: Node?, isHittable: Bool = false, isAmbiguous: Bool = false) {
             self.node = node
             self.isHittable = isHittable
+            self.isAmbiguous = isAmbiguous
+        }
+        func wait(for _: KeyPath<XCUIElement, Bool>, toEqual value: Bool, timeout _: TimeInterval) -> Bool {
+            exists == value
         }
         var exists: Bool { node != nil }
         func snapshot() throws -> any XCUIElementSnapshot {
+            snapshots += 1
+            if isAmbiguous { throw Ambiguous() }
             guard let node else { throw Missing() }
             return node
         }
@@ -184,5 +205,10 @@ final class VisibilityAssertionCodegenTests: XCTestCase {
     print("second window", isOnScreen(XCUIElement(key)))
     print("moved", isOnScreen(XCUIElement(moved)))
     print("outside the app's tree", isOnScreen(XCUIElement(wheel, isHittable: true)))
+    let absent = XCUIElement(nil)
+    print("missing, waited for", isOnScreen(absent, timeout: 0.3), absent.snapshots, "snapshots")
+    let twice = XCUIElement(card, isAmbiguous: true)
+    print("ambiguous", isOnScreen(twice, timeout: 0.3), snapshotError(for: twice).dropFirst())
+    print("readable", snapshotError(for: XCUIElement(card)).isEmpty)
     """
 }

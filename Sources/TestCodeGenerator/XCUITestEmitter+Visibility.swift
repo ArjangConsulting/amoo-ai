@@ -26,6 +26,8 @@ extension XCUITestEmitter {
         visibilityWaitHelper + (target == .macos ? macOnScreenHelper : onScreenHelper)
     }
 
+    /// `isOnScreen` takes a failed query as "not yet", since a screen that is still changing can fail one, so
+    /// the failure message asks again and says what XCTest answers.
     private static let visibilityWaitHelper = """
         private func waitForVisibility(
             _ element: XCUIElement,
@@ -36,7 +38,8 @@ extension XCUITestEmitter {
         ) {
             XCTAssertTrue(
                 isOnScreen(element, timeout: timeout ?? defaultTimeout),
-                "\\(name) was not visible before the timeout.\\n\\(element.debugDescription)",
+                "\\(name) was not visible before the timeout.\\(snapshotError(for: element))"
+                    + "\\n\\(element.debugDescription)",
                 file: file,
                 line: line
             )
@@ -44,6 +47,10 @@ extension XCUITestEmitter {
 
         private func isOnScreen(_ element: XCUIElement, timeout: TimeInterval) -> Bool {
             let deadline: Date = .now.addingTimeInterval(timeout)
+            // Until the element exists there is no frame to read, so nothing is snapshotted.
+            guard element.wait(for: \\.exists, toEqual: true, timeout: timeout) else {
+                return false
+            }
             while !isOnScreen(element) {
                 guard Date.now < deadline else {
                     return false
@@ -51,6 +58,19 @@ extension XCUITestEmitter {
                 RunLoop.current.run(until: .now.addingTimeInterval(0.1))
             }
             return true
+        }
+
+        /// Why XCTest could not read `element` or the app, such as a query that matches several
+        /// elements, on a line of its own; empty when it could.
+        private func snapshotError(for element: XCUIElement) -> String {
+            for queried: XCUIElement in [element, app] {
+                do {
+                    _ = try queried.snapshot()
+                } catch {
+                    return "\\n\\(error.localizedDescription)"
+                }
+            }
+            return ""
         }
 
 
