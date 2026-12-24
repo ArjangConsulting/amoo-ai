@@ -33,18 +33,20 @@ final class GeneratedHelperLintTests: XCTestCase {
     private func generated(
         _ operations: [StudioToolOperation],
         answeringPrompts: Bool = false,
-        context: StudioTestContext? = nil
+        context: StudioTestContext? = nil,
+        target: XCUITestEmitter.Target = .ios
     ) throws -> String {
         let test = StudioAuthoredTest(
             formatVersion: 1,
             name: "Search Results",
             description: "",
-            platform: .ios,
+            platform: target == .macos ? .macos : .ios,
             steps: [.init(id: "step-1", instruction: "Search", expected: "Found")],
             testContext: context,
             compiledPlan: .init(compiler: "test", compilerVersion: "1", toolOperations: operations)
         )
-        let source = try XCUITestEmitter().generate(test.answeringSystemDialogs(answeringPrompts)).source
+        let source = try XCUITestEmitter(target: target)
+            .generate(test.answeringSystemDialogs(answeringPrompts)).source
         // Every helper it carries is called, so a target's dead-code rule finds none.
         XCTAssertEqual(source.unreferencedSwiftHelpers, [], source)
         return source
@@ -106,6 +108,22 @@ final class GeneratedHelperLintTests: XCTestCase {
             "waitForSelectedCount", "waitForEnabled", "waitForVisibility"
         ] {
             XCTAssertTrue(helpers.contains("func \(name)("), "\(name) missing:\n\(helpers)")
+        }
+        try assertLintClean(helpers)
+    }
+
+    /// The helpers a Mac test pastes in place of the touch ones.
+    func testPastedMacHelpersPassAStrictConfiguration() throws {
+        let source = try generated([
+            .init(id: "op-1", tool: "set_text", arguments: ["id": "search.query", "value": "milk"]),
+            .init(id: "op-2", tool: "assert_visible", arguments: ["label": "Results"]),
+            .init(id: "op-3", tool: "assert_selected", arguments: ["id": "tab.home", "expected": "true"]),
+            .init(id: "op-4", tool: "assert_enabled", arguments: ["id": "tab.home", "expected": "false"]),
+            .init(id: "op-5", tool: "assert_not_visible", arguments: ["id": "spinner"])
+        ], target: .macos)
+        let helpers = try helpers(of: source)
+        for text in ["func waitForVisibility(", "CGGetDisplaysWithPoint(", #"typeKey("a", modifierFlags: .command)"#] {
+            XCTAssertTrue(helpers.contains(text), "\(text) missing:\n\(helpers)")
         }
         try assertLintClean(helpers)
     }

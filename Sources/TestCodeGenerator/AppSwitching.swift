@@ -54,7 +54,7 @@ enum AppSwitching {
     /// The app has left once no Activity of it is resumed, paused or started. `ProcessLifecycleOwner`
     /// reports the background only 700 ms after the last pause, so the helper outlasts that.
     private static let pressHomeHelper = """
-        // Goes to the home screen and waits until the app has stopped, so it really is in the background.
+        // Goes to the home screen and waits until the app has stopped and is in the background.
         private fun pressHome() {
             val context = InstrumentationRegistry.getInstrumentation().targetContext
             val home =
