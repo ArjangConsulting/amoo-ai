@@ -94,10 +94,13 @@ enum CompanionSourceCommit {
         }
     }
 
-    /// `git rev-parse HEAD`, with `-dirty` when the companion directory has uncommitted changes.
+    /// `git rev-parse HEAD`, with `-dirty` when the companion directory has uncommitted changes. The Xcode
+    /// project does not count: every build regenerates it from `project.yml`, and another XcodeGen version
+    /// writes it differently.
     static func current(companionDir: String) -> String? {
         guard let head = git(["rev-parse", "HEAD"], in: companionDir), !head.isEmpty else { return nil }
-        let dirty = git(["status", "--porcelain", "--", "."], in: companionDir).map { !$0.isEmpty } ?? false
+        let status = ["status", "--porcelain", "--", ".", ":(exclude,glob)**/*.xcodeproj/project.pbxproj"]
+        let dirty = git(status, in: companionDir).map { !$0.isEmpty } ?? false
         return head + (dirty ? "-dirty" : "")
     }
 
