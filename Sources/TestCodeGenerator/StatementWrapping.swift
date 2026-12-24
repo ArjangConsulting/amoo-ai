@@ -79,8 +79,10 @@ private struct Wrapper {
         if language == .swift, let guarded = wrappedGuard(statement, indent: indent) {
             return guarded
         }
-        if let (head, body) = trailingLambda(statement) {
-            return [indent + head + " {"] + wrap(body, indent: inner) + [indent + "}"]
+        // A Swift argument that ends in a closure carries the comma of the call it belongs to.
+        let comma = language == .swift && statement.hasSuffix("},") ? "," : ""
+        if let (head, body) = trailingLambda(String(statement.dropLast(comma.count))) {
+            return opening(head, indent: indent) + wrap(body, indent: inner) + [indent + "}" + comma]
         }
         // `a and b or c`: each operand on its own line, the operator ending the line before the next,
         // as ktlint's `binary-expression-wrapping` asks and Kotlin's grammar needs for an infix call.
@@ -119,6 +121,17 @@ private struct Wrapper {
         return wrappedCollection(statement, indent: indent)
             ?? wrappedSwiftAssignment(statement, indent: indent)
             ?? [indent + statement]
+    }
+
+    /// The call before a trailing closure with the closure's brace, the call wrapped too when the two do
+    /// not fit on a Swift line.
+    private func opening(_ head: String, indent: String) -> [String] {
+        guard language == .swift else { return [indent + head + " {"] }
+        // Two characters short of the limit, for the ` {` that follows.
+        let narrower = Self(limit: limit - 2, language: language, trailingCommas: trailingCommas)
+        var lines = narrower.wrap(head, indent: indent)
+        lines[lines.count - 1] += " {"
+        return lines
     }
 
     /// `guard condition else { return }` with the condition wrapped as a statement of its own when the line
