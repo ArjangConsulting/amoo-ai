@@ -135,7 +135,7 @@ the extension.
 | `steps[].name` | yes | The step's name, the part after the dot. |
 | `steps[].description` | yes | What the step does, for whoever writes a flow. amoo prints it where it lists the steps an extension offers. |
 | `steps[].check` | no | The step asserts something that more activity could turn from pass to fail. `kind` is `exact_count` or `absence`. |
-| `steps[].check.argument` | for `exact_count` | The top-level argument that holds the count. When it is a whole number (`0` included, or a string that is one once `${name}` resolves), the step asserts exactly that many. With any other value, or without it, that call is no such check. |
+| `steps[].check.argument` | for `exact_count` | The top-level argument that holds the count. When it is a whole number (digits only, with no sign: `0` included, or a string that is one once `${name}` resolves), the step asserts exactly that many. With any other value, or without it, that call is no such check. |
 | `steps[].needs_settle_when` | no | Names of top-level arguments. When the flow gives any of them a value other than JSON `false` or `null`, the step's result can depend on activity that is still going on. |
 
 `check` and `needs_settle_when` have one use today: they say whether a flow's `wait` before the step matters
@@ -189,7 +189,8 @@ app between them, `amoo generate plan` runs that extension's `describe` and reco
 | `check` of kind `absence` | `wait_before_absence_dropped` |
 | `needs_settle_when`, and one of its arguments is given | `wait_before_absence_dropped` |
 
-A step gets one warning, the first that applies. If the extension is not installed, fails, answers with an
+A step gets one warning, the first that applies, also when it has a `repeat`: the warning names that, and is
+about every run. If the extension is not installed, fails, answers with an
 invalid description or does not offer the step, `generate plan` writes no plan, says what to fix and exits 65.
 A flow with no pause before an extension's step never runs the extension here.
 

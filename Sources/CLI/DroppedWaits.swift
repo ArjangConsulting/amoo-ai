@@ -52,6 +52,7 @@ enum DroppedWaits {
 
     /// One warning per `assert_absent` or such extension step of `flow`, its calls expanded, that a `wait`
     /// precedes with no step that drives the app between them. `actionSteps` gives each plan action's flow step index.
+    /// A step with `repeat` gets one, at its first action: each run has the same arguments and follows the same `wait`.
     ///
     /// `describe` is called at most once per extension, and only for one with a step after a `wait`.
     ///
@@ -86,7 +87,11 @@ enum DroppedWaits {
                 }
                 if let reliance = Reliance(of: step, filled: arguments, declared: declared) {
                     warnings.append(warning(
-                        waits: waits, step: index + 1, action: action, tool: tool, reliance: reliance
+                        waits: waits,
+                        check: check(tool, number: index + 1, of: step, detail: reliance.detail),
+                        action: action,
+                        tool: tool,
+                        reliance: reliance
                     ))
                 }
                 continue
@@ -98,7 +103,13 @@ enum DroppedWaits {
             guard tool == "assert_absent", !waits.isEmpty, let action = actionSteps.firstIndex(of: index) else {
                 continue
             }
-            warnings.append(warning(waits: waits, step: index + 1, action: action, arguments: arguments))
+            let selector = SessionPlanCompiler.selectorSummary(arguments)
+            warnings.append(warning(
+                waits: waits,
+                check: check(tool, number: index + 1, of: step, detail: selector),
+                action: action,
+                selector: selector
+            ))
         }
         return warnings
     }
@@ -116,7 +127,7 @@ enum DroppedWaits {
         init?(of step: FlowStep, filled: [String: String], declared: FlowExtensionDescription.Step) {
             switch declared.check {
             case let .exactCount(argument):
-                if let count = filled[argument].flatMap(Int.init) {
+                if let count = filled[argument].flatMap(Self.wholeNumber) {
                     self = .exactCount(argument: argument, count: count)
                     return
                 }
@@ -133,12 +144,17 @@ enum DroppedWaits {
             self = .settling(argument: given)
         }
 
-        /// What made it so, after the step's name.
-        var detail: String {
+        /// `text` as a count: ASCII digits only, so neither `-1` nor `+2` is one.
+        private static func wholeNumber(_ text: String) -> Int? {
+            text.allSatisfy { $0.isASCII && $0.isNumber } ? Int(text) : nil
+        }
+
+        /// What made it so.
+        var detail: String? {
             switch self {
-            case let .exactCount(argument, count): " (\(argument)=\(count))"
-            case .absence: ""
-            case let .settling(argument): " (\(argument))"
+            case let .exactCount(argument, count): "\(argument)=\(count)"
+            case .absence: nil
+            case let .settling(argument): argument
             }
         }
 
@@ -169,18 +185,26 @@ enum DroppedWaits {
         return (parts + [repeats.map { "repeat=\($0)" }].compactMap(\.self)).joined(separator: ", ")
     }
 
+    /// The check a warning is about, as `tool at flow step n (detail, repeat=2)`. It names a `repeat`, since
+    /// the one warning is about every run.
+    private static func check(_ tool: String, number: Int, of step: FlowStep, detail: String?) -> String {
+        let repeated = step.repeatCount.flatMap { $0 > 1 ? "repeat=\($0)" : nil }
+        let details = [detail, repeated].compactMap(\.self)
+        return "\(tool) at flow step \(number)"
+            + (details.isEmpty ? "" : " (\(details.joined(separator: ", ")))")
+    }
+
     private static func warning(
         waits: [String],
-        step: Int,
+        check: String,
         action: Int,
-        arguments: [String: String]
+        selector: String?
     ) -> StudioPlanWarning {
-        let selector = SessionPlanCompiler.selectorSummary(arguments)
-        return StudioPlanWarning(
+        StudioPlanWarning(
             kind: .notApplicable,
             actionIndex: action,
             toolName: "assert_absent",
-            reason: "\(named(waits)) before assert_absent at flow step \(step)\(selector.map { " (\($0))" } ?? "")"
+            reason: "\(named(waits)) before \(check)"
                 + " \(waits.count == 1 ? "is" : "are") not in the generated test, whose check passes as soon as the"
                 + " element is absent, so it misses one that would appear during the pause. Before the absence check,"
                 + " assert something visible that shows the screen is done, or keep this check in the flow.",
@@ -191,7 +215,7 @@ enum DroppedWaits {
 
     private static func warning(
         waits: [String],
-        step: Int,
+        check: String,
         action: Int,
         tool: String,
         reliance: Reliance
@@ -200,7 +224,7 @@ enum DroppedWaits {
             kind: .notApplicable,
             actionIndex: action,
             toolName: tool,
-            reason: "\(named(waits)) before \(tool) at flow step \(step)\(reliance.detail)"
+            reason: "\(named(waits)) before \(check)"
                 + " \(waits.count == 1 ? "is" : "are") not in the generated test, \(reliance.effect). Before the check,"
                 + " assert something visible that shows the app is done, or keep this check in the flow.",
             category: reliance.category

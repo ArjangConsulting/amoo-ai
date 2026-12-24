@@ -85,6 +85,10 @@ final class DroppedWaitWarningTests: XCTestCase {
             warnings.first?.reason.contains("flow step 3 (duration_ms=2000, repeat=2)") == true,
             "\(warnings)"
         )
+        XCTAssertTrue(
+            warnings.first?.reason.contains("assert_absent at flow step 4 (id=error.banner, repeat=2)") == true,
+            "\(warnings)"
+        )
     }
 
     // MARK: - Extension steps
@@ -146,10 +150,29 @@ final class DroppedWaitWarningTests: XCTestCase {
     }
 
     func testAnArgumentThatIsNoWholeNumberIsNoExactCount() throws {
-        for arguments in [#""method": "GET""#, #""count": { "min": 1 }"#, #""times": 1"#, #""count": true"#] {
+        for arguments in [
+            #""method": "GET""#,
+            #""count": { "min": 1 }"#,
+            #""times": 1"#,
+            #""count": true"#,
+            #""count": -1"#,
+            #""count": "-1""#,
+            #""count": "+2""#,
+            #""count": """#
+        ] {
             let (test, _) = try plan([launch, tap, wait, request(arguments)], describing: exactCount)
             XCTAssertEqual(planWarnings(test), [], arguments)
         }
+    }
+
+    /// Each run has the same arguments, so the one warning, at the first run's action, is about all of them.
+    func testARepeatedExtensionStepIsNamedOnceWithItsRepeat() throws {
+        let repeated = String(request(#""count": 1"#).dropLast()) + #", "repeat": 3 }"#
+        let (test, _) = try plan([launch, tap, wait, repeated], describing: exactCount)
+        XCTAssertEqual(test.compiledPlan?.toolOperations?.count, 4)
+        XCTAssertEqual(planWarnings(test).map(\.actionIndex), [1])
+        let reason = try XCTUnwrap(planWarnings(test).first?.reason)
+        XCTAssertTrue(reason.contains("example.expect_calls at flow step 4 (count=1, repeat=3)"), reason)
     }
 
     func testAWaitBeforeADeclaredAbsenceIsNamed() throws {
