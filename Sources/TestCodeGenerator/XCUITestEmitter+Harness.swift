@@ -85,8 +85,9 @@ extension XCUITestEmitter {
             return optionalWait(helper, variable, timeout: timeout)
         }
         if let template = context?.waitBindings[helper.name] {
-            return fillingPromptFlag(template).replacingOccurrences(of: "{{element}}", with: variable)
+            let call = fillingPromptFlag(template).replacingOccurrences(of: "{{element}}", with: variable)
                 .replacingOccurrences(of: "{{timeout}}", with: timeout)
+            return answeringBeforeBoundWait(call, of: helper, variable, timeout: timeout, context: context)
         }
         return
             "\(helper.name)(\(variable), named: \(literal(name ?? variable)), timeout: \(timeout))"
@@ -153,7 +154,7 @@ extension XCUITestEmitter {
         for helper in context.waitBindings.keys.sorted() {
             source = removingMember(named: helper, from: source)
         }
-        // With every wait bound, only a gesture that names no element is left to call a prompt helper.
+        // A test that answers no prompt, or whose bound waits all take the flag, calls neither.
         if !callsMember(named: "waitAnsweringSystemPrompt", in: source) {
             source = removingMember(named: "waitAnsweringSystemPrompt", from: source)
         }

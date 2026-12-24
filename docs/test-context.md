@@ -331,9 +331,11 @@ drops the wait (`{{condition}}` or `{{timeout}}`), an Android wrapper without `{
 and an empty template are reported by `amoo generate context` and stop `generate test` for a flow that
 asked. A flow that did not ask generates the same test with or without these bindings.
 
-A harness whose own waits answer prompts can instead take `{{answersSystemPrompts}}` in its
-`waitBindings`, `assertionBindings` and `scrollToElement` templates: `true` when the flow asked, `false`
-otherwise.
+A `waitBindings` wait knows nothing of prompts, so in a test whose flow asked, amoo writes a wait that
+answers ahead of each bound call, through `waitAnsweringSystemPrompt` when bound and the pasted helper
+otherwise. A harness whose own waits answer prompts instead takes `{{answersSystemPrompts}}` in its
+`waitBindings`, `assertionBindings` and `scrollToElement` templates (`true` when the flow asked, `false`
+otherwise); a wait template that takes it is called alone.
 
 ## Launch configuration
 

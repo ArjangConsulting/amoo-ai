@@ -181,13 +181,13 @@ final class SystemPromptCodegenTests: XCTestCase {
         ))
     }
 
-    /// With every wait bound to the harness, nothing in the file calls the prompt helpers, so they are
-    /// not pasted.
+    /// With every wait bound to one that answers prompts itself, nothing in the file calls the prompt
+    /// helpers, so they are not pasted.
     func testPromptHelpersNothingCallsAreLeftOut() throws {
         let context = StudioTestContext(waitBindings: [
-            "waitForExistence": "waitFor({{element}}, timeout: {{timeout}})",
-            "waitForHittability": "waitForTap({{element}}, timeout: {{timeout}})",
-            "waitForAbsence": "waitForGone({{element}}, timeout: {{timeout}})"
+            "waitForExistence": "waitFor({{element}}, timeout: {{timeout}}, asked: {{answersSystemPrompts}})",
+            "waitForHittability": "waitForTap({{element}}, timeout: {{timeout}}, asked: {{answersSystemPrompts}})",
+            "waitForAbsence": "waitForGone({{element}}, timeout: {{timeout}}, asked: {{answersSystemPrompts}})"
         ])
         let source = try XCUITestEmitter().generate(makeTest(answering: true, context: context)).source
 
@@ -196,14 +196,14 @@ final class SystemPromptCodegenTests: XCTestCase {
         XCTAssertFalse(source.contains("\n\n\n"), "no run of blank lines")
     }
 
-    /// With every wait bound, a scroll that names no element still answers a prompt first, so the helper
+    /// With every wait bound that way, a scroll that names no element still answers a prompt first, so the helper
     /// it calls stays and only the wait helper goes.
     func testABlindScrollKeepsTheAnswerHelperWhenEveryWaitIsBound() throws {
         let context = StudioTestContext(waitBindings: [
-            "waitForExistence": "waitFor({{element}}, timeout: {{timeout}})",
-            "waitForHittability": "waitFor({{element}}, timeout: {{timeout}})",
-            "waitForAbsence": "waitFor({{element}}, timeout: {{timeout}})",
-            "waitForVisibility": "waitFor({{element}}, timeout: {{timeout}})"
+            "waitForExistence": "waitFor({{element}}, timeout: {{timeout}}, asked: {{answersSystemPrompts}})",
+            "waitForHittability": "waitFor({{element}}, timeout: {{timeout}}, asked: {{answersSystemPrompts}})",
+            "waitForAbsence": "waitFor({{element}}, timeout: {{timeout}}, asked: {{answersSystemPrompts}})",
+            "waitForVisibility": "waitFor({{element}}, timeout: {{timeout}}, asked: {{answersSystemPrompts}})"
         ])
         let scroll = StudioToolOperation(id: "op-5", tool: "scroll", arguments: ["direction": "down"])
         let source = try XCUITestEmitter()
@@ -212,7 +212,7 @@ final class SystemPromptCodegenTests: XCTestCase {
         XCTAssertTrue(source.contains("_ = answerSystemPasswordPrompt(onlyWhileItsServiceRuns: true)"), source)
         XCTAssertTrue(source.contains("func answerSystemPasswordPrompt("), source)
         XCTAssertFalse(source.contains("waitAnsweringSystemPrompt"), source)
-        let stub = "\n@MainActor func waitFor(_ element: XCUIElement, timeout: TimeInterval) {}\n"
+        let stub = "\n@MainActor func waitFor(_ element: XCUIElement, timeout: TimeInterval, asked: Bool) {}\n"
         try CompileVerification.verifySwiftCompiles(source + stub, swiftVersion: 6)
     }
 
@@ -290,4 +290,75 @@ final class SystemPromptCodegenTests: XCTestCase {
             + "            element.waitForExistence(timeout: $0)\n        }"
         XCTAssertTrue(source.contains("        \(preWait)\n        element.waitToExist(\n"), source)
     }
+
+    /// The repository's wait replaces the pasted or library one that answers, so a wait that answers
+    /// comes before each bound call.
+    func testEveryBoundWaitIsPrecededByOneThatAnswers() throws {
+        for context in [
+            StudioTestContext(waitBindings: Self.boundWaits),
+            StudioTestContext(imports: ["SwiftTestCommonsXCUI"], waitBindings: Self.boundWaits)
+        ] {
+            let source = try XCUITestEmitter().generate(makeTest(answering: true, context: context)).source
+            let lines = source.components(separatedBy: "\n")
+            let calls = lines.indices.filter {
+                lines[$0].hasPrefix("        waitFor") && lines[$0].contains("Bound(")
+            }
+            XCTAssertFalse(calls.isEmpty, source)
+            for index in calls {
+                XCTAssertEqual(lines[index - 1], "        }", source)
+                XCTAssertTrue(lines[index - 3].hasPrefix("        _ = waitAnsweringSystemPrompt("), source)
+                XCTAssertTrue(lines[index - 2].contains("timeout: $0"), source)
+            }
+            XCTAssertTrue(source.contains("func waitAnsweringSystemPrompt("), source)
+        }
+        // A visibility wait's condition is a pasted helper, which the bound wait must not take with it.
+        var waits = Self.boundWaits
+        waits["waitForVisibility"] = "waitForVisibilityBound({{element}}, timeout: {{timeout}})"
+        let source = try XCUITestEmitter().generate(makeTest(
+            answering: true,
+            context: StudioTestContext(waitBindings: waits),
+            extra: [.init(id: "op-5", tool: "assert_visible", arguments: ["label": "Signed in"])]
+        )).source
+        let stubs = waits.keys.sorted().map {
+            "\n@MainActor func \($0)Bound(_ element: XCUIElement, timeout: TimeInterval) {}"
+        }.joined()
+        try CompileVerification.verifySwiftCompiles(
+            source + stubs + "\n", swiftVersion: 6, extraArguments: ["-warnings-as-errors"]
+        )
+    }
+
+    func testABoundWaitAnswersThroughTheBoundPromptWait() throws {
+        let context = StudioTestContext(
+            imports: ["SwiftTestCommonsXCUI"],
+            waitBindings: Self.boundWaits,
+            systemDialogBindings: .init(
+                waitAnsweringSystemPrompt: "answering({{timeout}}, {{lookFirst}}) {{condition}}"
+            )
+        )
+        let source = try XCUITestEmitter().generate(makeTest(answering: true, context: context)).source
+
+        XCTAssertTrue(source.contains("_ = answering(5.0, false) { "), source)
+        XCTAssertTrue(source.contains("_ = answering(5.0, true) { "), source)
+        XCTAssertFalse(source.contains("func waitAnsweringSystemPrompt("), source)
+    }
+
+    /// A template that takes the flag answers prompts itself, and a flow that did not ask gets nothing.
+    func testABoundWaitThatTakesTheFlagOrAnUnaskedFlowIsLeftAlone() throws {
+        let flagged = StudioTestContext(waitBindings: Self.boundWaits.mapValues {
+            $0.replacingOccurrences(of: ")", with: ", answering: {{answersSystemPrompts}})")
+        })
+        let own = try XCUITestEmitter().generate(makeTest(answering: true, context: flagged)).source
+        XCTAssertTrue(own.contains("answering: true)"), own)
+        XCTAssertFalse(own.contains("_ = waitAnsweringSystemPrompt("), own)
+
+        let unasked = try XCUITestEmitter()
+            .generate(makeTest(answering: false, context: StudioTestContext(waitBindings: Self.boundWaits))).source
+        XCTAssertFalse(unasked.contains("waitAnsweringSystemPrompt"), unasked)
+    }
+}
+
+private extension SystemPromptCodegenTests {
+    static let boundWaits = Dictionary(uniqueKeysWithValues: [
+        "waitForExistence", "waitForHittability", "waitForAbsence"
+    ].map { ($0, "\($0)Bound({{element}}, timeout: {{timeout}})") })
 }

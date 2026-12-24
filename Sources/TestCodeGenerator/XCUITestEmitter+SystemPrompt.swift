@@ -14,6 +14,9 @@ extension XCUITestEmitter {
     /// well as in the app. Each answer is an activity in the test's results, with a screenshot of the
     /// prompt, so a pass shows it met one.
     ///
+    /// A wait bound in `waitBindings` replaces the helper that would be wrapped here, so
+    /// `answeringBeforeBoundWait` answers ahead of it where the call is written.
+    ///
     /// A harness that answers prompts itself binds the helpers in `systemDialogBindings`: a bound
     /// `waitAnsweringSystemPrompt` leaves nothing pasted and each wait calls the harness; a bound
     /// `answerSystemPasswordPrompt` keeps the in-file wait helper, which calls the harness to answer.
@@ -47,6 +50,27 @@ extension XCUITestEmitter {
             )
         }
         return answeringBeforeBlindGestures(source, bindings: bindings)
+    }
+
+    /// `call`, a `waitBindings` wait, after a wait that answers a prompt, for a test whose flow asked.
+    /// The repository's wait knows nothing of prompts, so the condition it is about to assert is waited
+    /// for first, through the same helper or binding as a pasted wait. A template that takes
+    /// `{{answersSystemPrompts}}` answers for itself and is left alone.
+    static func answeringBeforeBoundWait(
+        _ call: String,
+        of helper: XCUITestWait,
+        _ variable: String,
+        timeout: String,
+        context: StudioTestContext?
+    ) -> String {
+        guard answersSystemPrompts, let condition = helper.condition,
+              context?.waitBindings[helper.name]?.contains("{{answersSystemPrompts}}") == false else { return call }
+        let own = condition.replacingOccurrences(of: "(element,", with: "(\(variable),")
+            .replacingOccurrences(of: "element.", with: "\(variable).")
+        let wait = answering(
+            own, binding: context?.systemDialogBindings?.waitAnsweringSystemPrompt, indent: indent
+        ).replacingOccurrences(of: "timeout ?? defaultTimeout", with: timeout)
+        return "_ = \(wait)\n\(indent)\(call)"
     }
 
     /// Statements that send a gesture to a point or a direction, not to an element a wait found.
