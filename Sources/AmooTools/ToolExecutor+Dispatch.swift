@@ -147,8 +147,7 @@ extension DriverToolExecutor {
             guard let appID = arguments["app_id"] else {
                 return .error("Missing required argument: app_id")
             }
-            try await driver.uninstallApp(appID: appID)
-            return .success("App uninstalled: \(appID)")
+            return try await executeUninstall(driver: driver, appID: appID)
 
         // Touch actions
         case "tap":

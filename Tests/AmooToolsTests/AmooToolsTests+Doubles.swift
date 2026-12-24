@@ -159,6 +159,14 @@ actor AuditMockDriver: PlatformDriver {
 actor MockDriver: PlatformDriver {
     var inspectionResponse: AccessibilityInspection?
     var calls: [String] = []
+    var uninstallFailure: (any Error)?
+    var installedApps: [AppInfo] = []
+
+    func failUninstall(_ error: any Error, installed: [AppInfo]) {
+        uninstallFailure = error
+        installedApps = installed
+    }
+
     /// Each directional swipe's distance and duration as sent, `distance/milliseconds`.
     var swipeTravel: [String] = []
     /// Element frame units per point, as a platform reports them; `nil` reports none.
@@ -234,6 +242,9 @@ actor MockDriver: PlatformDriver {
 
     func uninstallApp(appID: String) async throws {
         calls.append("uninstall:\(appID)")
+        if let uninstallFailure {
+            throw uninstallFailure
+        }
     }
 
     func tap(at point: Point) async throws {
@@ -416,7 +427,7 @@ actor MockDriver: PlatformDriver {
     }
 
     func listApps() async throws -> [AppInfo] {
-        []
+        installedApps
     }
 
     func appState(appID _: String) async throws -> AppState {
