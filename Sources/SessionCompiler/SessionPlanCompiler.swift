@@ -374,7 +374,7 @@ public enum SessionPlanCompiler {
             steps: flowSteps
         )
 
-        let retries = retryRuns(report.actions, interval: interval)
+        let retries = retryRuns(report.actions, interval: interval, optionalActions: optionalActions)
         let processed = processActions(
             report.actions,
             retries: retries,

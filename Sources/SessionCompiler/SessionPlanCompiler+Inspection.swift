@@ -303,7 +303,14 @@ extension SessionPlanCompiler {
     /// run's first index; the literal `testFlow` still replays every recorded tap. Every run of two
     /// or more is reported in `observations` whether collapsed or not, since the runs the threshold
     /// *rejects* are exactly the evidence for raising it.
-    static func retryRuns(_ actions: [SessionAction], interval: TimeInterval) -> RetryAnalysis {
+    ///
+    /// A tap in `optionalActions` and one that is not are different steps however close together, so a
+    /// run ends where that changes: folding them would lose the required tap or require the optional one.
+    static func retryRuns(
+        _ actions: [SessionAction],
+        interval: TimeInterval,
+        optionalActions: Set<Int> = []
+    ) -> RetryAnalysis {
         var analysis = RetryAnalysis()
         var index = 0
         while index < actions.count {
@@ -317,7 +324,8 @@ extension SessionPlanCompiler {
             var runEnd = index + 1
             while runEnd < actions.count,
                   actions[runEnd].toolName == "tap_element",
-                  actions[runEnd].arguments == action.arguments {
+                  actions[runEnd].arguments == action.arguments,
+                  optionalActions.contains(runEnd) == optionalActions.contains(index) {
                 runEnd += 1
             }
             let members = Array(actions[index ..< runEnd])

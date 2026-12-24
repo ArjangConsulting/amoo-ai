@@ -56,6 +56,30 @@ final class SessionPlanCompilerRetryTests: XCTestCase {
         XCTAssertEqual(widened.retryTapIntervalSeconds, 2.0)
     }
 
+    /// An optional tap and a required one on the same element are two steps, whichever comes first.
+    func testAnOptionalTapIsNeverCollapsedWithARequiredOne() throws {
+        let report = makeReport(actions: tapRun(count: 2, gap: 0.1, id: "next", from: Date()))
+        func compiled(optional: Set<Int>) throws -> CompileSessionToPlanResult {
+            try SessionPlanCompiler.compile(
+                report: report,
+                testName: nil,
+                testDescription: nil,
+                retryTapInterval: 6,
+                optionalActions: optional
+            )
+        }
+        for optional in [0, 1] {
+            let result = try compiled(optional: [optional])
+            let operations = try XCTUnwrap(result.studioTest.compiledPlan?.toolOperations)
+            XCTAssertEqual(operations.map(\.isOptional), [optional == 0, optional == 1])
+            XCTAssertTrue(result.retryRunObservations.isEmpty)
+        }
+        for optional in [Set<Int>(), [0, 1]] {
+            let operations = try compiled(optional: optional).studioTest.compiledPlan?.toolOperations
+            XCTAssertEqual(operations?.map(\.isOptional), [!optional.isEmpty])
+        }
+    }
+
     func testRetryTapIntervalReadsEnvironmentOverride() {
         XCTAssertEqual(
             SessionPlanCompiler.retryTapIntervalFromEnvironment(["AMOO_RETRY_TAP_INTERVAL_MS": "1500"]),
