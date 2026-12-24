@@ -123,6 +123,14 @@ public enum RepositoryTestProfile {
         if let platform, let target = context.targetPlatform, target != platform {
             throw ProfileError("Context targets \(target.rawValue), but the test targets \(platform.rawValue).")
         }
+        // SwiftTestCommons 0.10.0 renamed the product, so a generated file cannot import the old name.
+        let imports = context.imports + context.helpers.flatMap(\.imports)
+        if imports.contains("TestCommonsXCUI") {
+            throw ProfileError(
+                "imports lists TestCommonsXCUI, which SwiftTestCommons 0.10.0 renamed to SwiftTestCommonsXCUI."
+                    + " List SwiftTestCommonsXCUI, and require SwiftTestCommons 0.11.0 or later."
+            )
+        }
     }
 
     /// One `amoo-context` block: the decoded context, and the raw JSON object it came from so layers

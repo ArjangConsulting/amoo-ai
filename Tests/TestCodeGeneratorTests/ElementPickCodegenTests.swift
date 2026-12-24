@@ -315,7 +315,7 @@ final class RepeatedWaitCollapseTests: XCTestCase {
         let body = """
                 waitForHittability(a, named: "a", timeout: 5.0)
                 waitForHittability(a, named: "a", timeout: 15.0)
-                TestCommonsXCUI.waitForHittability(a, named: "a", timeout: 5.0)
+                element.waitToBeHittable(a, named: "a", timeout: 5.0)
         """
         XCTAssertEqual(XCUITestEmitter.collapsingRepeatedWaits(body), body)
     }

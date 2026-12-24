@@ -3,7 +3,7 @@ import StudioProtocol
 import XCTest
 
 /// The opt-in KotlinTestCommons mode of the Android emitters: the shared helpers are imported
-/// instead of pasted into every generated test, mirroring `XCUITestContextTests` for TestCommonsXCUI.
+/// instead of pasted into every generated test, mirroring `XCUITestContextTests` for SwiftTestCommonsXCUI.
 final class AndroidTestCommonsTests: XCTestCase {
     private let deviceImport = "io.github.maniramezan.testcommons.device.*"
     private let composeImport = "io.github.maniramezan.testcommons.compose.*"

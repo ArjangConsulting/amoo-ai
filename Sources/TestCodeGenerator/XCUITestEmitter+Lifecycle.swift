@@ -16,28 +16,29 @@ extension XCUITestEmitter {
             }
     """
 
-    /// The wait helpers of a test that uses TestCommonsXCUI: each forwards to the library's wait of
-    /// the same name, with the test's default timeout.
-    static let testCommonsWaits = XCUITestWait.allCases.filter(\.forwardsToTestCommons).map(\.name).map { name in
-        """
-            private func \(name)(
-                _ element: XCUIElement,
-                named name: String = "Element",
-                timeout: TimeInterval? = nil,
-                file: StaticString = #filePath,
-                line: UInt = #line
-            ) {
-                TestCommonsXCUI.\(name)(
-                    element,
-                    timeout: timeout ?? defaultTimeout,
-                    named: name,
-                    file: file,
-                    line: line
-                )
-            }
+    /// The wait helpers of a test that uses SwiftTestCommonsXCUI: each forwards to the element's
+    /// library wait, with the test's default timeout.
+    static let testCommonsWaits = XCUITestWait.allCases.compactMap { helper in
+        helper.testCommonsMethod.map { method in
+            """
+                private func \(helper.name)(
+                    _ element: XCUIElement,
+                    named name: String = "Element",
+                    timeout: TimeInterval? = nil,
+                    file: StaticString = #filePath,
+                    line: UInt = #line
+                ) {
+                    element.\(method)(
+                        timeout: .seconds(timeout ?? defaultTimeout),
+                        named: name,
+                        file: file,
+                        line: line
+                    )
+                }
 
 
-        """
+            """
+        }
     }.joined()
 
     /// Waits for an existing element's selected state to equal `expected`. Emitted only when the

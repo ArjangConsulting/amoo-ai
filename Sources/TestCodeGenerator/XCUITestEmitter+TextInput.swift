@@ -17,8 +17,10 @@ extension XCUITestEmitter {
     ) throws -> String? {
         guard let matches = try textInputMatches(operation, context: context, lookups: lookups) else { return nil }
         let timeout = try timeoutExpression(operation, context: context)
-        let label = usesTestCommons ? "in: " : ""
-        return "textInput(\(label)\(matches), timeout: \(timeout))"
+        if usesTestCommons {
+            return "\(matches).textInput(timeout: .seconds(\(timeout)))"
+        }
+        return "textInput(\(matches), timeout: \(timeout))"
     }
 
     /// For an optional step, the guard before `textInput(…)`, which waits for the field but answers with an

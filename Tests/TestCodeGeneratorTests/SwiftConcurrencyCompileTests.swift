@@ -243,11 +243,11 @@ final class SwiftConcurrencyCompileTests: XCTestCase {
         try CompileVerification.verifySwiftCompiles(source + Self.nonisolatedLifecycleOwningBase, swiftVersion: 6)
     }
 
-    /// A project on TestCommonsXCUI gets its diagnostics helper swapped into the teardown, which a
+    /// A project on SwiftTestCommonsXCUI gets its diagnostics helper swapped into the teardown, which a
     /// synchronous owning harness does not have: generation used to crash on the missing block.
     func testSynchronousOwningHarnessOnTestCommonsGeneratesWithoutATeardown() throws {
         let context = StudioTestContext(
-            imports: ["TestCommonsXCUI"],
+            imports: ["SwiftTestCommonsXCUI"],
             baseClass: "OwningUITestCase",
             harnessLaunchesApp: true,
             harnessOwnsApp: true,

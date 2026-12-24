@@ -94,9 +94,9 @@ final class SelectedCountCodegenTests: XCTestCase {
     func testXCUITestCallsTheLibraryInsteadOfPastingTheHelper() throws {
         let source = try xcui([count(Self.noneInGrid)], shared: true)
         XCTAssertTrue(source.contains(
-            #"waitForSelectedCount(gridElements, expected: 0, named: "gridElements", timeout: 5.0)"#
+            #"gridElements.waitForSelectedCount(0, timeout: .seconds(5.0), named: "gridElements")"#
         ), source)
-        XCTAssertTrue(source.contains("import TestCommonsXCUI"), source)
+        XCTAssertTrue(source.contains("import SwiftTestCommonsXCUI"), source)
         XCTAssertFalse(source.contains("func waitForSelectedCount("), source)
     }
 
@@ -256,11 +256,11 @@ final class SelectedCountCodegenTests: XCTestCase {
         try CompileVerification.verifySwiftCompiles(xcui(Self.compiled), swiftVersion: 6)
     }
 
-    /// Against a TestCommonsXCUI simulator build that has `waitForSelectedCount`, when one is given.
+    /// Against a SwiftTestCommonsXCUI simulator build that has `waitForSelectedCount`, when one is given.
     func testXCUITestLibraryCountsCompileAgainstTheLibrary() throws {
         guard let modulePath = ProcessInfo.processInfo.environment["TESTCOMMONS_XCUI_MODULE_PATH"] else {
             throw XCTSkip(
-                "Set TESTCOMMONS_XCUI_MODULE_PATH to an iOS Simulator build of TestCommonsXCUI 0.8.0 or later"
+                "Set TESTCOMMONS_XCUI_MODULE_PATH to an iOS Simulator build of SwiftTestCommonsXCUI 0.11.0 or later"
             )
         }
         try CompileVerification.verifySwiftCompiles(

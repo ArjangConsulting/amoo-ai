@@ -7,7 +7,7 @@ public struct XCUITestEmitter: StudioCodeEmitting {
     private let useTestCommons: Bool
     let target: Target
 
-    /// Creates an emitter. Shared helpers require TestCommonsXCUI in the receiving UI-test target.
+    /// Creates an emitter. Shared helpers require SwiftTestCommonsXCUI in the receiving UI-test target.
     /// - Parameters:
     ///   - useTestCommons: Whether to import and delegate to the shared helper library.
     ///   - target: The OS the test runs on; `.macos` emits pointer and scroll-wheel input.
@@ -18,7 +18,7 @@ public struct XCUITestEmitter: StudioCodeEmitting {
 
     public func generate(_ test: StudioAuthoredTest) throws -> StudioTestExportResult {
         let shared = useTestCommons || test.testContext?.useTestCommons == true
-            || TestHelperRendering.imports(for: test.testContext).contains("TestCommonsXCUI")
+            || TestHelperRendering.imports(for: test.testContext).contains(Self.testCommonsModule)
         return try Self.$usesTestCommons.withValue(shared) {
             try VarExpressions.withScope(of: test) {
                 try TestCodeGeneratorRelaunch.withScope(of: test) {
@@ -174,9 +174,9 @@ public struct XCUITestEmitter: StudioCodeEmitting {
         }
         """
         if useTestCommons || test.testContext?.useTestCommons == true
-            || TestHelperRendering.imports(for: test.testContext).contains("TestCommonsXCUI") {
-            if !source.contains("import TestCommonsXCUI") {
-                source = "import TestCommonsXCUI\n" + source
+            || TestHelperRendering.imports(for: test.testContext).contains(Self.testCommonsModule) {
+            if !source.contains("import \(Self.testCommonsModule)") {
+                source = "import \(Self.testCommonsModule)\n" + source
             }
             let start = source.range(of: "    private func waitForExistence(")!
             let end = source.range(of: "    private func replaceText(")!
@@ -186,7 +186,7 @@ public struct XCUITestEmitter: StudioCodeEmitting {
                let attachmentEnd = source.range(of: "            add(hierarchy)") {
                 source.replaceSubrange(
                     attachmentStart.lowerBound ..< attachmentEnd.upperBound,
-                    with: "            TestCommonsXCUI.attachDiagnostics(of: app, to: self)"
+                    with: "            app.attachDiagnostics(named: \"Failure\")"
                 )
             }
         }

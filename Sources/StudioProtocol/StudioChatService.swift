@@ -347,8 +347,8 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
     /// traps declares this instead. A harness that owns the app attaches its own
     /// failure diagnostics, so no teardown override is emitted and its lifecycle may be nonisolated.
     public let synchronousLifecycle: Bool
-    /// Generated tests use the shared helper library: TestCommonsXCUI on iOS, KotlinTestCommons on Android,
-    /// imported by name. Listing the library in `imports` (`TestCommonsXCUI`, or the Kotlin `.*` import)
+    /// Generated tests use the shared helper library: SwiftTestCommonsXCUI on iOS, KotlinTestCommons on Android,
+    /// imported by name. Listing the library in `imports` (`SwiftTestCommonsXCUI`, or the Kotlin `.*` import)
     /// turns it on too, and keeps that import line.
     public let useTestCommons: Bool
     /// Android: the `package` a generated Kotlin test declares, e.g. `com.example.app.generated`.

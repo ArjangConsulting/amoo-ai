@@ -7,9 +7,8 @@ import StudioProtocol
 /// constraints are built as `query(_:context:)` builds them (`parent_id` first, then every given field)
 /// and stop before any narrowing. The existence wait comes first, so a screen that never shows a
 /// candidate fails even when `expected` is 0, and it goes through the same `waitForExistence` (or its
-/// `waitBindings` replacement) as every other step. With TestCommonsXCUI (0.8.0 or later) the count is
-/// the library's `waitForSelectedCount(_:expected:named:timeout:file:line:)`; otherwise a helper with
-/// the same signature is pasted into the test.
+/// `waitBindings` replacement) as every other step. With SwiftTestCommonsXCUI the count is the
+/// query's `waitForSelectedCount(_:timeout:named:)`; otherwise a helper is pasted into the test.
 extension XCUITestEmitter {
     static func selectedCountStatement(
         for operation: StudioToolOperation,
@@ -24,7 +23,10 @@ extension XCUITestEmitter {
         let existence = try waitCall(
             .existence, "\(variable).firstMatch", operation, context: context, named: variable
         )
-        let count = stateWait(.selectedCount, variable, expected: "\(expected)", timeout: timeout)
+        let count = usesTestCommons
+            ? "\(variable).waitForSelectedCount(\(expected), timeout: .seconds(\(timeout)),"
+            + " named: \(literal(variable)))"
+            : stateWait(.selectedCount, variable, expected: "\(expected)", timeout: timeout)
         return """
         \(indent)let \(variable)\(type) = \(candidates)
         \(indent)\(existence)
@@ -73,7 +75,7 @@ extension XCUITestEmitter {
         return base.hasSuffix("Elements") ? base : base + "Elements"
     }
 
-    /// Emitted only into a test that counts selected elements without TestCommonsXCUI. It matches the
+    /// Emitted only into a test that counts selected elements without SwiftTestCommonsXCUI. It matches the
     /// library's `waitForSelectedCount`: no candidates never passes, even for `expected` 0, and both
     /// waits share one timeout.
     static let selectedCountHelper = """

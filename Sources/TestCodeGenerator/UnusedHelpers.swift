@@ -84,8 +84,14 @@ enum UnusedHelpers {
             for block in declared.reversed() {
                 rest.removeSubrange(block)
             }
-            // A call qualified with the library's module reaches the library's function, not this helper.
-            let text = rest.joined(separator: "\n").replacingOccurrences(of: "TestCommonsXCUI.\(name)(", with: "")
+            var text = rest.joined(separator: "\n")
+            // With the library, a member call on an element, query or app reaches its function, not this
+            // helper.
+            if text.contains("import \(XCUITestEmitter.testCommonsModule)") {
+                text = text.replacingOccurrences(
+                    of: "\\.\(name)\\((with|timeout|by):", with: "", options: .regularExpression
+                )
+            }
             if text.range(of: "\\b\(name)\\b", options: .regularExpression) == nil {
                 return declared
             }

@@ -283,11 +283,11 @@ final class SystemPromptCodegenTests: XCTestCase {
     }
 
     func testTestCommonsWaitsArePrecededByOneThatAnswers() throws {
-        let context = StudioTestContext(imports: ["TestCommonsXCUI"])
+        let context = StudioTestContext(imports: ["SwiftTestCommonsXCUI"])
         let source = try XCUITestEmitter().generate(makeTest(answering: true, context: context)).source
 
         let preWait = "_ = waitAnsweringSystemPrompt(timeout: timeout ?? defaultTimeout) {\n"
             + "            element.waitForExistence(timeout: $0)\n        }"
-        XCTAssertTrue(source.contains("        \(preWait)\n        TestCommonsXCUI.waitForExistence(\n"), source)
+        XCTAssertTrue(source.contains("        \(preWait)\n        element.waitToExist(\n"), source)
     }
 }

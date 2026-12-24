@@ -27,11 +27,14 @@ package enum XCUITestWait: String, CaseIterable, Sendable {
         }
     }
 
-    /// Whether the pasted helper forwards to TestCommonsXCUI's wait of the same name when a test uses it.
-    package var forwardsToTestCommons: Bool {
+    /// The SwiftTestCommonsXCUI element wait the pasted helper forwards to when a test uses the library,
+    /// or `nil` when the helper keeps its own body.
+    package var testCommonsMethod: String? {
         switch self {
-        case .existence, .hittability, .absence: true
-        case .visibility, .selection, .enabled, .selectedCount: false
+        case .existence: "waitToExist"
+        case .hittability: "waitToBeHittable"
+        case .absence: "waitToDisappear"
+        case .visibility, .selection, .enabled, .selectedCount: nil
         }
     }
 }

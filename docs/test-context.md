@@ -477,35 +477,38 @@ example to the implementation.
 ## Shared TestCommons helpers
 
 Projects that link the shared helper library opt in with `"useTestCommons": true`. On iOS the
-generated test imports `TestCommonsXCUI` and uses its existence, value and absence waits and its
-screenshot/hierarchy diagnostics; on Android it imports each KotlinTestCommons helper it calls by name,
+generated test imports `SwiftTestCommonsXCUI` and uses its existence, hittability and absence waits
+and its screenshot/hierarchy diagnostics; on Android it imports each KotlinTestCommons helper it calls by name,
 with only the imports it uses, sorted, so it passes wildcard-import lint rules (ktlint
-`no-wildcard-imports`, detekt `WildcardImport`). Listing the library in `imports` (`"TestCommonsXCUI"`,
+`no-wildcard-imports`, detekt `WildcardImport`). Listing the library in `imports` (`"SwiftTestCommonsXCUI"`,
 or the Kotlin `io.github.maniramezan.testcommons.compose.*` / `...device.*`) still opts in and keeps that
 line and today's output; `amoo generate context` notes that `useTestCommons` can replace it. Direct
 emitter callers can use `XCUITestEmitter(useTestCommons: true)`. Generation stays standalone unless a
 project opts in.
 
 With the library, the generated test also calls these helpers instead of pasting its own, so it needs
-**SwiftTestCommons 0.7.0** and **KotlinTestCommons 0.4.0** or later:
+**SwiftTestCommons 0.11.0** and **KotlinTestCommons 0.4.0** or later. Older SwiftTestCommons releases
+are not supported: 0.9.0 replaced the functions the earlier output called, and 0.10.0 renamed the
+product `TestCommonsXCUI` to `SwiftTestCommonsXCUI`, so generation refuses a context that still imports
+the old name.
 
-| Step | iOS (TestCommonsXCUI) | Compose (KotlinTestCommons) |
+| Step | iOS (SwiftTestCommonsXCUI) | Compose (KotlinTestCommons) |
 | --- | --- | --- |
-| `set_text` on a selector that may also match a non-input | `textInput(in:timeout:)` | `onTextInputNode(matcher, useUnmergedTree)` |
-| `set_text` into a field the run recorded as a plain text field, search field or text view | `TestCommonsXCUI.replaceText(in:with:timeout:named:)` (it waits for the field and checks the value it ends with) | unchanged |
-| `dismiss_keyboard` | `dismissKeyboard(in:by:timeout:)` with `.returnKey()` for `method: return`, else `.hideKey(labels: ["Hide keyboard", "Dismiss keyboard"])` | unchanged (`closeSoftKeyboard()`) |
-| `scroll_to_element` on an `id`, no `distance` | `app.scrollVerticallyUntilHittable` (`revealingAbove: true` for `up`) or `app.scrollHorizontallyUntilHittable` (`direction: .rightToLeft` for `left`) | unchanged |
-| `assert_selected_count` | `waitForSelectedCount(_:expected:named:timeout:)` | `composeTestRule.assertSelectedCount(matcher, expected, timeout, useUnmergedTree)` |
+| `set_text` on a selector that may also match a non-input | the query's `textInput(timeout:)` | `onTextInputNode(matcher, useUnmergedTree)` |
+| `set_text` into a field the run recorded as a plain text field, search field or text view | the field's `replaceText(with:in:timeout:named:)` (it waits for the field and checks the value it ends with) | unchanged |
+| `dismiss_keyboard` | `app.dismissKeyboard(by:timeout:)` with `.returnKey()` for `method: return`, else `.hideKey(labels: ["Hide keyboard", "Dismiss keyboard"])` | unchanged (`closeSoftKeyboard()`) |
+| `scroll_to_element` on an `id`, no `distance` | `app.scrollToHittable(_:revealing:maxAttempts:in:)` (`.below`, `.above`, `.after(.leftToRight)` for `right`, `.after(.rightToLeft)` for `left`) | unchanged |
+| `assert_selected_count` | the query's `waitForSelectedCount(_:timeout:named:)` | `composeTestRule.assertSelectedCount(matcher, expected, timeout, useUnmergedTree)` |
 
 A test with `assert_selected_count` calls each library's count helper, so it needs
-**SwiftTestCommons 0.8.0** and **KotlinTestCommons 0.5.0** or later.
+**KotlinTestCommons 0.5.0** or later.
 
 The library's `hideKey` looks for those labels among the keyboard's own keys, where the pasted helper
 looked anywhere in the app. A `scroll_to_element` on a label, or with a recorded `distance`, keeps the
 pasted `scrollToElement`: the library finds the scroll view from the target's identifier and has no
 distance cap. A `set_text` into a secure field (the library cannot read its value back) or into a
-field whose type the run did not record keeps the pasted `replaceText`; the library call is qualified
-with its module so the two can share a test.
+field whose type the run did not record keeps the pasted `replaceText`; the library call is a member
+of the field, so the two can share a test.
 
 Set `TESTCOMMONS_XCUI_MODULE_PATH` to an iOS Simulator build's module directory
 when running the generator's shared-helper compilation test. That test checks the

@@ -77,8 +77,8 @@ final class UseTestCommonsTests: XCTestCase {
 
     func testXCUITestImportsTheLibraryAndDelegatesItsWaits() throws {
         let source = try XCUITestEmitter().generate(makeTest(.ios, context: flag)).source
-        XCTAssertTrue(source.hasPrefix("import TestCommonsXCUI\n"), source)
-        XCTAssertTrue(source.contains("TestCommonsXCUI.waitForExistence("), source)
+        XCTAssertTrue(source.hasPrefix("import SwiftTestCommonsXCUI\n"), source)
+        XCTAssertTrue(source.contains("element.waitToExist("), source)
     }
 
     func testTheFlagIsEncodedOnlyWhenSet() throws {

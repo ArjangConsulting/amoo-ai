@@ -36,12 +36,12 @@ final class XCUITestContextTests: XCTestCase {
             .init(id: "gone", tool: "assert_not_visible", arguments: ["id": "spinner"])
         ])
         let standalone = try XCUITestEmitter().generate(test).source
-        XCTAssertFalse(standalone.contains("import TestCommonsXCUI"))
+        XCTAssertFalse(standalone.contains("import SwiftTestCommonsXCUI"))
         let shared = try XCUITestEmitter(useTestCommons: true).generate(test).source
-        XCTAssertTrue(shared.contains("import TestCommonsXCUI"))
-        XCTAssertTrue(shared.contains("TestCommonsXCUI.waitForHittability"))
-        XCTAssertTrue(shared.contains("TestCommonsXCUI.waitForAbsence"))
-        XCTAssertTrue(shared.contains("TestCommonsXCUI.attachDiagnostics"))
+        XCTAssertTrue(shared.contains("import SwiftTestCommonsXCUI"))
+        XCTAssertTrue(shared.contains("element.waitToBeHittable"))
+        XCTAssertTrue(shared.contains("element.waitToDisappear"))
+        XCTAssertTrue(shared.contains("app.attachDiagnostics(named: \"Failure\")"))
         XCTAssertFalse(shared.contains("XCTAttachment(screenshot:"))
     }
 

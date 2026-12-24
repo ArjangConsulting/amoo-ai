@@ -127,7 +127,7 @@ to its window) and requires it to have a size and overlap the app's frame. Hitta
 question: XCUITest reports a plain container (`.accessibilityElement(children: .contain)`) and a covered
 element as not hittable, though both are visible live. So `assert_visible`, and a tap's expectation
 merged into a presence check, become `waitForVisibility`, a helper pasted only when used, in
-TestCommonsXCUI mode too. It walks `app.snapshot()` and cuts the frames itself, since `visibleFrame` is
+SwiftTestCommonsXCUI mode too. It walks `app.snapshot()` and cuts the frames itself, since `visibleFrame` is
 not public. An element the app's snapshot leaves out has to be hittable. On macOS the companion compares
 the element's own frame with the display showing the app's window, and so does the helper. Gestures keep
 `waitForHittability`, so an `assert_visible` before a tap on the same element leaves two waits.
@@ -214,7 +214,7 @@ prompt once more if that fails, as amoo answers a prompt behind a failed step an
 A hittability wait first looks for a prompt in SpringBoard and, while Safari's view service runs, in
 that service and the app, since XCTest raises "Failed to determine hittability" for
 an element under the sheet instead of timing out. With
-TestCommonsXCUI helpers, a wait that answers comes first. Titles are matched in English, as amoo
+SwiftTestCommonsXCUI helpers, a wait that answers comes first. Titles are matched in English, as amoo
 matches them, so a simulator in another language never answers the prompt. A test whose flow did not ask is unchanged, and waits bound to the app's own helpers
 (`waitBindings`) are the app's to handle; when every wait is bound, nothing calls the prompt helpers,
 so they are not pasted. A bound helper is removed with its own doc comment and the blank line after
@@ -428,7 +428,8 @@ one element.
 - **XCUITest**: the candidates are an `XCUIElementQuery` local named `<base>Elements`
   (`app.descendants(matching: .any)["calendar.grid"].descendants(matching: .any)`, then a
   `.matching(...)` per constraint), followed by `waitForExistence(<query>.firstMatch, …)` and
-  `waitForSelectedCount(<query>, expected:, named:, timeout:)`. With TestCommonsXCUI the count is the
+  `waitForSelectedCount(<query>, expected:, named:, timeout:)` (the query's
+  `waitForSelectedCount(_:timeout:named:)` with the library). With SwiftTestCommonsXCUI the count is the
   library's function; otherwise a private helper with the same signature is pasted. Mapped ids go
   through `selectorExpressions` as elsewhere. An `assertionBindings` entry for the tool is refused,
   since a binding names one element.

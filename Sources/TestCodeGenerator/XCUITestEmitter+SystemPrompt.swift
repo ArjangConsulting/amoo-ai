@@ -37,10 +37,10 @@ extension XCUITestEmitter {
                 with: "            \(answering(condition, binding: wait, indent: "            ")),\n"
             )
         }
-        for helper in XCUITestWait.allCases where helper.forwardsToTestCommons {
-            guard let condition = helper.condition else { continue }
-            let call = "TestCommonsXCUI.\(helper.name)"
-            // TestCommons asserts inside, so its wait is preceded by one that answers a prompt.
+        for helper in XCUITestWait.allCases {
+            guard let method = helper.testCommonsMethod, let condition = helper.condition else { continue }
+            let call = "element.\(method)"
+            // The library's wait asserts inside, so its wait is preceded by one that answers a prompt.
             source = source.replacingOccurrences(
                 of: "        \(call)(\n",
                 with: "        _ = \(answering(condition, binding: wait, indent: "        "))\n        \(call)(\n"

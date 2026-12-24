@@ -4,7 +4,7 @@ import StudioProtocol
 @testable import TestCodeGenerator
 import XCTest
 
-/// With TestCommonsXCUI in use, a generated XCUITest calls the library's text-input, keyboard and
+/// With SwiftTestCommonsXCUI in use, a generated XCUITest calls the library's text-input, keyboard and
 /// scroll helpers instead of pasting its own; what the library cannot do keeps the pasted helper.
 final class XCUITestTestCommonsCallsTests: XCTestCase {
     private func generate(_ operations: [StudioToolOperation], shared: Bool = true) throws -> String {
@@ -37,14 +37,14 @@ final class XCUITestTestCommonsCallsTests: XCTestCase {
     func testTheLibrarysHelpersReplaceThePastedOnes() throws {
         let source = try generate(Self.operations)
         for call in [
-            "textInput(in: app.descendants(matching: .any).matching(identifier: \"search.query\"), timeout: 5.0)",
-            "dismissKeyboard(in: app, by: .hideKey(labels: [\"Hide keyboard\", \"Dismiss keyboard\"]), timeout:"
-                + " defaultTimeout)",
-            "dismissKeyboard(in: app, by: .returnKey(), timeout: defaultTimeout)",
-            "app.scrollVerticallyUntilHittable(lastRow, maxAttempts: 8, in: app)",
-            "app.scrollVerticallyUntilHittable(firstRow, maxAttempts: 8, revealingAbove: true, in: app)",
-            "maxAttempts: 8, direction: .rightToLeft, in: app)",
-            "app.scrollHorizontallyUntilHittable(nextCard, maxAttempts: 8, in: app)"
+            ".matching(identifier: \"search.query\").textInput(timeout: .seconds(5.0))",
+            "app.dismissKeyboard(by: .hideKey(labels: [\"Hide keyboard\", \"Dismiss keyboard\"]), timeout:"
+                + " .seconds(defaultTimeout))",
+            "app.dismissKeyboard(by: .returnKey(), timeout: .seconds(defaultTimeout))",
+            "app.scrollToHittable(lastRow, revealing: .below, maxAttempts: 8, in: app)",
+            "app.scrollToHittable(firstRow, revealing: .above, maxAttempts: 8, in: app)",
+            "revealing: .after(.rightToLeft), maxAttempts: 8, in: app)",
+            "revealing: .after(.leftToRight), maxAttempts: 8, in: app)"
         ] {
             XCTAssertTrue(source.contains(call), "\(call)\n\(source)")
         }
@@ -55,7 +55,7 @@ final class XCUITestTestCommonsCallsTests: XCTestCase {
         }
     }
 
-    /// Compiles the calls against a TestCommonsXCUI 0.7.0 (or later) simulator build, when one is given.
+    /// Compiles the calls against a SwiftTestCommonsXCUI 0.11.0 (or later) simulator build, when one is given.
     func testTheLibraryCallsCompileAgainstTheLibrary() throws {
         guard let modulePath = ProcessInfo.processInfo.environment["TESTCOMMONS_XCUI_MODULE_PATH"] else {
             throw XCTSkip("Set TESTCOMMONS_XCUI_MODULE_PATH to the built iOS Simulator module directory")
@@ -70,7 +70,7 @@ final class XCUITestTestCommonsCallsTests: XCTestCase {
     func testAProvenPlainFieldIsFilledByTheLibrary() throws {
         let plain = try generate([Self.operations[8]])
         XCTAssertTrue(plain.contains(
-            "TestCommonsXCUI.replaceText(in: nameField, with: \"Sara\", timeout: 5.0, named: \"nameField\")"
+            "nameField.replaceText(with: \"Sara\", in: app, timeout: .seconds(5.0), named: \"nameField\")"
         ), plain)
         XCTAssertFalse(plain.contains("func replaceText("), plain)
         XCTAssertFalse(plain.contains("waitForHittability(nameField"), "the library waits for the field itself")
@@ -78,18 +78,18 @@ final class XCUITestTestCommonsCallsTests: XCTestCase {
         for operation in [Self.operations[9], Self.operations[0]] {
             let pasted = try generate([operation])
             XCTAssertTrue(pasted.contains("func replaceText("), pasted)
-            XCTAssertFalse(pasted.contains("TestCommonsXCUI.replaceText("), pasted)
+            XCTAssertFalse(pasted.contains("Field.replaceText("), pasted)
         }
         let search = StudioToolOperation(id: "op-1", tool: "set_text", arguments: [
             "id": "q", "value": "tea", "element_type": "textField", "toolkit_type": "searchField"
         ])
-        XCTAssertTrue(try generate([search]).contains("TestCommonsXCUI.replaceText("))
+        XCTAssertTrue(try generate([search]).contains(".replaceText(with: \"tea\""))
     }
 
     /// A qualified library call next to a pasted one: the pasted helper stays for the secure field.
     func testAPlainAndASecureFieldTogetherKeepBoth() throws {
         let source = try generate([Self.operations[8], Self.operations[9]])
-        XCTAssertTrue(source.contains("TestCommonsXCUI.replaceText(in: nameField"), source)
+        XCTAssertTrue(source.contains("nameField.replaceText(with: "), source)
         XCTAssertTrue(source.contains("replaceText(in: passwordField, with: \"secret\")"), source)
         XCTAssertTrue(source.contains("func replaceText("), source)
     }
@@ -97,7 +97,7 @@ final class XCUITestTestCommonsCallsTests: XCTestCase {
     func testWithoutTheLibraryAPlainFieldUsesThePastedHelper() throws {
         let source = try generate([Self.operations[8]], shared: false)
         XCTAssertTrue(source.contains("replaceText(in: nameField, with: \"Sara\")"), source)
-        XCTAssertFalse(source.contains("TestCommonsXCUI"), source)
+        XCTAssertFalse(source.contains("SwiftTestCommonsXCUI"), source)
     }
 
     /// The library scroll needs an id to find the scroll view and has no distance cap, so a label
@@ -120,7 +120,7 @@ final class XCUITestTestCommonsCallsTests: XCTestCase {
         ] {
             XCTAssertTrue(source.contains(pasted), "\(pasted)\n\(source)")
         }
-        XCTAssertFalse(source.contains("TestCommonsXCUI"), source)
+        XCTAssertFalse(source.contains("SwiftTestCommonsXCUI"), source)
     }
 }
 

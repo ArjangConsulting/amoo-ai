@@ -250,7 +250,9 @@ func renderContextReports(_ reports: [ResolvedContextReport]) -> String {
 /// The shared helper library opted into by its import line, which `useTestCommons` replaces.
 private func sharedHelperNotes(_ context: StudioTestContext?) -> [String] {
     let markers = [
-        "TestCommonsXCUI", "io.github.maniramezan.testcommons.compose.*", "io.github.maniramezan.testcommons.device.*"
+        "SwiftTestCommonsXCUI",
+        "io.github.maniramezan.testcommons.compose.*",
+        "io.github.maniramezan.testcommons.device.*"
     ]
     guard let context, let marker = context.imports.first(where: markers.contains) else { return [] }
     return [
