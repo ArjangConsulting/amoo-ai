@@ -71,6 +71,35 @@ amoo init down --manifest /tmp/example-environments.json --json
 
 Android uses the same interface with running emulator serials and an optional absolute APK path.
 
+## Running init again, and `--update`
+
+```sh
+amoo init --update              # refresh the files; no setup questions, no device
+amoo init --update --dry-run    # say what would change
+```
+
+`amoo init` can be run again on a project that is already set up. It repeats device setup and, with saving
+on, updates the files it manages. `--update` does only the second part, from the setup recorded in
+`AGENTS.md`. Without that `## amoo init` block it fails and points to `amoo init`. Both follow the same rules:
+
+| File | What an update does |
+| --- | --- |
+| `AGENTS.md` | Works only between the markers. Restores missing lines, and refreshes the Sign-in, Screenshots and Accessibility lines, which repeat `amoo.config.json`. Lines you added stay, below init's own. A value you do not pass again (`--framework`, `--app-id`, …) keeps what is recorded; one you do pass replaces it. |
+| `amoo.md` | Adds bindings found in the tests now that a platform's `amoo-context` block, and any outer `amoo.md`, does not set, and a section for a platform that has none. Unknown keys and the prose outside the block stay as they are. A block that gains something is written back as sorted, indented JSON. |
+| AI client files | As in setup: one question in a terminal, a `run amoo agent update` hint otherwise. `--no-skills` skips them. |
+
+A value that is there but differs from what init would write now (a wait bound to another helper, a reworded
+line) is yours until you say otherwise. In a terminal init shows both values and asks, with "keep" as the
+default. With `--json`, `--non-interactive`, `--yes` or no terminal it keeps yours and reports the difference.
+`imports` and `factoryOverride` are meant to be customized, so a value there is never questioned. When your
+`baseClass` is not the discovered one, nothing found on the discovered class (waits, timeouts, harness flags)
+is added. A binding you deleted is missing, so it is added again if the tests still have it.
+
+`--update` exits 0 when it keeps differing values. It takes `--agents-file`, `--dry-run`, `--json`,
+`--non-interactive`, `--yes` and `--no-skills`, and refuses setup flags. With `--json`, both print the usual
+document; its optional `notes` array lists each thing added, changed or kept (`results` is empty for `--update`).
+`amoo.config.json` and `.gitignore` are not part of `--update`.
+
 ## Validation, runtimes and partial failure
 
 Starting setup reserves each selected device exclusively for amoo and starts the companion helper
@@ -91,7 +120,7 @@ is supplied, its digest is computed once and shared with every `env up`.
 
 ## Output
 
-Version-1 JSON: `ok`, `results[]`, optional `error`. Each result uses the env schema: `device`
+Version-1 JSON: `ok`, `results[]`, optional `error` and `notes[]` (what saving the project setup wrote or kept). Each result uses the env schema: `device`
 (id/name/os), `runtime_id`, `platform`, `port`, `companion_pid`, `log`, `app`
 (id/path/sha256/installed/launched), version/commit and `error`. Exit 1 means at least one device
 failed, including one that `AMOO_MAX_DEVICES` refused to boot (`env up`'s exit 5), whose result carries
@@ -122,7 +151,8 @@ adds accounts, through the guided question or `amoo credentials add`; headless i
 `amoo.config.json`. The interactive summary ends with the same status, listing the declared profile
 names and the command to add more.
 
-Only text between the markers is rewritten. Device ids and runtime ids are never saved. The block
+Only text between the markers is rewritten, and your edits there are kept (see
+[Running init again](#running-init-again-and---update)). Device ids and runtime ids are never saved. The block
 records setup locations for agents; saved app artifacts are not automatically installed.
 Guided setup defaults to `.amoo.json` in the current project. Both platforms share this file.
 If the manifest already exists, guided setup asks for confirmation before collecting setup inputs.
@@ -245,7 +275,7 @@ Terminal prompts use icons and color; `NO_COLOR` or `TERM=dumb` disables color.
 
 With saved repository setup (`--save` or the guided save choice), init also discovers Swift UI-test and Kotlin/Java instrumentation
 harness evidence into `amoo.md` alongside `AGENTS.md`. It does not generate tests or alter targets.
-Existing profile sections and reviewed bindings are preserved; newly discovered platform sections are appended. Review uncertain target, catalog,
+Existing profile sections and reviewed bindings are preserved; missing bindings and newly discovered platform sections are added. Review uncertain target, catalog,
 launch, and helper conventions before export; see [repository test context](test-context.md).
 Recording and export consume its fenced context automatically from the repository working directory.
 
@@ -311,6 +341,10 @@ It reuses `runEnvUp`/`runEnvDown`; never duplicate runtime, port or companion lo
   `--platform --device`; `--app-id` is also required with `--app` or `--launch`.
 - The AI-client step (`amoo agent install` guided; `amoo init --client`/`--no-skills`) reuses
   `runAgentInstall`; with `--client`, `--json`, `--non-interactive` or no TTY it never prompts.
+- An existing file changes only through `InitUpdateSession` (`InitUpdate.swift`), shared by a repeated init and
+  `--update`: it holds the notes, the dry run, and the one question asked before a differing value is replaced.
+  `InitSavedLocations+Merge.swift` merges the `AGENTS.md` block and `InitTestProfile+Merge.swift` the
+  `amoo-context` blocks. Never replace a differing value without asking the session.
 - It writes a managed `## amoo init` block (between `amoo:init` HTML-comment markers) with the
   platform, manifest directory and any explicitly supplied app artifact/id — **locations only,
   never device or runtime ids**. Saved app paths are not automatically selected on later runs.

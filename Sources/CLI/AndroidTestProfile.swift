@@ -86,7 +86,7 @@ struct AndroidTestProfile {
     }
 
     /// Bind only a uniquely declared, no-argument base with no competing lifecycle or test rules.
-    private var discoveredBaseClass: String? {
+    var discoveredBaseClass: String? {
         guard baseClasses.count == 1, let name = baseClasses.first else { return nil }
         let simple = name.components(separatedBy: ".").last ?? name
         let declaration = #"(?m)^\s*(?:public\s+)?(?:abstract|open)\s+class\s+"#

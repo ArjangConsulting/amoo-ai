@@ -19,6 +19,9 @@ struct InitManifest: Codable {
     var ok: Bool
     var results: [EnvUpReport]
     var error: String?
+    /// What saving the project setup wrote to `AGENTS.md` and `amoo.md`, and what it left alone there. Only in
+    /// printed reports, never in a stored manifest.
+    var notes: [String]?
 
     static func read(_ path: String) throws -> Self {
         try decodeMigrating(Data(contentsOf: URL(fileURLWithPath: path)))
@@ -73,6 +76,7 @@ func renderInitHelp() -> String {
                      [--screenshot-scale <0..1>] [--screenshot-inline|--screenshot-path-only]
                      [--accessibility-checks <list|all|none>] [--accessibility-configurations <list|all|none>]
                      [--non-interactive] [--json]
+           amoo init --update [--dry-run] [--yes] [--agents-file <path>] [--no-skills] [--non-interactive] [--json]
            amoo init device [--manifest <path>] --device <id> [--json] <tool> [key=value ...]
            amoo init down [--manifest <path>] [--shutdown] [--json]
            amoo init repo [--target <repo>] [--client <name> ...] [--dry-run] [--json]
@@ -89,6 +93,11 @@ func renderInitHelp() -> String {
     The platform, manifest directory and any explicitly supplied app are recorded in ./AGENTS.md
     (asked in a terminal; --save to do it headless). Guided setup defaults to ./.amoo.json;
     saved app paths are never selected automatically. Device and runtime ids are never saved in AGENTS.md.
+    Run init again any time: with saving on, AGENTS.md and amoo.md gain what they lack and keep what you
+    edited. --update does only that, from the setup recorded in AGENTS.md, and starts no device. A value of
+    yours that differs from what init would write is asked about in a terminal (default: keep it) and is
+    kept and reported otherwise, or with --yes. Installed AI client files are offered as in setup.
+
     In a terminal it also asks whether agents need to sign in, and if so runs `amoo credentials add`
     to save a test account (mock in amoo.config.json, real in the macOS Keychain). The saved block and
     the summary say whether sign-in profiles exist; add more any time with `amoo credentials add`.

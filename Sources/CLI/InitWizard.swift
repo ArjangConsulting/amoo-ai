@@ -24,6 +24,8 @@ struct InitRequest: Equatable {
     var dryRun = false
     var nonInteractive = false
     var assumeYes = false
+    /// `--update`: refresh the files an earlier init wrote, without setting anything up.
+    var update = false
     /// nil asks (terminal) or skips (headless); true/false from --save / --no-save.
     var save: Bool?
     var agentsFile: String?
@@ -105,6 +107,7 @@ func parseInitRequest(_ args: [String]) throws -> InitRequest {
     request.dryRun = flags.take("--dry-run")
     request.nonInteractive = flags.take("--non-interactive")
     request.assumeYes = flags.take("--yes")
+    request.update = flags.take("--update")
     let save = flags.take("--save")
     let noSave = flags.take("--no-save")
     guard !(save && noSave) else {
@@ -151,6 +154,7 @@ func parseInitRequest(_ args: [String]) throws -> InitRequest {
     }
     // Anything left over (including env up's --port/--avd/--runtime/--model) is not an init option.
     try flags.finish()
+    try validateInitUpdate(request)
     return request
 }
 

@@ -55,6 +55,9 @@ func runInitCommand(_ args: [String], runtime: InitRuntime = .live()) async -> C
     let interactive = !request.nonInteractive && !request.json && runtime.isInteractive()
     let agentsFile = request.agentsFile.map { absoluteInitPath($0) }
         ?? FileManager.default.currentDirectoryPath + "/AGENTS.md"
+    if request.update {
+        return runInitUpdate(request, interactive: interactive, agentsFile: agentsFile, runtime: runtime)
+    }
     if let repo = request.repo {
         let directory = initRepoDirectory(repo, agentsFile: agentsFile)
         var isDirectory: ObjCBool = false
@@ -168,7 +171,8 @@ private func runCompletedInit(
     return finishInit(
         withSkills(result, skills, runtime: runtime),
         plan: plan,
-        save: saveLocations,
+        saving: saveLocations
+            ? InitUpdateSession(prompter: interactive && !complete.assumeYes ? runtime.prompter : nil) : nil,
         interactive: interactive,
         agentsFile: agentsFile
     ).appendingNote(screenshotNote).appendingNote(accessibilityNote)
@@ -195,7 +199,7 @@ private func offerSignInAccount(appID: String?, agentsFile: String, runtime: Ini
 }
 
 /// Installs the AI client files after the devices are ready, folding the outcome into the result.
-private func withSkills(_ result: CLIResult, _ skills: SkillsChoice, runtime: InitRuntime) -> CLIResult {
+func withSkills(_ result: CLIResult, _ skills: SkillsChoice, runtime: InitRuntime) -> CLIResult {
     let installed: CLIResult
     switch skills {
     case let .install(options): installed = runtime.installAgents(options)
@@ -210,7 +214,7 @@ private func withSkills(_ result: CLIResult, _ skills: SkillsChoice, runtime: In
     )
 }
 
-private enum SkillsChoice {
+enum SkillsChoice {
     case cancel
     case skip
     case install(AgentInstallOptions)
@@ -255,7 +259,7 @@ private func chooseSkills(_ request: InitRequest, interactive: Bool, runtime: In
     return .install(chosen)
 }
 
-private func existingSkillsChoice(
+func existingSkillsChoice(
     _ status: AgentStatusReport,
     options: AgentInstallOptions,
     interactive: Bool,
@@ -280,7 +284,7 @@ private func existingSkillsChoice(
     return .update(selected)
 }
 
-private struct InitRefusal: Error {
+struct InitRefusal: Error {
     var message: String
     var code: Int32
     var json: Bool
@@ -373,40 +377,18 @@ private func confirmInit(
 private func finishInit(
     _ result: CLIResult,
     plan: InitPlan,
-    save: Bool,
+    saving session: InitUpdateSession?,
     interactive: Bool,
     agentsFile: String
 ) -> CLIResult {
     var lines = [result.output]
     var exitCode = result.exitCode
     var jsonOutput = result.output
-    if save {
-        let environment = plan.options.environment
-        let repo = plan.options.repo
-        let repoDirectory = repo.map { initRepoDirectory($0, agentsFile: agentsFile) }
-            ?? URL(fileURLWithPath: agentsFile).deletingLastPathComponent()
+    if let session {
         do {
-            try saveInitLocations(
-                InitSavedLocations(
-                    platform: environment.platform,
-                    repoPath: repo,
-                    appPath: environment.appPath,
-                    appID: environment.appID,
-                    manifestDirectory: plan.options.out
-                        .map { URL(fileURLWithPath: $0).deletingLastPathComponent().path },
-                    framework: plan.options.framework
-                ),
-                agentsFile: agentsFile
-            )
-            try saveInitTestProfile(at: repoDirectory, platform: environment.platform)
-            if let repo,
-               let diagnostic = try recordInitRepo(
-                   at: URL(fileURLWithPath: agentsFile).deletingLastPathComponent(),
-                   platform: environment.platform,
-                   repo: repo
-               ) {
-                lines.append(diagnostic)
-            }
+            try saveInitSetup(plan, agentsFile: agentsFile, session: session)
+            lines += session.notes
+            jsonOutput = addingInitNotes(session.notes, to: jsonOutput)
             if interactive {
                 lines.append("Saved project setup to \(agentsFile).")
                 lines
@@ -420,6 +402,7 @@ private func finishInit(
             exitCode = max(exitCode, 1)
             if var manifest = try? JSONDecoder().decode(InitManifest.self, from: Data(result.output.utf8)) {
                 manifest.ok = false
+                manifest.notes = session.notes.isEmpty ? nil : session.notes
                 manifest.error = [manifest.error, message].compactMap(\.self).joined(separator: "\n")
                 jsonOutput = renderJSON(manifest)
             }

@@ -7,13 +7,19 @@ import StudioProtocol
 ///
 /// Returns a note for the owner when the file cannot be updated safely. A reviewed block is never
 /// rewritten: the owner adds `"repo"` to it.
-func recordInitRepo(at root: URL, platform: Platform, repo: String) throws -> String? {
+func recordInitRepo(
+    at root: URL,
+    platform: Platform,
+    repo: String,
+    session: InitUpdateSession = InitUpdateSession()
+) throws -> String? {
     let file = root.appendingPathComponent("amoo.md")
     let block = try renderRepoBlock(platform: platform, repo: repo)
     guard FileManager.default.fileExists(atPath: file.path) else {
         let header = "# Amoo repository integration\n\nWritten by `amoo init --repo`. "
             + "Each platform's own `amoo.md` in its repository layers over this one.\n\n"
-        try (header + block).write(to: file, atomically: true, encoding: .utf8)
+        try session.write(header + block, to: file)
+        session.note("amoo.md: recorded \(repo) as the \(platform.rawValue) repository.")
         return nil
     }
     let note = "Add \"repo\": \"\(repo)\" to the \(platform.rawValue) amoo-context block in amoo.md "
@@ -33,7 +39,8 @@ func recordInitRepo(at root: URL, platform: Platform, repo: String) throws -> St
     }
     let existing = try String(contentsOf: file, encoding: .utf8)
     let separator = existing.hasSuffix("\n") ? "\n" : "\n\n"
-    try (existing + separator + block).write(to: file, atomically: true, encoding: .utf8)
+    try session.write(existing + separator + block, to: file)
+    session.note("amoo.md: recorded \(repo) as the \(platform.rawValue) repository.")
     return nil
 }
 

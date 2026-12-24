@@ -88,13 +88,18 @@ func renderInitLocationsBlock(
     return lines.joined(separator: "\n")
 }
 
+/// The managed block with its markers.
+private func initBlockRange(in text: String) -> Range<String.Index>? {
+    guard let start = text.range(of: blockStart),
+          let end = text.range(of: blockEnd, range: start.upperBound ..< text.endIndex)
+    else { return nil }
+    return start.lowerBound ..< end.upperBound
+}
+
 /// Replaces the managed block, or appends one; text outside the markers is never touched.
 func upsertInitBlock(into text: String, block: String) -> String {
-    if let start = text.range(of: blockStart), let end = text.range(
-        of: blockEnd,
-        range: start.upperBound ..< text.endIndex
-    ) {
-        return text.replacingCharacters(in: start.lowerBound ..< end.upperBound, with: block)
+    if let range = initBlockRange(in: text) {
+        return text.replacingCharacters(in: range, with: block)
     }
     let separator = text.isEmpty ? "" : (text.hasSuffix("\n") ? "\n" : "\n\n")
     return text + separator + block + "\n"
@@ -139,16 +144,32 @@ func parseInitLocations(from text: String, relativeTo base: String) -> InitSaved
 }
 
 func readInitLocations(agentsFile: String) -> InitSavedLocations? {
-    guard let text = try? String(contentsOfFile: agentsFile, encoding: .utf8) else { return nil }
+    guard let text = try? InitTextFile(URL(fileURLWithPath: agentsFile)).text else { return nil }
     return parseInitLocations(from: text, relativeTo: URL(fileURLWithPath: agentsFile).deletingLastPathComponent().path)
 }
 
-func saveInitLocations(_ saved: InitSavedLocations, agentsFile: String) throws {
+/// Writes `saved` into the managed block. A field it leaves nil keeps what the block already records for that
+/// platform, and hand edits inside the block survive; see `InitBlockMerge`.
+func saveInitLocations(
+    _ saved: InitSavedLocations,
+    agentsFile: String,
+    session: InitUpdateSession = InitUpdateSession()
+) throws {
     let base = URL(fileURLWithPath: agentsFile).deletingLastPathComponent().path
-    let existing = (try? String(contentsOfFile: agentsFile, encoding: .utf8)) ?? ""
+    let url = URL(fileURLWithPath: agentsFile)
+    // An unreadable file must stop here: writing would replace it with the block alone.
+    let source = FileManager.default.fileExists(atPath: agentsFile) ? try InitTextFile(url) : nil
+    let existing = source?.text ?? ""
     var merged = saved
     let incoming = [saved] + saved.additionalLocations
     if let previous = parseInitLocations(from: existing, relativeTo: base) {
+        if let same = ([previous] + previous.additionalLocations).first(where: { $0.platform == saved.platform }) {
+            merged.repoPath = saved.repoPath ?? same.repoPath
+            merged.appPath = saved.appPath ?? same.appPath
+            merged.appID = saved.appID ?? same.appID
+            merged.manifestDirectory = saved.manifestDirectory ?? same.manifestDirectory
+            merged.framework = saved.framework ?? same.framework
+        }
         merged.additionalLocations += ([previous] + previous.additionalLocations).filter { location in
             !incoming.contains { $0.platform == location.platform }
         }.map { location in
@@ -158,13 +179,22 @@ func saveInitLocations(_ saved: InitSavedLocations, agentsFile: String) throws {
         }
     }
     let signIn = InitSignInStatus.inspect(root: URL(fileURLWithPath: base))
-    let block = renderInitLocationsBlock(
+    var block = renderInitLocationsBlock(
         merged,
         relativeTo: base,
         signIn: signIn,
         screenshots: ScreenshotPolicy.resolve(from: URL(fileURLWithPath: base)),
         accessibility: AccessibilityCheckResolution.resolve(from: URL(fileURLWithPath: base))
     )
+    if let range = initBlockRange(in: existing) {
+        func interior(_ block: String) -> String {
+            block.dropFirst(blockStart.count).dropLast(blockEnd.count).trimmingCharacters(in: .newlines)
+        }
+        let merge = InitBlockMerge(base: base, file: url.lastPathComponent, session: session)
+        let merged = merge.merge(existing: interior(String(existing[range])), rendered: interior(block))
+        block = [blockStart, merged, blockEnd].joined(separator: "\n")
+    }
     let updated = upsertInitBlock(into: existing, block: block)
-    try updated.write(toFile: agentsFile, atomically: true, encoding: .utf8)
+    guard updated != existing else { return }
+    try session.write(source?.restoringLineEndings(updated) ?? updated, to: url)
 }

@@ -7,11 +7,14 @@ import StudioProtocol
 
 // The Markdown template is a single linear document.
 // Discovers evidence from checked-in Swift tests (parsed with SwiftSyntax by MobileProject) without
-// modifying the receiving test target.
+// modifying the receiving test target. An existing `amoo.md` gains what it lacks; see `mergeInitTestProfile`.
 // swiftlint:disable:next function_body_length
-func saveInitTestProfile(at root: URL, platform: Platform? = nil) throws {
+func saveInitTestProfile(
+    at root: URL,
+    platform: Platform? = nil,
+    session: InitUpdateSession = InitUpdateSession()
+) throws {
     let output = root.appendingPathComponent("amoo.md")
-    // Existing platform sections are repository-owned; only append newly discovered platforms.
     let facts = inspectInitHarness(at: root)
     let android = AndroidTestProfile.discover(at: root)
     let tests = facts.uiTestFiles
@@ -22,7 +25,7 @@ func saveInitTestProfile(at root: URL, platform: Platform? = nil) throws {
     let timeoutExpressions = facts.defaultTimeout.map { ["default": $0.value] } ?? [:]
     // Only the wait helpers generated tests call are bound.
     let waits = facts.waitHelpers
-        .filter { ["waitForExistence", "waitForHittability", "waitForAbsence"].contains($0.key) }
+        .filter { ["waitForExistence", "waitForHittability", "waitForVisibility", "waitForAbsence"].contains($0.key) }
         .mapValues(\.template)
     let targets = facts.testDirectories
     // A mixed repository gets a separate Android block below, so the Swift block stays iOS.
@@ -130,14 +133,25 @@ func saveInitTestProfile(at root: URL, platform: Platform? = nil) throws {
             _ = try RepositoryTestProfile.declaredPlatforms(in: output)
             ios = try RepositoryTestProfile.discover(from: root, platform: .ios)
             existingAndroid = try RepositoryTestProfile.discover(from: root, platform: .android)
-        } catch { return }
+        } catch {
+            session
+                .note("amoo.md: left unchanged; it has no readable amoo-context block (\(error.localizedDescription)).")
+            return
+        }
         let additions = (ios == nil && !tests.isEmpty ? "\n" + document : "")
             + (existingAndroid == nil ? androidDocument : "")
+        var found: [Platform: StudioTestContext] = [:]
+        found[.ios] = tests.isEmpty ? nil : context
+        found[.android] = android.files.isEmpty
+            ? nil : StudioTestContext(baseClass: android.discoveredBaseClass, targetPlatform: .android)
+        try mergeInitTestProfile(output, platform: platform, found: found, session: session)
         guard !additions.isEmpty else { return }
         let existing = try String(contentsOf: output, encoding: .utf8)
-        try (existing + "\n" + additions).write(to: output, atomically: true, encoding: .utf8)
+        try session.write(existing + "\n" + additions, to: output)
+        session.note("amoo.md: added a section for newly discovered tests.")
     } else {
-        try combined.write(to: output, atomically: true, encoding: .utf8)
+        try session.write(combined, to: output)
+        session.note("amoo.md: created in \(root.path).")
     }
 }
 
