@@ -402,19 +402,18 @@ func runIOSCompanionStart(
         return CLIResult(output: missing, exitCode: 1)
     }
     let manager = CompanionManager(processRunner: processRunner)
-    let unregister = registerCompanionProcess(
+    let record = registerCompanionProcess(
         platform: options.platform,
         deviceID: options.deviceID,
         port: config.port,
         appID: options.appID,
-        macInput: options.macInput,
-        staleBuild: manager.hasBuild(config: config) && !manager.isBuildCurrent(config: config)
+        macInput: options.macInput
     )
-    defer { unregister() }
+    defer { record.remove() }
 
     do {
         try await holdCompanion(
-            start: { try await manager.ensureRunning(config: config, force: options.force) },
+            start: { try await manager.ensureRunning(config: config, force: options.force, recordedIn: record) },
             announce: {
                 let target = options.appID.map { " driving \($0)" } ?? ""
                 let input = options.macInput == .background ? " with background input" : ""
@@ -451,18 +450,17 @@ func runAndroidCompanionStart(
             ?? AndroidCompanionConfig.readyTimeoutFromEnvironment()
     )
     let manager = AndroidCompanionManager(processRunner: processRunner)
-    let unregister = registerCompanionProcess(
+    let record = registerCompanionProcess(
         platform: .android,
         deviceID: options.deviceID,
         port: config.port,
-        appID: options.appID,
-        staleBuild: manager.isBuildStale(config: config)
+        appID: options.appID
     )
-    defer { unregister() }
+    defer { record.remove() }
 
     do {
         try await holdCompanion(
-            start: { try await manager.ensureRunning(config: config, force: options.force) },
+            start: { try await manager.ensureRunning(config: config, force: options.force, recordedIn: record) },
             announce: {
                 print("Companion ready on port \(config.port).")
                 print("Holding it open — Ctrl-C to stop, or run this in the background.")

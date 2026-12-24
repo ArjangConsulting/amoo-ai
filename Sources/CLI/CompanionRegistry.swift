@@ -16,8 +16,9 @@ struct CompanionRegistration: Codable, Equatable, Sendable {
     /// macOS only: how input reaches the app (`MacInputMode`), for every `amoo device` and `amoo flow`
     /// call that drives through this companion. Absent means foreground.
     var macInput: String?
-    /// Whether the build it started was older than its sources, for the note on a failed call
-    /// (``staleCompanionNote(platform:port:registry:)``). Absent when written before this was recorded.
+    /// Whether the companion running on the port was launched older than its sources, for the note on a
+    /// failed call (``staleCompanionNote(platform:port:registry:)``). Absent until one was launched, and
+    /// when this process reuses a companion nobody recorded that of.
     var staleBuild: Bool?
 }
 

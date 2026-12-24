@@ -44,16 +44,18 @@ final class StaleCompanionNoteTests: XCTestCase {
 
     func testAStartRecordsWhetherItsBuildIsStale() throws {
         let registry = try CompanionRegistry(directory: makeScratchDirectory().url)
-        let unregister = registerCompanionProcess(
+        let record = registerCompanionProcess(
             platform: .android,
             deviceID: "emulator-5554",
             port: 22188,
             appID: nil,
-            staleBuild: true,
             registry: registry
         )
-        defer { unregister() }
+        XCTAssertNil(staleCompanionNote(platform: .android, port: 22188, registry: registry), "none launched yet")
+        record.noteLaunchedBuild(stale: true)
         XCTAssertNotNil(staleCompanionNote(platform: .android, port: 22188, registry: registry))
+        record.remove()
+        XCTAssertNil(staleCompanionNote(platform: .android, port: 22188, registry: registry))
     }
 
     func testTheNoteIsAWarningOnlyOnFailuresTheCompanionServed() {

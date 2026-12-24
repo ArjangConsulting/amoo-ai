@@ -113,26 +113,75 @@ private func waitForExit(_ pid: Int32, seconds: Double, hooks: CompanionListStop
     return !hooks.isAlive(pid)
 }
 
-/// Records this process as the process of a companion until the returned closure runs.
+/// This process's record as the process of a companion, kept until ``remove()``.
+struct CompanionRecord {
+    let registry: CompanionRegistry
+    let platform: String
+    let port: Int
+    let pid: Int32
+
+    func remove() {
+        registry.unregister(platform: platform, port: port, pid: pid)
+    }
+
+    /// Records whether the build this process just launched is older than its sources.
+    func noteLaunchedBuild(stale: Bool) {
+        guard var registration = registry.registration(platform: platform, port: port), registration.pid == pid
+        else { return }
+        registration.staleBuild = stale
+        registry.register(registration)
+    }
+}
+
+/// Records this process as the process of a companion.
+///
+/// It takes over what an earlier record on the port said of its build: until this process launches one
+/// (``CompanionRecord/noteLaunchedBuild(stale:)``), whatever runs there is still the companion that record
+/// described, which the build now on disk says nothing about.
 func registerCompanionProcess(
     platform: CompanionPlatform,
     deviceID: String,
     port: Int,
     appID: String?,
     macInput: MacInputMode? = nil,
-    staleBuild: Bool,
     registry: CompanionRegistry = CompanionRegistry()
-) -> @Sendable () -> Void {
-    let pid = getpid()
+) -> CompanionRecord {
+    let record = CompanionRecord(registry: registry, platform: platform.rawValue, port: port, pid: getpid())
     registry.register(CompanionRegistration(
-        pid: pid,
+        pid: record.pid,
         platform: platform.rawValue,
         deviceID: deviceID,
         port: port,
         appID: appID,
         startedAt: Date(),
         macInput: macInput?.rawValue,
-        staleBuild: staleBuild
+        staleBuild: registry.registration(platform: platform.rawValue, port: port)?.staleBuild
     ))
-    return { registry.unregister(platform: platform.rawValue, port: port, pid: pid) }
+    return record
+}
+
+extension CompanionManager {
+    /// ``ensureRunning(config:force:)``, noting in `record` the build it launched, and nothing when it
+    /// reused a companion that was running.
+    func ensureRunning(config: CompanionConfig, force: Bool, recordedIn record: CompanionRecord) async throws {
+        let stale = hasBuild(config: config) && !isBuildCurrent(config: config)
+        let before = tracked(deviceUDID: config.deviceUDID)?.process.processIdentifier
+        try await ensureRunning(config: config, force: force)
+        if let launched = tracked(deviceUDID: config.deviceUDID)?.process.processIdentifier, launched != before {
+            record.noteLaunchedBuild(stale: stale)
+        }
+    }
+}
+
+extension AndroidCompanionManager {
+    /// ``ensureRunning(config:force:)``, noting in `record` the build it launched, and nothing when it
+    /// reused a companion that was running.
+    func ensureRunning(config: AndroidCompanionConfig, force: Bool, recordedIn record: CompanionRecord) async throws {
+        let stale = isBuildStale(config: config)
+        let before = tracked(serial: config.serial)?.process?.processIdentifier
+        try await ensureRunning(config: config, force: force)
+        if let launched = tracked(serial: config.serial)?.process?.processIdentifier, launched != before {
+            record.noteLaunchedBuild(stale: stale)
+        }
+    }
 }
