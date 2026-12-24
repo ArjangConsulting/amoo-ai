@@ -55,8 +55,9 @@ struct DeviceAccessHolder: Codable, Equatable, Sendable {
     func refusal(lockPath: String) -> String {
         let since = ISO8601DateFormatter().string(from: acquiredAt)
         if isAlive {
-            return "pid \(pid) (\(command)) since \(since). End its session, or if it is a stale MCP server run "
-                + "`amoo doctor --mcp-pid \(pid) --kill-stale`"
+            return "pid \(pid) (\(command)) since \(since). Wait for it to finish or use another device; if that"
+                + " process is yours and stuck, ending pid \(pid) releases the lock."
+                + " `amoo doctor` lists held device locks."
         }
         return "pid \(pid) (\(command)) since \(since), which is no longer running; a descendant still holds "
             + "\(lockPath)"

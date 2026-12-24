@@ -28,6 +28,52 @@ final class AssertionDiagnosticsTests: XCTestCase {
         XCTAssertEqual(fields?["companion_health"], .string("responded"))
     }
 
+    /// A setup check that fails says so, so a flow stops on it and a caller knows the app was never
+    /// judged. A passing one, and an ordinary failed assertion, carry no class.
+    func testAFailedPreconditionAssertionIsLabelledPrecondition() async {
+        let driver = NavigationMockDriver(elements: [ElementInfo(id: "copy", label: "Copy", value: "Ready")])
+        let executor = DriverToolExecutor(driver: driver)
+        let failed = await executor.execute(
+            toolName: "assert_value",
+            arguments: ["id": "copy", "expected": "Copied", "timeout_ms": "10", "precondition": "true"]
+        )
+        XCTAssertEqual(failed.structuredContent?.objectValue?["failure_class"], .string("precondition"))
+        XCTAssertEqual(failed.failureClass, ToolFailureClass.precondition)
+        XCTAssertEqual(failed.verdict, .fail)
+
+        let ordinary = await executor.execute(
+            toolName: "assert_value", arguments: ["id": "copy", "expected": "Copied", "timeout_ms": "10"]
+        )
+        XCTAssertNil(ordinary.failureClass)
+
+        let passed = await executor.execute(
+            toolName: "assert_value",
+            arguments: ["id": "copy", "expected": "Ready", "timeout_ms": "10", "precondition": "true"]
+        )
+        XCTAssertFalse(passed.isError, passed.content)
+        XCTAssertNil(passed.structuredContent?.objectValue?["failure_class"])
+    }
+
+    func testAResultSaysUnknownOnlyWhenTheToolCouldNotTell() {
+        let unknown = ToolResult.unknown("Could not tell.", structuredContent: ["failure_kind": .string("x_unknown")])
+        XCTAssertTrue(unknown.isError, "every consumer that only reads isError stops on it")
+        XCTAssertEqual(unknown.verdict, .unknown)
+        XCTAssertEqual(unknown.verdictReason, "x_unknown")
+
+        let thrown = ToolExecutionError(code: "x_unknown", message: "Could not tell.", verdict: .unknown).result
+        XCTAssertEqual(thrown.verdict, .unknown)
+        XCTAssertEqual(thrown.structuredContent?.objectValue?["verdict"], .string("unknown"))
+        let plain = ToolExecutionError(code: "invalid_argument", message: "bad").result
+        XCTAssertEqual(plain.verdict, .fail)
+        XCTAssertNil(plain.structuredContent?.objectValue?["verdict"], "only an unknown verdict is written")
+        XCTAssertEqual(plain.verdictReason, "invalid_argument")
+
+        let assessed = ToolResult.success("ok", structuredContent: .object(["verdict": .string("notAssessed")]))
+        XCTAssertEqual(assessed.verdict, .pass)
+        XCTAssertNil(assessed.verdictReason)
+        XCTAssertEqual(ToolResult.error("no").verdict, .fail)
+    }
+
     func testObservationFailureDoesNotBecomeAnAssertionMismatch() async {
         let executor = DriverToolExecutor(driver: MockDriver())
         let result = await executor.assertionFailure(

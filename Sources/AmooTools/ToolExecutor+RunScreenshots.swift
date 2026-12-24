@@ -27,14 +27,15 @@ extension DriverToolExecutor {
         "start_session", "start_test_session", "end_session", "end_test_session",
         "list_sessions", "get_session_report", "compile_session_to_plan",
         "companion_warm", "companion_status", "session_startup_status", "reset_companion",
-        "get_capabilities", "get_verification_report", "get_run_telemetry"
+        "get_capabilities", "get_run_telemetry"
     ]
 
     /// Actions that can change what is on screen: with `screenshots=actions`, the screen before each.
     public static let screenChangingTools: Set = [
         "tap", "tap_element", "double_tap", "long_press", "drag", "swipe", "swipe_in_direction", "scroll",
         "scroll_to_element", "pinch", "set_text", "fill_field", "clear_text", "type_text", "press_key",
-        "press_back", "press_home", "dismiss_keyboard", "navigate_to", "open_url", "device_launch_app",
+        "press_back", "press_home", "activate_application", "dismiss_keyboard", "navigate_to", "open_url",
+        "device_launch_app",
         "device_terminate_app", "set_orientation", "set_appearance", "set_display_preset", "set_posture"
     ]
 
@@ -42,7 +43,7 @@ extension DriverToolExecutor {
     /// assertions about what is on it.
     static let screenFailureTools: Set<String> = screenChangingTools.union([
         "assert_visible", "assert_enabled", "assert_absent", "assert_value", "assert_selected",
-        "assert_checked", "assert_state_description", "assert_screen_changed"
+        "assert_selected_count", "assert_checked", "assert_state_description", "assert_screen_changed"
     ])
 
     /// With `screenshots=actions`, saves the screen before an action that can change it. The agent's

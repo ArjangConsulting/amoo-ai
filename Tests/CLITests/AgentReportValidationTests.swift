@@ -73,6 +73,29 @@ final class AgentReportValidationTests: XCTestCase {
         XCTAssertEqual(try validate(report).exitCode, 1)
     }
 
+    func testFindingsAreOptionalBoundedAndLeaveTheVerdictAlone() throws {
+        let scratch = try makeScratchDirectory()
+        let evidence = scratch.url.appending(path: "evidence.json")
+        try Data("{}".utf8).write(to: evidence)
+        var report = fixture(evidence: evidence.path)
+        let finding = ["tool": "take_screenshot", "problem": "Warned on every shot", "workaround": "Ignored it"]
+        report["findings"] = [finding]
+        XCTAssertEqual(try validate(report).exitCode, 0)
+        report["findings"] = [[String: String]]()
+        XCTAssertEqual(try validate(report).exitCode, 0)
+        let invalid: [Any] = [
+            [finding.merging(["problem": " "]) { _, new in new }],
+            [finding.merging(["problem": String(repeating: "x", count: 401)]) { _, new in new }],
+            [finding.merging(["rawOutput": "extra"]) { _, new in new }],
+            Array(repeating: finding, count: 17),
+            "free text"
+        ]
+        for findings in invalid {
+            report["findings"] = findings
+            XCTAssertEqual(try validate(report).exitCode, 1, "\(findings)")
+        }
+    }
+
     func testCompletePassAndCallerRequirementMatching() throws {
         let scratch = try makeScratchDirectory()
         let evidence = scratch.url.appending(path: "evidence.json")

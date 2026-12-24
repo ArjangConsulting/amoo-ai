@@ -33,7 +33,7 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/apple/swift-crypto.git", from: "4.5.2"),
-        .package(url: "https://github.com/maniramezan/SwiftTestCommons.git", from: "0.3.0"),
+        .package(url: "https://github.com/maniramezan/SwiftTestCommons.git", from: "0.8.0"),
         // Tracks main until the release carrying swift-syntax 604 is tagged; then pin `from:`.
         .package(url: "https://github.com/maniramezan/SwiftyChain.git", branch: "main"),
         // AmooLogging's Linux backend; Apple platforms log through OSLog.
@@ -41,8 +41,8 @@ let package = Package(
         .package(url: "https://github.com/maniramezan/SwiftyShell.git", from: "0.7.0"),
         // Prompts, progress, styling and line editing shared with ShipItSwifty. Tracks main until 0.1.0.
         .package(url: "https://github.com/maniramezan/SwiftyTerminal.git", branch: "main"),
-        // Typed tool wrappers (xcrun/simctl, Gradle, adb, …). Tracks main until it reaches 1.0.
-        .package(url: "https://github.com/ShipItSwifty/cli-wrappers.git", branch: "main"),
+        // Typed tool wrappers (xcrun/simctl, Gradle, adb, …). A minor release can break the API before 1.0.
+        .package(url: "https://github.com/ShipItSwifty/cli-wrappers.git", .upToNextMinor(from: "0.3.1")),
         // Device, build, test, and inspection mechanisms shared with ShipItSwifty. Tracks main until 1.0.
         .package(url: "https://github.com/ShipItSwifty/mobile-kits.git", branch: "main"),
         .package(url: "https://github.com/grpc/grpc-swift-2.git", from: "2.0.0"),
@@ -123,7 +123,17 @@ let package = Package(
             ]
         ),
         .target(name: "WebInspector"),
-        .target(name: "IOSDriver", dependencies: ["AmooCore", "AmooLogging", "CompanionProtocol", "ProcessRunner"]),
+        .target(
+            name: "IOSDriver",
+            dependencies: [
+                "AmooCore", "AmooLogging", "CompanionProtocol", "ProcessRunner",
+                .product(name: "SwiftyShell", package: "SwiftyShell"),
+                .product(name: "MobileCore", package: "mobile-kits"),
+                .product(name: "MobileDevices", package: "mobile-kits"),
+                .product(name: "MobileDeviceHub", package: "mobile-kits"),
+                .product(name: "XcrunKit", package: "cli-wrappers")
+            ]
+        ),
         .target(
             name: "AndroidDriver",
             dependencies: [
@@ -137,7 +147,7 @@ let package = Package(
         .target(name: "SessionCompiler", dependencies: ["AmooCore", "StudioProtocol", "TestSession"]),
         .target(name: "OllamaClient"),
         .target(name: "StudioProtocol", dependencies: ["AmooCore", "AmooLogging", "ProcessRunner"]),
-        .target(name: "TestCodeGenerator", dependencies: ["StudioProtocol"]),
+        .target(name: "TestCodeGenerator", dependencies: ["AmooCore", "StudioProtocol"]),
         .target(
             name: "GRPCService",
             dependencies: [
@@ -191,6 +201,7 @@ let package = Package(
                 .product(name: "XcodeGenKit", package: "cli-wrappers"),
                 .product(name: "MobileCore", package: "mobile-kits"),
                 .product(name: "MobileDevices", package: "mobile-kits"),
+                .product(name: "MobileDeviceHub", package: "mobile-kits"),
                 .product(name: "MobileProject", package: "mobile-kits"),
                 .product(name: "SwiftyShell", package: "SwiftyShell"),
                 .product(name: "SwiftyTerminal", package: "SwiftyTerminal"),
@@ -216,7 +227,14 @@ let package = Package(
         ),
         .testTarget(
             name: "IOSDriverTests",
-            dependencies: ["IOSDriver", .product(name: "TestCommons", package: "SwiftTestCommons")]
+            dependencies: [
+                "IOSDriver",
+                .product(name: "SwiftyShell", package: "SwiftyShell"),
+                .product(name: "MobileCore", package: "mobile-kits"),
+                .product(name: "MobileDevices", package: "mobile-kits"),
+                .product(name: "MobileDeviceHub", package: "mobile-kits"),
+                .product(name: "TestCommons", package: "SwiftTestCommons")
+            ]
         ),
         .testTarget(
             name: "AndroidDriverTests",
@@ -273,7 +291,8 @@ let package = Package(
                 "AmooTools",
                 .product(name: "SwiftyShell", package: "SwiftyShell"),
                 .product(name: "MobileCore", package: "mobile-kits"),
-                .product(name: "MobileDevices", package: "mobile-kits")
+                .product(name: "MobileDevices", package: "mobile-kits"),
+                .product(name: "MobileDeviceHub", package: "mobile-kits")
             ]
         ),
         .testTarget(name: "CommandContractTests", dependencies: ["CommandContract", "AmooTools"]),
@@ -313,4 +332,15 @@ if regenerateProtos {
             ]
         )
     )
+}
+
+// Warnings fail a strict build. Deprecations stay warnings, so a dependency tracking `main` can
+// deprecate an API without breaking CI. Plugin targets accept no build settings.
+if Context.environment["AMOO_STRICT_BUILD"] == "1" {
+    for target in package.targets where target.type != .plugin {
+        target.swiftSettings = (target.swiftSettings ?? []) + [
+            .treatAllWarnings(as: .error),
+            .treatWarning("DeprecatedDeclaration", as: .warning)
+        ]
+    }
 }

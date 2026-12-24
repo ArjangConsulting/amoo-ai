@@ -18,7 +18,7 @@ public struct AndroidVirtualDeviceRunner: AndroidVirtualDeviceCreating {
         do {
             // avdmanager asks whether to create a custom hardware profile; answer no.
             let command = AVDManager(context: context)
-                .createAVD(name: name, systemImage: systemImage, deviceProfile: deviceType, force: true)
+                .createAVD(name: name, package: systemImage, device: deviceType, force: true)
                 .command()
                 .stdin(.string("no\n"))
             _ = try await command.run(in: context)

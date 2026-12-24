@@ -71,14 +71,15 @@ Read the error text: amoo names the cause and the command that fixes it. Never b
 | --- | --- | --- |
 | `deviceClaimed`, holder `pid N (cmd) since T` | Holder no longer running: retry once. Your own runtime: `env down --runtime-id`. Otherwise pick another device | Holder alive and not yours; a device the caller pinned |
 | Runtime `unresponsive` or `stale` (`amoo env list`, `amoo doctor --json`) | `amoo env up --platform <p> --runtime-id <id>` | Someone else's runtime |
+| An emulator adb reports `offline` (`amoo doctor --json` `unavailable_devices`) | An emulator you booted: the `env down --device <serial> --shutdown --force` the issue names, then `env up --avd <name> --cold-boot` | One you did not boot |
 | A launch reports a system dialog in front (`blocking_dialog`) | Tap one of its buttons by id (`aerr_wait`, `aerr_close`), then relaunch | Repeated ANRs on the same device |
 | The companion's own app is in front | `amoo env up --runtime-id <id>` | — |
 | `Android companion install failed` with `INSTALL_FAILED_*` | Follow its `Recovery` line; amoo already retried `UPDATE_INCOMPATIBLE` once. Otherwise another AVD on API 35 | A caller-pinned AVD or API level |
 | Connection error | Read `$TMPDIR/companion-launch-<port>.log`, then `env up --runtime-id <id>` once | Two identical failures |
 
 After a timeout, inspect state before repeating a mutation: it may already have run. Launch,
-terminate and reinstall the app only through amoo (`device_install_app`, `device_launch_app`,
-`device_terminate_app`); raw `simctl`/`adb` app lifecycle desyncs the companion. `device_launch_app`
+activate, terminate and reinstall the app only through amoo (`device_install_app`, `device_launch_app`,
+`activate_application`, `device_terminate_app`); raw `simctl`/`adb` app lifecycle desyncs the companion. `device_launch_app`
 binds the launched app as the target; for an app that is already running, call `set_target_app` first.
 Never use `--force` on a claim, `pkill`, or raw `adb install`.
 

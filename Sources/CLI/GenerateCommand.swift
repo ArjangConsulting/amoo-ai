@@ -46,7 +46,8 @@ func renderGenerateHelp() -> String {
       --ui-toolkit        Override the plan's UI toolkit (defaults to its requirement, then view).
       --test-name         Override the recorded/semantic test name; sanitized for generated code.
       --allow-incomplete  Generate even though the plan records steps that could not be compiled.
-                          Without this, generation stops rather than emitting a test missing steps.
+                          Without this, generation stops with exit code 65 rather than emitting a
+                          test missing steps.
       --var               Override one of the plan's flow `vars` for flow extensions' `emit`, as
                           `amoo flow --var` does for `flow_start`. Repeatable.
 
@@ -201,6 +202,7 @@ func runGenerateTestCommand(
     )
     let emitter: any StudioCodeEmitting
     var test: StudioAuthoredTest
+    var refusedSteps: [RefusedExtensionStep] = []
     do {
         emitter = try pipeline.emitter(for: prepared, toolkit: options.uiToolkit)
         // A plan can record steps that never made it into toolOperations, or carry redacted values.
@@ -214,7 +216,8 @@ func runGenerateTestCommand(
             framework: extensionFramework(platform: prepared.platform, toolkit: toolkit),
             allowIncomplete: options.allowIncomplete,
             variables: options.variables,
-            emitter: extensionEmitter
+            emitter: extensionEmitter,
+            onRefused: { refusedSteps = $0 }
         )
     } catch let error as StudioGenerationError {
         if case .noEmitter = error {
@@ -231,7 +234,7 @@ func runGenerateTestCommand(
     }
     var exportedTest = test
     var generated = try emitter.generate(exportedTest)
-    let launchWarning = generateWarnings(for: test)
+    let launchWarning = generateWarnings(for: test, toolkitFlag: options.uiToolkit)
 
     guard let outputDirectory = options.outputDirectory else {
         // The source is the output, so the warning goes to standard error.
@@ -252,16 +255,22 @@ func runGenerateTestCommand(
         collisionSuffix += 1
     }
     try generated.source.write(to: fileURL, atomically: true, encoding: .utf8)
-    try writeGenerationProvenance(plan: exportedTest, sourcePath: options.planPath, generatedFile: fileURL)
+    try writeGenerationProvenance(
+        plan: exportedTest, sourcePath: options.planPath, generatedFile: fileURL, refusedSteps: refusedSteps
+    )
     return CLIResult(output: "Wrote \(fileURL.path)\(launchWarning.map { "\n\($0)" } ?? "")", exitCode: 0)
 }
 
 /// The warnings `generate test` prints for `test`, one per line, or `nil` when there are none.
-func generateWarnings(for test: StudioAuthoredTest) -> String? {
+func generateWarnings(for test: StudioAuthoredTest, toolkitFlag: UIToolkit? = nil) -> String? {
     let warnings = [
+        composeContextWarning(for: test, toolkitFlag: toolkitFlag),
         unplacedLaunchWarning(for: test),
         KotlinStepFunctions.wholeUnderWrapperWarning(for: test),
-        StableSelectorWarning.warning(for: test)
+        StableSelectorWarning.warning(for: test),
+        WarmRelaunchWarning.warning(for: test),
+        UntranslatableStepsWarning.warning(for: test),
+        DroppedWaitWarning.warning(for: test)
     ].compactMap(\.self)
     return warnings.isEmpty ? nil : warnings.joined(separator: "\n")
 }

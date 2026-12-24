@@ -1,4 +1,3 @@
-import AdbKit
 import AmooCore
 import Foundation
 import IOSDriver
@@ -13,26 +12,6 @@ import Darwin
 import Glibc
 #endif
 
-enum EnvError: Error, CustomStringConvertible {
-    case physicalDevice(String)
-    case macNotLeased
-    case noDevice(String)
-    case companionFailed(String)
-    case appFailed(String)
-
-    var description: String {
-        switch self {
-        case let .physicalDevice(id):
-            "\(id) is a physical device. `amoo env` only uses simulators and emulators."
-        case .macNotLeased:
-            "`amoo env` only leases simulators and emulators. Start a macOS session directly with platform macos;"
-                + " only one session can drive the Mac at a time."
-        case let .noDevice(message), let .companionFailed(message), let .appFailed(message):
-            message
-        }
-    }
-}
-
 // MARK: - env up
 
 /// Injectable lifecycle boundaries; init and env share the same runtime orchestration.
@@ -46,13 +25,18 @@ struct EnvUpDependencies {
     }
 
     var health = DeviceRuntimeHealth()
-    var resolve: (EnvUpOptions, DeviceRuntimeStore) async throws -> EnvDeviceReport = { options, store in
-        switch options.platform {
-        case .android: try await resolveEnvAndroidDevice(options, store: store)
-        case .ios: try await resolveEnvIOSDevice(options, store: store)
+    /// Chooses the device, booting one through the gate when it must.
+    var resolve: (EnvUpOptions, DeviceRuntimeStore, HostCapacityGate) async throws -> EnvDeviceReport = {
+        switch $0.platform {
+        case .android: try await resolveEnvAndroidDevice($0, store: $1, gate: $2)
+        case .ios: try await resolveEnvIOSDevice($0, store: $1, gate: $2)
         case .macos: throw EnvError.macNotLeased
         }
     }
+
+    var hostLimit: () throws -> Int? = { try hostDeviceLimit() }
+    var hostDevices: (DeviceRuntimeStore) async -> [HostDevice] = { await listHostDevices(store: $0) }
+    var capacityLockDirectory = HostCapacityGate.hostLockDirectory
 
     var start: (EnvUpOptions, DeviceRuntime, DeviceRuntimeStore) async throws -> DeviceRuntime = {
         try await startRuntimeCompanion($0, runtime: $1, store: $2)
@@ -85,6 +69,18 @@ func runEnvUp(
             reaper: store.reaper
         )
     } ?? store
+    let gate: HostCapacityGate
+    do {
+        gate = try HostCapacityGate(
+            limit: dependencies.hostLimit(),
+            lockDirectory: dependencies.capacityLockDirectory,
+            count: { await dependencies.hostDevices(store) }
+        )
+    } catch {
+        report.error = "\(error)"
+        return finish(1)
+    }
+    defer { gate.release() }
     // `env up` takes devices, so it clears what expired runtimes left running; listing never does.
     if let reused = await reuseDeviceRuntime(options, store: store, dependencies: dependencies) {
         return CLIResult(output: options.json ? renderJSON(reused) : reused.humanSummary, exitCode: reused.ok ? 0 : 1)
@@ -98,9 +94,17 @@ func runEnvUp(
     // `env up` sees this one's device as taken, and an AVD it boots meanwhile is not mistaken for ours.
     let allocation: RuntimeAllocationLock
     do {
-        allocation = try await RuntimeAllocationLock.acquire("\(options.platform.rawValue)-device", in: store.directory)
-        device = try await dependencies.resolve(options, store)
+        allocation = try await RuntimeAllocationLock.acquire(
+            "\(options.platform.rawValue)-device",
+            in: store.directory,
+            timeout: gate.deviceLockTimeout
+        )
+        device = try await dependencies.resolve(options, store, gate)
         timings.device = milliseconds(since: phaseStart)
+    } catch let EnvError.hostFull(capacity) {
+        report.capacity = capacity
+        report.error = capacity.refusal
+        return finish(EnvError.hostFullExitCode)
     } catch {
         report.error = "\(error)"
         return finish(1)
@@ -122,6 +126,7 @@ func runEnvUp(
         return finish(3)
     }
     allocation.release()
+    gate.release()
     runtime.bootedByRuntime = device.bootedByEnv
     runtime.appID = options.appID
     runtime.screenshotCapture = options.screenshots
@@ -177,7 +182,8 @@ private func readCompanionPhases(store: DeviceRuntimeStore, runtimeID: String) -
 
 private func resolveEnvAndroidDevice(
     _ options: EnvUpOptions,
-    store: DeviceRuntimeStore
+    store: DeviceRuntimeStore,
+    gate: HostCapacityGate
 ) async throws -> EnvDeviceReport {
     let selector = AndroidDeviceSelector()
     let online = await selector.listOnlineDevices()
@@ -195,14 +201,24 @@ private func resolveEnvAndroidDevice(
         )
     }
     if let avd = options.avd {
+        if options.coldBoot, let refusal = await coldBootRefusal(
+            avd: avd,
+            registrations: runningEmulatorRegistrations(),
+            states: adbConnectionStates()
+        ) {
+            throw EnvError.noDevice(refusal)
+        }
         switch await selector.resolve(hint: avd) {
         case let .running(serial, _) where serial.hasPrefix("emulator-"):
             guard !options.coldBoot else {
-                throw EnvError
-                    .noDevice("AVD '\(avd)' is already running. Verify device_shutdown before using --cold-boot.")
+                throw EnvError.noDevice(
+                    "AVD '\(avd)' is already running as \(serial). --cold-boot does not stop a running emulator."
+                        + " Stop it with `\(emulatorStopCommand(serial: serial))`, then retry."
+                )
             }
             return EnvDeviceReport(id: serial, name: nil, os: nil, avd: avd, bootedByEnv: false)
         case .bootAVD:
+            try await admitEmulatorBoot(avd: avd, gate: gate)
             let booted = try await selector.bootVirtualDevice(name: avd, coldBoot: options.coldBoot)
             return EnvDeviceReport(id: booted.id, name: nil, os: nil, avd: avd, bootedByEnv: true)
         case .running, .unmatched:
@@ -223,7 +239,11 @@ private func resolveEnvAndroidDevice(
     )
 }
 
-private func resolveEnvIOSDevice(_ options: EnvUpOptions, store: DeviceRuntimeStore) async throws -> EnvDeviceReport {
+private func resolveEnvIOSDevice(
+    _ options: EnvUpOptions,
+    store: DeviceRuntimeStore,
+    gate: HostCapacityGate
+) async throws -> EnvDeviceReport {
     let selector = DeviceSelector()
     let available = await selector.listAvailableSimulators()
     let booted = await Set(selector.listBootedDevices().filter { !$0.isPhysicalDevice }.map(\.udid))
@@ -257,6 +277,10 @@ private func resolveEnvIOSDevice(_ options: EnvUpOptions, store: DeviceRuntimeSt
     }
 
     let needsBoot = !booted.contains(simulator.udid)
+    // Before AutoFill, which boots a never-booted simulator once on its own.
+    if needsBoot {
+        try await gate.admit(1) { $0.id == simulator.udid }
+    }
     let autoFill = options.disablePasswordAutoFill
         ? try await SimulatorPasswordAutoFill.turnOffBeforeBoot(udid: simulator.udid, running: !needsBoot) {
             try await bootSimulator(udid: simulator.udid, readyTimeoutSeconds: options.readyTimeoutSeconds)
@@ -310,7 +334,7 @@ private func startRuntimeCompanion(
         arguments += ["--app", appID]
     }
     let log = store.logURL(runtimeID: runtime.id).path
-    FileManager.default.createFile(atPath: log, contents: nil)
+    try Data().write(to: URL(fileURLWithPath: log), options: .atomic)
     let phases = store.companionPhasesURL(runtimeID: runtime.id).path
     try? FileManager.default.removeItem(atPath: phases)
     let pid = try await DetachedProcess.spawn(
@@ -378,96 +402,6 @@ func waitForProcessExit(_ pid: Int32, seconds: Double) -> Bool {
         Thread.sleep(forTimeInterval: 0.1)
     } while Date() < deadline
     return false
-}
-
-// MARK: - Orphaned processes
-
-/// Command line of `pid` (`ps -o command=`), nil when it is gone.
-func processCommandLine(pid: Int32) -> String? {
-    let process = Process()
-    process.executableURL = URL(fileURLWithPath: "/bin/ps")
-    process.arguments = ["-p", String(pid), "-o", "command="]
-    let pipe = Pipe()
-    process.standardOutput = pipe
-    process.standardError = FileHandle.nullDevice
-    guard (try? process.run()) != nil else { return nil }
-    let data = pipe.fileHandleForReading.readDataToEndOfFile()
-    process.waitUntilExit()
-    let text = String(bytes: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
-    return text?.isEmpty == false ? text : nil
-}
-
-/// Whether `command` is an `amoo companion start` process for `deviceID`. Guards against PID reuse:
-/// a runtime can outlive its process by an hour, and the pid may by then belong to anything.
-func isCompanionProcessCommand(_ command: String, deviceID: String) -> Bool {
-    let words = command.split(whereSeparator: \.isWhitespace).map(String.init)
-    // `ps` does not quote, so an executable path containing spaces splits into several words;
-    // the word before `companion` still ends with the executable's name.
-    guard let start = words.firstIndex(of: "companion"), start > 0,
-          URL(fileURLWithPath: words[start - 1]).lastPathComponent == "amoo",
-          words.dropFirst(start + 1).first == "start",
-          let device = words.firstIndex(of: "--device"), words.indices.contains(device + 1)
-    else { return false }
-    return words[device + 1] == deviceID
-}
-
-/// `amoo companion start … --device <id>` processes in `ps -axo pid=,args=` output.
-func parseCompanionProcessPIDs(_ psOutput: String, deviceID: String) -> [Int32] {
-    psOutput.split(whereSeparator: \.isNewline).compactMap { line in
-        let trimmed = line.drop(while: { $0 == " " })
-        guard let space = trimmed.firstIndex(of: " "), let pid = Int32(trimmed[..<space]) else { return nil }
-        return isCompanionProcessCommand(String(trimmed[space...]), deviceID: deviceID) ? pid : nil
-    }
-}
-
-func orphanedCompanionProcesses(deviceID: String) async -> [Int32] {
-    guard let ps = try? await SystemProcessRunner().run(["/bin/ps", "-axo", "pid=,args="]) else { return [] }
-    return parseCompanionProcessPIDs(ps.stdout, deviceID: deviceID).filter { $0 != getpid() }
-}
-
-/// Packages the Android companion runs as; `am instrument` alone only force-stops the `.test` one.
-let androidCompanionPackages = ["com.amoo.companion.test", "com.amoo.companion"]
-
-@discardableResult
-func forceStopAndroidCompanion(serial: String) async -> Bool {
-    let context = ShellContext(executor: ProcessRunnerCommandExecutor(processRunner: SystemProcessRunner()))
-    var stopped = true
-    for package in androidCompanionPackages {
-        do { try await AndroidDeviceManager(shell: context).terminate(package: package, on: serial) } catch {
-            stopped = false
-        }
-    }
-    return stopped
-}
-
-/// Default `DeviceRuntimeStore.reaper`: stop the process of an expired runtime, and for Android
-/// force-stop the on-device runner too (killing the host side does not reliably end it).
-@Sendable
-func reapExpiredRuntime(_ runtime: DeviceRuntime) -> Bool {
-    guard stopRuntimeCompanion(runtime) else { return false }
-    if runtime.platform == .android, runtime.deviceID.hasPrefix("emulator-") {
-        return reapAndroidRemainder(runtime)
-    }
-    return true
-}
-
-private func reapAndroidRemainder(_ runtime: DeviceRuntime) -> Bool {
-    var stopped = true
-    for package in androidCompanionPackages {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        let command = Adb().serial(runtime.deviceID).amForceStop(package: package).command()
-        process.arguments = [command.executableName] + command.arguments
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        if (try? process.run()) != nil {
-            process.waitUntilExit()
-            stopped = stopped && process.terminationStatus == 0
-        } else {
-            stopped = false
-        }
-    }
-    return stopped
 }
 
 func logTail(_ path: String, characters: Int = 2000) -> String {

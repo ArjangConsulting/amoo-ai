@@ -30,26 +30,14 @@ extension DriverToolExecutor {
     /// and recording it as that `swipe` lets the recorder bind the start point to the row under it,
     /// so codegen still emits an element-scoped gesture instead of a screen-centre swipe.
     func canonicalGesture(tool: String, arguments: [String: String]) async throws -> (String, [String: String]) {
-        guard tool == "swipe_in_direction", arguments["from_x"] != nil || arguments["from_y"] != nil else {
+        guard tool == "swipe_in_direction", let origin = try Self.swipeOrigin(arguments) else {
             return (tool, arguments)
         }
-        guard let x = arguments["from_x"].flatMap(Double.init), let y = arguments["from_y"].flatMap(Double.init) else {
-            throw ToolExecutionError(code: "invalid_argument", message: "from_x and from_y must be passed together.")
-        }
-        guard arguments["element_id"] == nil, arguments["element_label"] == nil else {
-            throw ToolExecutionError(
-                code: "invalid_argument",
-                message: "Pass either from_x/from_y or element_id/element_label, not both."
-            )
-        }
-        guard let direction = arguments["direction"].flatMap(parseDirection) else {
-            throw ToolExecutionError(
-                code: "invalid_argument",
-                message: "Invalid direction: \(arguments["direction"] ?? ""). Use up, down, left, or right."
-            )
-        }
+        let direction = origin.direction
         let driver = try await resolveDriver(arguments: arguments)
-        let start = try await convertToPoints(x: x, y: y, unit: arguments["unit"], driver: driver)
+        let start = try await convertToPoints(
+            x: origin.point.x, y: origin.point.y, unit: arguments["unit"], driver: driver
+        )
         let distance = arguments["distance"].flatMap(Double.init) ?? 300
         let (dx, dy): (Double, Double) = switch direction {
         case .up: (0, -distance)
@@ -67,6 +55,21 @@ extension DriverToolExecutor {
         swipe["unit"] = "points"
         swipe["duration_ms"] = arguments["duration_ms"] ?? "400"
         return ("swipe", swipe)
+    }
+
+    /// The start point and direction of a `swipe_in_direction` that names one with `from_x`/`from_y`.
+    static func swipeOrigin(_ arguments: [String: String]) throws -> (point: Point, direction: Direction)? {
+        guard arguments["from_x"] != nil || arguments["from_y"] != nil else { return nil }
+        guard let x = arguments["from_x"].flatMap(Double.init), let y = arguments["from_y"].flatMap(Double.init) else {
+            throw ToolExecutionError(code: "invalid_argument", message: "from_x and from_y must be passed together.")
+        }
+        guard arguments["element_id"] == nil, arguments["element_label"] == nil else {
+            throw ToolExecutionError(
+                code: "invalid_argument",
+                message: "Pass either from_x/from_y or element_id/element_label, not both."
+            )
+        }
+        return try (Point(x: x, y: y), gestureDirection(arguments["direction"]))
     }
 
     func normalizedCoordinates(tool: String, arguments: [String: String]) async throws -> [String: String] {
@@ -115,7 +118,7 @@ extension DriverToolExecutor {
         }
         let selected = Array(elements.dropFirst(page.offset).prefix(page.limit))
         let rows = selected.map { elementFields($0, includeValue: true) }
-        let descriptions = selected.map { Self.describe($0, includeValue: true) }
+        let descriptions = selected.map { Self.describe($0, includeValue: true, includeSelection: true) }
         let recordedDescriptions = selected.map { Self.describe($0, includeValue: false) }
         let next = page.offset + selected.count
         var fields: [String: Value] = [
@@ -148,8 +151,12 @@ extension DriverToolExecutor {
         )
     }
 
-    /// One line per element: identity, then the current value, then where it is.
-    static func describe(_ element: ElementInfo, includeValue: Bool) -> String {
+    /// One line per element: identity, then the current value, then the selected state, then where it is.
+    ///
+    /// `includeSelection` adds `selected` or `not selected` only when the platform reported the state, and
+    /// only the text shown to the caller sets it: recorded descriptions feed the session report and the
+    /// code generators, and an observation must never reach them.
+    static func describe(_ element: ElementInfo, includeValue: Bool, includeSelection: Bool = false) -> String {
         let point = element.hitPoint ?? element.frame?.centre
         let position = point.map { " hitPoint: (\(geometryNumber($0.x)),\(geometryNumber($0.y))) pts" } ?? ""
         let size = element.frame.map { " \(geometryNumber($0.width))x\(geometryNumber($0.height))" } ?? ""
@@ -157,7 +164,8 @@ extension DriverToolExecutor {
             ? "[unlabeled] \(element.type?.rawValue ?? "element")"
             : "[\(element.id.prefix(240))] \(element.label.prefix(240))"
         let value = includeValue ? displayValue(of: element).map { " value=\"\($0)\"" } ?? "" : ""
-        return identity + value + position + size
+        let selection = includeSelection ? element.isSelected.map { $0 ? " selected" : " not selected" } ?? "" : ""
+        return identity + value + selection + position + size
     }
 
     /// The element's current value as one line, or `nil` when there is none to show. Secure fields

@@ -8,6 +8,15 @@ extension XCUITestEmitter {
         lookups: inout [String: String]
     ) throws -> String? {
         guard let template = context?.assertionBindings[operation.tool] else { return nil }
+        // A binding names one element through `{{element}}`; a count needs the candidates as a query,
+        // which no placeholder carries, so binding it would drop the count.
+        if operation.tool == StudioTool.assertSelectedCount.rawValue {
+            throw TestCodeGeneratorError.invalidArgument(
+                tool: operation.tool,
+                argument: "assertionBindings",
+                value: "a binding names one element, so it cannot carry a selected count"
+            )
+        }
         // `expected` of a selection check is a state, not text; it has its own placeholder below.
         let isSelection = operation.tool == StudioTool.assertSelected.rawValue
         let value = operation.arguments["value"] ?? (isSelection ? nil : operation.arguments["expected"])
@@ -51,11 +60,24 @@ extension XCUITestEmitter {
 
     /// One call to a generated wait helper. `named:` carries the local variable's name so a
     /// timeout failure says which element it was waiting on.
+    /// The wait of a check that needs its element only to exist, or to be visible when a tap's
+    /// expectation was merged into it.
+    static func presenceWait(
+        _ variable: String,
+        _ operation: StudioToolOperation,
+        context: StudioTestContext?
+    ) throws -> String {
+        try ExpectationMerging.needsVisible(operation)
+            ? visibilityWait(variable, operation, context: context)
+            : waitCall("waitForExistence", variable, operation, context: context)
+    }
+
     static func waitCall(
         _ helper: String,
         _ variable: String,
         _ operation: StudioToolOperation,
-        context: StudioTestContext? = nil
+        context: StudioTestContext? = nil,
+        named name: String? = nil
     ) throws -> String {
         let timeout = try timeoutExpression(operation, context: context)
         if let template = context?.waitBindings[helper] {
@@ -63,7 +85,7 @@ extension XCUITestEmitter {
                 .replacingOccurrences(of: "{{timeout}}", with: timeout)
         }
         return
-            "\(helper)(\(variable), named: \(literal(variable)), timeout: \(timeout))"
+            "\(helper)(\(variable), named: \(literal(name ?? variable)), timeout: \(timeout))"
     }
 
     static func timeoutExpression(_ operation: StudioToolOperation, context: StudioTestContext?) throws -> String {
@@ -101,8 +123,12 @@ extension XCUITestEmitter {
         }
         let keyed = context.factoryOverrides.keys.sorted()
             .first { requirements?.launchEnvironment[$0] != nil }
+        // Before the pre-launch hook's override when there is one: the harness builds, prepares, launches.
+        let hook = context.preLaunchHook.flatMap { try? StudioTestContext.PreLaunchHook.parse($0).get() }
+        let anchor = hook.flatMap { source.range(of: "    override func \($0.name)()") }
+            ?? source.range(of: "    override func setUp")
         if let expression = keyed.flatMap({ context.factoryOverrides[$0] }) ?? context.factoryOverride,
-           let insertion = source.range(of: "    override func setUp") {
+           let insertion = anchor {
             source.insert(
                 contentsOf: Self.factoryOverrideSource(
                     expression, context: context, requirements: requirements, ownedKey: keyed

@@ -2,7 +2,7 @@ import AmooCore
 import Foundation
 
 /// Serializable snapshot of a session's full action history. Returned by
-/// the MCP `get_session_report` tool.
+/// the `get_session_report` tool.
 public struct SessionReport: Sendable, Codable, Equatable {
     public let sessionID: String
     public let appID: String
@@ -21,7 +21,6 @@ public struct SessionReport: Sendable, Codable, Equatable {
     public let launchEnvironment: [String: String]
     public let testName: String?
     public var codegenIntent: SessionCodegenIntent?
-    public var verification: VerificationCoverage?
     public var verificationMetrics = VerificationMetrics()
     public var artifactSnapshot: AppArtifactSnapshot?
     public var provenance: [String: String]?
@@ -43,7 +42,6 @@ public struct SessionReport: Sendable, Codable, Equatable {
         launchEnvironment: [String: String] = [:],
         testName: String? = nil,
         codegenIntent: SessionCodegenIntent? = nil,
-        verification: VerificationCoverage? = nil,
         verificationMetrics: VerificationMetrics = VerificationMetrics(),
         artifactSnapshot: AppArtifactSnapshot? = nil,
         provenance: [String: String]? = nil,
@@ -64,7 +62,6 @@ public struct SessionReport: Sendable, Codable, Equatable {
         self.launchEnvironment = launchEnvironment
         self.testName = testName
         self.codegenIntent = codegenIntent
-        self.verification = verification
         self.verificationMetrics = verificationMetrics
         self.artifactSnapshot = artifactSnapshot
         self.startup = startup
@@ -90,7 +87,6 @@ public struct SessionReport: Sendable, Codable, Equatable {
             isActive: isActive,
             actions: [],
             testName: testName,
-            verification: verification,
             verificationMetrics: verificationMetrics,
             artifactSnapshot: artifactSnapshot,
             provenance: provenance,
@@ -101,7 +97,7 @@ public struct SessionReport: Sendable, Codable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case sessionID, appID, deviceID, platform, startedAt, endedAt, durationSeconds
         case actionCount, errorCount, isActive, actions, launchArguments, launchEnvironment, testName, codegenIntent
-        case verification, verificationMetrics, startup, artifactSnapshot, provenance
+        case verificationMetrics, startup, artifactSnapshot, provenance
     }
 
     /// ISO-8601 *with* fractional seconds. The single source of truth for how a `report.json` is
@@ -164,7 +160,6 @@ public struct SessionReport: Sendable, Codable, Equatable {
             launchEnvironment: container.decodeIfPresent([String: String].self, forKey: .launchEnvironment) ?? [:],
             testName: container.decodeIfPresent(String.self, forKey: .testName),
             codegenIntent: container.decodeIfPresent(SessionCodegenIntent.self, forKey: .codegenIntent),
-            verification: container.decodeIfPresent(VerificationCoverage.self, forKey: .verification),
             verificationMetrics: container.decodeIfPresent(VerificationMetrics.self, forKey: .verificationMetrics)
                 ?? VerificationMetrics(),
             artifactSnapshot: container.decodeIfPresent(AppArtifactSnapshot.self, forKey: .artifactSnapshot),
@@ -196,7 +191,6 @@ extension TestSession {
             launchEnvironment: redactor.environment(launchEnvironment),
             testName: testName,
             codegenIntent: codegenIntent,
-            verification: verification,
             verificationMetrics: verificationMetrics,
             artifactSnapshot: artifactSnapshot,
             provenance: provenance,

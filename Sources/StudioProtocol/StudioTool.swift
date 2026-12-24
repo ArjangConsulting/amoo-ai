@@ -40,6 +40,10 @@ public enum StudioTool: String, CaseIterable, Codable, Sendable, Hashable {
     /// (`"true"` or `"false"`). Not interchangeable with visibility or `assert_value`: an unselected
     /// element is present and visible, so neither of those can observe the state at all.
     case assertSelected = "assert_selected"
+    /// Waits for the candidates (`id` / `label` / `contains_text`, all must match, inside `parent_id`
+    /// when given; `parent_id` may stand alone) to appear, then for exactly `expected` of them
+    /// (a non-negative integer) to be selected. No candidates never passes, even for `expected` 0.
+    case assertSelectedCount = "assert_selected_count"
     /// Checks the native checked property of a checkable control.
     case assertChecked = "assert_checked"
     /// Checks native stateDescription independently of editable text/value.
@@ -55,6 +59,11 @@ public enum StudioTool: String, CaseIterable, Codable, Sendable, Hashable {
     /// mock-server mark, say), ahead of the `relaunch_application` that starts it again. XCUITest
     /// only: an instrumentation test runs inside the app's process and cannot stop it.
     case terminateApplication = "terminate_application"
+    /// Goes to the home screen, leaving the app in the background.
+    case pressHome = "press_home"
+    /// Brings the app back to the foreground without relaunching it. A plan step only, with no live
+    /// tool behind it: `device_launch_app` always starts the app afresh, so it never compiles to this.
+    case activateApplication = "activate_application"
 
     /// Every tool name a plan may contain, for validating AI-proposed plans and for the prompt that
     /// tells the model what it may emit. Derived from the cases so the two cannot drift.

@@ -269,15 +269,11 @@ private actor ParallelStartupRunner: ProcessRunner {
             buildObservedPendingBoot = try await waitUntil(
                 timeout: .seconds(2),
                 pollInterval: .milliseconds(10),
-                operation: { await self.bootHasStarted() },
+                operation: { self.bootStarted },
                 matching: { $0 }
             )
             return ProcessResult(exitCode: 1, stdout: "", stderr: "Deliberate test build failure")
         }
         return ProcessResult(exitCode: 0, stdout: "", stderr: "")
-    }
-
-    private func bootHasStarted() -> Bool {
-        bootStarted
     }
 }

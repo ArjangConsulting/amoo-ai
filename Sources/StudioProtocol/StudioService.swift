@@ -247,11 +247,11 @@ public struct StudioService: Sendable {
     private func appResult(for request: Request) async throws -> AnyJSON? {
         switch request.method {
         case "apps.buildInstallRun":
-            try await withApp(request) { [workspace] app in try await workspace.buildInstallRun(app) }
+            try await withApp(request) { [workspace] app in await workspace.buildInstallRun(app) }
         case "apps.reinstallRun":
-            try await withApp(request) { [workspace] app in try await workspace.reinstallRun(app) }
+            try await withApp(request) { [workspace] app in await workspace.reinstallRun(app) }
         case "apps.resetData":
-            try await withApp(request) { [workspace] app in try await workspace.resetData(app) }
+            try await withApp(request) { [workspace] app in await workspace.resetData(app) }
         default:
             nil
         }

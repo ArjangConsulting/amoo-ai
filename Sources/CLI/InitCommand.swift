@@ -125,7 +125,7 @@ func renderInitHelp() -> String {
     that amoo.md names in `repo`.
     repo is `amoo agent install` (guided in a terminal) for when you only want the AI client setup.
     Treat manifests as private credentials. For recording, stop CLI runtimes first, then
-    use MCP start_session with device_hint and the app's build_path; end_session exports the plan.
+    drive the device with `amoo flow` and export the plan with `amoo generate plan --from-flow`.
     """
 }
 

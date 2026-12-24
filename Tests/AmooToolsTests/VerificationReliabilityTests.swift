@@ -88,9 +88,7 @@ final class VerificationReliabilityTests: XCTestCase {
     }
 
     private func start(_ executor: DriverToolExecutor) async throws -> String {
-        let result = await executor.execute(toolName: "start_session", arguments: [
-            "app_id": "com.example.app", "checks": "[\"content\",\"navigation\",\"checked\"]"
-        ])
+        let result = await executor.execute(toolName: "start_session", arguments: ["app_id": "com.example.app"])
         XCTAssertFalse(result.isError, result.content)
         return try XCTUnwrap(result.structuredContent?.objectValue?["session_id"]?.stringValue)
     }
@@ -147,7 +145,7 @@ final class VerificationReliabilityTests: XCTestCase {
         XCTAssertEqual(result.structuredContent?.objectValue?["target_app_id"], .string("com.example.app"))
     }
 
-    func testGestureAndUnsupportedCheckedStateCannotCompleteRequiredCoverage() async throws {
+    func testRejectedCallIsMeasuredWithoutDispatchAndMetricsPersist() async throws {
         let harness = stack()
         let executor = harness.executor
         let manager = harness.manager
@@ -157,74 +155,25 @@ final class VerificationReliabilityTests: XCTestCase {
             "session_id": id, "x": "1", "y": "1", "check_id": "navigation"
         ])
         XCTAssertTrue(rejected.isError)
+        XCTAssertTrue(rejected.content.contains("Unknown argument for tap: check_id."), rejected.content)
         let taps = await driver.taps
         XCTAssertEqual(taps, 0)
         let afterInvalid = await manager.report(for: id)
         XCTAssertEqual(afterInvalid?.verificationMetrics.clientCalls, 2)
         XCTAssertEqual(afterInvalid?.verificationMetrics.operations, 0)
         _ = await executor.execute(toolName: "tap", arguments: ["session_id": id, "x": "1", "y": "1"])
-        _ = await executor.execute(toolName: "assert_checked", arguments: [
-            "session_id": id, "id": "settings", "check_id": "checked", "timeout_ms": "50"
+        let checked = await executor.execute(toolName: "assert_checked", arguments: [
+            "session_id": id, "id": "settings", "timeout_ms": "50"
         ])
-        let blocked = await manager.report(for: id)
-        XCTAssertEqual(blocked?.verification?.status, "blocked")
-        XCTAssertEqual(blocked?.verification?.checks.last?.outcome, .blocked)
-        _ = await executor.execute(toolName: "assert_visible", arguments: [
-            "session_id": id, "label": "Account settings", "check_id": "navigation"
-        ])
-        let partial = await manager.report(for: id)
-        XCTAssertEqual(partial?.verification?.status, "partial")
-        XCTAssertEqual(partial?.verification?.completedChecks, 1)
-        XCTAssertEqual(partial?.verification?.checks.first?.outcome, .untested)
-        XCTAssertFalse(partial?.verification?.checks[1].evidence.isEmpty ?? true)
-        let closed = await executor.execute(toolName: "end_session", arguments: ["session_id": id])
-        XCTAssertEqual(closed.structuredContent?.objectValue?["verification_status"], .string("partial"))
-        let final = await executor.execute(toolName: "get_verification_report", arguments: ["session_id": id])
-        XCTAssertEqual(final.structuredContent?.objectValue?["status"], .string("partial"))
+        XCTAssertEqual(checked.structuredContent?.objectValue?["failure_kind"], .string("unsupported_property"))
+        _ = await executor.execute(toolName: "end_session", arguments: ["session_id": id])
         let saved = await manager.report(for: id)
         let snapshot = try XCTUnwrap(saved)
         let data = try SessionReport.makeJSONEncoder().encode(snapshot)
         let decoded = try SessionReport.makeJSONDecoder().decode(SessionReport.self, from: data)
-        XCTAssertEqual(decoded.verification, snapshot.verification)
+        XCTAssertEqual(decoded.verificationMetrics, snapshot.verificationMetrics)
         XCTAssertGreaterThan(decoded.verificationMetrics.responseBytes, 0)
-    }
-
-    func testContentErrorDoesNotPreventIndependentNavigationChecks() async throws {
-        let harness = stack()
-        let executor = harness.executor
-        let manager = harness.manager
-        let id = try await start(executor)
-        let arguments = [
-            "session_id": id,
-            "steps": """
-            [{"tool":"assert_value","arguments":{"id":"content","expected":"Ready",
-               "check_id":"content","timeout_ms":10}},
-             {"tool":"assert_visible","arguments":{"label":"Account settings","check_id":"navigation"}},
-             {"tool":"assert_checked","arguments":{"id":"settings","check_id":"checked","timeout_ms":50}}]
-            """
-        ]
-        let stopped = await executor.execute(
-            toolName: "run_steps", arguments: arguments.merging(["continue_on_error": "false"]) { _, value in value }
-        )
-        XCTAssertTrue(stopped.isError)
-        let before = await manager.report(for: id)
-        XCTAssertEqual(before?.verification?.completedChecks, 1)
-        XCTAssertEqual(before?.verification?.checks[1].outcome, .untested)
-        // An assertion-only batch continues past a failure without being asked to.
-        let result = await executor.execute(toolName: "run_steps", arguments: arguments)
-        XCTAssertTrue(result.isError)
-        XCTAssertEqual(result.structuredContent?.objectValue?["attempted"], .int(3))
-        let report = await manager.report(for: id)
-        XCTAssertEqual(report?.verification?.checks.map(\.outcome), [.failed, .passed, .blocked])
-        XCTAssertEqual(report?.verification?.status, "fail")
-        XCTAssertEqual(report?.verification?.completedChecks, 2)
-        print("verification_coverage_continuation before=1/3 after=2/3 remaining=unsupported_checked status=fail")
-        let rows = try XCTUnwrap(result.structuredContent?.objectValue?["results"]?.arrayValue)
-        XCTAssertEqual(rows[1].objectValue?["structured"]?.objectValue?["passed"], .bool(true))
-        XCTAssertEqual(
-            rows[2].objectValue?["structured"]?.objectValue?["failure_kind"],
-            .string("unsupported_property")
-        )
+        XCTAssertEqual(decoded.verificationMetrics.operations, 2)
     }
 
     func testSelectorMissReturnsBoundedRecoveryAndMultiwordSelectorWorks() async throws {
@@ -304,61 +253,6 @@ final class VerificationReliabilityTests: XCTestCase {
         ])
         XCTAssertEqual(assertion.structuredContent, compactAssertion.structuredContent)
         print("verification_response_bytes full=\(fullBytes) compact=\(compactBytes)")
-    }
-
-    func testMeasuredFullAndCompactVerificationKeepEquivalentCoverage() async throws {
-        let steps: [[String: Any]] = [
-            [
-                "tool": "assert_value",
-                "arguments": ["id": "content", "expected": "Ready", "check_id": "content", "timeout_ms": "10"]
-            ],
-            ["tool": "assert_visible", "arguments": ["label": "Account settings", "check_id": "navigation"]],
-            ["tool": "assert_checked", "arguments": ["id": "settings", "check_id": "checked", "timeout_ms": "50"]]
-        ]
-        var snapshots: [SessionReport] = []
-        for compact in [false, true] {
-            let harness = stack()
-            let executor = harness.executor
-            let manager = harness.manager
-            let id = try await start(executor)
-            _ = await executor.execute(toolName: "find_elements", arguments: [
-                "session_id": id, "limit": "60", "response_mode": compact ? "compact" : "full"
-            ])
-            if compact {
-                let data = try JSONSerialization.data(withJSONObject: steps)
-                _ = try await executor.execute(toolName: "run_steps", arguments: [
-                    "session_id": id, "continue_on_error": "true", "result_mode": "compact",
-                    "steps": XCTUnwrap(String(bytes: data, encoding: .utf8))
-                ])
-            } else {
-                for step in steps {
-                    var arguments = try XCTUnwrap(step["arguments"] as? [String: String])
-                    arguments["session_id"] = id
-                    _ = try await executor.execute(toolName: XCTUnwrap(step["tool"] as? String), arguments: arguments)
-                }
-            }
-            let saved = await manager.report(for: id)
-            try snapshots.append(XCTUnwrap(saved))
-        }
-        XCTAssertEqual(
-            snapshots[0].verification?.checks.map(\.outcome),
-            snapshots[1].verification?.checks.map(\.outcome)
-        )
-        XCTAssertEqual(snapshots.map { $0.verification?.completedChecks }, [2, 2])
-        XCTAssertLessThan(
-            snapshots[1].verificationMetrics.responseBytes,
-            snapshots[0].verificationMetrics.responseBytes
-        )
-        XCTAssertEqual(snapshots.map(\.verificationMetrics.clientCalls), [5, 3])
-        for (mode, snapshot) in zip(["full_sequential", "compact_batch"], snapshots) {
-            let record: [String: Value] = try [
-                "mode": .string(mode), "metrics": Value(snapshot.verificationMetrics),
-                "completed_checks": .int(snapshot.verification?.completedChecks ?? 0),
-                "required_checks": .int(3), "status": .string(snapshot.verification?.status ?? "unknown")
-            ]
-            let data = try JSONEncoder().encode(record)
-            print("verification_comparison=" + (String(bytes: data, encoding: .utf8) ?? ""))
-        }
     }
 }
 

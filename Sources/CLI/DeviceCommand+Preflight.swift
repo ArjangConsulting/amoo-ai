@@ -11,7 +11,7 @@ func devicePreflight(
 ) async -> CLIResult? {
     if let invalid = ToolCatalog.validateArguments(tool: options.tool, arguments: options.arguments) {
         return deviceCommandResult(
-            options: options, content: invalid.content, isError: true, structured: invalid.structuredContent
+            options: options, content: invalid.content, verdict: .fail, structured: invalid.structuredContent
         )
     }
     if options.tool == "list_devices" {
@@ -41,7 +41,7 @@ func devicePreflight(
 func prepareDeviceCommand(_ options: DeviceCommandOptions) async -> DeviceCommandPreparation {
     if ToolCatalog.longLivedOnlyTools.contains(options.tool) {
         return .finished(deviceCommandResult(
-            options: options, content: ToolCatalog.longLivedOnlyMessage, isError: true, structured: nil
+            options: options, content: ToolCatalog.longLivedOnlyMessage, verdict: .fail, structured: nil
         ))
     }
     switch options.applyingRuntime() {
@@ -61,7 +61,7 @@ enum DeviceCommandPreparation {
 }
 
 func deviceAccessRefusal(options: DeviceCommandOptions, error: Error) -> CLIResult {
-    var refused = deviceCommandResult(options: options, content: "\(error)", isError: true, structured: nil)
+    var refused = deviceCommandResult(options: options, content: "\(error)", verdict: .fail, structured: nil)
     refused.exitCode = 3
     return refused
 }
@@ -76,14 +76,14 @@ private func runDeviceBootHint(options: DeviceCommandOptions, hint: String) asyn
         return deviceCommandResult(
             options: options,
             content: "Device booted and verified: \(info.name) (\(info.id))",
-            isError: false,
+            verdict: .pass,
             structured: .object(["verified": .bool(true), "device_id": .string(info.id)])
         )
     } catch {
         return deviceCommandResult(
             options: options,
             content: "device_boot failed: \(error)",
-            isError: true,
+            verdict: .fail,
             structured: nil
         )
     }
@@ -93,14 +93,23 @@ extension DeviceCommandOptions {
     /// Fills the port and device from the presented runtime (`--runtime-id` / `AMOO_RUNTIME_ID`), so a runtime id
     /// alone reaches the companion `amoo env up` started. An explicit `--port` / `--device` wins, and so does
     /// an explicit `--platform`; without one, the runtime's platform is used instead of the iOS default.
-    /// An unknown, expired or mismatched runtime passed with the flag is an error; a stale
-    /// `AMOO_RUNTIME_ID` is ignored. `enforceDeviceAccess` still refuses a device another session holds.
+    /// An unknown, expired or mismatched runtime passed with the flag is an error, and so is a stale
+    /// `AMOO_RUNTIME_ID`: the call would otherwise run against whatever device is booted.
+    /// `enforceDeviceAccess` still refuses a device another session holds.
     func applyingRuntime(
         store: DeviceRuntimeStore = DeviceRuntimeStore(),
         environment: [String: String] = ProcessInfo.processInfo.environment
     ) -> Result<Self, DeviceAccessError> {
-        guard let presented = presentedRuntime(flag: runtimeID, environment: environment, store: store) else {
-            return .success(self)
+        let presented: String
+        do {
+            guard let found = try presentedRuntime(flag: runtimeID, environment: environment, store: store) else {
+                return .success(self)
+            }
+            presented = found
+        } catch let error as DeviceAccessError {
+            return .failure(error)
+        } catch {
+            return .failure(.unknownRuntime(runtimeID ?? ""))
         }
         guard let held = store.runtime(id: presented) else {
             return .failure(.unknownRuntime(presented))

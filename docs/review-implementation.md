@@ -61,7 +61,7 @@ Existing schemas and validators are improved incrementally, not replaced by a ge
 Security rules that need manifests, signing or attack-scenario evidence report limited coverage;
 those stronger checks are not implemented by current-screen inspection.
 
-`run_steps` reduces round trips for known actions/assertions but does not implement rollback or
+`amoo flow` reduces round trips for known actions/assertions but does not implement rollback or
 automatic retries. Companion cancellation can lag host deadlines. Measure actual AI calls and
 input/output/image tokens in the intended client before claiming cost savings. See
 [benchmarking](benchmarking.md), [current architecture](current-architecture.md),

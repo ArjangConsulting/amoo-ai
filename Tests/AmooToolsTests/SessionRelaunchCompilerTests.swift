@@ -46,13 +46,55 @@ final class SessionRelaunchCompilerTests: XCTestCase {
         XCTAssertEqual(operations?.first?.arguments["without_environment"], "RESET")
     }
 
-    func testALaterLaunchThatChangesAValueOrRunsOnAndroidStaysExcluded() throws {
+    /// A later launch that changes a value (a feature flag, say) is a relaunch with its own
+    /// configuration, carried whole so the generated test launches the app as the flow did.
+    func testALaterLaunchThatChangesAValueCarriesItsWholeConfiguration() throws {
         let changed = try compileLaunch(environment: "AUTOMATED=0,SKIP=1")
-        XCTAssertEqual(changed.studioTest.compiledPlan?.toolOperations?.map(\.tool), ["assert_visible"])
-        XCTAssertEqual(changed.studioTest.compiledPlan?.excludedWarnings.count, 1)
+        let operations = try XCTUnwrap(changed.studioTest.compiledPlan?.toolOperations)
+        XCTAssertEqual(operations.map(\.tool), ["relaunch_application", "assert_visible"])
+        XCTAssertEqual(
+            RelaunchConfiguration(of: operations[0]),
+            RelaunchConfiguration(arguments: [], environment: ["AUTOMATED": "0", "SKIP": "1"])
+        )
+        XCTAssertNil(operations[0].arguments["without_environment"])
+        XCTAssertEqual(changed.studioTest.compiledPlan?.excludedWarnings.count, 0)
+    }
 
+    /// An Android launch alone restarts the app, which a generated test cannot do, so it is reported
+    /// for review; a terminate/launch pair is a relaunch, with a changed environment as on iOS.
+    func testAnAndroidLaunchAloneStaysExcludedAndAPairCarriesItsConfiguration() throws {
         let android = try compileLaunch(environment: "AUTOMATED=1,SKIP=1", platform: "android")
         XCTAssertEqual(android.studioTest.compiledPlan?.toolOperations?.map(\.tool), ["assert_visible"])
+        let warning = try XCTUnwrap(android.studioTest.compiledPlan?.excludedWarnings.first)
+        XCTAssertEqual(warning.toolName, "device_launch_app")
+        XCTAssertTrue(warning.reason.contains("restarts the app"), warning.reason)
+
+        let pair = try compile(appID: "com.example.app", platform: "android", launchEnvironment: "FEATURE_X=1")
+        let operations = try XCTUnwrap(pair.studioTest.compiledPlan?.toolOperations)
+        XCTAssertEqual(operations.map(\.tool), ["relaunch_application", "assert_visible"])
+        XCTAssertEqual(RelaunchConfiguration(of: operations[0])?.environment, ["FEATURE_X": "1"])
+    }
+
+    /// Going home and coming back compiles on every platform, keeping the app's process; a live launch
+    /// is a cold start, so it never compiles to `activate_application`.
+    func testHomeAndActivateCompileAndALaunchIsNeverAnActivation() throws {
+        for platform in ["ios", "android"] {
+            let result = try compile(
+                tools: ["find_elements", "press_home", "activate_application"], platform: platform
+            )
+            let plan = try XCTUnwrap(result.studioTest.compiledPlan)
+            XCTAssertEqual(
+                plan.toolOperations?.map(\.tool), ["assert_visible", "press_home", "activate_application"], platform
+            )
+            XCTAssertEqual(plan.excludedWarnings, [], platform)
+            XCTAssertEqual(result.studioTest.steps.suffix(2).map(\.instruction), [
+                "Press Home.", "Bring the application back to the foreground."
+            ])
+            let launch = try compileLaunch(environment: nil, platform: platform)
+            XCTAssertFalse(
+                launch.studioTest.compiledPlan?.toolOperations?.contains { $0.tool == "activate_application" } == true
+            )
+        }
     }
 
     func testRelaunchUsesTheSameEnvironmentSyntaxAsTheLiveTool() throws {
@@ -72,7 +114,24 @@ final class SessionRelaunchCompilerTests: XCTestCase {
 
     func testOmittingInitialLaunchArgumentsChangesTheConfiguration() throws {
         let result = try compileLaunch(environment: nil, initialArguments: ["-UITest"])
-        XCTAssertEqual(result.studioTest.compiledPlan?.excludedWarnings.count, 1)
+        let relaunch = try XCTUnwrap(result.studioTest.compiledPlan?.toolOperations?.first)
+        XCTAssertEqual(RelaunchConfiguration(of: relaunch), RelaunchConfiguration(arguments: [], environment: [:]))
+    }
+
+    private func compile(tools: [String], platform: String) throws -> CompileSessionToPlanResult {
+        let now = Date()
+        let actions = tools.map {
+            SessionAction(
+                timestamp: now, toolName: $0, arguments: $0 == "find_elements" ? ["id": "task"] : [:],
+                result: "ok", isError: false
+            )
+        }
+        let report = SessionReport(
+            sessionID: "session", appID: "com.example.app", deviceID: "device", platform: platform,
+            startedAt: now, endedAt: now, durationSeconds: 1, actionCount: actions.count, errorCount: 0,
+            isActive: false, actions: actions
+        )
+        return try SessionPlanCompiler.compile(report: report, testName: "Background", testDescription: "")
     }
 
     private func compileLaunch(
@@ -104,7 +163,8 @@ final class SessionRelaunchCompilerTests: XCTestCase {
     private func compile(
         appID: String,
         platform: String = "ios",
-        between: [String] = []
+        between: [String] = [],
+        launchEnvironment: String? = nil
     ) throws -> CompileSessionToPlanResult {
         let now = Date()
         let extensionSteps = between.map {
@@ -122,7 +182,7 @@ final class SessionRelaunchCompilerTests: XCTestCase {
             .init(
                 timestamp: now,
                 toolName: "device_launch_app",
-                arguments: ["app_id": appID],
+                arguments: ["app_id": appID, "environment": launchEnvironment].compactMapValues { $0 },
                 result: "ok",
                 isError: false
             ),

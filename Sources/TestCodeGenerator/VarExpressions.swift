@@ -50,24 +50,24 @@ public enum VarExpressions {
         guard !expressions.isEmpty, value.contains("${") else { return nil }
         var parts: [Part] = []
         var text = ""
-        var rest = Substring(value)
         var found = false
-        while let open = rest.range(of: "${"), let close = rest[open.upperBound...].firstIndex(of: "}") {
-            let name = String(rest[open.upperBound ..< close])
-            text += rest[..<open.lowerBound]
-            if let expression = expressions[name] {
+        for segment in FlowVariableText.segments(in: value) {
+            switch segment {
+            case let .text(literal):
+                text += literal
+            case let .reference(name):
+                guard let expression = expressions[name] else {
+                    text += "${\(name)}"
+                    continue
+                }
                 if !text.isEmpty {
                     parts.append(.text(text))
                 }
                 text = ""
                 parts.append(.expression(expression))
                 found = true
-            } else {
-                text += rest[open.lowerBound ... close]
             }
-            rest = rest[rest.index(after: close)...]
         }
-        text += rest
         if !text.isEmpty {
             parts.append(.text(text))
         }
@@ -101,7 +101,8 @@ public enum VarExpressions {
         var settled: Set<String> = []
         let rewritten = try operations.map { operation -> StudioToolOperation in
             guard !StudioExtensionCode.isExtensionTool(operation.tool) else {
-                let names = (operation.references ?? operation.arguments).values.flatMap(referencedNames)
+                let written = (operation.references ?? operation.arguments).values
+                let names = written.flatMap(FlowVariableText.identifierReferences)
                 if !names.isEmpty, names.allSatisfy({ expressions[$0] != nil }) {
                     settled.insert(operation.id)
                 }
@@ -110,16 +111,17 @@ public enum VarExpressions {
             var arguments = operation.arguments
             for (key, current) in operation.arguments {
                 let written = operation.references?[key] ?? current
-                let names = referencedNames(in: written)
+                let names = FlowVariableText.identifierReferences(in: written)
                 guard let mapped = names.first(where: { expressions[$0] != nil }) else { continue }
                 guard isText(key) else {
                     throw TestCodeGeneratorError.varExpressionInNonTextArgument(
                         tool: operation.tool, argument: key, name: mapped
                     )
                 }
-                arguments[key] = filling(written, from: vars, keeping: expressions)
+                let mappedNames = Set(expressions.keys)
+                arguments[key] = FlowVariableText.filling(written, from: vars, keeping: mappedNames)
             }
-            let remaining = arguments.values.flatMap(referencedNames)
+            let remaining = arguments.values.flatMap(FlowVariableText.identifierReferences)
             if remaining.allSatisfy({ expressions[$0] != nil }) {
                 settled.insert(operation.id)
             }
@@ -146,44 +148,6 @@ public enum VarExpressions {
             return textArguments.contains(String(key.dropFirst(prefix.count)))
         }
         return textArguments.contains(key)
-    }
-
-    /// The identifier names of the `${name}` references in `value`.
-    public static func referencedNames(in value: String) -> [String] {
-        var names: [String] = []
-        var rest = Substring(value)
-        while let open = rest.range(of: "${"), let close = rest[open.upperBound...].firstIndex(of: "}") {
-            let name = rest[open.upperBound ..< close]
-            if let first = name.first, first.isLetter || first == "_",
-               name.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") }) {
-                names.append(String(name))
-            }
-            rest = rest[rest.index(after: close)...]
-        }
-        return names
-    }
-
-    /// `value` with each `${name}` that `vars` defines and `keeping` does not map filled in, as
-    /// `generate plan` fills it; a mapped name stays a reference for `literal` to render.
-    public static func filling(
-        _ value: String,
-        from vars: [String: String],
-        keeping: [String: String],
-        resolving: [String] = []
-    ) -> String {
-        var output = ""
-        var rest = Substring(value)
-        while let open = rest.range(of: "${"), let close = rest[open.upperBound...].firstIndex(of: "}") {
-            output += rest[..<open.lowerBound]
-            let name = String(rest[open.upperBound ..< close])
-            if keeping[name] == nil, let variable = vars[name], !resolving.contains(name) {
-                output += filling(variable, from: vars, keeping: keeping, resolving: resolving + [name])
-            } else {
-                output += rest[open.lowerBound ... close]
-            }
-            rest = rest[rest.index(after: close)...]
-        }
-        return output + rest
     }
 }
 

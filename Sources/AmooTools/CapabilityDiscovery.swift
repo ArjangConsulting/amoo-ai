@@ -1,17 +1,15 @@
 import AmooCore
 import Foundation
 
-/// Queryable contracts compiled into the running binary, shared by CLI and MCP discovery.
+/// Queryable contracts compiled into the running binary, shared by the CLI and Studio discovery.
 public enum CapabilityDiscovery {
     public static let definitions: [ToolDefinition] = [ToolDefinition(
         name: "get_capabilities",
         description: "Compact binary, invocation and assertion discovery without booting a device."
-            + " Query tool=<name> for its exact argument schema; platform for provider support;"
-            + " session_id for runtime identity. Prefer run_steps over separate calls for known sequences.",
+            + " Query tool=<name> for its exact argument schema; platform for provider support.",
         properties: [
             "tool": .init(type: "string", description: "Return only this tool's installed schema"),
-            "platform": .init(type: "string", description: "ios, android or macos"),
-            "session_id": .init(type: "string", description: "Include this managed runtime's identity")
+            "platform": .init(type: "string", description: "ios, android or macos")
         ]
     )]
 
@@ -37,7 +35,9 @@ public enum CapabilityDiscovery {
                 "flow": .string("amoo flow <file.amoo.json> --runtime-id <id> --output-dir <dir>"),
                 "runtime_flag": .string("--runtime-id"), "runtime_environment": .string("AMOO_RUNTIME_ID"),
                 "schema_query": .string("amoo capabilities --tool <name>"),
-                "batch": .string("run_steps: up to 20 steps; continue_on_error for independent checks")
+                "batch": .string(
+                    "amoo flow runs a known sequence of steps from one file; flow check validates it first"
+                )
             ])
             fields["efficient_tools"] = .object([
                 "query": .string("find_elements: scoped selectors, limit, offset, response_mode=compact"),
@@ -45,6 +45,15 @@ public enum CapabilityDiscovery {
                 "screenshot": .string("take_screenshot: scale, output, return_image=false"),
                 "coverage": .string("assertions with timeout_ms; tap_element expect_*; flow report.json"),
                 "profiles": .array(ToolProfile.allCases.map { .string($0.rawValue) })
+            ])
+            fields["failure_kinds"] = .array(ToolFailureKind.allNames.map(Value.string))
+            // What `amoo generate plan` and `generate test` carry over from a flow, for a tool that
+            // decides which flows to hand them.
+            fields["codegen"] = .object([
+                "pre_launch_steps": .bool(true),
+                "pre_launch_hook": .bool(true),
+                "member_dedupe": .bool(true),
+                "selected_count": .bool(true)
             ])
             fields["binary"] = .object([
                 "path": AmooBuildInfo.current.executablePath.map(Value.string) ?? .null,
@@ -54,6 +63,13 @@ public enum CapabilityDiscovery {
         }
         if let platform {
             fields["assertions"] = assertionSupport(platform: platform)
+            let support = DeviceCapabilities(platform: platform)
+            fields["device_support"] = .object([
+                "get_posture": .string(support.posture.rawValue),
+                "set_posture": .string(support.posture.rawValue),
+                "screen_state": .string(support.screenState.rawValue),
+                "set_display_preset": .string(support.displayPreset.rawValue)
+            ])
         }
         return .object(fields)
     }

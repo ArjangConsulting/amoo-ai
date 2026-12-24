@@ -127,31 +127,12 @@ func parseGeneratePlanOptions(args: [String]) throws -> GeneratePlanOptions {
     )
 }
 
-/// `value` with each `${name}` that `variables` defines replaced, including references inside a
-/// variable's own value; other references, and a variable that refers back to itself, are kept as
-/// written.
-func resolvingFlowVariables(in value: String, from variables: [String: String], resolving: [String] = []) -> String {
-    var output = ""
-    var rest = Substring(value)
-    while let open = rest.range(of: "${"), let close = rest[open.upperBound...].firstIndex(of: "}") {
-        let name = String(rest[open.upperBound ..< close])
-        output += rest[..<open.lowerBound]
-        if let variable = variables[name], !resolving.contains(name) {
-            output += resolvingFlowVariables(in: variable, from: variables, resolving: resolving + [name])
-        } else {
-            output += String(rest[open.lowerBound ... close])
-        }
-        rest = rest[rest.index(after: close)...]
-    }
-    return output + rest
-}
-
 /// Turns a hand-written flow into the session report a recording of it would have produced, so the
 /// one deterministic compiler serves both. The first `device_launch_app` step becomes the report's app
 /// id and launch configuration (a recording keeps those on the report, not as a step); every other
-/// step, a later launch included, is an action. Steps are spaced apart so the compiler's retry-collapse never merges
-/// two deliberate,
-/// identical taps.
+/// step, a later launch included, is an action. A terminate of that app before its first launch is
+/// dropped, since a generated test's fresh launch already does it. Steps are spaced apart so the
+/// compiler's retry-collapse never merges two deliberate, identical taps.
 ///
 /// `${name}` references to the flow's own `vars` are resolved, as `amoo flow` resolves them, and a
 /// step with `repeat` contributes one action per run. References to anything else stay literal: the
@@ -168,9 +149,15 @@ struct FlowSession {
     var actionSteps: [Int]
     /// For each action whose step held a `${name}` reference, its arguments as written, by action index.
     var writtenArguments: [Int: [String: String]]
+    /// How many actions came from steps before the flow's first launch.
+    var preLaunchActions = 0
 }
 
-func flowSession(_ flow: TestFlow, name: String, recordedTypes: [Int: String] = [:]) -> FlowSession {
+func flowSession(
+    _ flow: TestFlow,
+    name: String,
+    recordedTypes: [Int: FlowRecordedTypes.Recorded] = [:]
+) -> FlowSession {
     var appID = ""
     var launchArguments: [String] = []
     var launchEnvironment: [String: String] = [:]
@@ -178,23 +165,16 @@ func flowSession(_ flow: TestFlow, name: String, recordedTypes: [Int: String] = 
     var actionSteps: [Int] = []
     var writtenArguments: [Int: [String: String]] = [:]
     let start = Date(timeIntervalSince1970: 0)
-    let steps = flow.steps.enumerated().flatMap { index, step in
-        var resolved = step
-        var written = step
-        resolved.arguments = step.arguments.mapValues { resolvingFlowVariables(in: $0, from: flow.vars) }
-        if let arguments = step.extensionArguments {
-            // The extension that writes this step's code reads its arguments as JSON, as `amoo flow` sent them.
-            let filled = Value.object(arguments).mappingStrings { resolvingFlowVariables(in: $0, from: flow.vars) }
-            resolved.arguments = [StudioExtensionCode.argumentsJSONArgument: filled.jsonText]
-            written.arguments = [StudioExtensionCode.argumentsJSONArgument: Value.object(arguments).jsonText]
-        }
-        return Array(repeating: (index, resolved, written), count: max(1, step.repeatCount ?? 1))
-    }
     var launched = false
-    for (stepIndex, step, written) in steps {
+    var preLaunchActions = 0
+    for expanded in expandedSteps(of: flow) {
+        let step = expanded.step
         // The first launch is the session's configuration; a later one is a step, as in a recording,
         // so the compiler can tell a state-preserving relaunch from a reconfigured one.
         if (step.tool == "device_launch_app" && launched == false) || step.tool == "start_session" {
+            if !launched {
+                preLaunchActions = actions.count
+            }
             launched = true
             appID = step.arguments["app_id"] ?? appID
             launchArguments = step.arguments["launch_args"]
@@ -206,19 +186,18 @@ func flowSession(_ flow: TestFlow, name: String, recordedTypes: [Int: String] = 
         // Flow-only steps lower to what a recording would hold: waiting for an element is an
         // assertion, and pauses, idle waits and screenshots reproduce nothing in a test.
         guard let (tool, arguments) = flowStepForPlan(step) else { continue }
-        if written.arguments != step.arguments, let (_, writtenForm) = flowStepForPlan(written) {
+        if expanded.written.arguments != step.arguments, let (_, writtenForm) = flowStepForPlan(expanded.written) {
             writtenArguments[actions.count] = writtenForm
         }
-        actions.append(SessionAction(
-            timestamp: start.addingTimeInterval(Double(actions.count) * flowStepSpacingSeconds),
-            toolName: tool,
-            arguments: arguments,
-            result: "authored in \(name)",
-            isError: false,
-            intent: flowIntent(forTool: tool, arguments: arguments),
-            targetElementType: recordedTypes[stepIndex]
+        let at = start.addingTimeInterval(Double(actions.count) * flowStepSpacingSeconds)
+        actions.append(flowAction(
+            tool,
+            arguments: FlowWarmRelaunch.planArguments(arguments, of: step),
+            at: at,
+            flowName: name,
+            recorded: recordedTypes[expanded.index]
         ))
-        actionSteps.append(stepIndex)
+        actionSteps.append(expanded.index)
     }
     let report = SessionReport(
         sessionID: name,
@@ -235,14 +214,39 @@ func flowSession(_ flow: TestFlow, name: String, recordedTypes: [Int: String] = 
         launchArguments: launchArguments,
         launchEnvironment: launchEnvironment
     )
-    return FlowSession(report: report, actionSteps: actionSteps, writtenArguments: writtenArguments)
+    return FlowSession(
+        report: report,
+        actionSteps: actionSteps,
+        writtenArguments: writtenArguments,
+        preLaunchActions: preLaunchActions
+    )
+}
+
+/// One flow step as the recorded action a plan compiles, with the types a run recorded for it.
+private func flowAction(
+    _ tool: String,
+    arguments: [String: String],
+    at timestamp: Date,
+    flowName: String,
+    recorded: FlowRecordedTypes.Recorded?
+) -> SessionAction {
+    SessionAction(
+        timestamp: timestamp,
+        toolName: tool,
+        arguments: arguments,
+        result: "authored in \(flowName)",
+        isError: false,
+        intent: flowIntent(forTool: tool, arguments: arguments),
+        targetElementType: recorded?.elementType,
+        targetToolkitType: recorded?.toolkitType
+    )
 }
 
 /// The report a plan compiles from a flow, and the flow's calls as plan groups.
 private func planSession(
     _ flow: TestFlow,
     at url: URL,
-    recordedTypes: [Int: String]
+    recordedTypes: [Int: FlowRecordedTypes.Recorded]
 ) -> (session: FlowSession, groups: [StudioPlanGroup]) {
     let session = flowSession(flow, name: url.deletingPathExtension().lastPathComponent, recordedTypes: recordedTypes)
     return (session, planGroups(for: flow, actionSteps: session.actionSteps))
@@ -288,7 +292,7 @@ private let flowStepSpacingSeconds = 5.0
 
 /// Mirrors how the recorder classifies a live call: queries are diagnostics, `assert_*` are
 /// assertions, everything else is a step to reproduce.
-private func flowIntent(forTool tool: String, arguments: [String: String]) -> SessionAction.Intent {
+func flowIntent(forTool tool: String, arguments: [String: String]) -> SessionAction.Intent {
     if tool.hasPrefix("assert_") || tool == "check_accessibility"
         || (tool == "audit_accessibility_native" && boolFlowArgument(arguments["fail_on_issues"]) == true) {
         return .assertion
@@ -296,7 +300,7 @@ private func flowIntent(forTool tool: String, arguments: [String: String]) -> Se
     let queries: Set = [
         "find_elements", "get_view_hierarchy", "get_screen_context", "describe_screen",
         "take_screenshot", "record_video", "start_recording", "stop_recording", "current_app", "list_devices",
-        "list_apps", "device_pull_app_file"
+        "list_apps", "device_pull_app_file", "get_posture"
     ]
     return queries.contains(tool) ? .diagnostic : .testStep
 }
@@ -321,7 +325,7 @@ private func referencedVars(of test: StudioAuthoredTest, in vars: [String: Strin
     var pending = (test.compiledPlan?.toolOperations ?? []).flatMap { ($0.references ?? [:]).values }
     var kept: [String: String] = [:]
     while let value = pending.popLast() {
-        for name in VarExpressions.referencedNames(in: value) where kept[name] == nil {
+        for name in FlowVariableText.identifierReferences(in: value) where kept[name] == nil {
             guard let variable = vars[name] else { continue }
             kept[name] = variable
             pending.append(variable)
@@ -345,8 +349,9 @@ private struct PlanFlowRefusal: Error {
     var result: CLIResult
 }
 
-/// The flow at `url` with its calls expanded, refused when it has no steps, an unknown platform, or
-/// a launch inside a called flow: the plan reads the app's launch configuration from a top-level step.
+/// The flow at `url` with its calls expanded, refused when it has no steps, an unknown platform, a
+/// misplaced `warm_relaunch_ok`, or a launch inside a called flow: the plan reads the app's launch
+/// configuration from a top-level step.
 private func planFlow(at url: URL) throws -> TestFlow {
     let flow: TestFlow
     do {
@@ -365,6 +370,9 @@ private func planFlow(at url: URL) throws -> TestFlow {
             + " needs the launch at the top level of the flow, so move it out of the called flow."
         throw PlanFlowRefusal(result: CLIResult(output: output, exitCode: 65))
     }
+    if let misplaced = FlowWarmRelaunch.misplaced(in: flow).first {
+        throw PlanFlowRefusal(result: CLIResult(output: misplaced.line, exitCode: 65))
+    }
     return flow
 }
 
@@ -374,13 +382,16 @@ private struct PlanInput {
     var flow: TestFlow?
     var groups: [StudioPlanGroup] = []
     var writtenArguments: [Int: [String: String]] = [:]
+    var preLaunchActions = 0
+    /// The flow's pauses before absence and exact-count checks, which the plan leaves out.
+    var droppedWaits: [StudioPlanWarning] = []
 }
 
 private func planInput(_ options: GeneratePlanOptions) throws -> PlanInput {
     if let flowPath = options.flowPath {
         let flowURL = URL(fileURLWithPath: (flowPath as NSString).expandingTildeInPath)
         let flow = try planFlow(at: flowURL)
-        var recordedTypes: [Int: String] = [:]
+        var recordedTypes: [Int: FlowRecordedTypes.Recorded] = [:]
         if let typesPath = options.typesFromPath {
             do {
                 let url = URL(fileURLWithPath: (typesPath as NSString).expandingTildeInPath)
@@ -394,7 +405,9 @@ private func planInput(_ options: GeneratePlanOptions) throws -> PlanInput {
             report: planned.session.report,
             flow: flow,
             groups: planned.groups,
-            writtenArguments: planned.session.writtenArguments
+            writtenArguments: planned.session.writtenArguments,
+            preLaunchActions: planned.session.preLaunchActions,
+            droppedWaits: DroppedWaits.warnings(for: flow, actionSteps: planned.session.actionSteps)
         )
     }
     guard let reportPath = options.reportPath else {
@@ -416,27 +429,32 @@ func runGeneratePlanCommand(options: GeneratePlanOptions) throws -> CLIResult {
     }
     let report = input.report
 
+    guard let platform = Platform(lenient: report.platform) else {
+        throw SessionPlanCompilerError.unsupportedPlatform(report.platform)
+    }
+    let context = try options.contextPath.map {
+        try RepositoryTestProfile.load(URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath), platform: platform)
+    } ?? RepositoryTestProfile.discover(platform: platform)
     var result = try SessionPlanCompiler.compile(
         report: report,
         testName: options.testName ?? options.flowPath.flatMap { testName(forFlowAt: URL(fileURLWithPath: $0)) },
-        testDescription: options.testDescription
+        testDescription: options.testDescription,
+        context: context
     )
-    let context = try options.contextPath.map {
-        try RepositoryTestProfile.load(
-            URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath),
-            platform: result.studioTest.platform
-        )
-    } ?? RepositoryTestProfile.discover(platform: result.studioTest.platform)
-    var studioTest = context.map { result.studioTest.replacingTestContext($0) } ?? result.studioTest
+    var studioTest = result.studioTest
     studioTest = declaringFlowOptions(studioTest, flow: input.flow, report: report).declaringGroups(input.groups)
     studioTest = SessionPlanCompiler.attachingReferences(
         to: studioTest, actions: report.actions, writtenArguments: input.writtenArguments
     )
     studioTest = studioTest.declaringVars(referencedVars(of: studioTest, in: input.flow?.vars ?? [:]))
+    studioTest = SessionPlanCompiler.launching(studioTest, afterActions: input.preLaunchActions)
+    if let plan = studioTest.compiledPlan, !input.droppedWaits.isEmpty {
+        studioTest = studioTest.replacingPlan(plan.replacingWarnings((plan.warnings ?? []) + input.droppedWaits))
+    }
     result = CompileSessionToPlanResult(
         testFlow: result.testFlow,
         studioTest: studioTest,
-        warnings: result.warnings,
+        warnings: result.warnings + input.droppedWaits,
         retryRunObservations: result.retryRunObservations,
         retryTapIntervalSeconds: result.retryTapIntervalSeconds
     )

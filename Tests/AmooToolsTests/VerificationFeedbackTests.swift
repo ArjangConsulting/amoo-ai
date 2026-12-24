@@ -59,24 +59,20 @@ final class VerificationFeedbackTests: XCTestCase {
         XCTAssertNil(driver)
     }
 
-    func testPreconditionFailureDoesNotBecomeProductFailureAndUsageIsEmbedded() async throws {
+    func testFailedPreconditionFailsTheStepAndTheReportKeepsItsProvenance() async throws {
         let manager = SessionManager(bootstrapper: FeedbackBootstrapper())
         let executor = DriverToolExecutor(driver: MockDriver(), sessionManager: manager)
         let started = await executor.execute(
             toolName: "start_session",
-            arguments: ["app_id": "app", "checks": "[\"default\"]", "environment": "LANG=en_US.UTF-8"]
+            arguments: ["app_id": "app", "environment": "LANG=en_US.UTF-8"]
         )
         let id = try XCTUnwrap(started.structuredContent?.objectValue?["session_id"]?.stringValue)
-        _ = await executor.execute(
+        let precondition = await executor.execute(
             toolName: "assert_visible",
-            arguments: [
-                "session_id": id,
-                "check_id": "default",
-                "id": "missing",
-                "timeout_ms": "0",
-                "precondition": "true"
-            ]
+            arguments: ["session_id": id, "id": "missing", "timeout_ms": "0", "precondition": "true"]
         )
+        XCTAssertTrue(precondition.isError, precondition.content)
+        XCTAssertEqual(precondition.structuredContent?.objectValue?["passed"], .bool(false))
         _ = await executor.execute(toolName: "end_session", arguments: ["session_id": id])
         let snapshot = await manager.report(for: id)
         let stored = try XCTUnwrap(snapshot)
@@ -84,14 +80,8 @@ final class VerificationFeedbackTests: XCTestCase {
             SessionReport.self, from: SessionReport.makeJSONEncoder().encode(stored)
         )
         XCTAssertEqual(decoded.provenance?["run_id"], started.structuredContent?.objectValue?["run_id"]?.stringValue)
-        let result = await executor.execute(toolName: "get_verification_report", arguments: ["session_id": id])
-        let fields = try XCTUnwrap(result.structuredContent?.objectValue)
-        XCTAssertEqual(fields["status"], .string("blocked"))
-        XCTAssertEqual(fields["completed_checks"], .int(0))
-        XCTAssertEqual(fields["checks"]?.arrayValue?.first?.objectValue?["outcome"], .string("preconditionFailed"))
-        XCTAssertEqual(fields["usage"]?.objectValue?["client_calls"], .int(3))
-        XCTAssertNotNil(fields["wall_time_seconds"])
-        XCTAssertEqual(fields["provenance"]?.objectValue?["locale"], .string("en_US.UTF-8"))
+        XCTAssertEqual(decoded.provenance?["locale"], "en_US.UTF-8")
+        XCTAssertEqual(decoded.actions.map(\.toolName), ["assert_visible"])
     }
 
     func testLeasesAppearBeforeSessionStartup() async throws {
@@ -113,29 +103,5 @@ final class VerificationFeedbackTests: XCTestCase {
         let device = try XCTUnwrap(result.structuredContent?.objectValue?["devices"]?.arrayValue?.first?.objectValue)
         XCTAssertNil(device["lease"])
         XCTAssertTrue(result.content.contains("free"), result.content)
-    }
-
-    func testPreconditionSuccessAloneDoesNotPassRequirement() async throws {
-        let executor = DriverToolExecutor(
-            driver: MockDriver(), sessionManager: SessionManager(bootstrapper: FeedbackBootstrapper())
-        )
-        let started = await executor.execute(
-            toolName: "start_session", arguments: ["app_id": "app", "checks": "[\"default\"]"]
-        )
-        let id = try XCTUnwrap(started.structuredContent?.objectValue?["session_id"]?.stringValue)
-        _ = await executor.execute(
-            toolName: "assert_visible",
-            arguments: ["session_id": id, "check_id": "default", "id": "settings", "precondition": "true"]
-        )
-        let result = await executor.execute(toolName: "get_verification_report", arguments: ["session_id": id])
-        XCTAssertEqual(result.structuredContent?.objectValue?["status"], .string("blocked"))
-    }
-
-    func testExplicitBehaviorAssertionCanCompleteCoverageAfterSetupRecovery() {
-        var coverage = VerificationCoverage(checks: ["default"])
-        coverage.record(id: "default", outcome: .preconditionFailed, reason: "Dirty state", evidence: [])
-        XCTAssertEqual(coverage.status, "blocked")
-        coverage.record(id: "default", outcome: .passed, reason: "Behavior verified", evidence: [])
-        XCTAssertEqual(coverage.status, "pass")
     }
 }

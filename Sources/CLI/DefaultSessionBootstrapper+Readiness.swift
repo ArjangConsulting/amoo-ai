@@ -1,8 +1,27 @@
 import AmooCore
 import CompanionProtocol
 import Foundation
+import IOSDriver
+import TestSession
 
 extension DefaultSessionBootstrapper {
+    /// Background input on a Mac without Accessibility and Screen Recording would run every step in
+    /// the foreground, so the session refuses to start and names what to grant.
+    static func checkMacInputPermissions(
+        _ request: SessionBootstrapRequest,
+        input: any MacBackgroundInputting = SystemMacBackgroundInput()
+    ) throws {
+        guard request.platform == .macos, request.macInput == .background else { return }
+        let missing = input.missingPermissions()
+        guard missing.isEmpty else {
+            throw BootstrapError.launchFailed(
+                "mac_input background needs \(missing.joined(separator: " and ")) for the app amoo runs in."
+                    + " Grant it in System Settings > Privacy & Security and restart that app,"
+                    + " or start the session without mac_input."
+            )
+        }
+    }
+
     func waitForScreenReady(driver: any PlatformDriver) async throws -> Bool {
         let deadline = ContinuousClock.now + .seconds(screenStabilizationTimeoutSeconds)
         while ContinuousClock.now < deadline {

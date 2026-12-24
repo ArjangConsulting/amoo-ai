@@ -12,7 +12,7 @@ extension SessionPlanCompiler {
     /// Tools that author an expectation about the app, as opposed to observing or driving it.
     static let assertionTools: Set<String> = [
         "assert_talkback_speech", "assert_visible", "assert_absent", "assert_enabled", "assert_value",
-        "assert_selected",
+        "assert_selected", "assert_selected_count", "assert_posture",
         "assert_checked", "assert_state_description",
         "assert_screen_changed", "assert_accessibility_journey", "check_accessibility"
     ]
@@ -29,7 +29,7 @@ extension SessionPlanCompiler {
     ]
 
     /// `id=…, contains_text=…` for the selector fields in `arguments`, or `nil` when it has none.
-    static func selectorSummary(_ arguments: [String: String]) -> String? {
+    public static func selectorSummary(_ arguments: [String: String]) -> String? {
         let parts = selectorFieldOrder.compactMap { key -> String? in
             guard let value = arguments[key], !value.isEmpty else { return nil }
             return "\(key)=\(value)"
@@ -87,11 +87,11 @@ extension SessionPlanCompiler {
                 selector: selector
             ))
         }
-        if [.assertSelected, .assertChecked, .assertStateDescription]
+        if [.assertSelected, .assertSelectedCount, .assertChecked, .assertStateDescription]
             .contains(translated.studioTool) || (isAssertion && exactConstraintCount(action.arguments) > 1) {
             let properties: [StudioTool: String] = [
-                .assertSelected: "selected", .assertChecked: "checked", .assertStateDescription: "state_description",
-                .assertEnabled: "enabled"
+                .assertSelected: "selected", .assertSelectedCount: "selected_count", .assertChecked: "checked",
+                .assertStateDescription: "state_description", .assertEnabled: "enabled"
             ]
             let property = properties[translated.studioTool] ?? "value"
             let expected = translated.studioArguments["expected"] ?? translated.studioArguments["value"]
@@ -149,7 +149,7 @@ extension SessionPlanCompiler {
         action: SessionAction,
         _ arguments: [String: String]
     ) -> [SessionPlanWarning] {
-        let names = Set(arguments.values.flatMap(unresolvedVariableNames)).sorted()
+        let names = Set(arguments.values.flatMap(FlowVariableText.identifierReferences)).sorted()
         guard !names.isEmpty else { return [] }
         let list = names.map { "${\($0)}" }.joined(separator: ", ")
         return [SessionPlanWarning(
@@ -159,20 +159,5 @@ extension SessionPlanCompiler {
             reason: "uses \(list), which the flow's vars do not define; define it there with a fixture value,"
                 + " or replace the step with a context helper"
         )]
-    }
-
-    /// The names of the `${name}` references in `value`, where a name is an identifier.
-    public static func unresolvedVariableNames(in value: String) -> [String] {
-        var names: [String] = []
-        var rest = Substring(value)
-        while let open = rest.range(of: "${"), let close = rest[open.upperBound...].firstIndex(of: "}") {
-            let name = rest[open.upperBound ..< close]
-            if let first = name.first, first.isLetter || first == "_",
-               name.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") }) {
-                names.append(String(name))
-            }
-            rest = rest[rest.index(after: close)...]
-        }
-        return names
     }
 }

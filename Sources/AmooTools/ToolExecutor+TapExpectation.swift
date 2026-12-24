@@ -23,10 +23,12 @@ struct TapExpectation: Equatable {
         let containsText = arguments["expect_contains_text"]
         let absent = boolArgument(arguments["expect_absent"]) ?? false
         guard id != nil || label != nil || containsText != nil else {
-            if arguments["expect_absent"] != nil || arguments["expect_timeout_ms"] != nil {
+            if let orphan = ["expect_absent", "expect_timeout_ms"].first(where: { arguments[$0] != nil }) {
                 throw ToolExecutionError(
                     code: "invalid_argument",
-                    message: "expect_absent and expect_timeout_ms need expect_id, expect_label or expect_contains_text."
+                    message: "expect_absent and expect_timeout_ms need expect_id, expect_label or"
+                        + " expect_contains_text.",
+                    extra: ["argument": .string(orphan), "dispatch_status": .string("not_dispatched")]
                 )
             }
             return nil
@@ -34,7 +36,9 @@ struct TapExpectation: Equatable {
         let timeout = arguments["expect_timeout_ms"].flatMap(Int.init) ?? defaultTimeoutMilliseconds
         guard (1 ... 120_000).contains(timeout) else {
             throw ToolExecutionError(
-                code: "invalid_argument", message: "expect_timeout_ms must be between 1 and 120000."
+                code: "invalid_argument",
+                message: "expect_timeout_ms must be between 1 and 120000.",
+                extra: ["argument": .string("expect_timeout_ms"), "dispatch_status": .string("not_dispatched")]
             )
         }
         return Self(
@@ -86,6 +90,11 @@ extension DriverToolExecutor {
         return found.map { !$0.isEmpty }
     }
 
+    /// Follows an unmet expectation when nothing like its element was read; a dialog found in front
+    /// replaces it (``diagnoseBlockingDialog(_:tool:arguments:)``).
+    static let nothingSimilarNote = " Nothing similar is on screen: it may be off-screen (try scroll_to_element)"
+        + " or in a window the companion cannot read, such as a dialog outside the app's tagged root."
+
     /// How long an expectation is checked again after a system prompt over it was answered.
     static let recheckMilliseconds = 5000
 
@@ -104,11 +113,14 @@ extension DriverToolExecutor {
         // A system prompt that came up over the tap's result ("Save Password?" after a sign-in) hides
         // it. With dismissal on, answer the prompt and look again; the tap itself already landed and
         // is never repeated.
-        if status == .notMet, let answered = await dismissSystemDialog(arguments: context.arguments) {
-            fields["dismissed_dialog"] = answered.value
-            fields["dismissed_dialog_when"] = .string("after_gesture")
-            answeredNote = " (Answered the system dialog \(answered.shortDescription) and checked again;"
-                + " the tap was not repeated.)"
+        let dismissal = status == .notMet ? await dismissSystemDialog(arguments: context.arguments) : .leftAlone
+        if dismissal.frontIsClear {
+            if let answered = dismissal.answered {
+                fields["dismissed_dialog"] = answered.value
+                fields["dismissed_dialog_when"] = .string("after_gesture")
+                answeredNote = " (Answered the system dialog \(answered.shortDescription) and checked again;"
+                    + " the tap was not repeated.)"
+            }
             var recheck = expectation
             recheck.timeoutMilliseconds = min(expectation.timeoutMilliseconds, Self.recheckMilliseconds)
             status = await awaitExpectation(
@@ -127,8 +139,7 @@ extension DriverToolExecutor {
             } else if !expectation.absent {
                 // Nothing like it in the capture: the usual causes are a row past the fold and a
                 // window the companion cannot read, which a probe would otherwise have to rule out.
-                note += " Nothing similar is on screen: it may be off-screen (try scroll_to_element) or in a"
-                    + " window the companion cannot read, such as a dialog outside the app's tagged root."
+                note += Self.nothingSimilarNote
             }
         }
         if let waitError {
@@ -174,7 +185,7 @@ extension DriverToolExecutor {
     ) async -> TapExpectationStatus {
         var failure: String?
         defer { failure.map(onError) }
-        return await (try? withSpan("tap.expect") { span in
+        return await withSpan("tap.expect") { span in
             span.attributes["amoo.expectation.kind"] = expectation.absent ? "absent" : "present"
             if expectation.absent, presentBeforeTap == false {
                 span.attributes["amoo.expectation.already_satisfied"] = true
@@ -228,7 +239,7 @@ extension DriverToolExecutor {
                     return TapExpectationStatus.unverified
                 }
             }
-        }) ?? .unverified
+        }
     }
 
     func expectationNote(_ status: TapExpectationStatus, _ expectation: TapExpectation) -> String {

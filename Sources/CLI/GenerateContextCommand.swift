@@ -175,8 +175,7 @@ func resolvedContext(
     if source == "plan" {
         let current = try contextObject(discovered)
         stale = Set(object.keys).union(current.keys).sorted().filter {
-            !NSDictionary(dictionary: [$0: object[$0] ?? NSNull()])
-                .isEqual(to: [$0: current[$0] ?? NSNull()])
+            canonicalJSON(object[$0]) != canonicalJSON(current[$0])
         }
     }
     let unset = reportedContextBindings.filter { isEmptyContextValue(object[$0]) }
@@ -189,7 +188,8 @@ func resolvedContext(
         unsetBindings: unset,
         staleKeys: stale,
         problems: SelectorPatternCheck.problems(in: context?.selectorExpressions ?? [:])
-            + (context?.systemDialogBindings?.problems ?? []),
+            + (context?.systemDialogBindings?.problems ?? [])
+            + (platform == .android ? [] : (context?.preLaunchHookProblems ?? []).map { "preLaunchHook: \($0)" }),
         notes: sharedHelperNotes(context)
     )
 }
@@ -202,6 +202,12 @@ func isEmptyContextValue(_ value: Any?) -> Bool {
     case nil, is NSNull: true
     default: false
     }
+}
+
+/// A key-sorted JSON rendering of one context value, `null` when absent. Compared as text because
+/// `NSDictionary.isEqual` treats equal Swift `Bool` values as different on Linux.
+private func canonicalJSON(_ value: Any?) -> Data? {
+    try? JSONSerialization.data(withJSONObject: [value ?? NSNull()], options: [.sortedKeys])
 }
 
 /// The context as the JSON object its encoding writes, which omits defaults it does not set.

@@ -69,8 +69,7 @@ final class AssertDisabledTests: XCTestCase {
             id: "op-1", tool: "assert_enabled", arguments: ["id": "submit", "expected": "false"]
         )
         let ios = try XCUITestEmitter().generate(test(.ios, operation)).source
-        XCTAssertTrue(ios.contains("XCTAssertFalse("), ios)
-        XCTAssertTrue(ios.contains(".isEnabled)"), ios)
+        XCTAssertTrue(ios.contains(#"waitForEnabled(submit, expected: false, named: "submit", timeout: 5.0)"#), ios)
 
         let espresso = try EspressoEmitter().generate(test(.android, operation)).source
         XCTAssertTrue(espresso.contains("check(matches(not(isEnabled())))"), espresso)

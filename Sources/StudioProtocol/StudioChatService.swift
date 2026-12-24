@@ -296,6 +296,11 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
     /// Expression returned by an override of `makeApplication()` before harness setup launches it. The
     /// override is `@MainActor`, so the base class's hook must be main-actor isolated.
     public let factoryOverride: String?
+    /// XCUITest: the signature of a base-class method the harness calls right before it launches the
+    /// app, `name() throws` or `name() async throws`. With `harnessLaunchesApp`, a flow's steps before
+    /// its first launch are generated as a `@MainActor` override of it, so the base class's method must
+    /// be main-actor isolated. See ``PreLaunchHook``.
+    public let preLaunchHook: String?
     /// Recorded launch-environment key → the `makeApplication()` expression that sets it up, used
     /// instead of `factoryOverride` when the flow launched with that key, e.g.
     /// `{"APP_MOCK_SERVER_URL": "XCUIApplication().withMockServer()"}`. The chosen factory owns that
@@ -307,7 +312,9 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
     public let timeoutExpressions: [String: String]
     /// Studio assertion tool to call template (`{{element}}`, `{{value}}`, `{{timeout}}`).
     public let assertionBindings: [String: String]
-    /// Repository-owned call that relaunches without resetting stored state.
+    /// Repository-owned call that relaunches without resetting stored state. A relaunch with its own
+    /// launch configuration fills `{{extras}}` (Kotlin) or `{{environment}}` and `{{arguments}}`
+    /// (Swift) with it; see ``RelaunchConfiguration``.
     public let relaunchHelper: String?
     /// Launch-environment keys that reset stored state on launch, such as `APP_UI_TEST_RESET_STATE`.
     /// A recorded later launch whose environment drops only these keys is a relaunch that keeps state,
@@ -355,12 +362,12 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
     /// flow's launch environment as `"KEY" to "value"` pairs; a plain name cannot, and generation
     /// warns about the keys it leaves out.
     public let launchWrapper: String?
-    /// Android: the receiver `launchWrapper`'s trailing lambda gives the test body, as a Kotlin type,
-    /// or `"none"` when the lambda has none. It lets a test longer than `codeStyle.maxBodyLines` be
-    /// split under the wrapper: each step function is declared on that receiver
-    /// (`private fun LaunchedApp.signIn()`), or as a plain member for `"none"`. Without it, such a
-    /// test stays whole and generation warns.
-    public let launchWrapperReceiver: String?
+    /// Android: the scope `launchWrapper` gives the test body, meaning the Kotlin type of `this` inside
+    /// its trailing block (the lambda's receiver), or `"none"` when the block has no `this` object. It
+    /// lets a test longer than `codeStyle.maxBodyLines` be split under the wrapper: each step function
+    /// is declared on that type (`private fun LaunchedApp.signIn()`), so the moved lines keep their
+    /// `this`, or as a plain member for `"none"`. Without it, such a test stays whole and generation warns.
+    public let launchWrapperScope: String?
     /// Flow variable name to a repository-owned expression that yields that value as a `String` in the
     /// generated language, e.g. `{"account_email": "account.email"}`. Where a flow argument holds
     /// `${account_email}`, the generated test uses the expression instead of the plan's literal value.
@@ -393,6 +400,7 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
         requiredIdiom: Idiom? = nil,
         harnessOwnsApp: Bool = false,
         factoryOverride: String? = nil,
+        preLaunchHook: String? = nil,
         waitBindings: [String: String] = [:],
         timeoutExpressions: [String: String] = [:],
         assertionBindings: [String: String] = [:],
@@ -408,7 +416,7 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
         kotlinPackage: String? = nil,
         classAnnotations: [String] = [],
         launchWrapper: String? = nil,
-        launchWrapperReceiver: String? = nil,
+        launchWrapperScope: String? = nil,
         varExpressions: [String: String] = [:],
         systemDialogBindings: SystemDialogBindings? = nil,
         codeStyle: CodeStyle? = nil,
@@ -423,7 +431,7 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
         self.kotlinPackage = kotlinPackage
         self.classAnnotations = classAnnotations
         self.launchWrapper = launchWrapper
-        self.launchWrapperReceiver = launchWrapperReceiver
+        self.launchWrapperScope = launchWrapperScope
         self.targetPlatform = targetPlatform
         self.repo = repo
         self.launchArguments = launchArguments; self.launchEnvironment = launchEnvironment
@@ -436,6 +444,7 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
         self.labelExpressions = labelExpressions
         self.requiredIdiom = requiredIdiom
         self.harnessOwnsApp = harnessOwnsApp; self.factoryOverride = factoryOverride
+        self.preLaunchHook = preLaunchHook
         self.waitBindings = waitBindings; self.timeoutExpressions = timeoutExpressions
         self.assertionBindings = assertionBindings; self.relaunchHelper = relaunchHelper
         self.relaunchResetEnvironmentKeys = relaunchResetEnvironmentKeys
@@ -464,6 +473,7 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
             requiredIdiom: requiredIdiom,
             harnessOwnsApp: harnessOwnsApp,
             factoryOverride: factoryOverride,
+            preLaunchHook: preLaunchHook,
             waitBindings: waitBindings,
             timeoutExpressions: timeoutExpressions,
             assertionBindings: assertionBindings,
@@ -479,7 +489,7 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
             kotlinPackage: kotlinPackage ?? self.kotlinPackage,
             classAnnotations: classAnnotations,
             launchWrapper: launchWrapper,
-            launchWrapperReceiver: launchWrapperReceiver,
+            launchWrapperScope: launchWrapperScope,
             varExpressions: varExpressions,
             systemDialogBindings: systemDialogBindings,
             codeStyle: codeStyle,
@@ -493,8 +503,8 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
         case requiredIdiom, harnessOwnsApp, factoryOverride, waitBindings, timeoutExpressions
         case assertionBindings, relaunchHelper, targetPlatform, repo, launchArguments, launchEnvironment
         case relaunchResetEnvironmentKeys, labelExpressions, synchronousLifecycle, useTestCommons, factoryOverrides
-        case kotlinPackage, classAnnotations, launchWrapper, launchWrapperReceiver, varExpressions, systemDialogBindings
-        case codeStyle, elementNaming, dismissKeyboardHelper
+        case kotlinPackage, classAnnotations, launchWrapper, launchWrapperScope, varExpressions, systemDialogBindings
+        case codeStyle, elementNaming, dismissKeyboardHelper, preLaunchHook
     }
 
     /// `harnessLaunchesApp` was added after context files were already checked in. Absence decodes
@@ -514,6 +524,7 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
         requiredIdiom = try container.decodeIfPresent(Idiom.self, forKey: .requiredIdiom)
         harnessOwnsApp = try container.decodeIfPresent(Bool.self, forKey: .harnessOwnsApp) ?? false
         factoryOverride = try container.decodeIfPresent(String.self, forKey: .factoryOverride)
+        preLaunchHook = try container.decodeIfPresent(String.self, forKey: .preLaunchHook)
         waitBindings = try container.decodeIfPresent([String: String].self, forKey: .waitBindings) ?? [:]
         timeoutExpressions = try container.decodeIfPresent([String: String].self, forKey: .timeoutExpressions) ?? [:]
         assertionBindings = try container.decodeIfPresent([String: String].self, forKey: .assertionBindings) ?? [:]
@@ -529,7 +540,7 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
         kotlinPackage = try container.decodeIfPresent(String.self, forKey: .kotlinPackage)
         classAnnotations = try container.decodeIfPresent([String].self, forKey: .classAnnotations) ?? []
         launchWrapper = try container.decodeIfPresent(String.self, forKey: .launchWrapper)
-        launchWrapperReceiver = try container.decodeIfPresent(String.self, forKey: .launchWrapperReceiver)
+        launchWrapperScope = try container.decodeIfPresent(String.self, forKey: .launchWrapperScope)
         varExpressions = try container.decodeIfPresent([String: String].self, forKey: .varExpressions) ?? [:]
         systemDialogBindings = try container.decodeIfPresent(SystemDialogBindings.self, forKey: .systemDialogBindings)
         codeStyle = try container.decodeIfPresent(CodeStyle.self, forKey: .codeStyle)
@@ -553,6 +564,7 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
         try container.encodeIfPresent(requiredIdiom, forKey: .requiredIdiom)
         try container.encode(harnessOwnsApp, forKey: .harnessOwnsApp)
         try container.encodeIfPresent(factoryOverride, forKey: .factoryOverride)
+        try container.encodeIfPresent(preLaunchHook, forKey: .preLaunchHook)
         try container.encode(waitBindings, forKey: .waitBindings)
         try container.encode(timeoutExpressions, forKey: .timeoutExpressions)
         try container.encode(assertionBindings, forKey: .assertionBindings)
@@ -583,7 +595,7 @@ public struct StudioTestContext: Codable, Equatable, Sendable {
             try container.encode(classAnnotations, forKey: .classAnnotations)
         }
         try container.encodeIfPresent(launchWrapper, forKey: .launchWrapper)
-        try container.encodeIfPresent(launchWrapperReceiver, forKey: .launchWrapperReceiver)
+        try container.encodeIfPresent(launchWrapperScope, forKey: .launchWrapperScope)
         if !varExpressions.isEmpty {
             try container.encode(varExpressions, forKey: .varExpressions)
         }
@@ -681,7 +693,10 @@ public struct StudioPlanWarning: Codable, Equatable, Sendable {
         /// gap in the vocabulary, and generating from such a plan produces an incomplete test.
         case excluded
         /// Deliberately omitted: a query/inspection tool with no effect on the app, which has no
-        /// place in generated test code. Expected, not a gap.
+        /// place in generated test code, or host-side device state a generated test cannot set or read
+        /// (category `device_state_untranslatable`, which `generate test` reports), or a flow's pause
+        /// before an absence or exact-count check (`wait_before_absence_dropped`, reported too). Never
+        /// blocks generation.
         case notApplicable
         /// Included, but a selector or assertion was mapped loosely and should be reviewed.
         case approximate
@@ -714,6 +729,14 @@ public struct StudioPlanWarning: Codable, Equatable, Sendable {
         case actionExcluded = "action_excluded"
         /// A recorded selector field is not part of the compiled selector.
         case selectorConstraintDiscarded = "selector_constraint_discarded"
+        /// A step sets or checks host-side device state (a foldable's posture) that a generated test
+        /// cannot reproduce, so it was left out and the test cannot be accurately translated to code.
+        /// It does not block generation.
+        case deviceStateUntranslatable = "device_state_untranslatable"
+        /// A flow paused with `wait` before an `assert_absent`, or before an extension's `assert_*` step
+        /// with an exact `times` (no request beyond that count). The plan has no waits, so the generated
+        /// check looks at once and proves less than the flow's. `generate test` repeats the warning.
+        case waitBeforeAbsenceDropped = "wait_before_absence_dropped"
     }
 
     public let kind: Kind
@@ -792,6 +815,11 @@ public struct StudioCompiledPlan: Codable, Equatable, Sendable {
     /// The flows the test's flow called, each over the range of actions it produced. `nil` when the
     /// flow called none.
     public var groups: [StudioPlanGroup]?
+    /// How many leading `toolOperations` the flow ran before the app's first launch, such as a flow
+    /// extension preparing a fixture the app reads at startup. A generated test runs them before it
+    /// launches the app. `nil` or `0` when the flow launched first, as every plan written before this
+    /// field did.
+    public var preLaunchOperations: Int?
 
     /// Every extension the test needs: declared ones, then the prefixes its operations use.
     public var extensionPrefixes: [String] {
@@ -827,6 +855,7 @@ public struct StudioCompiledPlan: Codable, Equatable, Sendable {
         plan.vars = vars
         plan.dismissSystemDialogs = dismissSystemDialogs
         plan.groups = groups
+        plan.preLaunchOperations = preLaunchOperations
         return plan
     }
 

@@ -56,6 +56,13 @@ amoo generate context --platform ios --plan out/plan.json
   // generated `makeApplication()` override instead, since the harness launches what it returns.
   "harnessLaunchesApp": true,
 
+  // The method the harness calls right before it launches the app: "NAME() throws" or
+  // "NAME() async throws", no parameters, as the base class declares it (@MainActor). Read only with
+  // harnessLaunchesApp, and only when a flow runs extension steps before its first launch: amoo then
+  // overrides it, calling super, then the extensions' setup lines, then those steps, and leaves them
+  // out of setUp. XCUITest only.
+  "preLaunchHook": "prepareLaunch() throws",
+
   // Recorded launch-environment key -> the makeApplication() expression to use when the flow
   // launched with it, instead of factoryOverride. The chosen factory owns that key, so the
   // generated override does not assign it again.
@@ -97,6 +104,8 @@ amoo generate context --platform ios --plan out/plan.json
   //   "app.descendants(matching: .any)[{{id}}]"
   // A selector with `first` (a tap's `expect_id` adds it) appends `.firstMatch` to the template's
   // element; an `index` cannot be taken from an element, so it is refused for a mapped id.
+  // `{{elementType}}` is the `XCUIElement.ElementType` a typed lookup checks (`.button`, see
+  // `codeStyle.typedLookups`), else `.any`; a template without it is never typed.
   "idLookupTemplate": "app.element(id: {{id}})",
 
   // Launch configuration `start_session` applies when the caller passes no `launch_args` /
@@ -112,7 +121,8 @@ amoo generate context --platform ios --plan out/plan.json
   // `assert_selected`, {{selected}} (a Bool literal). A template that drops a recorded expectation
   // is rejected — `assert_selected` requires {{selected}}. There is no placeholder for a disabled
   // control, so an `assert_enabled` with `expected: false` and a binding for it is rejected; name a
-  // helper whose template takes {{expected}} instead.
+  // helper whose template takes {{expected}} instead. `assert_selected_count` cannot be bound here:
+  // {{element}} names one element and a count needs a query, so a binding for it is rejected.
   "assertionBindings": { "assert_selected": "expectSelected({{element}}, {{selected}})" },
 
   // Android only. The generated Kotlin file's `package`, annotations on its class, and a base-class
@@ -131,11 +141,14 @@ amoo generate context --platform ios --plan out/plan.json
   // Both the Compose and the Views emitter honour it. A plain name receives nothing, and
   // `generate test` warns with the keys it left out. (An XCUITest harness that launches the app needs
   // factoryOverride for the same reason.)
-  // The receiver the wrapper's trailing lambda gives the body, as a Kotlin type, or "none" for a
-  // lambda without one. Only `codeStyle.maxBodyLines` uses it: step functions of a split test are
-  // declared on it (`private fun LaunchedApp.signIn()`). Unset under a wrapper, a long test stays
-  // whole and `generate test` warns.
-  "launchWrapperReceiver": "LaunchedApp",
+  // The scope the wrapper gives the test body: the Kotlin type of `this` inside its block, as in
+  // `fun launchApp(extras: Map<String, String>, body: LaunchedApp.() -> Unit)` (Kotlin calls it the
+  // lambda's receiver), or "none" for a plain `body: () -> Unit` block. Only `codeStyle.maxBodyLines`
+  // uses it: the step functions of a split test are declared on that type
+  // (`private fun LaunchedApp.signIn()`), so lines moved out of the block keep their `this`; with
+  // "none" they are plain functions. Unset under a wrapper, amoo cannot tell which, so a long test
+  // stays whole and `generate test` warns.
+  "launchWrapperScope": "LaunchedApp",
 
   // iOS only: "phone" or "pad". The generated test skips itself on the other device class
   // (`import UIKit` plus an `XCTSkipUnless` on the user interface idiom, before the launch), so
@@ -143,7 +156,8 @@ amoo generate context --platform ios --plan out/plan.json
   "requiredIdiom": "phone",
 
   // Layout for a target whose lint is stricter than the defaults. `maxLineLength` wraps every
-  // generated statement longer than it, one argument per line, so it fits (Kotlin is otherwise
+  // generated statement longer than it, one argument per line (in Swift, one entry per line of an
+  // array or dictionary literal, as in a relaunch's launch configuration), so it fits (Kotlin is otherwise
   // wrapped at 120). `explicitTypes` (iOS) declares each element local as `let x: XCUIElement = …`,
   // for SwiftLint's `explicit_type_interface`. Absent, XCUITest output keeps one statement per line.
   // `maxBodyLines` is the most lines a generated function may have, counted as wrapped: in Swift
@@ -151,11 +165,52 @@ amoo generate context --platform ios --plan out/plan.json
   // and closing brace included and blank or comment lines left out, as detekt's `LongMethod` counts.
   // SwiftLint warns above its value and detekt reports at its threshold, so set it to SwiftLint's
   // `function_body_length` warning value (40 → 40) or to detekt's `LongMethod` threshold − 1
-  // (60 → 59). A longer test method splits, and every step function stays within it. Runs of whole steps
-  // move, in order, into private step functions of the same class, named after the called flow a
-  // run lies in, else `steps1()`, `steps2()`, …; each looks up again the elements it uses. Under a
-  // Kotlin `launchWrapper`, it needs `launchWrapperReceiver`.
-  "codeStyle": { "maxLineLength": 100, "explicitTypes": true, "maxBodyLines": 40 },
+  // (60 → 59). A longer test method splits, and every step function stays within it; a Kotlin test
+  // method's launch wrapper and extras count, so even steps that fit one function move into one. Runs of whole steps
+  // move, in order, into private step functions of the same class (in Swift, at the top of its
+  // `private extension`, which SwiftLint's `type_body_length` does not count), named after the called
+  // flow a run lies in, else `steps1()`, `steps2()`, …; each looks up again the elements it uses. A local a
+  // flow extension's step declares (`let mark = …`, `val mark = …`) stays in one function with every
+  // later step that uses it: a function starts at that step when it would not fit after the steps
+  // before it, and splitting resumes after the last use. A span longer than the limit still runs
+  // over it; an extension that needs a name across a long stretch keeps it in a member instead
+  // (`private var mark: Mark?`, set by the step), which leaves nothing to keep together. Under a
+  // Kotlin `launchWrapper`, it needs `launchWrapperScope`.
+  // `typedLookups` (iOS, off by default) queries an element by the type the run proved:
+  // `app.buttons["save"]` instead of `app.descendants(matching: .any)["save"]`. The proof is the
+  // plan step's `toolkit_type`, the exact `XCUIElement.ElementType` the iOS companion reported (a
+  // `searchField` or `link`), else an `element_type` that stands for one XCUITest type only
+  // (`staticText`, `secureTextField`, `cell`, `scrollView`, `table`, `collectionView`,
+  // `navigationBar`, `tabBar`, `slider`, `alert`, `sheet`, `webView`). `button`, `textField`,
+  // `switch`, `picker` and `image` each cover several XCUITest types, so without `toolkit_type` they
+  // stay untyped, as does a type only the operation implies (a fill with no recorded type), a
+  // `parent_id` and a drag's destination. Scoped, labelled and picked lookups are typed too
+  // (`row.buttons.matching(identifier:)`), and so is `set_text`'s input search. A mapped id is typed
+  // through the default lookup, or through an `idLookupTemplate` that uses `{{elementType}}`. A typed
+  // lookup names its element by the type it checks, so an `elementNaming.suffixes` entry for that
+  // type (`"link": "Link"`, `"searchField": "SearchField"`) makes the name agree with the query.
+  // Record the run with a companion built from this version, which reports `toolkit_type`. A typed
+  // lookup fails when the app later changes the element's type, which is why it is opt-in. Android
+  // lookups stay untyped: a Compose test tag and an Espresso resource id have no typed form.
+  // `maxFileLines` (every platform, off by default) refuses a generated file with more lines, all of
+  // them counted after wrapping, as SwiftLint's `file_length` counts: set it to that rule's warning
+  // value. Splitting functions does not shorten a file, so generation stops and says to split the flow
+  // into shorter ones, or to paste fewer helpers with `useTestCommons` or bindings.
+  // `trailingCommas` (iOS, off by default) ends the last entry of an array or dictionary literal that
+  // `maxLineLength` wrapped, and of those in the helpers amoo pastes, with a comma, for a SwiftLint `trailing_comma` set to `mandatory_comma:
+  // true` (its default rejects the comma). It does nothing without `maxLineLength`, never adds a comma
+  // to a function call, and does not apply to Kotlin, whose wrapped calls always have one.
+  // `maxIdentifierLength` (every platform, off by default, at least 20) is the most characters of a
+  // name amoo makes up: an element local, or a step function `maxBodyLines` splits off. A longer name
+  // loses whole words from before its role word (`monthlyNewsletterStatusButton` keeps `Button`), and
+  // a number telling two shortened names apart fits within the limit. Set it to the warning value of
+  // SwiftLint's `identifier_name` `max_length` (40 by default). Names from this context or an
+  // extension stay as written, and so do the class and test names, which come from the test's own
+  // name: SwiftLint's `type_name` warns above 40 characters, so keep the test's name short.
+  "codeStyle": {
+    "maxLineLength": 100, "explicitTypes": true, "maxBodyLines": 40, "typedLookups": true, "maxFileLines": 500,
+    "trailingCommas": true, "maxIdentifierLength": 40
+  },
 
   // iOS only. The type word generated element variables end with. `suffixes` replaces the default
   // for a recorded element type (a text field otherwise ends in `Field`, static text in `Label`).
@@ -237,9 +292,9 @@ generated before a variable was mapped still renders it.
 ## System prompts and dialogs
 
 A flow that asked amoo to answer system prompts (`dismiss_system_dialogs`) generates a test that answers
-them too: on iOS a wait helper that answers an Apple password prompt ("Save Password?") around each
-wait, on Android a wrapper that presses Wait on another app's "isn't responding" dialog around each
-Espresso call (only `pressBack()` in a Compose test). A harness that already answers them binds its own
+them too: on iOS a wait helper that answers an Apple password or account prompt ("Save Password?",
+"Apple Account Verification") around each wait, on Android a wrapper that presses Wait on another app's "isn't
+responding" dialog around each Espresso call (only `pressBack()` in a Compose test). A harness that already answers them binds its own
 code in `systemDialogBindings`, and amoo pastes only what is left unbound:
 
 ```jsonc
@@ -359,7 +414,7 @@ emits (for a one-step `tap app.tab.tasks` / `assert_visible app.tab.tasks` plan)
 import XCTest
 import MyUITestSupport
 
-/// Generated by amoo from the Studio test "Context Example". Edit freely — this file has no
+/// Generated by amoo from the test plan "Context Example". Edit freely — this file has no
 /// dependency on amoo or the companion apps once generated.
 @MainActor
 final class ContextExampleTest: MyAppUITestCase {
@@ -384,7 +439,7 @@ final class ContextExampleTest: MyAppUITestCase {
         waitForHittability(tasksTab, named: "tasksTab", timeout: 5.0)
         tasksTab.tap()
 
-        waitForHittability(tasksTab, named: "tasksTab", timeout: 5.0)
+        waitForVisibility(tasksTab, named: "tasksTab", timeout: 5.0)
     }
 }
 ```
@@ -399,7 +454,10 @@ Points the emitter guarantees for this context:
 - `import MyUITestSupport` is added (helper-level `imports` would be merged in too).
 - the class subclasses `MyAppUITestCase`, not `XCTestCase`.
 - `harnessLaunchesApp: true` suppresses the emitter's own `app.launch()` — exactly once; omit the
-  key and the emitter launches.
+  key and the emitter launches. A flow with an extension step before its first launch is refused
+  under it, since the harness launches before any generated code runs, unless the context names the
+  harness's `preLaunchHook` (see [steps before the launch](flow-extensions.md#steps-before-the-launch)
+  and [the pre-launch hook](#the-pre-launch-hook)).
 - the lifecycle overrides always chain to `super`, so the base class's own
   setup/teardown still runs.
 - `idLookupTemplate: null` and empty `selectorExpressions` keep the portable
@@ -427,13 +485,20 @@ With the library, the generated test also calls these helpers instead of pasting
 | Step | iOS (TestCommonsXCUI) | Compose (KotlinTestCommons) |
 | --- | --- | --- |
 | `set_text` on a selector that may also match a non-input | `textInput(in:timeout:)` | `onTextInputNode(matcher, useUnmergedTree)` |
+| `set_text` into a field the run recorded as a plain text field, search field or text view | `TestCommonsXCUI.replaceText(in:with:timeout:named:)` (it waits for the field and checks the value it ends with) | unchanged |
 | `dismiss_keyboard` | `dismissKeyboard(in:by:timeout:)` with `.returnKey()` for `method: return`, else `.hideKey(labels: ["Hide keyboard", "Dismiss keyboard"])` | unchanged (`closeSoftKeyboard()`) |
 | `scroll_to_element` on an `id`, no `distance` | `app.scrollVerticallyUntilHittable` (`revealingAbove: true` for `up`) or `app.scrollHorizontallyUntilHittable` (`direction: .rightToLeft` for `left`) | unchanged |
+| `assert_selected_count` | `waitForSelectedCount(_:expected:named:timeout:)` | `composeTestRule.assertSelectedCount(matcher, expected, timeout, useUnmergedTree)` |
+
+A test with `assert_selected_count` calls each library's count helper, so it needs
+**SwiftTestCommons 0.8.0** and **KotlinTestCommons 0.5.0** or later.
 
 The library's `hideKey` looks for those labels among the keyboard's own keys, where the pasted helper
 looked anywhere in the app. A `scroll_to_element` on a label, or with a recorded `distance`, keeps the
 pasted `scrollToElement`: the library finds the scroll view from the target's identifier and has no
-distance cap.
+distance cap. A `set_text` into a secure field (the library cannot read its value back) or into a
+field whose type the run did not record keeps the pasted `replaceText`; the library call is qualified
+with its module so the two can share a test.
 
 Set `TESTCOMMONS_XCUI_MODULE_PATH` to an iOS Simulator build's module directory
 when running the generator's shared-helper compilation test. That test checks the
@@ -519,6 +584,43 @@ For a harness that owns and launches its application, add these bindings:
 
 Use the actual catalog IDs, helper signatures, and timeout constants from the receiving repository.
 `harnessOwnsApp` suppresses the property; the base class provides `app`.
+
+### The pre-launch hook
+
+A harness that launches the app in its own `setUp` gives generated code no place before that launch.
+For a flow whose extension steps run first (seeding a mock server, say), declare a method the harness
+calls between building the app and launching it, and name it in `preLaunchHook`:
+
+```swift
+class AppUITestCase: XCTestCase {
+    @MainActor var app: XCUIApplication!
+
+    @MainActor func makeApplication() -> XCUIApplication { XCUIApplication() }
+
+    @MainActor func prepareLaunch() throws {}
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        nonisolated(unsafe) let testCase = self
+        try MainActor.assumeIsolated {
+            testCase.app = testCase.makeApplication()
+            try testCase.prepareLaunch()
+            testCase.app.launch()
+        }
+    }
+}
+```
+
+With `"preLaunchHook": "prepareLaunch() throws"`, a test whose flow runs extension steps before its
+launch gets `@MainActor override func prepareLaunch() throws`, which calls `super` and then runs the
+extensions' setup lines and those steps, in flow order; `setUp` then holds neither. The base method
+must be `@MainActor`, like `makeApplication()`, or the override does not compile. Async extension
+code needs `"prepareLaunch() async throws"` and a base that awaits it. Locals the hook's code declares
+stay in it, so generation stops when a step after the launch uses one. `amoo generate context` lists
+a malformed value as a problem, and generation refuses it whether or not a flow needs the hook. Tests
+without steps before the launch are generated as before. `amoo capabilities` reports
+`codegen.pre_launch_hook: true` on a build that reads the key.
+
 `factoryOverride` supplies the expression returned by `@MainActor override func makeApplication()`;
 customization runs before the base class launches during setup. Wait bindings replace generated
 wait calls and remove their equivalent private implementations. Templates receive Swift expressions
@@ -527,7 +629,7 @@ Assertion bindings are keyed by Studio assertion tool and additionally accept a 
 `{{value}}` (or `{{contains}}` for substring expectations). A binding that drops a recorded
 expectation is rejected. Only configure bindings whose semantics match the recorded assertion.
 
-Document onboarding, initial reset, language, persistence, and relative calendar rules in the
+Document onboarding, initial reset, language, persistence, and relative date rules in the
 profile. Apply the appropriate factory expression and relative catalog mappings for the scenario;
 the deterministic compiler cannot infer relative date intent from a literal recorded date.
 Adjacent successful `device_terminate_app` / `device_launch_app` calls for the session app,
@@ -536,13 +638,64 @@ without launch overrides, compile to `relaunch_application`. Extension steps bet
 terminate stays where it ran as `terminate_application` (`app.terminate()`), so those steps run while
 the app is down, in the flow's order. An Android instrumentation test runs inside the app's process
 and cannot stop it, so there the terminate folds into the relaunch and the steps run before it. On iOS and macOS, where launching replaces
-a running process, a later `device_launch_app` alone does too. A relaunch may also repeat the session's
+a running process, a later `device_launch_app` alone does too. On Android it also restarts the app, which
+the test cannot do from inside the app's process, so there a launch alone is excluded for review. A relaunch may also repeat the session's
 launch arguments and drop environment keys from its launch environment (a second launch without
 `APP_RESET_STATE`, to check persistence): it compiles to `relaunch_application` with
-`without_environment` naming the dropped keys. Generation requires `relaunchHelper` and emits that
-call, preserving harness state rules; a relaunch that dropped keys also needs each one listed in
-`relaunchResetEnvironmentKeys`, the keys that only reset stored state. Failed pairs, other app IDs, and
-any other launch change remain excluded for review. Authored plans may also use `relaunch_application`.
+`without_environment` naming the dropped keys. Generation emits the context's `relaunchHelper` call,
+preserving harness state rules; a relaunch that dropped keys also needs each one listed in
+`relaunchResetEnvironmentKeys`, the keys that only reset stored state.
+
+Any other later launch of the session app, with different launch arguments or an environment value
+the session did not have (a feature flag switched on, another app language), relaunches with its own
+configuration. `relaunch_application` then carries all of it: `launch_args`, one argument per line,
+and `environment`, one `KEY=value` per line. The helper takes it through placeholders, each filled
+with the relaunch's whole configuration, plus the flow extensions' setup keys
+([`launch_environment`](flow-extensions.md#launch-environment-from-setup-protocol-2)), so a mock
+session survives the relaunch. In Kotlin a setup key's code is repeated, as in `launchWrapper`; in
+Swift its value is read back from `app` (`app.launchEnvironment["KEY"] ?? ""`), since the code may
+name a `setUp` local:
+
+| Platform | Placeholder | Becomes |
+| --- | --- | --- |
+| Android | `{{extras}}` | `"KEY" to "value"` pairs, as in `launchWrapper`: `relaunchApp(extras = mapOf({{extras}}))` |
+| iOS, macOS | `{{environment}}` | Swift dictionary entries, `"KEY": "value"`, or `:` when empty, so `[{{environment}}]` is `[:]` |
+| iOS, macOS | `{{arguments}}` | Swift string literals separated by commas: `relaunchApplication(arguments: [{{arguments}}])` |
+
+A helper without the placeholder for what the relaunch changes is refused with a message that names
+it. An Android relaunch cannot change launch arguments. A helper with placeholders receives the
+session's configuration on a plain relaunch too. That configuration includes what the context's
+`launchArguments` and `launchEnvironment` gave the first launch, so a language pinned there comes
+back on every plain relaunch; when the test sets the language another way, such as through a test
+plan, leave it out of the context.
+
+An Android relaunch recreates the Activity but keeps the app's process, since the instrumentation
+test runs inside it, while `amoo flow` starts a new process. What the app does once per process (a
+request at start-up, state held in memory) is therefore not redone, and a check after the relaunch
+that needs it passes in the flow and fails in the generated test. `generate test` warns about every
+Android relaunch, one warning each, naming its step and the flow extension steps between it and the
+next relaunch, such as a request check
+since a mark set before the relaunch.
+
+When the checks after a relaunch do not depend on a new process, accept the warm relaunch in the flow
+with the step key `"warm_relaunch_ok": true`, beside `tool` and `arguments`:
+
+```json
+{ "tool": "device_launch_app", "arguments": { "app_id": "com.example.app" }, "warm_relaunch_ok": true }
+```
+
+`generate test` then does not name that relaunch, and still warns about the others. The key changes no
+generated code, `amoo flow` ignores it when it runs, and an iOS or macOS flow may carry it with no
+effect. It belongs on a `device_launch_app` after the flow's first launch (for a
+terminate/launch pair, on the launch); `amoo flow check` and `generate plan` refuse it on the first
+launch or on any other step. The plan keeps it as `warm_relaunch_ok` in the arguments of
+`relaunch_application`.
+
+An XCUITest whose class owns and launches `app` (neither `harnessOwnsApp` nor `harnessLaunchesApp`)
+needs no helper: without one, it terminates `app`, sets the relaunch's launch arguments and each
+environment key on it, sets a key an earlier launch set and this one does not to `nil`, and calls
+`app.launch()`. It leaves the flow extensions' setup keys as `setUp` set them. Failed pairs and other app IDs remain excluded for review. Authored plans may also
+use `relaunch_application`.
 
 `labelExpressions` maps an exact recorded label to the repository's own lookup, for controls the
 repository finds by label through a helper, such as tab-bar buttons whose identifiers never reach the
@@ -602,7 +755,8 @@ rules, lifecycle, helper signatures, IDs and timeouts. A unique locally declared
 without rule/lifecycle conflicts is recorded with qualified Kotlin constructor syntax. Other base
 classes and helper bindings remain evidence for review, avoiding an extra app launch or conflicting
 Compose rules. Unit-test sources, generated build trees, dependencies and symlinks are excluded.
-Choose --ui-toolkit compose for Compose exports. Discovery does not run Gradle or modify test targets.
+Choose --ui-toolkit compose for Compose exports; without it, `generate test` emits Espresso and warns when
+the context's templates are Compose code (`composeTestRule`, `onNodeWithTag`, …). Discovery does not run Gradle or modify test targets.
 Re-running init preserves existing platform sections byte-for-byte and appends a missing discovered
 platform. Unscoped legacy contexts continue to apply to either platform; reviewed prose-only profiles
 are preserved.

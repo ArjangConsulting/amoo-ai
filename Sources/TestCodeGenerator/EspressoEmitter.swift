@@ -22,17 +22,19 @@ public struct EspressoEmitter: StudioCodeEmitting {
     }
 
     public func generate(_ test: StudioAuthoredTest) throws -> StudioTestExportResult {
-        try VarExpressions.withScope(of: test) { try generateInScope(test) }
+        try VarExpressions.withScope(of: test) {
+            try TestCodeGeneratorRelaunch.withScope(of: test) { try generateInScope(test) }
+        }
     }
 
     // SwiftLint measures the generated Kotlin template as Swift function body lines.
     // swiftlint:disable:next function_body_length
-    private func generateInScope(_ test: StudioAuthoredTest) throws -> StudioTestExportResult {
-        guard let operations = test.compiledPlan?.toolOperations, operations.isEmpty == false else {
-            throw TestCodeGeneratorError.missingCompiledPlan
-        }
-        let pascalName = TestIdentifierNaming.pascalCase(test.name)
-        let className = "\(pascalName)Test"
+    private func generateInScope(_ planned: StudioAuthoredTest) throws -> StudioTestExportResult {
+        // Steps the flow ran before its first launch go before the launch, after the @Before setup.
+        let preLaunch = try PreLaunchSteps.emitterSplit(planned, target: "Espresso")
+        let test = ExpectationMerging.merging(preLaunch.test, mergesStateChecks: false)
+        let operations = test.compiledPlan?.toolOperations ?? []
+        let (className, pascalName) = TestIdentifierNaming.testClass(test.name)
         let methodName = pascalName.prefix(1).lowercased() + pascalName.dropFirst()
         let shared = usesSharedHelpers(test)
         let statements = try UncompiledSteps.inserting(
@@ -45,7 +47,8 @@ public struct EspressoEmitter: StudioCodeEmitting {
             bindings: test.testContext?.systemDialogBindings
         )
         let body = dialogs.body
-        let launchedBody = body.split(separator: "\n", omittingEmptySubsequences: false)
+        // Every step ran before the launch: the launch block closes with nothing inside.
+        let launchedBody = body.isEmpty ? "" : "\n" + body.split(separator: "\n", omittingEmptySubsequences: false)
             .map { "    \($0)" }
             .joined(separator: "\n")
         let needsIndexMatcher = body.contains("withIndex(")
@@ -53,6 +56,7 @@ public struct EspressoEmitter: StudioCodeEmitting {
             .contains("scrollTo()") ? "\nimport androidx.test.espresso.action.ViewActions.scrollTo" : ""
         let nativeStateImports = operations.contains { [
             StudioTool.assertSelected,
+            .assertSelectedCount,
             .assertChecked,
             .assertStateDescription
         ]
@@ -66,19 +70,9 @@ public struct EspressoEmitter: StudioCodeEmitting {
         let ancestorImport = body.contains("isDescendantOfA(")
             ? "\nimport androidx.test.espresso.matcher.ViewMatchers.isDescendantOfA" : ""
         let allOfImport = body.contains("allOf(") ? "\nimport org.hamcrest.Matchers.allOf" : ""
-        let needsResourceNameMatcher = operations.contains { operation in
-            let identityKeys = ["id", "element_id", "parent_id", "to_id", "to_parent_id"]
-            return identityKeys.contains { operation.arguments[$0] != nil } && [
-                "tap_element", "drag", "pinch",
-                "set_text",
-                "wait_for_element",
-                "assert_visible",
-                "assert_not_visible",
-                "assert_text",
-                "assert_value",
-                "assert_enabled", "assert_selected", "assert_checked", "assert_state_description"
-            ].contains(operation.tool)
-        }
+        // Read off the body, so every step that matches by id (a swipe or scroll on an element too)
+        // brings the matcher it calls.
+        let needsResourceNameMatcher = body.contains("hasResourceEntryName(")
         let needsGestureHelpers = Self.needsGestureHelpers(operations)
         let matcherHelpers = [
             shared ? nil : (needsResourceNameMatcher ? Self.resourceNameMatcherHelper : nil),
@@ -90,6 +84,7 @@ public struct EspressoEmitter: StudioCodeEmitting {
         let stateDescriptionBlock = stateDescriptionHelper.isEmpty ? "" : "\n" + stateDescriptionHelper
         let systemDialogBlock = dialogs.helpers.map { "\n\n" + $0 } ?? ""
         let helperBlock = "\n\(matcherHelpers)\n\(waitHelpers)\(stateDescriptionBlock)\(systemDialogBlock)\n"
+            + AppSwitching.kotlinHelpers(body: body)
         let gestureImports = needsGestureHelpers ? Self.gestureImports : ""
         let contextImports = TestHelperRendering.imports(for: test.testContext)
             .map { "import \($0)" }
@@ -101,9 +96,7 @@ public struct EspressoEmitter: StudioCodeEmitting {
             nativeState: nativeStateImports,
             allOf: allOfImport,
             gesture: gestureImports,
-            systemDialog: dialogs.imports.isEmpty ? "" : "\n" + dialogs.imports
-                .filter { !$0.contains("InstrumentationRegistry") }
-                .joined(separator: "\n"),
+            systemDialog: Self.deviceImports(dialogs),
             context: contextImports,
             keyboard: Self.optionalStandaloneImports(body)
         )
@@ -113,7 +106,7 @@ public struct EspressoEmitter: StudioCodeEmitting {
                 body: body,
                 nativeStateImports: nativeStateImports,
                 gestureImports: gestureImports,
-                systemDialogImports: dialogs.imports,
+                systemDialogImports: dialogs.imports + AppSwitching.kotlinImports(body: body),
                 contextImports: contextImports,
                 launch: launchBlock
             )
@@ -123,25 +116,24 @@ public struct EspressoEmitter: StudioCodeEmitting {
         \(importBlock)
 
         /**
-         * Generated by amoo from the Studio test "\(test.name)". Edit freely — this file has no
+         * Generated by amoo from the test plan "\(test.name)". Edit freely — this file has no
          * dependency on amoo or the companion apps once generated.
          */
         @RunWith(AndroidJUnit4::class)
         class \(className)\(baseClass) {\(helperBlock)
             @Test
             fun \(methodName)() {
-        \(launchBlock)
-        \(launchedBody)
+        \(preLaunch.statements)\(launchBlock)\(launchedBody)
                 }
             }
         }
         """
         let packageLine = test.testContext?.kotlinPackage.map { "package \($0)\n\n" } ?? ""
         let finished = try KotlinSourceFinishing.applyingExtensionCode(test.extensionCode, to: source)
-        return StudioTestExportResult(
+        return try GeneratedFileLength.checked(StudioTestExportResult(
             fileName: "\(className).kt",
-            source: KotlinSourceFinishing.styled(packageLine + finished, for: test)
-        )
+            source: KotlinSourceFinishing.styled(packageLine + finished, for: test, preLaunchNames: preLaunch.declared)
+        ), for: test)
     }
 
     static let indent = "        "
@@ -376,6 +368,9 @@ public struct EspressoEmitter: StudioCodeEmitting {
             \(indent)onView(\(target)).check(matches(\(state)))
             """
 
+        case .assertSelectedCount:
+            return try selectedCountStatement(for: operation, shared: useTestCommons)
+
         case .assertStateDescription:
             let exact = operation.arguments["value"] ?? operation.arguments["expected"]
             guard let expected = exact ?? operation.arguments["contains"] else {
@@ -392,8 +387,9 @@ public struct EspressoEmitter: StudioCodeEmitting {
         case .assertEnabled:
             let state = try EnabledAssertion.expectation(operation) ? "isEnabled()" : "not(isEnabled())"
             let target = try matcher(operation)
+            // One line each: the finishing pass wraps what does not fit.
             return try """
-            \(indent)\(displayedWait(target, for: operation, shared: useTestCommons))
+            \(indent)\(displayedWait("allOf(\(target), \(state))", for: operation, shared: useTestCommons))
             \(indent)onView(\(target)).check(matches(\(state)))
             """
 
@@ -402,8 +398,10 @@ public struct EspressoEmitter: StudioCodeEmitting {
                 + "in an instrumented test if needed"
 
         case .relaunchApplication:
-            let call = try TestCodeGeneratorRelaunch.call(for: operation, context: context)
-            return "        \(call)"
+            let lines = try TestCodeGeneratorRelaunch.statements(
+                for: operation, context: context, language: .kotlin, literal: literal
+            )
+            return lines.map { "        \($0)" }.joined(separator: "\n")
 
         case .terminateApplication:
             throw TestCodeGeneratorRelaunch.terminateUnsupported
@@ -413,6 +411,12 @@ public struct EspressoEmitter: StudioCodeEmitting {
 
         case .dismissKeyboard:
             return try KeyboardDismissal.espressoStatement(operation, indent: indent, context: context)
+
+        case .pressHome:
+            return "\(indent)\(AppSwitching.kotlinPressHome)"
+
+        case .activateApplication:
+            return "\(indent)\(AppSwitching.kotlinActivate)"
         }
     }
 
@@ -466,7 +470,7 @@ public struct EspressoEmitter: StudioCodeEmitting {
         return "withIndex(\(base), \(pick.position))"
     }
 
-    private static func identityMatcher(_ id: String) -> String {
+    static func identityMatcher(_ id: String) -> String {
         "anyOf(hasResourceEntryName(\(literal(id))), withContentDescription(\(literal(id))))"
     }
 

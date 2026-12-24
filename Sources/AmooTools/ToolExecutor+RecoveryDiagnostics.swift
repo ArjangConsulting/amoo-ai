@@ -1,5 +1,6 @@
 // swiftlint:disable multiline_arguments
 import AmooCore
+import AmooLogging
 import Foundation
 
 private struct RankedCandidate {
@@ -15,7 +16,7 @@ extension DriverToolExecutor {
         var fields = original.structuredContent?.objectValue ?? [:]
         let scoped = ["id", "label", "contains_text", "description", "parent_id"].contains { arguments[$0] != nil }
         let missing = fields["code"] == .string("element_not_found")
-            || fields["failure_kind"] == .string("selector_miss")
+            || fields["failure_kind"] == .failureKind(.selectorMiss)
             || (tool == "assert_visible" && fields["passed"] == .bool(false) && fields["query"] != nil)
             || fields["last_observed"] == .string("no_match")
             || fields["last_observation_status"] == .string("no_match")
@@ -26,6 +27,7 @@ extension DriverToolExecutor {
         guard missing || empty, let driver = try? await resolveDriver(arguments: arguments) else { return original }
         let deadline = ContinuousClock.now + .seconds(2)
         var rootNote: String?
+        var appearedLate = false
         fields["observation_status"] = .string(empty ? "empty_observation" : "selector_miss")
         fields["navigation_status"] = .string("unassessed")
         fields["recovery"] = .array([
@@ -53,14 +55,13 @@ extension DriverToolExecutor {
                 fields["only_root_element"] = .bool(true)
                 rootNote = Self.onlyRootNote(candidates)
             }
+            appearedLate = Self.holdsVisibleMatch(candidates, tool: tool, arguments: arguments)
             fields["available_controls"] = .array(
                 Self.nearbyCandidates(candidates, arguments: arguments).map(Self.availableControl)
             )
         }
         if missing {
-            fields["selector_hint"] = .string(
-                "Accessible text may be split across word-level actions; use the reported roles and exact labels."
-            )
+            fields["selector_hint"] = .string(Self.selectorHint(tool: tool, appearedLate: appearedLate))
         }
         var result = original
         result.structuredContent = .object(fields)
@@ -68,6 +69,51 @@ extension DriverToolExecutor {
             result.content += "\n\(rootNote)"
         }
         return result
+    }
+
+    private static let recoveryLogger = AmooLogger.forType(RankedCandidate.self)
+
+    /// Whether the capture read after a miss holds a visible element the call's own selector names:
+    /// the selector was right and the look came too early.
+    ///
+    /// `candidates` are already scoped to `parent_id`. A natural-language description counts only when
+    /// it is an element's id or label, as when it is resolved.
+    private static func holdsVisibleMatch(
+        _ candidates: [ElementInfo], tool: String, arguments: [String: String]
+    ) -> Bool {
+        // A drag names two elements and does not say which one it missed.
+        guard tool != "drag" else { return false }
+        func value(_ keys: String...) -> String? {
+            keys.lazy.compactMap { arguments[$0] }.first { !$0.isEmpty }
+        }
+        let id = value("id", "element_id"), label = value("label", "element_label")
+        let text = value("contains_text"), description = value("field_description", "description")
+        guard id != nil || label != nil || text != nil || description != nil else { return false }
+        return candidates.contains { element in
+            element.isVisible
+                && id.map { element.id == $0 } ?? true
+                && label.map { element.label == $0 } ?? true
+                && text.map { element.label.contains($0) } ?? true
+                && description.map { wanted in
+                    [element.id, element.label].contains { $0.caseInsensitiveCompare(wanted) == .orderedSame }
+                } ?? true
+        }
+    }
+
+    /// Why the selector likely missed. An element on screen by the time its miss was explained came
+    /// after the look; otherwise the selector itself is in doubt.
+    private static func selectorHint(tool: String, appearedLate: Bool) -> String {
+        recoveryLogger.debug(
+            "Explained a selector miss", context: "action=\(tool) appeared_after_lookup=\(appearedLate)"
+        )
+        guard appearedLate else {
+            return "Accessible text may be split across word-level actions; use the reported roles and exact labels."
+        }
+        // `find_elements` reads once whatever its timeout_ms, which bounds that read.
+        let waits = tool != "find_elements" && ToolRequest.declares("timeout_ms", tool: tool)
+        return "An element matching the selector is on screen now, so it appeared after the lookup ended. Retry, "
+            + (waits ? "pass a longer timeout_ms, " : "")
+            + "or wait for it first: wait_for in a flow, assert_visible with timeout_ms otherwise."
     }
 
     private static func availableControl(_ element: ElementInfo) -> Value {

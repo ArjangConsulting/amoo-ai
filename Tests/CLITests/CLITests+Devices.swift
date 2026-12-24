@@ -196,8 +196,6 @@ extension CLITests {
     func testREPLCompletionCatalogIncludesTapElementTool() {
         let catalog = REPLCompletionCatalog(toolDefinitions: ToolCatalog().toolDefinitions())
         XCTAssertTrue(catalog.rootCandidates.contains("tap_element"))
-        // session_id is auto-injected on every driver-routed tool so MCP
-        // clients can scope the call to a specific start_session result.
         // scope/bundle_id resolve the element in another process — system UI hosts permission
         // alerts and the Sign in with Apple sheet, which are absent from the app's own tree.
         XCTAssertEqual(
@@ -208,7 +206,7 @@ extension CLITests {
                 "expect_id=", "expect_label=", "expect_timeout_ms=",
                 "first=",
                 "hittable_timeout_ms=", "id=", "index=", "label=", "parent_id=", "response_mode=", "run_id=", "scope=",
-                "session_id=", "timeout_ms="
+                "timeout_ms="
             ]
         )
     }

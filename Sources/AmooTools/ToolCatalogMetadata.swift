@@ -13,11 +13,10 @@ public enum ToolCategory: String, Sendable, CaseIterable {
     case webView = "webview"
     case session
     case companion
-    case batch
 }
 
 /// Catalog facts kept in one table instead of on each tool declaration: value hints for
-/// enumerated arguments and the MCP read-only/destructive annotations.
+/// enumerated arguments and the read-only/destructive annotations.
 ///
 /// Value hints list only canonical spellings the executor already accepts, so publishing an
 /// exhaustive set as a JSON Schema `enum` never rejects an input that worked before.
@@ -44,11 +43,18 @@ enum ToolCatalogMetadata {
         .init(tools: ["get_view_hierarchy"], property: "format", values: ["full", "summary"], exhaustive: true),
         .init(tools: ["take_screenshot"], property: "format", values: ["png", "jpeg", "jpg"], exhaustive: true),
         .init(tools: ["start_session"], property: "build_mode", values: ["auto", "reuse", "rebuild"], exhaustive: true),
+        .init(tools: ["start_session"], property: "mac_input", values: ["foreground", "background"], exhaustive: true),
         .init(tools: ["set_appearance"], property: "appearance", values: ["light", "dark"], exhaustive: true),
         .init(tools: ["dismiss_keyboard"], property: "method", values: ["auto", "return"], exhaustive: true),
         .init(
             tools: ["set_posture"],
             property: "posture",
+            values: ["closed", "half_opened", "opened"],
+            exhaustive: true
+        ),
+        .init(
+            tools: ["assert_posture"],
+            property: "expected",
             values: ["closed", "half_opened", "opened"],
             exhaustive: true
         ),
@@ -89,13 +95,14 @@ enum ToolCatalogMetadata {
         "record_video", "start_recording", "stop_recording",
         "is_keyboard_visible", "current_app", "describe_screen", "suggest_test_actions",
         "analyze_ai_testability", "find_element_by_description", "assert_visible", "assert_enabled",
-        "assert_absent", "assert_value", "assert_selected", "assert_checked", "assert_state_description",
+        "assert_absent", "assert_value", "assert_selected", "assert_selected_count", "assert_checked",
+        "assert_state_description",
         "assert_screen_changed",
         "audit_app",
         "audit_accessibility", "audit_security", "audit_accessibility_native", "list_devices",
         "list_apps", "device_pull_app_file", "companion_status", "session_startup_status", "list_sessions",
-        "get_session_report", "compile_session_to_plan", "webview_dom", "get_capabilities", "get_verification_report",
-        "get_run_telemetry"
+        "get_session_report", "compile_session_to_plan", "webview_dom", "get_capabilities", "get_run_telemetry",
+        "get_posture", "assert_posture"
     ]
 
     /// Tools that can destroy app or device state a user cannot get back by retrying.

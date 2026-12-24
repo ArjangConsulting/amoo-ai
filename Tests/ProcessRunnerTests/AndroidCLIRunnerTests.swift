@@ -7,22 +7,26 @@ final class AndroidCLIRunnerTests: XCTestCase {
         let mock = MockShellExecutor(result: .init(
             exitCode: 0,
             stdout: """
-            [{"text":"Run","resource-id":"run","content-desc":"run-action","center":"[10,20]","off-screen":false}]
+            [{"window-title":"Example","type":"APPLICATION","active":true,"content":[
+              {"class":"android.view.View","children":[
+                {"text":"Run","resource-id":"run","content-desc":"run-action","center":"[10,20]"}
+              ]}
+            ]}]
             """,
             stderr: ""
         ))
         let runner = AndroidCLIRunner(context: mock.context, sdkPath: "/opt/android-sdk")
 
-        let elements = try await runner.layout(device: "emulator-5554", diff: true)
+        let elements = try await runner.layout(device: "emulator-5554")
 
-        XCTAssertEqual(elements.count, 1)
-        XCTAssertEqual(elements[0].text, "Run")
-        XCTAssertEqual(elements[0].resourceID, "run")
-        XCTAssertEqual(elements[0].contentDescription, "run-action")
-        XCTAssertEqual(elements[0].center, "[10,20]")
+        XCTAssertEqual(elements.count, 2)
+        XCTAssertEqual(elements[1].text, "Run")
+        XCTAssertEqual(elements[1].resourceID, "run")
+        XCTAssertEqual(elements[1].contentDescription, "run-action")
+        XCTAssertEqual(elements[1].center, "[10,20]")
         let commands = await mock.recordedCommands()
         XCTAssertEqual(commands, [[
-            "android", "--sdk=/opt/android-sdk", "layout", "--diff", "--device=emulator-5554"
+            "android", "--sdk=/opt/android-sdk", "layout", "--device=emulator-5554"
         ]])
     }
 

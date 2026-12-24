@@ -315,9 +315,9 @@ private func collectEnvironmentAccount(
             "password": CredentialField(source: .environment(passwordVariable), fieldClass: .secret)
         ],
         notes: [
-            "Set \(identifierVariable) and \(passwordVariable) where amoo runs: in the `env` of your AI client's "
-                + "amoo MCP server, or exported in the shell that runs `amoo device`. Prefer the MCP server's env: "
-                + "a variable exported in an agent's own shell is one it could print.",
+            "Set \(identifierVariable) and \(passwordVariable) where amoo runs: exported in the shell that runs "
+                + "`amoo env up`, `amoo device` or `amoo flow`. Keep them out of an agent's own shell: "
+                + "a variable exported there is one it could print.",
             "Commit \(AmooProjectConfig.fileName); it holds only the variable names."
         ]
     ))

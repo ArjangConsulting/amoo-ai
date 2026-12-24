@@ -12,6 +12,9 @@ extension DriverToolExecutor {
     /// How long one read of the written value may take once begun, past the polling window.
     static let writtenValueReadAllowance: Swift.Duration = .seconds(8)
 
+    /// How long the field is looked for when the call sets no `timeout_ms`.
+    static let fieldLookupMilliseconds = 5000
+
     func executeSetText(
         selector: ElementSelector,
         value: String,
@@ -191,9 +194,9 @@ extension DriverToolExecutor {
     ///
     /// A read that failed because of the moment it ran (Android's "Accessibility hierarchy changed
     /// during capture", or a capture past the companion's walk limit on either platform) is retried
-    /// until the call's deadline (`timeout_ms`, else 5 seconds), as `tap_element` does. With
-    /// `timeout_ms`, a field that is not there, hidden or disabled yet is also polled for until that
-    /// deadline; without it, one look decides. `look` collects where the time went.
+    /// until the call's deadline (`timeout_ms`, else 5 seconds), as `tap_element` does. A field that is
+    /// not there, hidden or disabled yet is polled for until the same deadline: right after a launch the
+    /// first look can come before the first frame. `look` collects where the time went.
     func resolvedTextInput(
         selector: ElementSelector,
         driver: any PlatformDriver,
@@ -203,7 +206,7 @@ extension DriverToolExecutor {
         look: inout TextInputLook
     ) async throws -> (ElementInfo, [ElementInfo]) {
         // swiftlint:enable function_parameter_count
-        let deadline = ContinuousClock.now + .milliseconds(max(1, timeoutMS ?? 5000))
+        let deadline = ContinuousClock.now + .milliseconds(max(1, timeoutMS ?? Self.fieldLookupMilliseconds))
         var attempt = 0
         while true {
             try Task.checkCancellation()
@@ -211,7 +214,7 @@ extension DriverToolExecutor {
             let attemptStarted = ContinuousClock.now
             let read: (ElementInfo?, [ElementInfo])
             do {
-                // Without timeout_ms a read keeps only the device's own RPC bound, as it always had.
+                // Without timeout_ms a single slow read is not cut off: only the device's own RPC bound applies.
                 read = try await timeoutMS == nil
                     ? resolveTextInput(selector: selector, driver: driver, appID: appID, pick: pick)
                     : OperationDeadline.read(until: firstReadDeadline(deadline)) {
@@ -239,7 +242,11 @@ extension DriverToolExecutor {
                 ResolvedTargetType.current?.record(matched)
                 return (matched, read.1)
             }
-            guard timeoutMS != nil, ContinuousClock.now + .milliseconds(200) < deadline else {
+            guard ContinuousClock.now + .milliseconds(200) < deadline else {
+                logger.info(
+                    "No visible, enabled field within the lookup budget",
+                    context: "feature=set_text action=resolve attempts=\(attempt) matched=\(read.0 != nil)"
+                )
                 throw Self.textInputRefusal(read.0)
             }
             try await Task.sleep(for: .milliseconds(200))
@@ -253,7 +260,7 @@ extension DriverToolExecutor {
             return ToolExecutionError(
                 code: "element_not_found",
                 message: "set_text failed: no text field matched the selector",
-                extra: ["dispatch_status": .string("not_dispatched"), "failure_kind": .string("selector_miss")]
+                extra: ["dispatch_status": .string("not_dispatched"), "failure_kind": .failureKind(.selectorMiss)]
             )
         }
         return ToolExecutionError(

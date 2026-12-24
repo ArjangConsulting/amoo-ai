@@ -66,7 +66,8 @@ public actor SessionManager {
         arguments: [String] = [],
         environment: [String: String] = [:],
         testName: String? = nil,
-        port: Int? = nil
+        port: Int? = nil,
+        macInput: MacInputMode = .foreground
     ) async throws -> TestSession {
         guard !freshInstall || buildPath != nil else {
             throw SessionBootstrapError.freshInstallRequiresArtifact
@@ -105,7 +106,8 @@ public actor SessionManager {
                     freshInstall: freshInstall,
                     arguments: arguments,
                     environment: environment,
-                    port: port
+                    port: port,
+                    macInput: macInput
                 )
             )
         } catch {

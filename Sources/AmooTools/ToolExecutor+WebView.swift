@@ -5,13 +5,8 @@ import WebInspector
 extension DriverToolExecutor {
     // MARK: - WebView / DOM introspection
 
-    func executeWebViewEval(arguments: [String: String]) async -> ToolResult {
-        guard let expression = arguments["expression"], !expression.isEmpty else {
-            let hint = arguments["script"] != nil || arguments["js"] != nil || arguments["code"] != nil
-                ? " (the JavaScript goes in `expression=`, not `script=`)"
-                : ""
-            return .error("Missing required argument: expression\(hint)")
-        }
+    func executeWebViewEval(arguments: [String: String]) async throws -> ToolResult {
+        let expression = try Self.webViewExpression(arguments)
         let bundleID = arguments["bundle_id"]
         do {
             let client = try await webInspectorClient(arguments: arguments, bundleID: bundleID)
@@ -45,6 +40,14 @@ extension DriverToolExecutor {
         } catch {
             return .error("webview_eval failed: \(webInspectorMessage(error))")
         }
+    }
+
+    /// The JavaScript `webview_eval` runs; an empty one is a missing one.
+    static func webViewExpression(_ arguments: [String: String]) throws -> String {
+        guard let expression = arguments["expression"], !expression.isEmpty else {
+            throw ToolExecutionError(code: "invalid_argument", message: "Missing required argument: expression")
+        }
+        return expression
     }
 
     func executeWebViewDom(arguments: [String: String]) async -> ToolResult {
@@ -90,7 +93,7 @@ extension DriverToolExecutor {
     /// Resolves the client for the device this call targets: the session's device when a
     /// `session_id` is given, otherwise the executor's default driver (`--device`). The explicit
     /// `platform` argument wins; without one, the device's own platform is used, so an Android
-    /// MCP server no longer defaults WebView calls to iOS.
+    /// device no longer defaults WebView calls to iOS.
     private func webInspectorClient(
         arguments: [String: String],
         bundleID: String?

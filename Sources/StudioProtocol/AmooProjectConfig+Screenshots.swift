@@ -4,8 +4,8 @@ import Foundation
 /// saved to a file; these only choose its size and whether the image also goes back inline. Image
 /// tokens grow with pixel area and an inline image is re-read on every later turn, so a smaller
 /// `scale` and path-only delivery cut agent cost. They are defaults, never a block: a call's own
-/// `scale` or `return_image` argument wins. `amoo init` asks for them; the MCP server and
-/// `amoo device` apply them.
+/// `scale` or `return_image` argument wins. `amoo init` asks for them; `amoo device`
+/// applies them.
 /// Which `amoo device` calls in a run save the screen to the run's folder
 /// (`$TMPDIR/amoo-screenshots/<run_id>/`), so a failure can be walked back.
 public enum ScreenshotCapture: String, Codable, Equatable, Sendable, CaseIterable {

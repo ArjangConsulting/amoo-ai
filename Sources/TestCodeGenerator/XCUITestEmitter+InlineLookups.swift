@@ -5,8 +5,9 @@ extension XCUITestEmitter {
     /// `expect_*` postcondition waits on any match) written into that statement, so it declares no
     /// variable: `waitForHittability(app.buttons["done"].firstMatch, named: "doneButton", …)`. The
     /// wait keeps the name in its message. A later lookup that was numbered only because the inlined
-    /// one held its name takes that name back (`searchTextField2` → `searchTextField`).
-    static func inliningWaitOnlyLookups(_ body: String) -> String {
+    /// one held its name takes that name back (`searchTextField2` → `searchTextField`). `numbered` is
+    /// the allocator's record of those names, since a name limit can shorten a numbered one further.
+    static func inliningWaitOnlyLookups(_ body: String, numbered: [String: [String]]) -> String {
         var lines = body.components(separatedBy: "\n")
         var freed: [String] = []
         var index = 0
@@ -26,12 +27,12 @@ extension XCUITestEmitter {
         }
         var result = lines.joined(separator: "\n")
         for name in freed where firstDeclarationIndex(of: name, in: result) == nil {
-            let numbered = "\(name)2"
-            guard firstDeclarationIndex(of: numbered, in: result) != nil,
-                  firstDeclarationIndex(of: "\(name)3", in: result) == nil
+            let siblings = numbered[name] ?? []
+            guard let sibling = siblings.first, firstDeclarationIndex(of: sibling, in: result) != nil,
+                  siblings.dropFirst().first.flatMap({ firstDeclarationIndex(of: $0, in: result) }) == nil
             else { continue }
             result = result.replacingOccurrences(
-                of: "\\b\(numbered)\\b", with: name, options: .regularExpression
+                of: "\\b\(sibling)\\b", with: name, options: .regularExpression
             )
         }
         return result

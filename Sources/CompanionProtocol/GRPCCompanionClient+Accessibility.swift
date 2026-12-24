@@ -113,8 +113,8 @@ public extension GRPCCompanionClient {
             return AccessibilityInspection(
                 status: "unsupported",
                 provider: provider,
-                error: "Companion does not advertise \(missing). Rebuild the companion and start_session with"
-                    + " build_mode=rebuild in the owning MCP process; an older OS may require upgrading.",
+                error: "Companion does not advertise \(missing). Rebuild the companion with"
+                    + " `amoo companion build --platform <ios|android>`; an older OS may require upgrading.",
                 requestedChecks: journey?.requestedChecks ?? [],
                 notEvaluatedReasons: Dictionary(uniqueKeysWithValues: (journey?.requestedChecks ?? []).map {
                     ($0, "Required capability is unavailable")

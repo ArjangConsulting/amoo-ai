@@ -4,6 +4,14 @@ amoo always writes OpenTelemetry traces to a local OTLP/JSON file (see [telemetr
 point `AMOO_TELEMETRY_DIR` at a fresh directory per benchmark run so runs don't mix. Run the same
 fixture scenario and versions for every comparison.
 
+For iOS flows with `dismiss_system_dialogs`, `scripts/bench/cli-bench.py run` collects
+SpringBoard read timings from each run’s `report.json`. The scenario JSON includes
+`springboard_reads`, `springboard_read_p50_ms` and `springboard_read_max_ms`.
+The baseline comparison includes the median when both runs have samples. Contended
+runs are excluded. A missing measurement stays absent from the sample set, while a
+measured zero counts. These timings cover the query itself, excluding dismissal
+and the wait for an alert to close.
+
 `Tooling/benchmarks/` holds the ad-hoc harness and span analyzers used to gather these numbers:
 
 - `bench.sh <label> <amoo-binary> <platform> <device> <flow> [runs]` — starts the environment,
@@ -28,5 +36,5 @@ smoke first so a fast failing tool is not mistaken for an optimization.
 The AI client owns model calls and token accounting. Record actual input/output/image tokens,
 retries and task success from that client next to these host measurements. Compare full versus
 `AMOO_TOOL_PROFILE=drive`, compact queries versus full trees, inline versus artifact-only
-screenshots, and known action/assertion sequences through `run_steps`. Bytes are transport measurements, not tokenizer or image-token estimates. Do not
+screenshots, and known action/assertion sequences through `amoo flow`. Bytes are transport measurements, not tokenizer or image-token estimates. Do not
 claim a percentage token improvement from byte savings alone.

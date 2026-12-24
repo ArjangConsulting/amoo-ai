@@ -19,7 +19,7 @@ func simulatorBootFailure(exitCode: Int32?, stderr: String?) -> String? {
 func bootSimulator(udid: String, readyTimeoutSeconds: Int?) async throws {
     let context = ShellContext(executor: ProcessRunnerCommandExecutor(processRunner: SystemProcessRunner()))
     // Per attempt: a simulator that misses it is shut down and booted once more.
-    let waitSeconds = readyTimeoutSeconds ?? 300
+    let waitSeconds = readyTimeoutSeconds.map(Int64.init) ?? SimulatorBootRecovery.attemptTimeout.components.seconds
     do {
         try await SimulatorBootRecovery.boot(udid, shell: context, timeout: .seconds(waitSeconds))
     } catch let MobileKitError.commandFailed(command, exitCode, output)

@@ -121,6 +121,11 @@ extension XCUITestEmitter {
                 tool: operation.tool, target: "macOS", reason: "a Mac has no system back action."
             )
 
+        case .pressHome:
+            throw TestCodeGeneratorError.unsupportedOnTarget(
+                tool: operation.tool, target: "macOS", reason: "a Mac has no Home button."
+            )
+
         case .dismissKeyboard:
             // Live, the tool finds no software keyboard on a Mac and does nothing.
             return "\(indent)// dismiss_keyboard: a Mac has no software keyboard to hide."
@@ -140,6 +145,14 @@ extension XCUITestEmitter {
     ) throws -> String {
         switch tool {
         case .swipeInDirection:
+            if operation.arguments["distance_fraction"] != nil {
+                throw TestCodeGeneratorError.unsupportedOnTarget(
+                    tool: operation.tool,
+                    target: "macOS",
+                    reason: "a Mac replays a swipe as a wheel scroll, which has no share of an element to travel;"
+                        + " record a distance instead"
+                )
+            }
             let direction = try GestureDirection.gestureDirection(
                 for: operation.tool, rawDirection: operation.arguments["direction"] ?? missingDirection(operation)
             )

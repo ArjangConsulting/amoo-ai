@@ -20,21 +20,25 @@ public struct XCUITestEmitter: StudioCodeEmitting {
         let shared = useTestCommons || test.testContext?.useTestCommons == true
             || TestHelperRendering.imports(for: test.testContext).contains("TestCommonsXCUI")
         return try Self.$usesTestCommons.withValue(shared) {
-            try VarExpressions.withScope(of: test) { try Self.withPromptScope(of: test) { try generateInScope(test) } }
+            try VarExpressions.withScope(of: test) {
+                try TestCodeGeneratorRelaunch.withScope(of: test) {
+                    try Self.withPromptScope(of: test) { try generateInScope(test) }
+                }
+            }
         }
     }
 
     // SwiftLint measures the generated XCTest helper template as Swift function body lines.
     // swiftlint:disable:next function_body_length
-    private func generateInScope(_ test: StudioAuthoredTest) throws -> StudioTestExportResult {
-        let test = try SelectorPatterns.resolving(test, literal: Self.literal)
-        guard let operations = test.compiledPlan?.toolOperations, operations.isEmpty == false else {
-            throw TestCodeGeneratorError.missingCompiledPlan
-        }
+    private func generateInScope(_ planned: StudioAuthoredTest) throws -> StudioTestExportResult {
+        let placement = try Self.preLaunchPlacement(planned)
+        let preLaunch = placement.split
+        let test = try SelectorPatterns.resolving(ExpectationMerging.merging(preLaunch.test), literal: Self.literal)
+        let operations = test.compiledPlan?.toolOperations ?? []
         try Self.checkTarget(target, supports: test)
-        let className = "\(TestIdentifierNaming.pascalCase(test.name))Test"
-        let methodName = "test\(TestIdentifierNaming.pascalCase(test.name))"
-        var localNames = LocalNameAllocator()
+        let (className, baseName) = TestIdentifierNaming.testClass(test.name)
+        let methodName = "test\(baseName)"
+        var localNames = try LocalNameAllocator(for: test.testContext)
         var lookups = [String: String]()
         let statements = try UncompiledSteps.inserting(
             into: operations.map {
@@ -45,7 +49,9 @@ public struct XCUITestEmitter: StudioCodeEmitting {
             operations: operations,
             plan: test.compiledPlan
         ) { "        XCTFail(\(Self.literal($0)))" }
-        var body = Self.inliningWaitOnlyLookups(Self.collapsingRepeatedWaits(statements.joined(separator: "\n")))
+        var body = Self.inliningWaitOnlyLookups(
+            Self.collapsingRepeatedWaits(statements.joined(separator: "\n")), numbered: localNames.numbered
+        )
         let extensionCode = test.extensionCode ?? StudioExtensionCode()
         let imports = TestHelperRendering.imports(for: test.testContext)
         let contextImports = (imports + extensionCode.imports.filter { !imports.contains($0) })
@@ -57,9 +63,10 @@ public struct XCUITestEmitter: StudioCodeEmitting {
         let baseClass = test.testContext?.baseClass ?? "XCTestCase"
         let appFactory = test.testContext?.appFactory ?? "XCUIApplication()"
         let launchConfiguration = Self.launchConfiguration(for: test)
+        // Steps the flow ran before its first launch go right before it, after the extensions' setup.
         let launch =
             test.testContext?.harnessLaunchesApp == true
-                ? "" : "\n\(launchConfiguration)        app.launch()"
+                ? "" : "\n\(launchConfiguration)\(preLaunch.statements)        app.launch()"
 
         let (idiomImport, idiomGuard) = Self.idiomGuard(for: test.testContext)
         // XCTest's synchronous `setUpWithError` / `tearDownWithError` are nonisolated, and an override
@@ -70,11 +77,12 @@ public struct XCUITestEmitter: StudioCodeEmitting {
         // custom base class's own synchronous pair keeps running untouched. A context that declares
         // `synchronousLifecycle` (a harness whose async teardown traps) gets the synchronous pair.
         let asyncLifecycle = test.testContext?.synchronousLifecycle != true
-        try Self.checkExtensionLifecycle(extensionCode, asyncLifecycle: asyncLifecycle, context: test.testContext)
+        let lifecycleCode = try placement.lifecycleCode(extensionCode, test: planned, asyncLifecycle: asyncLifecycle)
+        try Self.checkExtensionLifecycle(lifecycleCode, asyncLifecycle: asyncLifecycle, context: test.testContext)
         // Extension setup runs before the launch, so the app starts against what it set up.
-        let extensionSetUp = extensionCode.setUp.map { "\n        \($0)" }.joined()
+        let extensionSetUp = lifecycleCode.setUp.map { "\n        \($0)" }.joined()
         let setUpBody = "        continueAfterFailure = false\(idiomGuard)\(extensionSetUp)\(launch)"
-        let lifecycle = Self.lifecycleSource(
+        let lifecycle = placement.hookOverride(setUpLines: extensionCode.setUp) + Self.lifecycleSource(
             asyncLifecycle: asyncLifecycle,
             context: test.testContext,
             setUpBody: setUpBody,
@@ -94,12 +102,14 @@ public struct XCUITestEmitter: StudioCodeEmitting {
         let statementsText = steps.map { "\($0.calls)\n\($0.statements)" } ?? body
         body = steps?.calls ?? body
         let stepDeclarations = steps.map { "\n\n\($0.declarations)" } ?? ""
-        let selectionHelper = Self.bodyDrivenHelpers(statementsText, context: test.testContext)
+        let selectionHelper = Self.pasted(
+            Self.bodyDrivenHelpers(statementsText, context: test.testContext, target: target), context: test.testContext
+        )
 
         var source = """
         import XCTest\(idiomImport)\(contextImports.isEmpty ? "" : "\n\(contextImports)")
 
-        /// Generated by amoo from the Studio test "\(test.name)". Edit freely — this file has no
+        /// Generated by amoo from the test plan "\(test.name)". Edit freely — this file has no
         /// dependency on amoo or the companion apps once generated.
         @MainActor
         final class \(className): \(baseClass) {
@@ -179,18 +189,23 @@ public struct XCUITestEmitter: StudioCodeEmitting {
         }
         if statementsText.contains("scrollToElement("), test.testContext?.waitBindings["scrollToElement"] == nil,
            let helpers = source.range(of: "    private func replaceText(") {
-            source.insert(contentsOf: Self.scrollToElementHelper, at: helpers.lowerBound)
+            source.insert(
+                contentsOf: Self.pasted(Self.scrollToElementHelper, context: test.testContext), at: helpers.lowerBound
+            )
         }
         source = Self.answeringSystemPrompts(source, test: test)
         source = Self.applyingHarness(to: source, context: test.testContext, requirements: test.requirements)
-        source = Self.applyingIsolation(to: source, context: test.testContext, members: members)
-        let keptInClass = members + (steps?.names ?? []).map { "func \($0)(" }.joined(separator: "\n")
-        source = Self.movingHelpersToExtension(source, className: className, members: keptInClass)
+        source = Self.applyingIsolation(
+            to: source, context: test.testContext, members: members, preLaunchHook: placement.hook
+        )
+        source = Self.movingHelpersToExtension(
+            source, className: className, members: members, stepFunctions: steps?.names ?? []
+        )
         source = UnusedHelpers.removingSwift(from: source)
-        if let limit = test.testContext?.codeStyle?.maxLineLength {
-            source = StatementWrapping.wrapping(source, limit: limit, language: .swift)
-        }
-        return StudioTestExportResult(fileName: "\(className).swift", source: source + "\n")
+        source = Self.wrapped(source, for: test)
+        return try GeneratedFileLength.checked(
+            StudioTestExportResult(fileName: "\(className).swift", source: source + "\n"), for: test
+        )
     }
 
     static let indent = "        "
@@ -244,6 +259,9 @@ public struct XCUITestEmitter: StudioCodeEmitting {
                 operation, context: context, localNames: &localNames, lookups: &lookups,
                 element: textInputElement(operation, context: context, lookups: lookups)
             )
+            if target == .ios, let call = try testCommonsReplaceText(operation, variable: variable, context: context) {
+                return "\(declaration)\n\(indent)\(call)"
+            }
             return try """
             \(declaration)
             \(indent)\(waitCall("waitForHittability", variable, operation, context: context))
@@ -309,14 +327,17 @@ public struct XCUITestEmitter: StudioCodeEmitting {
             )
 
         case .assertEnabled:
-            let assertion = try EnabledAssertion.expectation(operation) ? "XCTAssertTrue" : "XCTAssertFalse"
+            let expected = try EnabledAssertion.expectation(operation)
             let (_, variable, declaration) = try lookup(
                 operation, context: context, localNames: &localNames, lookups: &lookups
             )
+            let timeout = try timeoutExpression(operation, context: context)
+            let enabledWait =
+                "waitForEnabled(\(variable), expected: \(expected), named: \(literal(variable)), timeout: \(timeout))"
             return try """
             \(declaration)
-            \(indent)\(waitCall("waitForExistence", variable, operation, context: context))
-            \(indent)\(assertion)(\(variable).isEnabled)
+            \(indent)\(presenceWait(variable, operation, context: context))
+            \(indent)\(enabledWait)
             """
 
         case .assertChecked, .assertStateDescription:
@@ -335,9 +356,12 @@ public struct XCUITestEmitter: StudioCodeEmitting {
                 "waitForSelection(\(variable), expected: \(expected), named: \(literal(variable)), timeout: \(timeout))"
             return try """
             \(declaration)
-            \(indent)\(waitCall("waitForExistence", variable, operation, context: context))
+            \(indent)\(presenceWait(variable, operation, context: context))
             \(indent)\(selectionWait)
             """
+
+        case .assertSelectedCount:
+            return try selectedCountStatement(for: operation, context: context, localNames: &localNames)
 
         case .assertText:
             guard let expected = operation.arguments["value"] ?? operation.arguments["expected"] else {
@@ -348,7 +372,7 @@ public struct XCUITestEmitter: StudioCodeEmitting {
             )
             return try """
             \(declaration)
-            \(indent)\(waitCall("waitForExistence", variable, operation, context: context))
+            \(indent)\(presenceWait(variable, operation, context: context))
             \(indent)XCTAssertEqual(\(variable).label, \(literal(expected)))
             """
 
@@ -368,7 +392,7 @@ public struct XCUITestEmitter: StudioCodeEmitting {
             }
             return try """
             \(declaration)
-            \(indent)\(waitCall("waitForExistence", variable, operation, context: context))
+            \(indent)\(presenceWait(variable, operation, context: context))
             \(indent)\(assertion)
             """
 
@@ -387,13 +411,22 @@ public struct XCUITestEmitter: StudioCodeEmitting {
             return try KeyboardDismissal.xcuiTestStatement(operation, indent: indent, context: context)
 
         case .relaunchApplication:
-            let call = try TestCodeGeneratorRelaunch.call(for: operation, context: context)
+            let lines = try TestCodeGeneratorRelaunch.statements(
+                for: operation, context: context, language: .swift, literal: literal
+            )
             lookups.removeAll()
-            return "\(indent)\(call)"
+            return lines.map { "\(indent)\($0)" }.joined(separator: "\n")
 
         case .terminateApplication:
             lookups.removeAll()
             return "\(indent)app.terminate()"
+
+        case .pressHome:
+            return "\(indent)XCUIDevice.shared.press(.home)"
+
+        case .activateApplication:
+            // The process kept running, so the elements looked up before are still good.
+            return "\(indent)app.activate()"
         }
     }
 
@@ -412,16 +445,15 @@ public struct XCUITestEmitter: StudioCodeEmitting {
             lookups: &lookups,
             checksSingleMatch: exists && operation.tool != StudioTool.waitForElement.rawValue
         )
-        let helper =
-            exists
-                ? (operation.tool == "assert_visible" ? "waitForHittability" : "waitForExistence")
-                : "waitForAbsence"
+        let wait = operation.tool == StudioTool.assertVisible.rawValue
+            ? try visibilityWait(variable, operation, context: context)
+            : try waitCall(exists ? "waitForExistence" : "waitForAbsence", variable, operation, context: context)
         // The wait already asserts, and `continueAfterFailure = false` stops the test there, so a
         // trailing XCTAssert would be unreachable. Name the element in the wait instead — that is
         // what makes the failure readable.
-        return try """
+        return """
         \(declaration)
-        \(indent)\(waitCall(helper, variable, operation, context: context))
+        \(indent)\(wait)
         """
     }
 
@@ -432,53 +464,6 @@ public struct XCUITestEmitter: StudioCodeEmitting {
         }
         return try gestureMethod(GestureDirection.gestureDirection(for: operation.tool, rawDirection: raw))
     }
-
-    // Named components make this tuple an internal rendering detail, never an API value.
-    // swiftlint:disable large_tuple
-    static func lookup(
-        _ operation: StudioToolOperation,
-        context: StudioTestContext?,
-        localNames: inout LocalNameAllocator,
-        lookups: inout [String: String],
-        idKey: String = "id",
-        labelKey: String = "label",
-        checksSingleMatch: Bool = true,
-        element given: String? = nil
-    ) throws -> (element: String, variable: String, declaration: String) {
-        let element = try given ?? query(operation, context: context, idKey: idKey, labelKey: labelKey)
-        // Every use checks again: the screen may hold a duplicate it did not hold at the first use.
-        // A given element resolves its own matches.
-        func checked(_ variable: String) throws -> String {
-            guard checksSingleMatch, given == nil else { return "" }
-            let check = try singleMatchCheck(
-                operation, variable: variable, context: context, idKey: idKey, labelKey: labelKey
-            )
-            return check.isEmpty ? "" : "\n\(check)"
-        }
-        if let variable = lookups[element] {
-            return try (element, variable, checked(variable))
-        }
-        let mappedID = operation.arguments[idKey].flatMap { context?.selectorExpressions[$0] }
-        // A mapped id is named from the repository's accessor, never from the recorded id it replaced.
-        let naming = context?.elementNaming
-        let base = mappedID.flatMap {
-            mappedVariableName($0, for: operation, element: element, labelKey: labelKey, naming: naming)
-        }
-            ?? elementVariableName(
-                for: operation,
-                idKey: idKey,
-                labelKey: labelKey,
-                element: element,
-                naming: naming
-            )
-        let variable = localNames.next(base)
-        lookups[element] = variable
-        // Every local the body declares is an element; `codeStyle.explicitTypes` says so in its type.
-        let type = context?.codeStyle?.explicitTypes == true ? ": XCUIElement" : ""
-        return try (element, variable, "\(indent)let \(variable)\(type) = \(element)" + checked(variable))
-    }
-
-    // swiftlint:enable large_tuple
 }
 
 // swiftlint:enable multiline_arguments

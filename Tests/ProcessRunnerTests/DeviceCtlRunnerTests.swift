@@ -40,7 +40,7 @@ final class DeviceCtlRunnerTests: XCTestCase {
 
         let commands = await mock.recordedCommands()
         // JSON is devicectl's versioned contract; its table output is explicitly unstable.
-        XCTAssertEqual(commands, [["xcrun", "devicectl", "list", "devices", "--json-output", "-"]])
+        XCTAssertEqual(commands, [["xcrun", "devicectl", "list", "devices", "--json-output=-"]])
     }
 
     func testAppLifecycleCommands() async throws {
@@ -53,14 +53,14 @@ final class DeviceCtlRunnerTests: XCTestCase {
 
         let commands = await mock.recordedCommands()
         XCTAssertEqual(commands[0], [
-            "xcrun", "devicectl", "device", "install", "app", "--device", "UDID-1", "/tmp/App.app"
+            "xcrun", "devicectl", "device", "install", "app", "--device=UDID-1", "--", "/tmp/App.app"
         ])
         XCTAssertEqual(commands[1], [
-            "xcrun", "devicectl", "device", "uninstall", "app", "--device", "UDID-1", "com.example.app"
+            "xcrun", "devicectl", "device", "uninstall", "app", "--device=UDID-1", "--", "com.example.app"
         ])
         XCTAssertEqual(commands[2], [
             "xcrun", "devicectl", "device", "info", "apps",
-            "--device", "UDID-1", "--json-output", "-"
+            "--device=UDID-1", "--json-output=-"
         ])
     }
 
@@ -78,8 +78,8 @@ final class DeviceCtlRunnerTests: XCTestCase {
         let commands = await mock.recordedCommands()
         XCTAssertEqual(commands[0], [
             "xcrun", "devicectl", "device", "process", "launch",
-            "--device", "UDID-1",
-            "--terminate-existing",
+            "--device=UDID-1",
+            "--terminate-existing", "--",
             "com.example.app",
             // Anything after the bundle identifier is forwarded to the app, so ordering matters.
             "--uitest", "fast"
@@ -98,11 +98,8 @@ final class DeviceCtlRunnerTests: XCTestCase {
         )
 
         let commands = await mock.recordedCommands()
-        guard let flagIndex = commands[0].firstIndex(of: "--environment-variables") else {
-            return XCTFail("Expected --environment-variables flag, got \(commands[0])")
-        }
         // devicectl takes the whole environment as one JSON object argument, not repeated flags.
-        XCTAssertEqual(commands[0][flagIndex + 1], #"{"MODE":"test"}"#)
+        XCTAssertTrue(commands[0].contains(#"--environment-variables={"MODE":"test"}"#), "\(commands[0])")
         XCTAssertEqual(commands[0].last, "com.example.app")
     }
 
@@ -113,7 +110,7 @@ final class DeviceCtlRunnerTests: XCTestCase {
         try await runner.launch(device: "UDID-1", appID: "com.example.app", arguments: [], environment: [:])
 
         let commands = await mock.recordedCommands()
-        XCTAssertFalse(commands[0].contains("--environment-variables"))
+        XCTAssertFalse(commands[0].contains { $0.hasPrefix("--environment-variables") })
     }
 
     // MARK: - Terminate
@@ -143,11 +140,11 @@ final class DeviceCtlRunnerTests: XCTestCase {
         // devicectl has no bundle-ID terminate, so the PID lookup is mandatory.
         XCTAssertEqual(commands[0], [
             "xcrun", "devicectl", "device", "info", "processes",
-            "--device", "UDID-1", "--json-output", "-"
+            "--device=UDID-1", "--json-output=-"
         ])
         XCTAssertEqual(commands[1], [
             "xcrun", "devicectl", "device", "process", "signal",
-            "--device", "UDID-1", "--pid", "4321", "--signal", "SIGKILL"
+            "--device=UDID-1", "--pid=4321", "--signal=SIGKILL"
         ])
     }
 
@@ -197,13 +194,13 @@ final class DeviceCtlRunnerTests: XCTestCase {
         let commands = await mock.recordedCommands()
         XCTAssertEqual(commands[0], [
             "xcrun", "devicectl", "device", "simulate", "location", "coordinate",
-            "--device", "UDID-1", "--latitude", "37.7749", "--longitude", "-122.4194"
+            "--device=UDID-1", "--latitude=37.7749", "--longitude=-122.4194"
         ])
         XCTAssertEqual(commands[1], [
-            "xcrun", "devicectl", "device", "simulate", "location", "clear", "--device", "UDID-1"
+            "xcrun", "devicectl", "device", "simulate", "location", "clear", "--device=UDID-1"
         ])
         XCTAssertEqual(commands[2], [
-            "xcrun", "devicectl", "device", "settings", "appearance", "--device", "UDID-1", "--mode", "dark"
+            "xcrun", "devicectl", "device", "settings", "appearance", "--device=UDID-1", "--mode=dark"
         ])
     }
 
@@ -215,8 +212,7 @@ final class DeviceCtlRunnerTests: XCTestCase {
 
         let commands = await mock.recordedCommands()
         // devicectl has no standalone openurl; --payload-url on a launch is the documented equivalent.
-        XCTAssertTrue(commands[0].contains("--payload-url"))
-        XCTAssertTrue(commands[0].contains("https://example.com"))
+        XCTAssertTrue(commands[0].contains("--payload-url=https://example.com"), "\(commands[0])")
     }
 
     // MARK: - Capture
@@ -229,8 +225,8 @@ final class DeviceCtlRunnerTests: XCTestCase {
 
         let commands = await mock.recordedCommands()
         XCTAssertEqual(commands[0], [
-            "xcrun", "devicectl", "device", "capture", "screen-record",
-            "--device", "UDID-1", "--destination", "/tmp/out.mp4"
+            "xcrun", "devicectl", "device", "capture", "screenrecording",
+            "--device=UDID-1", "--destination=/tmp/out.mp4"
         ])
         XCTAssertGreaterThan(pid, 0)
     }
@@ -243,8 +239,8 @@ final class DeviceCtlRunnerTests: XCTestCase {
         // exercises the read-back and cleanup that a fixed-output mock would skip.
         let context = ShellContext(executor: MockExecutor { command, _ in
             let arguments = command.arguments
-            if let index = arguments.firstIndex(of: "--destination") {
-                let path = arguments[index + 1]
+            if let destination = arguments.first(where: { $0.hasPrefix("--destination=") }) {
+                let path = String(destination.dropFirst("--destination=".count))
                 try pngBytes.write(to: URL(fileURLWithPath: path))
                 await writtenPaths.record(path)
             }

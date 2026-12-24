@@ -64,9 +64,34 @@ extension XCUITestEmitter {
 
     """
 
+    /// Waits for an existing element's enabled state to equal `expected`, as the live `assert_enabled`
+    /// polls it. Emitted only when the test asserts it; existence is waited for separately, so a missing
+    /// element never passes as a disabled one.
+    static let enabledHelper = """
+        private func waitForEnabled(
+            _ element: XCUIElement,
+            expected: Bool,
+            named name: String = "Element",
+            timeout: TimeInterval? = nil,
+            file: StaticString = #filePath,
+            line: UInt = #line
+        ) {
+            XCTAssertTrue(
+                element.wait(for: \\.isEnabled, toEqual: expected, timeout: timeout ?? defaultTimeout),
+                "\\(name) was expected to be \\(expected ? "enabled" : "disabled"), but isEnabled was"
+                    + " \\(element.isEnabled) after the timeout.\\n\\(element.debugDescription)",
+                file: file,
+                line: line
+            )
+        }
+
+
+    """
+
     /// Drops the blank line a re-used element's empty declaration leaves behind, and a wait that
-    /// repeats the line before it. `assert_visible(x)` followed by `tap_element(x)` waited for the same
-    /// element twice in a row — the second wait proves nothing the first did not.
+    /// repeats the line before it: two waits in a row for the same state of the same element, where the
+    /// second proves nothing the first did not. `assert_visible(x)` followed by `tap_element(x)` keeps
+    /// both, since a visible element need not be hittable.
     static func collapsingRepeatedWaits(_ body: String) -> String {
         var kept: [Substring] = []
         for line in body.split(separator: "\n", omittingEmptySubsequences: false) {
@@ -90,7 +115,7 @@ extension XCUITestEmitter {
             return nil
         }
         let helper = line[..<open].split(separator: ".").last
-        guard helper == "waitForHittability" || helper == "waitForExistence",
+        guard ["waitForHittability", "waitForVisibility", "waitForExistence"].contains(helper),
               line[..<open].allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" || $0 == "." }) else {
             return nil
         }
@@ -108,6 +133,20 @@ extension XCUITestEmitter {
             lines.append("        app.launchEnvironment[\(literal(key))] = \(literal(value))")
         }
         return lines.isEmpty ? "" : lines.joined(separator: "\n") + "\n"
+    }
+
+    /// The override of the context's `preLaunchHook`, which the harness calls right before it launches
+    /// the app: `super` first, then the extensions' setup lines, then the steps the flow ran before its
+    /// first launch. It ends with the blank line and indent that the `setUp` override after it needs.
+    static func preLaunchHookSource(
+        _ hook: StudioTestContext.PreLaunchHook,
+        setUpLines: [String],
+        preLaunchLines: [String]
+    ) -> String {
+        let call = hook.isAsync ? "try await" : "try"
+        return "override func \(hook.signature) {\n        \(call) super.\(hook.name)()\n"
+            + PreLaunchSteps.statements(setUpLines + preLaunchLines, indent: "        ")
+            + "    }\n\n    "
     }
 
     /// The setUp / tearDown overrides for the generated class; see `generate` for why the async pair
@@ -152,6 +191,26 @@ extension XCUITestEmitter {
                     try super.tearDownWithError()
                 }
             """
+    }
+
+    /// Refuses steps the flow ran before its first launch when they need `async` and `setUp` is
+    /// XCTest's synchronous `setUpWithError`, where they would run.
+    static func checkPreLaunchLifecycle(
+        _ test: StudioAuthoredTest,
+        code: StudioExtensionCode,
+        asyncLifecycle: Bool
+    ) throws {
+        guard code.requiresAsync, !asyncLifecycle, let plan = test.compiledPlan,
+              let count = plan.preLaunchOperations, count > 0,
+              let first = plan.toolOperations?.first
+        else { return }
+        throw TestCodeGeneratorError.unsupportedOnTarget(
+            tool: PreLaunchSteps.stepName(of: first),
+            target: "XCUITest synchronous setUpWithError",
+            reason: "the flow runs this step before the app's first launch, so it goes in setUp, and its"
+                + " extension's code needs async; set synchronousLifecycle to false with a custom base class,"
+                + " or have the extension emit blocking calls"
+        )
     }
 
     /// Refuses extension code the generated lifecycle cannot hold, rather than dropping it: `async`

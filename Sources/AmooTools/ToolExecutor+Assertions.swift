@@ -80,14 +80,15 @@ extension DriverToolExecutor {
     func verifyLaunch(
         appID: String,
         driver: any PlatformDriver,
-        timeoutMS: Int = 5000
+        timeoutMS: Int = 5000,
+        reporting operation: ForegroundOperation = .launch
     ) async -> ToolResult {
         let deadline = ContinuousClock.now + .milliseconds(max(1, timeoutMS))
         if let state = try? await OperationDeadline.read(until: deadline, operation: {
             try await driver.screenState()
         }), state != .on {
             return ToolResult(
-                content: "device_launch_app failed: device screen is \(state.rawValue). "
+                content: "\(operation.tool) failed: device screen is \(state.rawValue). "
                     + "Wake and unlock the device, then retry.",
                 isError: true,
                 structuredContent: .object([
@@ -96,7 +97,7 @@ extension DriverToolExecutor {
             )
         }
         let unverified = ToolResult.success(
-            "App launched: \(appID) (verified=false)",
+            "\(operation.done): \(appID) (verified=false)",
             structuredContent: .object(["app_id": .string(appID), "verified": .bool(false)])
         )
         var lastFrontmost: String?
@@ -111,7 +112,7 @@ extension DriverToolExecutor {
             }
             if frontmost == appID {
                 return .success(
-                    "App launched: \(appID) (verified=true)",
+                    "\(operation.done): \(appID) (verified=true)",
                     structuredContent: .object([
                         "app_id": .string(appID),
                         "verified": .bool(true),
@@ -142,7 +143,9 @@ extension DriverToolExecutor {
         guard let lastFrontmost else {
             return unverified
         }
-        return await launchMismatch(appID: appID, frontmost: lastFrontmost, driver: driver)
+        return await launchMismatch(
+            appID: appID, frontmost: lastFrontmost, driver: driver, tool: operation.tool
+        )
     }
 
     enum ElementAssertionKind: String, Sendable {
@@ -314,7 +317,7 @@ extension DriverToolExecutor {
             isError: true,
             structuredContent: .object([
                 "passed": .bool(false), "screen_token": .string(baseline),
-                "failure_kind": .string(observed ? "assertion_mismatch" : "observation_failed")
+                "failure_kind": .failureKind(observed ? .assertionMismatch : .observationFailed)
             ])
         )
     }
@@ -334,12 +337,7 @@ extension DriverToolExecutor {
             ResolvedTargetType.current?.record(picked)
             return picked
         }
-        if pick != nil {
-            throw ToolExecutionError(
-                code: "invalid_argument",
-                message: "index and first need a precise selector (id, label, or contains_text), not a description."
-            )
-        }
+        try ElementPick.requirePreciseSelector(selector, pick: pick)
         guard let description = selector.description else { return nil }
         let all = try await filterAppRelevantElements(findScopedElements(
             ElementSelector(parentSelector: selector.parentSelector), driver: driver, appID: appID

@@ -1,4 +1,4 @@
-// swiftlint:disable multiline_arguments
+import AmooCore
 import Foundation
 
 /// Shared additions to the public tool contract; used by discovery and request validation.
@@ -11,6 +11,21 @@ enum ToolContracts {
             + " dismiss_keyboard: find, gesture, confirm), system_dialog (looking for and answering one after a"
             + " failure), diagnostics, and total; omitted on a compact success"
     )
+
+    /// Adds `response_mode`: a tool that acts on a device or reads a session can shorten its result.
+    static func addingResponseMode(_ definition: ToolDefinition) -> ToolDefinition {
+        var definition = definition
+        definition.properties["response_mode"] = .init(
+            type: "string",
+            description: ["find_elements", "tap_element", "describe_screen"].contains(definition.name)
+                ? "Default compacts element rows; compact also shortens the text and omits"
+                + " default-valued tap_element fields; full keeps semantics and bounds."
+                + " Assertions retain identical proof fields"
+                : "compact shortens the result; full keeps semantics and bounds",
+            values: ["full", "compact"]
+        )
+        return definition
+    }
 
     // Catalog enrichment is a linear mapping of tool-specific schema fields.
     // swiftlint:disable:next cyclomatic_complexity function_body_length
@@ -29,28 +44,12 @@ enum ToolContracts {
             definition.properties["platform"] = .init(type: "string", description: "Override inspector platform")
         }
         if definition.properties["session_id"] != nil {
-            definition.properties["response_mode"] = .init(
-                type: "string",
-                description: ["find_elements", "tap_element", "describe_screen"].contains(definition.name)
-                    ? "Default compacts element rows; compact also shortens the text and omits"
-                    + " default-valued tap_element fields; full keeps semantics and bounds."
-                    + " Assertions retain identical proof fields"
-                    : "compact shortens the result; full keeps semantics and bounds",
-                values: ["full", "compact"]
-            )
+            definition = addingResponseMode(definition)
         }
         if definition.name.hasPrefix("assert_") {
             definition.properties["precondition"] = .init(
-                type: "boolean", description: "Setup assertion: a mismatch blocks coverage as a precondition failure"
-            )
-            definition.properties["check_id"] = .init(
-                type: "string", description: "Requested verification check ID declared at start_session"
-            )
-        }
-        if definition.name == "start_session" {
-            definition.properties["checks"] = .init(
-                type: "array", description: "All required verification check IDs; untested until explicitly asserted",
-                items: .scalar(type: "string")
+                type: "boolean",
+                description: "Setup check: a failure is labelled failure_class=precondition and stops a flow"
             )
         }
         if ["tap_element", "find_elements"].contains(definition.name) {
@@ -62,8 +61,7 @@ enum ToolContracts {
             definition.properties["timeout_ms"] = .init(
                 type: "integer",
                 description: "Field lookup budget in milliseconds: waits this long for the field to appear"
-                    + " visible and enabled. Without it one look decides, and only a capture that raced a"
-                    + " changing tree is retried, for up to 5000"
+                    + " visible and enabled; default 5000"
             )
         }
         if let schema = definition.outputSchema {
@@ -93,7 +91,10 @@ enum ToolContracts {
                 fields["recovery"] = .init(type: "array", description: "Bounded recovery suggestions")
                 fields["foreground_app_id"] = .init(type: "string", description: "Observed foreground app")
                 fields["target_app_id"] = .init(type: "string", description: "Bound inspection target")
-                fields["selector_hint"] = .init(type: "string", description: "Accessible text granularity guidance")
+                fields["selector_hint"] = .init(
+                    type: "string",
+                    description: "Why the selector likely missed: timing or text granularity"
+                )
                 fields["only_root_element"] = .init(
                     type: "boolean",
                     description: "The tree held only the application element; something outside it may cover the app"
@@ -162,6 +163,11 @@ enum ToolContracts {
                     type: "boolean",
                     description: "Whether the tap point was checked against the hierarchy"
                 )
+                fields["confirmed_by"] = .init(
+                    type: "string",
+                    description: "expectation when a met expect_* confirmed the tap;"
+                        + " postcondition_verified is then true"
+                )
             case "describe_screen":
                 fields["actions"] = .init(type: "array", description: "First seven actionable elements")
                 fields["has_more"] = .init(type: "boolean", description: "Use find_elements for remaining elements")
@@ -170,15 +176,12 @@ enum ToolContracts {
                 fields["verification_mode"] = .init(type: "string", description: "exact, masked_change, or unverified")
                 fields["stage_ms"] = Self.stageTimingsField
             case "end_session":
-                fields["verification_status"] = .init(type: "string", description: "Derived required-check status")
-                fields["verification"] = .init(type: "object", description: "Per-check outcomes and evidence")
                 fields["recording_health"] = .init(
                     type: "string",
                     description: "saved, failed, pending, unknown, or disabled"
                 )
             case "get_session_report":
                 fields["artifactSnapshot"] = .init(type: "object", description: "Installed session-owned artifact")
-                fields["verification"] = .init(type: "object", description: "Per-check outcomes and evidence")
                 fields["verificationMetrics"] = .init(type: "object", description: "Measured host costs")
                 fields["startup"] = .init(type: "object", description: "Startup state")
                 fields["recording_health"] = .init(
@@ -231,7 +234,8 @@ struct ToolRequest: Sendable {
     let name: String
     let arguments: [String: String]
 
-    init(name: String, arguments: [String: String]) throws {
+    /// `platform` is the one the call runs on, when the caller knows it: a few limits differ by platform.
+    init(name: String, arguments: [String: String], platform: Platform? = nil) throws {
         self.name = name
         self.arguments = arguments
         // Silently ignoring a start point leaves a swipe centred on the screen, which looks like it ran.
@@ -263,6 +267,11 @@ struct ToolRequest: Sendable {
                 throw Self.invalidArgument(key, example: "\(key)=1")
             }
         }
+        if let raw = arguments["distance_fraction"] {
+            guard let fraction = Double(raw), fraction > 0, fraction <= 1 else {
+                throw Self.invalidArgument("distance_fraction", example: "distance_fraction=0.7")
+            }
+        }
         let booleanKeys = [
             "record_speech", "return_image", "labeled_only", "include_offline", "all_frames", "force",
             "check_hittable", "check_effect", "activate", "fresh_install", "precondition", "expect_absent"
@@ -272,6 +281,7 @@ struct ToolRequest: Sendable {
                 throw Self.invalidArgument(key, example: "\(key)=true")
             }
         }
+        try Self.validateToolArguments(name: name, arguments: arguments, platform: platform)
     }
 }
 
@@ -287,6 +297,8 @@ public enum ToolProfile: String, Sendable, CaseIterable {
             "describe_screen",
             "get_screen_context",
             "current_app",
+            "get_posture",
+            "assert_posture",
             "take_screenshot",
             "tap_element",
             "set_text",
@@ -299,13 +311,11 @@ public enum ToolProfile: String, Sendable, CaseIterable {
             "assert_visible",
             "assert_absent",
             "assert_value",
-            "assert_selected", "assert_checked", "assert_state_description",
+            "assert_selected", "assert_selected_count", "assert_checked", "assert_state_description",
             "assert_enabled",
-            "list_devices",
-            "run_steps"
+            "list_devices"
         ])
-        if ["session_startup_status", "get_capabilities", "get_verification_report", "get_run_telemetry"]
-            .contains(name) {
+        if ["session_startup_status", "get_capabilities", "get_run_telemetry"].contains(name) {
             return true
         }
         switch self {
@@ -325,5 +335,3 @@ public enum ToolProfile: String, Sendable, CaseIterable {
         }
     }
 }
-
-// swiftlint:enable multiline_arguments

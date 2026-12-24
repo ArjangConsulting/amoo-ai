@@ -25,7 +25,24 @@ extension ComposeEspressoEmitter {
             ? "\(indent)composeTestRule.waitUntilDisplayed(\(matcher), timeout = \(timeout).milliseconds)"
             : waitForNodePresent(matcher, timeout: timeout, tagged: tagged)
         let pick = try XCUITestEmitter.elementPick(operation)?.position
-        return (wait, ComposeNodeHelpers.node(matcher, tagged: tagged, pick: pick))
+        let node = ComposeNodeHelpers.node(matcher, tagged: tagged, pick: pick)
+        return (wait, ExpectationMerging.needsVisible(operation) ? "\(node).assertIsDisplayed()" : node)
+    }
+
+    /// A check of a node's state: the presence `wait`, a wait until `assertion` holds, then `assertion`
+    /// itself, whose failure says what the node was instead.
+    static func stateCheck(
+        _ assertion: String,
+        after wait: String,
+        for operation: StudioToolOperation
+    ) throws -> String {
+        try """
+        \(wait)
+        \(indent)composeTestRule.waitUntil(timeoutMillis = \(timeoutMilliseconds(for: operation))L) {
+        \(indent)    runCatching { \(assertion) }.isSuccess
+        \(indent)}
+        \(indent)\(assertion)
+        """
     }
 
     /// Whether the step names its node by a test tag, its own or its parent's. Compose never merges a

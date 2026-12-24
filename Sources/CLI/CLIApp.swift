@@ -102,7 +102,10 @@ public struct CLIApp {
             )
         }
 
-        // Default: interactive REPL mode
+        // The REPL picks a device and builds a companion, so it starts only for flags it understands,
+        // at a terminal. A misplaced global flag or `--runtime-id` must never end up here.
+        let interactive = isInteractiveTerminal()
+        if let refusal = replStartRefusal(args: args, isInteractiveTerminal: interactive) { return refusal }
         await launchREPL(args)
         return CLIResult(output: "", exitCode: 0)
     }
@@ -210,7 +213,7 @@ public struct CLIApp {
             codeEmitters: emitters,
             notifications: notifications,
             deviceLocks: deviceLocks,
-            toolCatalogProvider: MCPStudioToolCatalog(),
+            toolCatalogProvider: AmooStudioToolCatalog(),
             elementSuggester: toolExecutor,
             testGenerator: CLIStudioTestGenerator(pipeline: StudioTestGenerationPipeline(emitters: emitters)),
             sessionDriver: sessions,
@@ -218,7 +221,7 @@ public struct CLIApp {
         )
         let agents = StudioAgentService(
             session: sessions,
-            catalog: MCPStudioToolCatalog(),
+            catalog: AmooStudioToolCatalog(),
             notifications: notifications,
             deviceLocks: deviceLocks,
             deviceSessions: deviceSessions
@@ -268,8 +271,8 @@ public struct CLIApp {
                 return await runDeviceStream(options: options)
             }
         }
-        if isHelpRequest(remaining) {
-            return CLIResult(output: renderDeviceHelp(), exitCode: 0)
+        if let help = deviceHelp(remaining) {
+            return help
         }
         switch parseDeviceCommandOptions(args: remaining) {
         case let .failure(error):
@@ -319,18 +322,7 @@ public struct CLIApp {
         if isHelpRequest(remaining) || remaining.isEmpty {
             return CLIResult(output: renderFlowHelp(), exitCode: remaining.isEmpty ? 64 : 0)
         }
-        var flags = EnvFlagReader(remaining)
-        do {
-            let overrides = try parseFlowOverrides(&flags)
-            let paths = flags.remainingPositionals()
-            try flags.finish()
-            guard paths.count == 1 else { return CLIResult(output: renderFlowHelp(), exitCode: 64) }
-            return await runFlowCommand(path: paths[0], overrides: overrides)
-        } catch let EnvCommandParseError.usage(message) {
-            return CLIResult(output: message + "\n\n" + renderFlowHelp(), exitCode: 64)
-        } catch {
-            return CLIResult(output: "\(error)", exitCode: 64)
-        }
+        return await runFlowCommandLine(remaining)
     }
 
     private func handleAuditCommand(remaining: [String]) async -> CLIResult {

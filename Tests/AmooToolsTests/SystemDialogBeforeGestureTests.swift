@@ -22,6 +22,19 @@ final class SystemDialogBeforeGestureTests: XCTestCase {
         XCTAssertEqual(fields?["system_dialog_precheck"]?.objectValue?["result"], .string("answered"))
     }
 
+    func testASheetThatClosesBeforeThePressLetsTheSwipeThrough() async {
+        let driver = DialogDriver(platform: .ios, dialog: .savePassword, appBehind: true, beforePress: .sheetCloses)
+        let result = await DriverToolExecutor(driver: driver).execute(
+            toolName: "swipe_in_direction", arguments: ["direction": "up", "dismiss_system_dialogs": "true"]
+        )
+        XCTAssertFalse(result.isError, result.content)
+        let (taps, swipes) = await (driver.taps, driver.swipes)
+        XCTAssertEqual(taps, [])
+        XCTAssertEqual(swipes, 1)
+        let precheck = result.structuredContent?.objectValue?["system_dialog_precheck"]?.objectValue
+        XCTAssertEqual(precheck?["result"], .string("already_closed"), "\(precheck ?? [:])")
+    }
+
     func testAGestureWithNothingInFrontReportsTheLookAndIsSent() async {
         let driver = DialogDriver(platform: .ios, dialog: nil, appBehind: true)
         let result = await DriverToolExecutor(driver: driver).execute(

@@ -97,5 +97,5 @@ func describeScreenshotPolicy(_ policy: ScreenshotPolicy) -> String {
 /// The line in the managed `## amoo init` block, so agents know what a capture costs here.
 func screenshotsAgentsLine(_ policy: ScreenshotPolicy) -> String {
     "- Screenshots: \(describeScreenshotPolicy(policy)), set in `\(AmooProjectConfig.fileName)`"
-        + " (`amoo init` to change). Batch independent assertions in one `run_steps`."
+        + " (`amoo init` to change). Batch independent assertions in one `amoo flow`."
 }

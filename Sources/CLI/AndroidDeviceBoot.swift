@@ -5,7 +5,7 @@ import ProcessRunner
 import SwiftyShell
 
 extension AndroidDeviceSelector {
-    /// Reuse the driver's explicit-port launch and boot-completion check for CLI and MCP.
+    /// Reuse the driver's explicit-port launch and boot-completion check for the CLI.
     func bootVirtualDevice(name: String, coldBoot: Bool = false) async throws -> DeviceInfo {
         await StartupProgress.report("Booting Android emulator")
         let context = ShellContext(executor: ProcessRunnerCommandExecutor(processRunner: processRunner))

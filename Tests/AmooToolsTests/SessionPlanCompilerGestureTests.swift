@@ -42,7 +42,10 @@ final class SessionPlanCompilerGestureTests: XCTestCase {
             "id": "card", "parent_id": "todo-column", "to_label": "Done", "hold_ms": "600", "duration_ms": "400"
         ])
         XCTAssertEqual(result.studioTest.steps.first?.instruction, "Drag element 'card' onto 'Done'.")
-        XCTAssertTrue(result.warnings.isEmpty, "\(result.warnings)")
+        // The drop target is found by its visible text, which changes with the language.
+        XCTAssertEqual(result.warnings.map(\.reason), [
+            "Visible-copy selector depends on locale; prefer a stable accessibility identifier."
+        ])
     }
 
     func testDragWithACoordinateEndIsExcludedWithAnActionableReason() throws {

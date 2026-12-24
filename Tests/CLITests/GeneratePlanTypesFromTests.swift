@@ -26,7 +26,8 @@ final class GeneratePlanTypesFromTests: XCTestCase {
 
     private let matching = """
     {"number": 1, "tool": "device_launch_app", "status": "passed"},
-    {"number": 2, "tool": "tap_element", "selector": {"id": "app.toolbar.search"}, "element_type": "button"},
+    {"number": 2, "tool": "tap_element", "selector": {"id": "app.toolbar.search"}, "element_type": "button",
+     "toolkit_type": "link"},
     {"number": 3, "tool": "set_text", "selector": {"id": "app.search.query"}, "element_type": "textField"},
     {"number": 4, "tool": "assert_visible", "selector": {"label": "Results"}},
     {"number": 5, "tool": "fill_field", "selector": {"id": "app.search.filter"}, "element_type": "searchField"}
@@ -49,6 +50,7 @@ final class GeneratePlanTypesFromTests: XCTestCase {
         let test = try JSONDecoder().decode(StudioAuthoredTest.self, from: Data(result.output.utf8))
         let operations = try XCTUnwrap(test.compiledPlan?.toolOperations)
         XCTAssertEqual(operations.map { $0.arguments["element_type"] }, ["button", "textField", nil, "searchField"])
+        XCTAssertEqual(operations.map { $0.arguments["toolkit_type"] }, ["link", nil, nil, nil])
     }
 
     func testAStepFromAnotherVersionOfTheFlowIsRefusedByNumber() throws {

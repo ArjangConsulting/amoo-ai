@@ -19,6 +19,47 @@ extension SessionPlanCompiler {
         return ProcessedAction(operation: operation, step: step, warnings: [])
     }
 
+    // One case per MCP tool that needs remapping; splitting the lookup would only hide the table.
+    // swiftlint:disable cyclomatic_complexity
+
+    /// MCP tool names that map onto Studio's codegen-facing tool vocabulary, and how their
+    /// arguments translate. Anything not listed here has no Studio-tool equivalent and is
+    /// excluded from `compiledPlan.toolOperations` (but still included, untranslated, in the
+    /// replayable `testFlow`).
+    static func translate(toolName: String, arguments: [String: String]) -> TranslatedAction? {
+        if let tool = StudioTool(rawValue: toolName), directTranslations.contains(tool) {
+            return standingInForCredential(.init(studioTool: tool, studioArguments: arguments, approximate: false))
+        }
+        switch toolName {
+        case "fill_field":
+            return standingInForCredential(translateFillField(arguments))
+        case "drag":
+            return translateDrag(arguments)
+        case "pinch":
+            return translatePinch(arguments)
+        case "assert_visible":
+            return translateAssertVisible(arguments)
+        case "assert_absent":
+            return translateAssertAbsent(arguments)
+        case "assert_value":
+            return translateAssertValue(arguments)
+        case "assert_enabled":
+            return translateAssertEnabled(arguments)
+        case "assert_checked":
+            return translateAssertChecked(arguments)
+        case "assert_state_description":
+            return translateAssertStateDescription(arguments)
+        case "assert_selected":
+            return translateAssertSelected(arguments)
+        case "assert_selected_count":
+            return translateAssertSelectedCount(arguments)
+        default:
+            return nil
+        }
+    }
+
+    // swiftlint:enable cyclomatic_complexity
+
     /// MCP tool names that map 1:1 onto a Studio tool with no argument remapping needed.
     ///
     /// `scroll` is listed separately from `swipe_in_direction` on purpose, even though its
@@ -29,7 +70,7 @@ extension SessionPlanCompiler {
     /// Collapsing them into one tool would silently reverse every recorded scroll.
     static let directTranslations: Set<StudioTool> = [
         .tapElement, .setText, .typeText, .swipeInDirection, .scroll, .scrollToElement, .takeScreenshot, .pressBack,
-        .relaunchApplication, .terminateApplication, .dismissKeyboard
+        .relaunchApplication, .terminateApplication, .dismissKeyboard, .pressHome, .activateApplication
     ]
 
     /// A drag compiles only when both ends were recorded as elements. Coordinates alone cannot be
@@ -157,6 +198,25 @@ extension SessionPlanCompiler {
         )
     }
 
+    /// A count keeps every scope and constraint field and its wait, and states `expected` in canonical
+    /// decimal. An `expected` that is not a non-negative integer, a pick (`index` / `first`) or a
+    /// free-text `description` has no meaning for a count, so the assertion is reported as unsupported
+    /// rather than guessed.
+    static func translateAssertSelectedCount(_ arguments: [String: String]) -> TranslatedAction? {
+        guard let raw = arguments["expected"], let expected = Int(raw.trimmingCharacters(in: .whitespaces)),
+              expected >= 0 else { return nil }
+        let guessing = ["description", "field_description", "index", "first"]
+        guard !guessing.contains(where: { arguments[$0] != nil }) else { return nil }
+        let scoped = ["id", "label", "contains_text", "parent_id"].contains { arguments[$0]?.isEmpty == false }
+        guard scoped else { return nil }
+        var mapped: [String: String] = [:]
+        for key in ["id", "label", "contains_text", "parent_id", "timeout_ms"] {
+            mapped[key] = arguments[key]
+        }
+        mapped["expected"] = String(expected)
+        return TranslatedAction(studioTool: .assertSelectedCount, studioArguments: mapped, approximate: false)
+    }
+
     static func translateAssertChecked(_ arguments: [String: String]) -> TranslatedAction? {
         guard let selected = translateAssertSelected(arguments) else { return nil }
         return TranslatedAction(
@@ -250,6 +310,14 @@ extension SessionPlanCompiler {
         case .assertSelected:
             let state = arguments[.expected]?.lowercased() == "false" ? "not selected" : "selected"
             return ("Assert element\(selector.map { " '\($0)'" } ?? "") is \(state).", "Element is \(state).")
+        case .assertSelectedCount:
+            let count = arguments[.expected] ?? "?"
+            let scope = arguments["parent_id"].map { " inside '\($0)'" } ?? ""
+            let candidates = selector.map { " matching '\($0)'" } ?? ""
+            return (
+                "Assert \(count) element(s)\(candidates)\(scope) are selected.",
+                "\(count) element(s) are selected."
+            )
         case .assertText:
             return ("Assert element\(selector.map { " '\($0)'" } ?? "") has expected text.", "Text matches.")
         case .assertValue:
@@ -257,9 +325,15 @@ extension SessionPlanCompiler {
         case .takeScreenshot:
             return ("Take a screenshot.", "Screenshot is captured.")
         case .relaunchApplication:
-            return ("Relaunch the application preserving stored state.", "Stored state survives relaunch.")
+            return arguments[RelaunchConfiguration.environmentKey] == nil
+                ? ("Relaunch the application preserving stored state.", "Stored state survives relaunch.")
+                : ("Relaunch the application with a new launch configuration.", "The application runs again.")
         case .terminateApplication:
             return ("Terminate the application.", "The application is not running.")
+        case .pressHome:
+            return ("Press Home.", "The home screen is shown.")
+        case .activateApplication:
+            return ("Bring the application back to the foreground.", "The application is in the foreground.")
         case .pressBack:
             return ("Press back.", "Previous screen is shown.")
         case .dismissKeyboard:

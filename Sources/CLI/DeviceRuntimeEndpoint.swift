@@ -22,7 +22,7 @@ func runtimeEndpointReady(_ runtime: DeviceRuntime) async -> Bool {
         // The gRPC server lives in the companion's app process, which can outlive the
         // `am instrument` session that owns UiAutomation. It then still answers capabilities while
         // every UI call fails, and `env up --runtime-id` reported such a runtime as running.
-        let processes = try? await Adb(context: context).serial(runtime.deviceID).shell("ps -A -o ARGS").run()
+        let processes = try? await Adb(context: context).device(runtime.deviceID).shell(.line("ps -A -o ARGS")).run()
         return processes.map { androidInstrumentationRunning(psOutput: $0.stdout, port: port) } ?? true
 
     case .macos:

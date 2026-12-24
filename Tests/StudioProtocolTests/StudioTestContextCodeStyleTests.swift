@@ -18,8 +18,16 @@ struct StudioTestContextCodeStyleTests {
         #expect(context.codeStyle == StudioTestContext.CodeStyle(maxLineLength: 100, explicitTypes: true))
         let split = try decode(#"{"codeStyle":{"maxBodyLines":40}}"#)
         #expect(split.codeStyle == StudioTestContext.CodeStyle(maxBodyLines: 40))
-        let encoded = try JSONEncoder().encode(context)
-        #expect(try JSONDecoder().decode(StudioTestContext.self, from: encoded) == context)
+        let short = try decode(#"{"codeStyle":{"maxFileLines":500}}"#)
+        #expect(short.codeStyle == StudioTestContext.CodeStyle(maxFileLines: 500))
+        let commas = try decode(#"{"codeStyle":{"trailingCommas":true}}"#)
+        #expect(commas.codeStyle == StudioTestContext.CodeStyle(trailingCommas: true))
+        let names = try decode(#"{"codeStyle":{"maxIdentifierLength":40}}"#)
+        #expect(names.codeStyle == StudioTestContext.CodeStyle(maxIdentifierLength: 40))
+        for context in [context, split, short, commas, names] {
+            let encoded = try JSONEncoder().encode(context)
+            #expect(try JSONDecoder().decode(StudioTestContext.self, from: encoded) == context)
+        }
     }
 
     @Test("an omitted codeStyle field takes its default and is not written back")

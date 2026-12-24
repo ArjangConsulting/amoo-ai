@@ -1,5 +1,8 @@
 import AmooCore
 import Foundation
+import MobileCore
+import MobileDeviceHub
+import MobileDevices
 import ProcessRunner
 
 /// ``IOSHostBackend`` for iOS *simulators*, driven by `xcrun simctl`.
@@ -7,10 +10,37 @@ import ProcessRunner
 /// This backend supports the full protocol — simulators are the more capable of the two
 /// targets, since `simctl` can reach into privacy settings that no physical-device tool exposes.
 public struct SimulatorHostBackend: IOSHostBackend {
-    private let simctl: any SimctlRunning
+    let simctl: any SimctlRunning
+    /// Reads the hinge log and, through `devicectl`, the displays.
+    let postureReader: SimulatorPostureReader
+    /// Presses the fold buttons `simctl` has no command for.
+    let deviceHub: any DeviceHubControlling
+    let simulators: any SimulatorListing
+    /// Time source for posture waits.
+    let clock: AutomationClock
 
     public init(simctl: any SimctlRunning = SimctlRunner()) {
+        self.init(
+            simctl: simctl,
+            postureReader: .amoo(),
+            deviceHub: DeviceHubSupport.controller(),
+            simulators: SimulatorManager(),
+            clock: .system
+        )
+    }
+
+    init(
+        simctl: any SimctlRunning,
+        postureReader: SimulatorPostureReader,
+        deviceHub: any DeviceHubControlling,
+        simulators: any SimulatorListing,
+        clock: AutomationClock
+    ) {
         self.simctl = simctl
+        self.postureReader = postureReader
+        self.deviceHub = deviceHub
+        self.simulators = simulators
+        self.clock = clock
     }
 
     public var recordingFileExtension: String {
@@ -50,6 +80,11 @@ public struct SimulatorHostBackend: IOSHostBackend {
             arguments: arguments,
             environment: environment
         )
+    }
+
+    /// `simctl launch` without `--terminate-running-process` brings a running app to the front.
+    public func activateApp(device: String, appID: String) async throws {
+        _ = try await simctl.run(["launch", device, appID])
     }
 
     public func terminateApp(device: String, appID: String) async throws {
@@ -177,6 +212,19 @@ private extension DisplaySetting {
 // MARK: - Parsing Helpers
 
 extension SimulatorHostBackend {
+    /// UDIDs of every booted simulator in `simctl list devices -j` output.
+    static func bootedSimulatorIDs(json: String) throws -> [String] {
+        guard let data = json.data(using: .utf8),
+              let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let devices = root["devices"] as? [String: [[String: Any]]]
+        else {
+            throw AmooError.commandFailed(command: "simctl list devices", output: "Unrecognized device list.")
+        }
+        return devices.values.flatMap(\.self).compactMap { device in
+            device["state"] as? String == "Booted" ? device["udid"] as? String : nil
+        }.sorted()
+    }
+
     static func parseDeviceInfo(json: String, deviceID: String) -> DeviceInfo {
         // Parse simctl list devices -j output
         guard let data = json.data(using: .utf8),
@@ -224,25 +272,20 @@ extension SimulatorHostBackend {
 
         // Try JSON format first (newer simctl versions with -j flag)
         if let apps = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] {
-            return apps.compactMap { dict in
-                guard let bundleID = dict["CFBundleIdentifier"] as? String else { return nil }
-                let name = dict["CFBundleDisplayName"] as? String ?? dict["CFBundleName"] as? String
-                let version = dict["CFBundleShortVersionString"] as? String
-                return AppInfo(appID: bundleID, name: name, version: version)
-            }
+            return apps.compactMap(appInfo(from:))
         }
 
         // Try JSON dictionary format (simctl listapps on newer Xcode returns {bundleID: {info}})
         if let root = try? JSONSerialization.jsonObject(with: data) as? [String: [String: Any]] {
-            return root.compactMap { _, dict in
-                guard let bundleID = dict["CFBundleIdentifier"] as? String else { return nil }
-                let name = dict["CFBundleDisplayName"] as? String ?? dict["CFBundleName"] as? String
-                let version = dict["CFBundleShortVersionString"] as? String
-                return AppInfo(appID: bundleID, name: name, version: version)
-            }
+            return root.values.compactMap(appInfo(from:))
         }
 
-        // Fallback: old-style property list text format (key = "value";)
+        // A property list, which is what `simctl listapps` prints (old-style, {bundleID = {info};}).
+        if let root = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: [String: Any]] {
+            return root.sorted { $0.key < $1.key }.compactMap { appInfo(from: $0.value) }
+        }
+
+        // Fallback for a listing that is not a whole property list, such as one cut short.
         // Extracts CFBundleIdentifier from lines like: CFBundleIdentifier = "com.example.app";
         let lines = plistOutput.components(separatedBy: "\n")
         var apps = parseOldStylePlistApps(lines: lines)
@@ -253,6 +296,13 @@ extension SimulatorHostBackend {
         }
 
         return apps
+    }
+
+    private static func appInfo(from info: [String: Any]) -> AppInfo? {
+        guard let bundleID = info["CFBundleIdentifier"] as? String else { return nil }
+        let name = info["CFBundleDisplayName"] as? String ?? info["CFBundleName"] as? String
+        let version = info["CFBundleShortVersionString"] as? String
+        return AppInfo(appID: bundleID, name: name, version: version)
     }
 
     /// Parses old-style property list text format (key = "value";), extracting bundle entries
@@ -267,13 +317,14 @@ extension SimulatorHostBackend {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
 
             if let value = extractOldPlistValue(trimmed, key: "CFBundleIdentifier") {
-                // If we had a previous bundle ID pending, save it
+                // If we had a previous bundle ID pending, save it. Without one, the name already
+                // read belongs to this entry: the display name is printed above the identifier.
                 if let bundleID = currentBundleID {
                     apps.append(AppInfo(appID: bundleID, name: currentName, version: currentVersion))
+                    currentName = nil
+                    currentVersion = nil
                 }
                 currentBundleID = value
-                currentName = nil
-                currentVersion = nil
             } else if let value = extractOldPlistValue(trimmed, key: "CFBundleDisplayName") {
                 currentName = value
             } else if let value = extractOldPlistValue(trimmed, key: "CFBundleName"), currentName == nil {

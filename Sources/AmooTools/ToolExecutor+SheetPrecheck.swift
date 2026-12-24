@@ -75,7 +75,9 @@ extension DriverToolExecutor {
     func executeOrdered(toolName: String, arguments: [String: String]) async -> ToolResult {
         await SystemDialogActivity.$current.withValue(SystemDialogActivity()) {
             await ResolvedTargetType.$current.withValue(ResolvedTargetType()) {
-                await executeOrderedCall(toolName: toolName, arguments: arguments)
+                await DriverNotes.$current.withValue(DriverNotes()) {
+                    await executeOrderedCall(toolName: toolName, arguments: arguments)
+                }
             }
         }
     }
@@ -84,7 +86,7 @@ extension DriverToolExecutor {
     enum DialogBeforeTap {
         /// None to answer: tap.
         case proceed
-        /// One was answered: read the target again, since the screen under it moved.
+        /// One was answered, or closed by itself: read the target again, since the screen under it moved.
         case reprepare
         /// One stayed in front after its presses, or could not be pressed: a tap would land on it.
         case refuse(ToolResult)
@@ -96,9 +98,8 @@ extension DriverToolExecutor {
     /// A tap that lands while "Save Password?" covers part of the app is absorbed by the sheet's
     /// backdrop yet reports `completed`, and a gesture that landed is never sent twice. The hittable
     /// check refuses a tap only when its point is inside a covering frame, so this looks for the sheet
-    /// anywhere on screen. It uses only reads the tap already made: on iOS the hierarchy of the
-    /// hittable check (no hierarchy, no check), on Android the app in front, which is the `android`
-    /// package while one of its dialogs is up. A step that taps the dialog's own button, one that
+    /// anywhere on screen. It checks the iOS hierarchy and system hosts or Android's foreground
+    /// package, then verifies the action before pressing. A step that taps the dialog's own button, one that
     /// scopes its selector to another app, and a call without the switch are left alone.
     func answeringSystemDialogBeforeTap(
         matched: ElementInfo,
@@ -135,35 +136,24 @@ extension DriverToolExecutor {
                 return .proceed
             }
             logger.info("A system dialog is in front before a tap", context: "platform=\(platform?.rawValue ?? "?")")
-            let activity = SystemDialogActivity.current
-            let (pressesBefore, failuresBefore) = (activity?.pressed.count ?? 0, activity?.failed.count ?? 0)
-            let answered = await dismissSystemDialog(arguments: request.arguments, found: dialog)
-            let pressed = (activity?.pressed.count ?? 0) > pressesBefore
-            let pressFailed = (activity?.failed.count ?? 0) > failuresBefore
-            span.attributes["amoo.system_dialog.answered"] = answered != nil
-            if let answered {
-                report["result"] = .string("answered")
-                activity?.recordAnsweredBeforeGesture(answered)
-                logger.info("Answered a system dialog before a tap", context: "button=\(button.label)")
-                return .reprepare
-            }
-            guard pressed || pressFailed else {
-                // Left alone on purpose (the target app's own "isn't responding"): tap as before.
-                report["result"] = .string("left_alone")
+            let dismissal = await dismissSystemDialog(arguments: request.arguments, found: dialog)
+            span.attributes["amoo.system_dialog.answered"] = dismissal.answered != nil
+            report["result"] = .string(dismissal.reportedResult)
+            logger.info("Handled a system dialog before a tap", context: "result=\(dismissal.reportedResult)")
+            switch dismissal {
+            case .leftAlone:
                 return .proceed
+            case let .answered(answered):
+                SystemDialogActivity.current?.recordAnsweredBeforeGesture(answered)
+                return .reprepare
+            case .alreadyClosed:
+                return .reprepare
+            case let .stillInFront(pressed):
+                SystemDialogActivity.current?.recordActedBeforeGesture()
+                return .refuse(Self.refusedBehindSystemDialog(
+                    dialog, button: button, pressed: pressed, tool: "tap_element"
+                ))
             }
-            report["result"] = .string("refused")
-            activity?.recordActedBeforeGesture()
-            logger.info("A system dialog stayed in front before a tap", context: "pressed=\(pressed)")
-            let why = pressed
-                ? "stayed in front after amoo pressed \(button.label)"
-                : "is in front, and amoo could not press \(button.label)"
-            return .refuse(ToolExecutionError(
-                code: "system_dialog_in_front",
-                message: "tap_element refused: the system dialog \(dialog.shortDescription) \(why), so the tap was"
-                    + " not sent; it would land on the dialog. Answer it with tap_element on \(button.label).",
-                extra: ["dispatch_status": .string("not_dispatched"), "blocking_dialog": dialog.value]
-            ).result)
         }
     }
 
@@ -180,6 +170,7 @@ extension DriverToolExecutor {
         /// How many elements the last read of the sheet's host returned, so a host showing its own content
         /// (an in-app browser) reads apart from one about to show a sheet. Nil when it was not read.
         var hostElements: Int?
+        var springboardRead: Swift.Duration?
 
         var report: [String: Value] {
             var report: [String: Value] = [
@@ -188,6 +179,9 @@ extension DriverToolExecutor {
             ]
             if let hostState {
                 report["host_state"] = .string(hostState.rawValue)
+            }
+            if let springboardRead {
+                report["springboard_read_ms"] = .int(DriverToolExecutor.milliseconds(springboardRead))
             }
             if let waitedForSheet {
                 report["waited_for_sheet_ms"] = .int(DriverToolExecutor.milliseconds(waitedForSheet))
@@ -200,8 +194,8 @@ extension DriverToolExecutor {
     }
 
     /// Looks for a system dialog in front before a tap: on Android in the app in front, on iOS in the
-    /// hittable check's hierarchy and, since that read does not show a sheet another process draws over
-    /// the app, in that process while it runs.
+    /// hittable check's hierarchy and, since that read does not show what another process draws over the
+    /// app, in SpringBoard and in Safari's view service while it runs.
     func lookForSystemDialogBeforeTap(
         hierarchy: ViewNode?,
         foreground: String?,
@@ -222,13 +216,24 @@ extension DriverToolExecutor {
                 return look
             }
         }
-        look = await lookingInSheetHosts(look, driver: driver)
+        if look.platform == .ios {
+            look.lookedIn.append("springboard")
+            let started = ContinuousClock.now
+            let alerts = await (try? driver.findElements(ElementSelector(), appID: ApplePromptPolicy.springboard))
+            look.springboardRead = started.duration(to: .now)
+            if let alert = BlockingSystemDialog.findIOS(in: alerts ?? [], host: ApplePromptPolicy.springboard),
+               alert.frame != nil {
+                look.dialog = alert
+                return look
+            }
+        }
+        look = await lookingInSheetHost(look, driver: driver)
         look.skipped = look.dialog == nil && hierarchy == nil
         return look
     }
 
-    /// `look` after reading each of `BlockingSystemDialog.iosSheetHosts` that runs: one state query for
-    /// a host that does not. A view service drawing over another app runs in the background, which the
+    /// `look` after reading Safari's view service while it runs: one state query when it does not. A
+    /// view service drawing over another app runs in the background, which the
     /// companion reports as `suspended`, so any running state counts.
     ///
     /// A host in the foreground (`running`) that shows no sheet yet is about to: in AutoFill runs every
@@ -236,57 +241,63 @@ extension DriverToolExecutor {
     /// it `suspended` was. So a running host is read again, for up to `sheetArrivalMilliseconds`, until
     /// the sheet shows or the host leaves the foreground. Nothing is sent meanwhile, so no gesture is
     /// ever sent twice.
-    private func lookingInSheetHosts(_ look: DialogLook, driver: any PlatformDriver) async -> DialogLook {
+    private func lookingInSheetHost(_ look: DialogLook, driver: any PlatformDriver) async -> DialogLook {
         var look = look
-        for host in BlockingSystemDialog.iosSheetHosts {
-            guard let state = try? await driver.appState(appID: host) else { continue }
-            look.hostState = state
-            guard state == .running || state == .suspended else { continue }
-            look.lookedIn.append("host")
-            logger.debug("Reading a system sheet's host before a tap", context: "host=\(host) state=\(state)")
-            if let dialog = await hostedSheet(host, into: &look, driver: driver) {
-                look.dialog = dialog
-                return look
-            }
-            guard state == .running else { continue }
-            let waitStarted = ContinuousClock.now
-            let deadline = waitStarted + .milliseconds(Self.sheetArrivalMilliseconds)
-            var current = state
-            while current == .running, ContinuousClock.now < deadline {
-                try? await Task.sleep(for: .milliseconds(250))
-                current = await (try? driver.appState(appID: host)) ?? .unknown
-                look.hostState = current
-                if current == .running || current == .suspended,
-                   let dialog = await hostedSheet(host, into: &look, driver: driver) {
-                    look.dialog = dialog
-                    break
-                }
-            }
-            look.waitedForSheet = waitStarted.duration(to: .now)
-            logger.info(
-                "Waited for a system sheet its host was about to show",
-                context: "found=\(look.dialog != nil) host_state=\(current)"
-            )
-            if look.dialog != nil {
-                return look
+        let host = ApplePromptPolicy.safari
+        guard let state = try? await driver.appState(appID: host) else { return look }
+        look.hostState = state
+        guard state == .running || state == .suspended else { return look }
+        look.lookedIn.append("host")
+        logger.debug("Reading a system sheet's host before a tap", context: "host=\(host) state=\(state)")
+        look.dialog = await hostedSheet(into: &look, driver: driver)
+        guard look.dialog == nil, state == .running else { return look }
+        let waitStarted = ContinuousClock.now
+        let deadline = waitStarted + .milliseconds(Self.sheetArrivalMilliseconds)
+        var current = state
+        while look.dialog == nil, current == .running, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(250))
+            current = await (try? driver.appState(appID: host)) ?? .unknown
+            look.hostState = current
+            if current == .running || current == .suspended {
+                look.dialog = await hostedSheet(into: &look, driver: driver)
             }
         }
+        look.waitedForSheet = waitStarted.duration(to: .now)
+        logger.info(
+            "Waited for a system sheet its host was about to show",
+            context: "found=\(look.dialog != nil) host_state=\(current)"
+        )
         return look
+    }
+
+    /// The result that refuses a gesture because `dialog` would take it.
+    static func refusedBehindSystemDialog(
+        _ dialog: BlockingSystemDialog,
+        button: ElementInfo,
+        pressed: Bool,
+        tool: String
+    ) -> ToolResult {
+        let why = pressed
+            ? "stayed in front after amoo pressed \(button.label)"
+            : "is in front, and amoo could not press \(button.label)"
+        return ToolExecutionError(
+            code: "system_dialog_in_front",
+            message: "\(tool) refused: the system dialog \(dialog.shortDescription) \(why), so the gesture was"
+                + " not sent; it would land on the dialog. Answer it with tap_element on \(button.label).",
+            extra: ["dispatch_status": .string("not_dispatched"), "blocking_dialog": dialog.value]
+        ).result
     }
 
     /// How long the check before a tap keeps reading a sheet host in the foreground that shows no sheet yet.
     static let sheetArrivalMilliseconds = 2000
 
-    /// The sheet `host` shows, noting in `look` how many elements the read returned.
-    private func hostedSheet(
-        _ host: String,
-        into look: inout DialogLook,
-        driver: any PlatformDriver
-    ) async -> BlockingSystemDialog? {
-        let read = try? await driver.findElements(ElementSelector(), appID: host)
+    /// The sheet Safari's view service shows, noting in `look` how many elements the read returned.
+    private func hostedSheet(into look: inout DialogLook, driver: any PlatformDriver) async -> BlockingSystemDialog? {
+        let read = try? await driver.findElements(ElementSelector(), appID: ApplePromptPolicy.safari)
         look.hostElements = read?.count
         let elements = read ?? []
-        guard let dialog = BlockingSystemDialog.findIOS(in: elements), dialog.frame != nil else { return nil }
+        guard let dialog = BlockingSystemDialog.findIOS(in: elements, host: ApplePromptPolicy.safari),
+              dialog.frame != nil else { return nil }
         return dialog
     }
 

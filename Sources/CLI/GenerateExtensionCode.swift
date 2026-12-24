@@ -27,7 +27,7 @@ struct ProcessFlowExtensionEmitter: FlowExtensionEmitting {
         let output = Pipe()
         // stderr goes to a file, so a chatty extension cannot fill a pipe nothing reads yet.
         let errorsURL = FileManager.default.temporaryDirectory.appending(path: "amoo-ext-\(UUID().uuidString).log")
-        FileManager.default.createFile(atPath: errorsURL.path, contents: nil)
+        try Data().write(to: errorsURL, options: .atomic)
         defer { try? FileManager.default.removeItem(at: errorsURL) }
         let errors = try FileHandle(forWritingTo: errorsURL)
         defer { try? errors.close() }
@@ -69,6 +69,20 @@ struct ProcessFlowExtensionEmitter: FlowExtensionEmitting {
             )
         }
         return reply
+    }
+}
+
+/// A part of the test a flow extension could not write code for, so a failing statement stands there.
+struct RefusedExtensionStep: Encodable, Equatable {
+    /// The plan operation's id, or `nil` for an extension's setup or teardown.
+    let id: String?
+    /// The step's tool, `<prefix>.<tool>`, or `<prefix> setup` and `<prefix> teardown`.
+    let step: String
+    /// Why, in the extension's words.
+    let message: String
+
+    var line: String {
+        "\(step): \(message)"
     }
 }
 
@@ -126,12 +140,15 @@ func extensionFramework(platform: Platform, toolkit: UIToolkit) -> String {
 ///
 /// Each request carries `vars`: the flow's, as the plan recorded them, then `variables` (the
 /// command's `--var`), the same set `amoo flow` sends at `flow_start`.
+///
+/// `onRefused` gets what `allowIncomplete` let through, empty when nothing was refused.
 func attachingExtensionCode(
     to test: StudioAuthoredTest,
     framework: String,
     allowIncomplete: Bool,
     variables: [String: String] = [:],
-    emitter: any FlowExtensionEmitting
+    emitter: any FlowExtensionEmitting,
+    onRefused: ([RefusedExtensionStep]) -> Void = { _ in }
 ) throws -> StudioAuthoredTest {
     guard let plan = test.compiledPlan, !plan.extensionPrefixes.isEmpty else { return test }
     let context = try test.testContext.map { try Value($0) } ?? .null
@@ -141,10 +158,10 @@ func attachingExtensionCode(
     let vars = Value.object(allVars.filter { expressions[$0.key] == nil }.mapValues(Value.string))
     var code = StudioExtensionCode()
     var teardowns: [[String]] = []
-    var refusals: [String] = []
+    var refusals: [RefusedExtensionStep] = []
     var launchKeys: [String: [String]] = [:]
 
-    func ask(_ prefix: String, phase: String, step: Value? = nil) throws -> [String]? {
+    func ask(_ prefix: String, phase: String, step: Value? = nil, id: String? = nil) throws -> [String]? {
         var request: [String: Value] = [
             "protocol": .int(flowExtensionProtocolVersion),
             "protocols": .array(flowExtensionEmitProtocols.map(Value.int)),
@@ -156,11 +173,12 @@ func attachingExtensionCode(
         let reply = try emitter.emit(prefix: prefix, request: .object(request)).objectValue ?? [:]
         let tool = step?.objectValue?["tool"]?.stringValue.map { "\(prefix).\($0)" } ?? "\(prefix) \(phase)"
         if reply["ok"]?.boolValue == false {
-            refusals.append("\(tool): \(reply["message"]?.stringValue ?? "no reason given")")
+            let message = reply["message"]?.stringValue ?? "no reason given"
+            refusals.append(RefusedExtensionStep(id: id, step: tool, message: message))
             return nil
         }
-        if let refusal = versionOneRefusal(reply, step: step, tool: tool) {
-            refusals.append(refusal)
+        if let refusal = versionOneRefusal(reply, step: step) {
+            refusals.append(RefusedExtensionStep(id: id, step: tool, message: refusal))
             return nil
         }
         if phase == "setup" {
@@ -169,7 +187,10 @@ func attachingExtensionCode(
         for item in strings(reply["imports"]) where !code.imports.contains(item) {
             code.imports.append(item)
         }
-        code.members += strings(reply["members"])
+        // A member several replies declare alike (a step's mark property) is declared once.
+        for item in strings(reply["members"]) where !code.members.contains(item) {
+            code.members.append(item)
+        }
         let requires = strings(reply["requires"])
         code.requiresThrows = code.requiresThrows || requires.contains("throws")
         code.requiresAsync = code.requiresAsync || requires.contains("async")
@@ -189,10 +210,9 @@ func attachingExtensionCode(
 
     let operations = try codeOperations(
         plan.toolOperations ?? [], vars: allVars, expressions: expressions, framework: framework
-    ) { try ask($0, phase: "step", step: $1) }
-    if !refusals.isEmpty, !allowIncomplete {
-        throw ExtensionCodeError.cannotExpress(refusals)
-    }
+    ) { try ask($0, phase: "step", step: $1, id: $2) }
+    guard refusals.isEmpty || allowIncomplete else { throw ExtensionCodeError.cannotExpress(refusals.map(\.line)) }
+    onRefused(refusals)
     logger.info("Attached extension code: prefixes=\(plan.extensionPrefixes.count) refusals=\(refusals.count)")
     return test.attachingExtensionCode(code, operations: operations)
 }
@@ -204,7 +224,7 @@ private func codeOperations(
     vars: [String: String],
     expressions: [String: String],
     framework: String,
-    ask: (String, Value) throws -> [String]?
+    ask: (String, Value, String) throws -> [String]?
 ) throws -> [StudioToolOperation] {
     try operations.map { operation -> StudioToolOperation in
         guard StudioExtensionCode.isExtensionTool(operation.tool) else { return operation }
@@ -212,23 +232,26 @@ private func codeOperations(
         let step = try ExtensionStepArguments(
             operation: operation, vars: vars, expressions: expressions, framework: framework
         ).request(tool: parts[1])
-        let lines = try ask(parts[0], step)
+        let lines = try ask(parts[0], step, operation.id)
             ?? [failingStatement(framework: framework, message: "\(operation.tool) has no \(framework) equivalent")]
         return StudioToolOperation(
             id: operation.id,
             tool: StudioExtensionCode.operationTool,
-            arguments: [StudioExtensionCode.codeArgument: lines.joined(separator: "\n")]
+            arguments: [
+                StudioExtensionCode.codeArgument: lines.joined(separator: "\n"),
+                StudioExtensionCode.stepArgument: operation.tool
+            ]
         )
     }
 }
 
 /// A version-1 extension does not know `expressions`, so it would have written `${name}` as text: its
 /// reply to a step that carried them counts as a refusal.
-private func versionOneRefusal(_ reply: [String: Value], step: Value?, tool: String) -> String? {
+private func versionOneRefusal(_ reply: [String: Value], step: Value?) -> String? {
     guard reply["protocol"]?.intValue == 1, step?.objectValue?["expressions"]?.objectValue?.isEmpty == false else {
         return nil
     }
-    return "\(tool): answered protocol 1 to a step whose arguments hold expressions; it needs 2"
+    return "answered protocol 1 to a step whose arguments hold expressions; it needs 2"
 }
 
 /// A setup reply's `launch_environment`, added to `code`, with each key's extensions in `keys`.

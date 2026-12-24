@@ -59,6 +59,9 @@ final class CompanionProtocolTests: XCTestCase {
         XCTAssertEqual(elements.first?.isEnabled, false)
         XCTAssertEqual(elements.first?.isVisible, false)
         XCTAssertEqual(elements.first?.hitPoint, Point(x: 42, y: 84))
+        // The reported toolkit type is lifted out of semantics that held nothing else.
+        XCTAssertEqual(elements.first?.toolkitType, "searchField")
+        XCTAssertNil(elements.first?.semantics)
         XCTAssertEqual(hierarchy.id, "root-from-rpc")
         XCTAssertEqual(hierarchy.hitPoint, Point(x: 160, y: 320))
         XCTAssertEqual(hierarchy.contentDigest, "digest-1")
@@ -364,6 +367,7 @@ actor MockRPCClient: CompanionRPCClient {
         var element = Amoo_ElementInfo()
         element.id = "element-1"
         element.label = "Login"
+        element.semantics.attributes[ElementSemantics.toolkitTypeAttribute] = "searchField"
         if let selectedState = inspection.selectedState {
             element.isSelected = selectedState
         }

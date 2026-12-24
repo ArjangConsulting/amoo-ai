@@ -8,6 +8,15 @@ public extension CommandCoverageMatrix {
     /// under the length limit.
     static let toolInteractionCommands: [CommandCoverage] = [
         .init(
+            name: "activate_application",
+            channel: .tool,
+            kind: .deterministic,
+            releaseTier: .blocking,
+            platforms: allPlatforms,
+            fixtureScreen: .home,
+            expectedAssertion: "fixture app returns to the foreground in the same process"
+        ),
+        .init(
             name: "record_video", channel: .tool, kind: .deterministic, releaseTier: .informational,
             platforms: allPlatforms, fixtureScreen: .home,
             expectedAssertion: "a non-empty native video is saved to output"
@@ -31,11 +40,6 @@ public extension CommandCoverageMatrix {
             name: "get_run_telemetry", channel: .tool, kind: .deterministic, releaseTier: .informational,
             platforms: allPlatforms, fixtureScreen: .environment,
             expectedAssertion: "Counts failed, unfinished and completed requests across a caller run UUID."
-        ),
-        .init(
-            name: "get_verification_report", channel: .tool, kind: .deterministic, releaseTier: .informational,
-            platforms: allPlatforms, fixtureScreen: .home,
-            expectedAssertion: "every required check retains outcome, reason and evidence; status is derived"
         ),
         .init(
             name: "drag",
@@ -78,6 +82,15 @@ public extension CommandCoverageMatrix {
             platforms: allPlatforms,
             fixtureScreen: .home,
             expectedAssertion: "an existing element's selected state equals expected; an absent element fails"
+        ),
+        .init(
+            name: "assert_selected_count",
+            channel: .tool,
+            kind: .deterministic,
+            releaseTier: .informational,
+            platforms: allPlatforms,
+            fixtureScreen: .home,
+            expectedAssertion: "the number of selected elements under a scope equals expected; an absent scope fails"
         ),
         .init(
             name: "scroll_to_element",

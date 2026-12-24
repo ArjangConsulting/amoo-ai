@@ -9,7 +9,7 @@ extension InitCommandTests {
         for platform in [Platform.ios, .android] {
             let store = DeviceRuntimeStore(directory: scratch.url.appendingPathComponent(platform.rawValue))
             var prepared: [String] = []
-            let dependencies = EnvUpDependencies(resolve: { options, _ in
+            let dependencies = EnvUpDependencies(resolve: { options, _, _ in
                 try EnvDeviceReport(id: XCTUnwrap(options.deviceID), bootedByEnv: false)
             }, start: { _, runtime, store in
                 var runtime = runtime
@@ -34,7 +34,11 @@ extension InitCommandTests {
             XCTAssertEqual(prepared, ["phone", "tablet"])
             XCTAssertTrue(manifest.results.allSatisfy { $0.ok && $0.app == nil && $0.runtimeID != nil })
             let cleanup = await runInitDown(manifest, shutdown: false) {
-                await runEnvDown($0, store: store, dependencies: EnvDownDependencies(stopAndroid: { _ in true }))
+                await runEnvDown(
+                    $0,
+                    store: store,
+                    dependencies: EnvDownDependencies(stopAndroid: { _ in true }, androidState: { _ in .device })
+                )
             }
             XCTAssertEqual(cleanup.exitCode, 0, cleanup.output)
             XCTAssertTrue(store.all().isEmpty)

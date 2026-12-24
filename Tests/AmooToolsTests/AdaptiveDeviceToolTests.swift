@@ -48,7 +48,8 @@ final class AdaptiveDeviceToolTests: XCTestCase {
         let result = await DriverToolExecutor(driver: UnsupportedAdaptiveDriver())
             .execute(toolName: "set_posture", arguments: ["posture": "closed"])
         XCTAssertTrue(result.isError)
-        XCTAssertTrue(result.content.contains("Android foldable emulator"), result.content)
+        XCTAssertTrue(result.content.contains("device.posture.set"), result.content)
+        XCTAssertTrue(result.content.contains("cannot be changed from the host"), result.content)
     }
 
     func testCatalogEnumeratesValuesAndMarksBothToolsAsMutations() throws {
@@ -72,9 +73,13 @@ private actor AdaptiveToolDriver: PlatformDriver {
         self.posture = posture
     }
 
-    func setPosture(_ posture: DevicePosture) async throws -> DevicePosture {
+    func setPosture(_ posture: DevicePosture, timeout _: Duration?) async throws -> PostureChange {
         calls.append("posture:\(posture.rawValue)")
-        return self.posture ?? posture
+        return PostureChange(
+            posture: self.posture ?? posture,
+            observation: .determined(self.posture ?? posture, source: "android_device_state", settable: true),
+            method: "emulator_console"
+        )
     }
 
     func setDisplayPreset(_ preset: DisplayPreset) async throws -> DeviceDisplayConfiguration {

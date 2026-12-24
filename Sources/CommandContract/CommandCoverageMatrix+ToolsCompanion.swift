@@ -5,17 +5,7 @@ import Foundation
 
 public extension CommandCoverageMatrix {
     static let toolCommands: [CommandCoverage] = toolBaseCommands + toolCompanionCommands + toolWebViewCommands +
-        toolInteractionCommands + [
-            .init(
-                name: "run_steps",
-                channel: .tool,
-                kind: .deterministic,
-                releaseTier: .informational,
-                platforms: allPlatforms,
-                fixtureScreen: .home,
-                expectedAssertion: "ordered steps stop at the first failure and record only executed steps"
-            )
-        ]
+        toolInteractionCommands
 
     /// Companion-lifecycle tools (long-lived hosts only, `amoo studio serve`). Split from `+Tools.swift` to keep that
     /// file under the length limit.
@@ -27,8 +17,20 @@ public extension CommandCoverageMatrix {
         ),
         .init(
             name: "set_posture", channel: .tool, kind: .deterministic,
-            releaseTier: .informational, platforms: [.android], fixtureScreen: .environment,
-            expectedAssertion: "foldable emulator commits the requested hinge posture"
+            releaseTier: .informational, platforms: [.android, .ios], fixtureScreen: .environment,
+            expectedAssertion: "foldable emulator or simulator reaches the requested hinge posture, verified by a"
+                + " read; an unchanged iOS posture succeeds without acting"
+        ),
+        .init(
+            name: "get_posture", channel: .tool, kind: .deterministic,
+            releaseTier: .informational, platforms: [.android, .ios], fixtureScreen: .environment,
+            expectedAssertion: "reports one hinge posture, or every posture the host cannot tell apart, never a guess"
+        ),
+        .init(
+            name: "assert_posture", channel: .tool, kind: .deterministic,
+            releaseTier: .informational, platforms: [.android, .ios], fixtureScreen: .environment,
+            expectedAssertion: "passes on the expected posture, fails on another, and is unknown when the read"
+                + " cannot tell"
         ),
         .init(
             name: "set_display_preset", channel: .tool, kind: .deterministic,

@@ -19,16 +19,34 @@ extension DriverToolExecutor {
     /// and wedged the companion.
     static let minimumGestureDistance = 10.0
 
-    /// A refusal for a `scroll` / `swipe_in_direction` too short to be a swipe, or `nil` if it is fine.
-    static func gestureDistanceError(tool: String, distance: Double) -> ToolResult? {
+    /// The `distance` a `scroll` / `swipe_in_direction` travels, 300 by default; one too short to be a
+    /// swipe is refused.
+    static func gestureDistance(tool: String, arguments: [String: String]) throws -> Double {
+        let distance = arguments["distance"].flatMap(Double.init) ?? 300
         guard distance.isFinite, distance >= minimumGestureDistance else {
-            return .error(
-                "\(tool) failed: distance is points of finger travel and must be at least"
+            throw ToolExecutionError(
+                code: "invalid_argument",
+                message: "\(tool) failed: distance is points of finger travel and must be at least"
                     + " \(Int(minimumGestureDistance)) (got \(distance)); a shorter gesture is a press, not a"
                     + " swipe. Omit it for the 300-point default, or use scroll_to_element to bring a row on screen."
             )
         }
-        return nil
+        return distance
+    }
+
+    /// The `direction` a gesture moves in.
+    static func gestureDirection(_ raw: String?) throws -> Direction {
+        guard let raw else {
+            throw ToolExecutionError(
+                code: "invalid_argument", message: "Missing required argument: direction (up|down|left|right)"
+            )
+        }
+        guard let direction = parseDirection(raw) else {
+            throw ToolExecutionError(
+                code: "invalid_argument", message: "Invalid direction: \(raw). Use up, down, left, or right."
+            )
+        }
+        return direction
     }
 
     /// Scrolls until the element is on screen, reversing once if the content ends first.
@@ -45,11 +63,7 @@ extension DriverToolExecutor {
     /// whatever its visible flag says. An attempt that leaves the screen unchanged means the content
     /// ended in that direction.
     func executeScrollToElement(arguments: [String: String], driver: any PlatformDriver) async throws -> ToolResult {
-        let request: ScrollRequest
-        switch try scrollRequest(arguments) {
-        case let .parsed(parsed): request = parsed
-        case let .refused(refusal): return refusal
-        }
+        let request = try Self.scrollRequest(arguments)
         let appID = queryScopeAppID(arguments: arguments, driver: driver)
         let screen = await screenViewport(driver: driver)
         let (area, aboveKeyboard) = await scrollArea(
@@ -143,32 +157,23 @@ extension DriverToolExecutor {
         var distance: Double?
     }
 
-    enum ScrollArguments {
-        case parsed(ScrollRequest)
-        case refused(ToolResult)
-    }
-
-    /// `scroll_to_element`'s arguments, or the result refusing them.
-    private func scrollRequest(_ arguments: [String: String]) throws -> ScrollArguments {
+    /// `scroll_to_element`'s arguments.
+    static func scrollRequest(_ arguments: [String: String]) throws -> ScrollRequest {
         guard let selector = try preferredSelector(arguments: arguments) else {
-            return .refused(.error("At least one of id, label, or contains_text is required"))
+            throw ToolExecutionError(
+                code: "invalid_argument", message: "At least one of id, label, or contains_text is required"
+            )
         }
-        var direction = Direction.down
-        if let raw = arguments["direction"] {
-            guard let parsed = parseDirection(raw) else {
-                return .refused(.error("Invalid direction: \(raw). Use up, down, left, or right."))
-            }
-            direction = parsed
-        }
+        let direction = try gestureDirection(arguments["direction"] ?? Direction.down.rawValue)
         // As for a tap, several matches are an error unless the step picks one with `first` or `index`,
         // so the generated test, which checks for one match, finds what the flow found.
-        return try .parsed(ScrollRequest(
+        return try ScrollRequest(
             selector: selector,
             direction: direction,
             pick: ElementPick.parse(arguments),
             maxAttempts: min(max(arguments["max_attempts"].flatMap(Int.init) ?? 8, 1), 50),
             distance: arguments["distance"].flatMap(Double.init)
-        ))
+        )
     }
 
     /// Whether a visible match is covered: below the area above the keyboard (the keyboard is its own
@@ -311,7 +316,7 @@ extension DriverToolExecutor {
     static let swipeSelectorMiss = ToolExecutionError(
         code: "element_not_found",
         message: "swipe_in_direction failed: no element matched the selector",
-        extra: ["dispatch_status": .string("not_dispatched"), "failure_kind": .string("selector_miss")]
+        extra: ["dispatch_status": .string("not_dispatched"), "failure_kind": .failureKind(.selectorMiss)]
     )
 
     /// A companion's answer to a swipe whose element it could not find; it sends nothing then. An

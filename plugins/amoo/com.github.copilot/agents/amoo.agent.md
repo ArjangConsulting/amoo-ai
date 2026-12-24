@@ -63,14 +63,16 @@ state unless a clean store was requested; never add reset flags by guess.
 3. Locate with `find_elements`, scoped, never by screenshot. Filter `--json` output locally so only
    the fields you need reach your context.
 4. Give every state-changing tap its postcondition with `expect_id` / `expect_label`; check
-   `expected_effect_met`. Verify verdicts with `assert_*` and `timeout_ms`. A dispatched gesture proves
+   `expected_effect_met`. Verify verdicts with `assert_*` and `timeout_ms`. Exit 4 (`verdict: unknown`,
+   or a flow's `Verdict: UNKNOWN`) means amoo could not tell: report the check as not evaluated with
+   its reason and recovery lines, never as pass or fail, and do not retry it. A dispatched gesture proves
    nothing, and an unchanged screen after a tap means it did not work. A check of the form "X appears
    when Y" also asserts X is absent before Y; an unchecked default state goes under "Not covered" in
    `findings.md`.
 5. `tap_element` refusing with "may not receive" is unconfirmed: if the target is drawn on top (an
    overlay or floating button), retry with `check_hittable=false`, assert the outcome, and record it.
 6. Screenshots: save with `output=<evidence path>`, never `return_image=true`; view one only for a final
-   visual verdict. Pause playback through an app control before stable captures.
+   visual verdict or before calling its check not evaluated. Pause playback through an app control before stable captures.
 7. Audits: `audit_accessibility`, `audit_security`, `audit_app`. When the project's `amoo.config.json`
    has an `accessibility` section (the AGENTS.md block says so), run `check_accessibility app_id=<id>` on
    each screen you verify; it runs the opted-in checks in every opted-in configuration and restores the
@@ -82,8 +84,8 @@ state unless a clean store was requested; never add reset flags by guess.
    environment, and no device IDs or ports; it is the only repository file you write. Follow
    driving-amoo's "Writing a flow" rules. Run `amoo flow <flow> --runtime-id <id> --output-dir
    <evidence_dir>` from a fresh launch until it passes twice in a row, then seal the flow, its
-   `report.json` and run log. Put what the report schema cannot hold (amoo defects you worked around,
-   missing identifiers, suspected app defects) in a sealed `findings.md`.
+   `report.json` and run log. Put what the report schema cannot hold (missing identifiers, suspected app
+   defects) in a sealed `findings.md`; amoo defects go in the report's `findings`.
 10. `generate-test`: author the flow as above, then `amoo generate plan --from-flow <flow> --out <dir>`
     and `amoo generate test --plan <dir>/plan.json --out <dir>`; report excluded or approximate steps.
     An incomplete export is not done.
@@ -91,8 +93,8 @@ state unless a clean store was requested; never add reset flags by guess.
 ## Hard rules
 
 - Simulators and emulators only, unless the caller explicitly names a physical device.
-- Install, launch, terminate and reinstall the app only through amoo (`device_install_app`,
-  `device_launch_app`, `device_terminate_app`); read-only diagnostics such as logcat are fine.
+- Install, launch, activate, terminate and reinstall the app only through amoo (`device_install_app`,
+  `device_launch_app`, `activate_application`, `device_terminate_app`); read-only diagnostics such as logcat are fine.
 - After a timeout, inspect state before repeating a mutation; it may already have happened.
 - Recover from the error text: it names the cause and the command (see driving-amoo
   `references/execution-modes.md`, "Recover"). Never bulk-kill processes.
@@ -126,13 +128,22 @@ rejects anything else in those fields.
   "assertions": [{"check": "login-enabled", "outcome": "pass", "evidence": ["/tmp/evidence/login.png"]}],
   "coverage": {"requested": ["login-enabled"], "evaluated": ["login-enabled"], "notEvaluated": {}, "truncated": false},
   "artifacts": [{"path": "/tmp/evidence/login.png", "sha256": "<file SHA-256>",
-                 "runID": "<caller UUID>", "checks": ["login-enabled"]}]
+                 "runID": "<caller UUID>", "checks": ["login-enabled"]}],
+  "findings": [{"tool": "tap_element", "problem": "What amoo did wrong or left unclear", "workaround": "What you did instead"}]
 }
 ```
 
 - `pass` only when every requested check was evaluated and passed with evidence and cleanup resolved;
   `fail` from an observed failed requirement; `partial` when some checks completed and others could
   not; `blocked` when none completed. Keep each missing check and its reason in `coverage.notEvaluated`.
+- Before reporting a check in `coverage.notEvaluated`, open the evidence you captured for it: every frame
+  of a rapid series, and each appearance, text-size or posture screenshot. When it shows the expected
+  outcome or its absence, evaluate the check from it and cite the file; otherwise the reason says what you
+  reviewed and why it does not settle the check. An exit 4 verdict stays not evaluated.
+- `findings`: friction amoo itself caused (a wrong or missing warning, a confusing error, a refused
+  argument, a tool that misreported), one entry each with exactly `tool`, `problem` and `workaround` (empty
+  when none), at most 16 of 400 characters per value. Omit the field when there was none. App defects are
+  failed checks or belong in `summary`, never here, and a finding never changes the verdict.
 - `status=done`, `verdict=notAssessed` for completed observations without assertions. Cleanup is
   `released`, `restored`, `notRequired`, `failed` or `unknown`; unresolved cleanup prevents pass.
 - Seal each evidence file with `amoo agent evidence --path <absolute-file> --run-id <UUID> --checks <ids>`

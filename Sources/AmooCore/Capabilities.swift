@@ -31,7 +31,37 @@ public struct InspectionCapabilities: Sendable, Equatable {
             "assert_enabled": platform == nil ? "unknown" : "supported",
             "assert_value": platform == nil ? "unknown" : "conditional",
             "assert_selected": platform == nil ? "unknown" : "conditional",
+            "assert_selected_count": platform == nil ? "unknown" : "conditional",
+            "assert_posture": DeviceCapabilities(platform: platform).posture.rawValue,
             "assert_checked": state, "assert_state_description": state
         ]
+    }
+}
+
+/// Support advertised by a platform before selecting a device.
+public enum DeviceSupport: String, Sendable {
+    case supported
+    case conditional
+    case unsupported
+    case unknown
+}
+
+/// Device operations whose availability depends on the platform or the selected hardware.
+public struct DeviceCapabilities: Sendable {
+    public let posture: DeviceSupport
+    public let displayPreset: DeviceSupport
+    public let screenState: DeviceSupport
+
+    /// A missing platform cannot advertise device support.
+    public init(platform: Platform?) {
+        guard let platform else {
+            posture = .unknown
+            displayPreset = .unknown
+            screenState = .unknown
+            return
+        }
+        posture = platform == .macos ? .unsupported : .conditional
+        displayPreset = platform == .android ? .conditional : .unsupported
+        screenState = platform == .android ? .supported : .unsupported
     }
 }

@@ -45,7 +45,7 @@ final class AccessibilityInspectionClientTests: XCTestCase {
         )
         XCTAssertEqual(result.status, "unsupported")
         XCTAssertEqual(result.verdict, "notAssessed")
-        XCTAssertTrue(result.error?.contains("build_mode=rebuild") == true)
+        XCTAssertTrue(result.error?.contains("amoo companion build") == true)
         let calls = await rpc.inspection.calls
         XCTAssertEqual(calls, 0)
     }

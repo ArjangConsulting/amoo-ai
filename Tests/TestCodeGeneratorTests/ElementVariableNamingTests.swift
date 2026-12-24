@@ -124,11 +124,11 @@ final class ElementVariableNamingTests: XCTestCase {
         )
     }
 
-    func testElementVariableBaseKeepsLocalizedLetters() {
-        // A non-English label keeps its letters rather than collapsing to `element`.
+    func testElementVariableBaseFoldsAccents() {
+        // An accented label keeps its words, spelled with the plain letters lint rules accept.
         XCTAssertEqual(
             TestIdentifierNaming.elementVariableBase(label: "Café", elementType: "button"),
-            "caféButton"
+            "cafeButton"
         )
         XCTAssertEqual(
             TestIdentifierNaming.elementVariableBase(label: "Recevoir le code", elementType: "button"),

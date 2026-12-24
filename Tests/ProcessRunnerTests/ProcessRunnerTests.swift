@@ -89,7 +89,7 @@ final class ProcessRunnerTests: XCTestCase {
         XCTAssertEqual(appIDs, ["com.example.first", "com.example.second"])
 
         let commands = await mock.recordedCommands()
-        XCTAssertEqual(commands[0], ["xcrun", "simctl", "list", "devices", "available", "--json"])
+        XCTAssertEqual(commands[0], ["xcrun", "simctl", "list", "--json", "devices", "available"])
         XCTAssertEqual(commands[1], ["xcrun", "simctl", "listapps", "booted"])
         XCTAssertEqual(commands[2], ["xcrun", "simctl", "listapps", "booted"])
     }
@@ -167,13 +167,18 @@ final class MockShellExecutor: @unchecked Sendable {
     private let recorder: ShellCommandRecorder
     let context: ShellContext
 
+    /// No Android SDK variables, so `adb` is not replaced by the path of an SDK installed on this host.
+    private static let environment = ProcessInfo.processInfo.environment
+        .filter { !["ANDROID_HOME", "ANDROID_SDK_ROOT"].contains($0.key) }
+
     init(result: ProcessResult) {
         let recorder = ShellCommandRecorder(results: [result])
         self.recorder = recorder
         context = ShellContext(
             executor: MockExecutor { [recorder] command, _ in
                 try await recorder.execute(command)
-            }
+            },
+            environment: Self.environment
         )
     }
 
@@ -183,7 +188,8 @@ final class MockShellExecutor: @unchecked Sendable {
         context = ShellContext(
             executor: MockExecutor { [recorder] command, _ in
                 try await recorder.execute(command)
-            }
+            },
+            environment: Self.environment
         )
     }
 

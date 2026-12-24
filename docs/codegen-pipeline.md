@@ -26,6 +26,13 @@ Entry points for compiling and exporting tests:
   (`Sources/CLI/GeneratePlanCommand.swift`). `--from-flow flow.amoo.json` replaces `--report` to
   author a plan by hand: the flow is turned into the report a recording of it would have produced
   (a `device_launch_app` step supplies the app id and launch configuration) and compiled the same way.
+  Since that first launch is not a step, the plan records where it stood: `preLaunchOperations` counts
+  the leading `toolOperations` the flow ran before it (absent when the flow launched first, as in
+  every older plan). Only flow-extension steps may run there; the emitters place their code before
+  the launch and refuse a built-in step there, or a context whose harness launches the app, unless
+  an XCUITest context names the harness's `preLaunchHook`, whose override then holds them
+  (`XCUITestEmitter+PreLaunchHook.swift`). `amoo capabilities` reports
+  `codegen.pre_launch_steps: true` and `codegen.pre_launch_hook: true` on a build that does this.
   `--types-from <run>/report.json` adds the element types a run of that flow recorded
   (`FlowRecordedTypes.swift`), matched by flat step number; a step whose tool or written `selector`
   differs from the flow's refuses the report.
@@ -59,6 +66,22 @@ So `assert_not_visible` in an emitter or fixture is correct; agent-facing text m
 `assert_absent`. Adding a tool means updating both sides plus every `switch StudioTool` (no
 `default:` — the compiler enforces exhaustiveness).
 
+## Background and foreground
+
+`press_home` compiles to `XCUIDevice.shared.press(.home)` on iOS and to a pasted `pressHome()` helper
+on Android. The helper opens the home screen, waits up to 5 seconds until no Activity of the app is
+resumed, paused or started, and then 1 more second, because `ProcessLifecycleOwner` reports the
+background 700 ms after the last pause. Neither Android helper uses UiAutomator, so the test runs while
+a companion holds the device's UiAutomation. The system-dialog helpers do use it: stop the companion
+before running a test that has them. `activate_application`
+brings the app back without relaunching it: `app.activate()` in an XCUITest, a pasted
+`activateApplication()` helper that sends the launcher's intent and waits for a resumed Activity on
+Android. The live tool of the same name compiles to it from a flow or a recording. The operation takes
+no arguments and always means the app under test: the step's `app_id` and `timeout_ms` are left out,
+and a step that activated another app is excluded with a warning. `device_launch_app` never compiles to
+it, because a live launch always restarts the app. How the live tool works is in
+[`device-tools.md`](device-tools.md#background-and-foreground).
+
 ## Control-plane calls never become test steps
 
 amoo's own lifecycle tools (`start_session`, `end_session`, `compile_session_to_plan`,
@@ -84,6 +107,33 @@ That applies only to the derived check; the tap's own target, and an explicit `a
 as strict as written. The assertion-quality review counts it, so a flow that ends on such a tap gets
 no "final mutation has no following semantic assertion" warning.
 
+When the next step uses the same element (the same `id` / `label` / `contains_text`, with no `index` or
+`parent_id`), the emitters merge the check into it (`ExpectationMerging`), so the test waits once and
+declares one local. The next step's own lookup is the one kept, so it still fails on several matches
+unless it recorded `first`. Its wait takes the expectation's timeout and needs a visible element, also in
+a check that alone needs the element only to exist (`assert_text`, `assert_value`). The plan keeps both
+operations. Not merged: an authored `assert_visible`, a step with a bound helper or `assertionBindings`
+entry, an expectation with an uncompiled action after it, `scroll_to_element`, `drag`, and a state check
+(`assert_selected`, `assert_enabled`, …) whose timeout differs from the expectation's, or any state check in Espresso, which
+waits for the view and its state in one call.
+
+## `assert_visible` reads geometry, not hittability
+
+Live, the iOS companion takes XCTest's `visibleFrame` (the element's frame cut to each container's, up
+to its window) and requires it to have a size and overlap the app's frame. Hittability is a different
+question: XCUITest reports a plain container (`.accessibilityElement(children: .contain)`) and a covered
+element as not hittable, though both are visible live. So `assert_visible`, and a tap's expectation
+merged into a presence check, become `waitForVisibility`, a helper pasted only when used, in
+TestCommonsXCUI mode too. It walks `app.snapshot()` and cuts the frames itself, since `visibleFrame` is
+not public. An element the app's snapshot leaves out has to be hittable. On macOS the companion compares
+the element's own frame with the display showing the app's window, and so does the helper. Gestures keep
+`waitForHittability`, so an `assert_visible` before a tap on the same element leaves two waits.
+
+A context that binds `waitForHittability` in `waitBindings` keeps that binding for `assert_visible` too; to
+give the assertion a wait of its own, bind `assert_visible` in `assertionBindings`. On Android nothing
+differs: the companion reads `isVisibleToUser`, and `isDisplayed()` / `assertIsDisplayed()` ask for a
+visible part of the view as well.
+
 ## `set_text` resolves its field as the live tool does
 
 Live, `set_text` / `fill_field` take the one text input among several matches when no pick was recorded
@@ -92,6 +142,13 @@ does the same through its `textInput(_:timeout:)` helper (text, secure, search a
 stays strict otherwise. A selector an earlier step already resolved reuses that step's variable. Espresso's
 `textInput(matcher)` takes the one `EditText`, and Compose's `textInputNode(...)` the one node with
 `hasSetTextAction()`; both count after the step's wait, so they see the screen the step acts on.
+
+On iOS, live typing and a generated test's `typeText` go through the field's on-screen keyboard. Under
+a non-Latin app language, a field that asks for no keyboard type opens that language's keyboard, and
+Latin text typed into it lands nothing or drops letters. An email or URL keyboard is always Latin; any
+other field that takes Latin input, such as a password `SecureField`, needs an ASCII-capable keyboard
+(`.keyboardType(.asciiCapable)` in SwiftUI, `keyboardType = .asciiCapable` in UIKit). That is the app's
+fix: the generator types what the step recorded and does not change the field's keyboard.
 
 ## Compose test tags and the merged tree
 
@@ -128,19 +185,32 @@ warning. Plans without references omit the key, and an older amoo ignores it and
 
 ## System prompts in generated tests
 
+`AmooCore.ApplePromptPolicy` supplies the host identifiers, title prefixes and ordered
+button labels to both the live driver tools and the XCUITest emitter. Generated tests
+embed those values and run independently. Account titles match only in SpringBoard.
+An app-owned alert titled "Apple Account Verification" stays open. Password titles
+match in the app or Safari view service. Before each press, amoo reads the dialog's
+hierarchy again and presses only a visible, enabled button inside the same dialog. When the
+dialog closed meanwhile, nothing is pressed and the step goes on; when it cannot be read, a tap
+or gesture is refused. A generated XCUITest presses only an enabled button and waits for one still
+sliding in to become hittable. The live tap report includes
+`system_dialog_precheck.springboard_read_ms` when it queries SpringBoard.
+
 A flow that sets `dismiss_system_dialogs` (at the top, or on any step) records
 `dismissSystemDialogs: true` in the plan. The generated iOS test then answers an Apple password
 prompt the way amoo does: a private `answerSystemPasswordPrompt()` looks for a sheet or alert titled
 like "Save Password?" in the app and in Safari's view service (`com.apple.SafariViewService`, which
-draws it) and presses Not Now or Cancel, never Save, pressing once more if the prompt stays (a
+draws it), or like "Apple Account Verification" in SpringBoard, and presses Not Now or Cancel, never
+Save or Settings; a permission alert is never answered. It presses once more if the prompt stays (a
 prompt still sliding in can drop a press). Each answer is an `XCTContext` activity named "Answered
 "<title>" with <button>", with a screenshot of the prompt kept in the results, so a passing run shows
-it met one. The `waitForExistence` / `waitForHittability` / `waitForAbsence` helpers give their
+it met one. The `waitForExistence` / `waitForHittability` / `waitForVisibility` / `waitForAbsence` helpers give their
 condition up to two seconds, answer a prompt covering the app and wait again, so an answered prompt
 costs about two seconds, not the whole timeout; without one they wait out the rest and look for a
 prompt once more if that fails, as amoo answers a prompt behind a failed step and runs it again.
-A hittability wait first looks for a prompt while Safari's view service runs, since XCTest raises
-"Failed to determine hittability" for an element under the sheet instead of timing out. With
+A hittability wait first looks for a prompt in SpringBoard and, while Safari's view service runs, in
+that service and the app, since XCTest raises "Failed to determine hittability" for
+an element under the sheet instead of timing out. With
 TestCommonsXCUI helpers, a wait that answers comes first. Titles are matched in English, as amoo
 matches them, so a simulator in another language never answers the prompt. A test whose flow did not ask is unchanged, and waits bound to the app's own helpers
 (`waitBindings`) are the app's to handle; when every wait is bound, nothing calls the prompt helpers,
@@ -209,9 +279,13 @@ Three cooperating layers — a change in the wrong one is silently overridden:
    then a type suffix from the recorded `element_type`, a role-named namespace (`AppID.Tab.tasks` →
    `tasksTab`), the lookup's typed query, or `View`. `AppID.card("featured.1440")` → `cardFeatured1440View`.
    With no recorded type, a step implies one for its own lookup (`set_text` a text field, a secure one
-   for a credential); a name already ending in a role word takes no fallback suffix.
+   for a credential); a name already ending in a role word takes no fallback suffix. Names hold ASCII
+   letters and digits only (`TestIdentifierNaming+Words.swift`): accents fold (`Café` → `cafe`), `ß`,
+   `æ`, `ø` and the like are spelled out, and a label in another script names nothing, so the id's
+   words name the element. A test name in such a script gives `GeneratedTest`.
 3. **Emitter, collision resolution** (`LocalNameAllocator`) — appends a deterministic numeric
-   suffix only when two genuinely distinct selectors still derive the same base.
+   suffix only when two genuinely distinct selectors still derive the same base. It also shortens a
+   name over `codeStyle.maxIdentifierLength`, so every allocator is made with the test's context.
 
 ## Generated-test context
 
@@ -242,6 +316,14 @@ intended response. `--allow-incomplete` emits anyway and inserts a failing state
 first operation compiled from a later action, read from the operations' `step-<index>` ids
 (`UncompiledSteps`) — never for a lifecycle call (those are `.notApplicable`, see above).
 
+The refusal exits **65** and writes no file, so a script can tell a plan that needs
+`--allow-incomplete` or a better recording from a usage error (64). An extension that answers `emit`
+with `ok: false` exits 65 the same way. With the flag both are generated, and the exit code is 0
+although the test fails where the step is missing. The flag does not lift the other causes of exit 65,
+where nothing can stand in for the missing part: a redacted or undefined value in the plan, and
+extension code amoo cannot place (a mapped variable in an object key, or a launch environment key that
+two extensions set or the harness leaves no place for).
+
 ## Tests that lock this down
 
 - `Tests/AmooToolsTests/SessionPlanCompilerTests.swift`, `SessionPlanCompilerSemanticsTests.swift`,
@@ -263,24 +345,60 @@ checks became:
 | `inspection_omitted` | `notApplicable` | An inspection was left out on purpose; nothing was authored. |
 | `observation_approximated` | `approximate` | A `find_elements` observation became an `assert_visible` nobody authored. |
 | `selected_state_not_asserted` | `approximate` | An observation read `selected=…` but only `assert_selected` asserts it. |
-| `assertion_preserved` | `preserved` | An authored `assert_selected` (or multi-constraint assertion) reached the plan intact. |
+| `assertion_preserved` | `preserved` | An authored `assert_selected` or `assert_selected_count` (or multi-constraint assertion) reached the plan intact. |
 | `assertion_weakened` | `approximate` | An authored assertion used a `description` and was mapped to a `contains_text` guess. |
 | `assertion_unsupported` | `excluded` | An authored assertion has no plan equivalent; **blocks generation**. |
 | `action_excluded` | `excluded` | A required action has no plan equivalent; blocks generation. |
 | `selector_constraint_discarded` | `approximate` | A recorded selector field is not part of the compiled selector. |
+| `device_state_untranslatable` | `notApplicable` | A step sets or checks host device state no generated test can reproduce (`set_posture`, `assert_posture`); left out, `generate test` warns that the test cannot be accurately translated to code, and generation is **not** blocked. |
+| `wait_before_absence_dropped` | `notApplicable` | A flow paused with `wait` before an `assert_absent`, with no step driving the app between them. The plan holds no waits, so the generated check passes as soon as the element is absent and misses one that would appear during the pause; `generate test` repeats the warning, naming the wait and the check by flow step. The same for an extension's `assert_*` step whose `times` is a whole number, `0` included (`moq.assert_request` with `"times": 1`): the pause was for a request beyond that count. |
+
+`assert_selected_count` reaches the plan as itself, with an `assertion_preserved` warning stating
+`expected selected_count=N`; an unreadable `expected`, or a `description`, `index` or `first`, is
+`assertion_unsupported`.
 
 An explicit assertion is never rewritten into a weaker one: `assert_selected` with an unreadable
 `expected` is `assertion_unsupported`, an emitter that cannot express an assertion throws instead
 of substituting visibility, and `assertionBindings` / helpers that drop the expectation are rejected.
+The one exception is `assert_posture`: no generated test can read a hinge, so it is left out as
+`device_state_untranslatable` rather than blocking generation, and the flow keeps the check.
 `kind: preserved` is informational and is listed only for assertions a reviewer checks coverage
 against (selected state, combined selector constraints).
+
+## Counting selected elements in generated tests
+
+`assert_selected_count` is not one check but two, as it is live: wait until the scope shows at least
+one candidate, then wait until exactly `expected` of them are selected. No candidates never passes,
+even for `expected=0`. The candidates are every element matching each given `id` / `label` /
+`contains_text`, below `parent_id` when given; `parent_id` may stand alone. Nothing narrows them to
+one element.
+
+- **XCUITest**: the candidates are an `XCUIElementQuery` local named `<base>Elements`
+  (`app.descendants(matching: .any)["calendar.grid"].descendants(matching: .any)`, then a
+  `.matching(...)` per constraint), followed by `waitForExistence(<query>.firstMatch, …)` and
+  `waitForSelectedCount(<query>, expected:, named:, timeout:)`. With TestCommonsXCUI the count is the
+  library's function; otherwise a private helper with the same signature is pasted. Mapped ids go
+  through `selectorExpressions` as elsewhere. An `assertionBindings` entry for the tool is refused,
+  since a binding names one element.
+- **Compose**: a presence wait on the candidates matcher, then `assertSelectedCount(matcher,
+  expected = N, timeoutMillis = …L)` (a pasted helper) or, with KotlinTestCommons,
+  `composeTestRule.assertSelectedCount(matcher, expected = N, timeout = ….milliseconds)`. A tagged
+  matcher passes `useUnmergedTree = inUnmergedTreeOnly(matcher)`, the tree its other steps use. Both
+  read `SemanticsProperties.Selected`, as `assert_selected` does.
+- **Espresso Views**: `expected=0` only, as `waitUntilDisplayed(candidates)` then
+  `waitUntilNotDisplayed(allOf(candidates, isSelected()))`. A larger count throws
+  `unsupportedAssertion`: a `ViewGroup` passes `setSelected` on to its children, and the accessibility
+  tree the flow counted omits views that are not important for accessibility, so the two counts differ.
+
+A context helper bound to the tool must take `{{expected}}`. `amoo capabilities` reports
+`codegen.selected_count: true` on a build that generates the count.
 
 ## macOS target
 
 `XCUITestEmitter(target: .macos)` is registered for `Platform.macos` (`CLIApp.makeCodeEmitters()`),
 so `amoo generate test` on a macOS plan emits pointer and scroll-wheel input instead of touch; the
 mapping and its fidelity rules are in [`macos.md`](macos.md#generating-a-test). Two rules to keep:
-a step with no Mac equivalent (`pinch`, `press_back`, `requiredIdiom`) throws
+a step with no Mac equivalent (`pinch`, `press_back`, `press_home`, `requiredIdiom`) throws
 `unsupportedOnTarget` rather than being dropped, and `SessionPlanCompiler` does not rewrite a Mac's
 raw `swipe` (a mouse drag) into `swipe_in_direction` (a wheel scroll).
 `XCUITestMacCodegenTests` compiles the output against the macOS SDK.
@@ -331,6 +449,21 @@ heuristics, not proof that a test is incorrect, and do not block legitimate gues
 or other initial absence assertions. Retain the source report and plan with finalized
 tests so their action indexes remain traceable.
 
+A tap's `expect_absent` on an element no earlier step showed is flagged too. Live, an element missing
+before the tap is `already_satisfied` and is not looked at again; the generated absence check runs after
+the tap, so it fails if the tap brings the element up. The check itself is kept as authored. An assertion
+or gesture on the element, an earlier tap's `expect_*` for it, or a recorded observation counts as shown,
+until a step proves it gone.
+
+A visible-copy warning marks a compiled step that acts on an element (`tap_element`, `set_text`,
+`fill_field`, `scroll_to_element`, `swipe_in_direction`, `drag` on either end, `pinch`) found by
+`label` or `contains_text` with no id. A label the test context maps through `labelExpressions`
+does not count. `generate test`'s "step(s) find their element by text" warning reads the same rule
+(`StudioToolOperation.textSelector`), so it never names a step the plan did not flag.
+
 Exports written with `--out` include a `<generated-file>.provenance.json` sidecar.
 It retains the effective plan after context/helper binding and name collision resolution,
-including warnings, plus the source plan path. Keep it with the input plan in tool storage; it is written under `provenance/` beside that plan.
+including warnings, plus the source plan path. When `--allow-incomplete` let through parts a flow
+extension refused, `refused_steps` lists them: `step` (`<prefix>.<tool>`, `<prefix> setup` or
+`<prefix> teardown`), the extension's `message`, and for a step the plan operation's `id`. Keep the sidecar with
+the input plan in tool storage; it is written under `provenance/` beside that plan.

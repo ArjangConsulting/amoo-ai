@@ -2,6 +2,8 @@ import AdbKit
 import AmooCore
 import Foundation
 import GradleKit
+import IOSDriver
+import MobileDeviceHub
 import ProcessRunner
 import SwiftyShell
 import SwiftyTerminal
@@ -56,8 +58,17 @@ public protocol PreflightChecking: Sendable {
 
 public struct DefaultPreflightChecker: PreflightChecking {
     private let shellContext: ShellContext
+    private let deviceHubAvailability: @Sendable () async -> DeviceHubAvailability
 
     public init(processRunner: any ProcessRunner = SystemProcessRunner()) {
+        self.init(processRunner: processRunner) { await DeviceHubSupport.controller().availability() }
+    }
+
+    init(
+        processRunner: any ProcessRunner,
+        deviceHubAvailability: @escaping @Sendable () async -> DeviceHubAvailability
+    ) {
+        self.deviceHubAvailability = deviceHubAvailability
         shellContext = ShellContext(
             executor: ProcessRunnerCommandExecutor(processRunner: processRunner)
         )
@@ -80,7 +91,7 @@ public struct DefaultPreflightChecker: PreflightChecking {
                 commandDescription: "adb version",
                 remediation: "Install Android platform-tools and add `adb` to PATH."
             ) {
-                try await Adb(context: shellContext).rawArguments(["version"]).run().processResult
+                try await Adb(context: shellContext).version().run().processResult
             }
             checks.append(adbCheck)
             checks.append(androidJDKCheck())
@@ -172,8 +183,31 @@ public struct DefaultPreflightChecker: PreflightChecking {
             try await Command("which").args(["iproxy"]).run(in: shellContext).processResult
         }
         checks.append(proxyCheck)
+        let deviceHub = await deviceHubAvailability()
+        checks.append(Self.deviceHubPostureCheck(deviceHub))
 
         return checks
+    }
+
+    /// `set_posture` folds an iOS simulator by pressing Device Hub's buttons. Only foldable simulators
+    /// need it, so anything missing is a warning.
+    static func deviceHubPostureCheck(_ availability: DeviceHubAvailability) -> PreflightCheck {
+        let error = DeviceHubError.unavailable(availability)
+        let message = switch availability {
+        case .running:
+            "set_posture can fold a foldable simulator through Device Hub."
+        case .launchable:
+            "set_posture can fold a foldable simulator through Device Hub, which it starts when needed."
+        default:
+            "Needed only to fold a foldable simulator with set_posture. "
+                + (error.errorDescription ?? "Device Hub cannot be used.")
+        }
+        return PreflightCheck(
+            id: "ios.device-hub-posture",
+            status: availability.canControl ? .pass : .warn,
+            message: message,
+            remediation: DeviceHubSupport.recovery(for: error)
+        )
     }
 
     /// Xcode builds the macOS companion; Automation Mode is what macOS requires before UI tests may
@@ -187,7 +221,27 @@ public struct DefaultPreflightChecker: PreflightChecking {
             try await Command("xcode-select").args(["-p"]).run(in: shellContext).processResult
         }
         let output = try? await Command("automationmodetool").run(in: shellContext).processResult
-        return [xcodeCheck, Self.automationModeCheck(output: output.map { $0.stdout + $0.stderr })]
+        return [
+            xcodeCheck,
+            Self.automationModeCheck(output: output.map { $0.stdout + $0.stderr }),
+            Self.backgroundInputCheck(missing: SystemMacBackgroundInput().missingPermissions())
+        ]
+    }
+
+    /// `--mac-input background` presses, types and captures from the host, which macOS allows only
+    /// with Accessibility and Screen Recording for the app amoo runs in. Foreground input needs
+    /// neither, so a missing permission is a warning.
+    static func backgroundInputCheck(missing: [String]) -> PreflightCheck {
+        PreflightCheck(
+            id: "macos.background-input",
+            status: missing.isEmpty ? .pass : .warn,
+            message: missing.isEmpty
+                ? "`--mac-input background` can drive apps without moving your cursor or taking focus."
+                :
+                "`--mac-input background` needs \(missing.joined(separator: " and ")); foreground input works without.",
+            remediation: "Grant Accessibility and Screen Recording to the app amoo runs in (your terminal, or the app"
+                + " hosting your agent) in System Settings > Privacy & Security, then restart that app."
+        )
     }
 
     /// Reads `automationmodetool`'s status. Passing means UI tests can enable Automation Mode

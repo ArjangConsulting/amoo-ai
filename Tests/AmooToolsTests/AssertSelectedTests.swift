@@ -343,11 +343,11 @@ final class AssertSelectedTests: XCTestCase {
             "timeout_ms",
             "parent_id",
             "index",
-            "first",
-            "session_id"
+            "first"
         ] {
             XCTAssertNotNil(tool.properties[property], property)
         }
+        XCTAssertNil(tool.properties["session_id"])
         XCTAssertTrue(tool.required.isEmpty)
         XCTAssertTrue(tool.description.contains("absent element fails"))
     }

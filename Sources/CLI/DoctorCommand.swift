@@ -37,6 +37,15 @@ struct DoctorDevice: Encodable, Equatable {
     }
 }
 
+/// A device adb lists in a state other than `device`, so nothing can drive it.
+struct DoctorUnavailableDevice: Encodable, Equatable {
+    var platform = "android"
+    var id: String
+    /// adb's state, such as `offline` or `unauthorized`.
+    var state: String
+    var avd: String?
+}
+
 struct DoctorCompanion: Encodable, Equatable {
     var port: Int
     var pid: Int32?
@@ -62,10 +71,17 @@ struct DoctorReport: Encodable {
     var notes: [String]
     /// Devices whose session lock is held, with the process holding it.
     var deviceLocks: [DoctorDeviceLock] = []
+    /// Devices adb lists but cannot reach. Each is an issue.
+    var unavailableDevices: [DoctorUnavailableDevice] = []
+    /// Every simulator and emulator up on the host, against `AMOO_MAX_DEVICES` when it is set.
+    var capacity: HostCapacityReport?
+    /// Why `AMOO_MAX_DEVICES` could not be used; reported as an issue.
+    var hostLimitProblem: String?
 
     enum CodingKeys: String, CodingKey {
-        case ok, cli, devices, companions, runtimes, issues, notes
+        case ok, cli, devices, companions, runtimes, issues, notes, capacity
         case deviceLocks = "device_locks"
+        case unavailableDevices = "unavailable_devices"
         case adbServerRunning = "adb_server_running"
     }
 }
@@ -77,7 +93,8 @@ func renderDoctorHelp() -> String {
     One-shot health check for agents and humans: this CLI's build, the adb server, devices
     (physical ones flagged — amoo never auto-selects them), companion listeners, and device
     runtimes. Unavailable simulator runtimes and their devices are advisory notes; they do not
-    block healthy devices. Exit code 0 when no issues were found, 1 otherwise.
+    block healthy devices. Also counts the simulators and emulators up on this host, against
+    AMOO_MAX_DEVICES when it is set: over the limit is an issue. Exit code 0 when no issues were found, 1 otherwise.
     """
 }
 
@@ -97,7 +114,8 @@ func runDoctor(
     options: DoctorOptions = DoctorOptions(),
     processRunner: any ProcessRunner = SystemProcessRunner(),
     store: DeviceRuntimeStore = DeviceRuntimeStore(),
-    health: DeviceRuntimeHealth = DeviceRuntimeHealth()
+    health: DeviceRuntimeHealth = DeviceRuntimeHealth(),
+    hostLimit: () throws -> Int? = { try hostDeviceLimit() }
 ) async -> DoctorReport {
     let build = AmooBuildInfo.current
     let runtimes = await health.observe(store.allIncludingExpired())
@@ -108,6 +126,8 @@ func runDoctor(
     async let ios = iosDoctorDevices(runtimeByDevice: runtimeByDevice)
     async let companions = companionListeners(processRunner: processRunner)
     async let runtimeProblems = simulatorRuntimeProblems(processRunner: processRunner)
+    async let unavailable = androidUnavailableDoctorDevices(processRunner: processRunner)
+    async let up = listHostDevices(store: store, processRunner: processRunner)
 
     var report = await DoctorReport(
         ok: true,
@@ -123,8 +143,10 @@ func runDoctor(
         runtimes: runtimes,
         issues: [],
         notes: [],
-        deviceLocks: doctorDeviceLocks(store: store)
+        deviceLocks: doctorDeviceLocks(store: store),
+        unavailableDevices: unavailable
     )
+    await report.noteCapacity(devices: up, limit: hostLimit)
     let unavailableSimulators = await runtimeProblems
     applyDoctorDiagnostics(&report, simulatorRuntimeProblems: unavailableSimulators)
     return report
@@ -135,12 +157,46 @@ func applyDoctorDiagnostics(_ report: inout DoctorReport, simulatorRuntimeProble
     report.notes = report.devices.filter(\.physical).map { device in
         "Physical \(device.platform) device \(device.id) is connected. amoo never auto-selects it; "
             + "always pass an explicit simulator/emulator id."
-    } + doctorDeviceLockNotes(report) + doctorUnresponsiveCompanionNotes(report) + simulatorRuntimeProblems
+    } + doctorDeviceLockNotes(report) + doctorUnresponsiveCompanionNotes(report) + report.capacityNotes
+        + simulatorRuntimeProblems
     report.ok = report.issues.isEmpty
 }
 
+extension DoctorReport {
+    mutating func noteCapacity(devices: [HostDevice], limit: () throws -> Int?) {
+        var capacity = HostCapacityReport(up: devices.count, devices: devices)
+        do { capacity.limit = try limit() } catch {
+            hostLimitProblem = "\(error)"
+        }
+        self.capacity = capacity
+    }
+
+    /// The summary's count of devices up on the host.
+    var capacityLine: String? {
+        guard let capacity else { return nil }
+        if let limit = capacity.limit {
+            return "Devices up: \(capacity.up) of \(limit) (AMOO_MAX_DEVICES)"
+        }
+        let unlimited = hostLimitProblem == nil ? "no limit set" : "AMOO_MAX_DEVICES is invalid"
+        return "Devices up: \(capacity.up) (\(unlimited))"
+    }
+
+    var capacityIssues: [String] {
+        if let hostLimitProblem {
+            return [hostLimitProblem + " Until it is corrected or unset, `amoo env up` fails."]
+        }
+        guard let capacity, let limit = capacity.limit, capacity.up > limit else { return [] }
+        return [capacity.summary + ". " + capacity.freeOne]
+    }
+
+    var capacityNotes: [String] {
+        guard let capacity, let limit = capacity.limit, capacity.up == limit else { return [] }
+        return [capacity.summary + ". The next `amoo env up` that has to boot a device will be refused."]
+    }
+}
+
 func doctorIssues(_ report: DoctorReport) -> [String] {
-    var issues: [String] = []
+    var issues = report.unavailableDevices.map(unavailableDeviceIssue) + report.capacityIssues
     for runtime in report.runtimes where runtime.state == .stale || runtime.state == .unresponsive {
         issues.append(
             "Runtime on \(runtime.deviceName ?? runtime.deviceID) is \(runtime.state.rawValue); "
@@ -150,9 +206,28 @@ func doctorIssues(_ report: DoctorReport) -> [String] {
     return issues
 }
 
+func unavailableDeviceIssue(_ device: DoctorUnavailableDevice) -> String {
+    let unreachable = "adb reports \(device.id) as \(device.state), so amoo cannot drive it."
+    guard device.id.hasPrefix("emulator-") else {
+        let recovery = switch device.state {
+        case AndroidDevice.State.unauthorized.rawValue: " Accept the USB debugging prompt on the device."
+        case AndroidDevice.State.offline.rawValue: " Reconnect it (`adb reconnect offline`, or unplug and replug it)."
+        default: " Reconnect it, and check adb has permission to use it."
+        }
+        return unreachable + recovery
+    }
+    let restart = device.avd.map {
+        "; `amoo env up --platform android --avd \($0) --cold-boot` starts it again."
+    } ?? "."
+    return unreachable + " `\(emulatorStopCommand(serial: device.id))` stops it" + restart
+}
+
 func humanDoctorSummary(_ report: DoctorReport) -> String {
     var lines = ["amoo \(report.cli.version)" + (report.cli.commit.map { " (\($0))" } ?? "")]
     lines.append("adb server: " + (report.adbServerRunning ? "running" : "not running"))
+    if let capacityLine = report.capacityLine {
+        lines.append(capacityLine)
+    }
     let running = report.runtimes.filter { $0.state == .running }
     let additional = report.companions.filter { companion in
         companion.state == .running && companion.device != nil

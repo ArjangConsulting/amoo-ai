@@ -32,21 +32,23 @@ amoo device --runtime-id <runtime> --json find_elements --arguments-json @argume
 amoo device --runtime-id <runtime> find_elements 'label=Account settings'
 ```
 
-`--arguments-json` accepts an object or `@path`, up to 64 KiB. Arrays/objects retain their JSON
-representation for existing structured tools such as `run_steps`. Duplicate argument keys across
-invocation sources, nulls, unknown keys, invalid values and missing required arguments are rejected.
-Machine errors identify `argument`, give an `example`, and report `dispatch_status=not_dispatched`.
-All batch steps are validated before the first mutation. Runtime ownership remains mandatory.
+`--arguments-json` accepts an object or `@path`, up to 64 KiB. Array and object values keep their
+JSON representation. Duplicate argument keys across invocation sources, nulls, unknown keys, invalid
+values and missing required arguments are rejected. Machine errors identify `argument`, give an
+`example`, and report `dispatch_status=not_dispatched`. Runtime ownership remains mandatory.
 
 A gesture's `dispatch_status` says whether it reached the device: `completed`, `not_dispatched` (a
 failure before anything was sent, such as `tap_element` failing to read its target, so a retry is
 safe) or `unknown` (the gesture may have landed; inspect the screen before retrying). `tap_element`,
 `set_text` and `fill_field` retry a read that raced a hierarchy still changing (Android's
 "Accessibility hierarchy changed during capture") until their `timeout_ms`, 5 seconds by default.
-`set_text` / `fill_field` with `timeout_ms` also wait that long for the field to appear; a miss is
+`set_text` / `fill_field` also wait that long for the field to appear, so a fill right after a launch
+does not race the first frame; a miss is
 `element_not_found` (`failure_kind: selector_miss`), a hidden or disabled field is
 `element_not_actionable`, and both are `not_dispatched`. A failure after the write began stays
-`unknown`. A `swipe_in_direction` whose `element_id` / `element_label` matched nothing is
+`unknown`. When the capture that explains a selector miss holds a visible element the selector matches,
+`selector_hint` says the element appeared after the lookup and suggests a longer `timeout_ms` or a
+`wait_for`. A `swipe_in_direction` whose `element_id` / `element_label` matched nothing is
 `element_not_found` and `not_dispatched` too; it never falls back to swiping the screen's centre. It
 keeps looking for its element for `timeout_ms` (2 seconds by default) before failing, since a tree can
 show only the application element for a moment after a system sheet closes.
@@ -92,7 +94,10 @@ readiness. `device_launch_app.launch` returns the same launch receipt, and `env 
 Receipts contain the app identity, `fresh_process`, environment delivery mechanism and key names,
 and `arguments_delivery` with `argument_count`; they do not expose environment or argument values. Standard iOS launches replace the running process and
 deliver process environment. Configured Android launches force-stop before starting and deliver
-Intent extras, including argument-only launches. App support is required to consume those extras.
+Intent extras, including argument-only launches. Environment entries are string extras under their own
+keys. One launch argument is the string extra `arg`; several are one string extra `args` holding a JSON
+array, read with `org.json.JSONArray(intent.getStringExtra("args"))`, so commas and empty values arrive
+unchanged. App support is required to consume those extras.
 Unknown providers report null fresh-process status and unknown delivery. Host delivery does not
 establish that the app consumed a flag or reached a business postcondition.
 
@@ -115,29 +120,22 @@ locks and other owners still prevent recovery. Failed stop/start/preparation ret
 for diagnosis or retry. A runtime the companion cannot recover from is released with `amoo env down` and
 leased again with `amoo env up`.
 
-## Required coverage
+## Assertion verdicts
 
-Declare every required check at managed startup:
+An explicit assertion's own result is its verdict: `passed`, and on a failure `failure_kind`, which
+tells an observed mismatch (`assertion_mismatch`) from a property the provider or element does not
+expose (`unsupported_property`) and a read that failed (`observation_failed`). Successful dispatch,
+observations and screenshots prove nothing about the app's state.
 
-```json
-{"app_id":"com.example.app","platform":"ios","checks":["content","navigation","checked"]}
-```
+A call has one of three verdicts. It passed (exit 0), it failed (exit 1), or the tool could not tell
+whether its condition held: then the result carries `"verdict": "unknown"`, `amoo device` exits 4 and
+a flow stops there with an UNKNOWN verdict. Unknown means not evaluated: report what the result's
+`recovery` asks for, never retry it into a pass and never report it as an app failure. A failed
+assertion called with `precondition=true` is a failure with `"failure_class": "precondition"`: the
+setup it checks did not hold, so the app was never judged, and a flow stops on it whatever `on_error`
+says. Exit codes and the flow's `Verdict:` line: [device tools](device-tools.md#reusable-test-flows).
 
-Attach `check_id` to an explicit assertion. Successful dispatch, observations and screenshots do
-not complete a check. A native property unsupported by the provider/element yields blocked
-coverage; an observed property mismatch yields failed coverage. Unattempted checks remain untested.
-Each check retains an outcome, reason, and reference to its recorded action evidence. The ledger,
-assertion payloads and metrics persist in `report.json`; ordinary app reinstall does not reset them.
-
-`get_verification_report` returns compact coverage and measured costs, including after session
-closure. `end_session` also returns the derived verification status when checks were declared.
-
-| Overall status | Rule |
-| --- | --- |
-| `fail` | An observed required assertion failed |
-| `pass` | Every required check passed |
-| `partial` | Some required checks completed and coverage remains missing |
-| `blocked` | No required check completed, including an empty requested set |
+## Agent run reports
 
 The compact external `AgentRunReport` remains version 2. Passed/failed assertions populate
 `coverage.evaluated`; blocked/untested checks populate `coverage.notEvaluated` with reasons.
@@ -145,6 +143,11 @@ The compact external `AgentRunReport` remains version 2. Passed/failed assertion
 status, including partial coverage submitted as pass or blocked. `done` is reserved for observations
 without required verification checks. Sealed evidence binds content and scope; a report validator
 cannot independently establish the meaning of arbitrary images or agent-authored evidence.
+
+An agent reviews the evidence it captured for a check before reporting it as not evaluated. The optional
+`findings` (absent when there were none, so version 2 reports without it stay valid) list friction amoo
+itself caused: at most 16 entries with exactly `tool`, `problem` and `workaround`, each at most 400
+characters, `tool` and `problem` not blank. They never affect status, verdict or coverage.
 
 ## Compact execution and measurements
 
@@ -156,14 +159,6 @@ successful compact `tap_element` also omits fields that hold their default: a mi
 `unverified`, a missing `target_state` means unavailable and a missing `element_label` means empty.
 The session report still records every field.
 
-`run_steps` keeps its twenty-step limit. A batch of only assertions and screenshots runs every step
-by default, so one failed check does not hide the others; a batch with any action stops at its first
-failure, since later steps would act on the wrong screen. `continue_on_error` overrides either
-default, never converts an error into success, and is echoed in the result. Its default
-`result_mode=compact` includes assertion proof, error classifications, screenshot paths and
-dimensions. `result_mode=full` retains full structured results and content.
-Batch results distinguish attempted, successful, failed and unattempted operations.
-
 Screenshots are always saved to a file (`output`, or a temporary file reported as `saved_path`, even
 when the image is also returned) and return no inline image unless `return_image=true` or the
 project's [`screenshots`](credentials.md#screenshot-defaults) defaults say so; a project `scale`
@@ -174,45 +169,24 @@ byte counts and scaling status (`applied_on_device`, `applied`, `not_requested`,
 Unavailable scaling keeps the original image and says so. Screen tokens support semantic change assertions; hierarchy deltas
 are not advertised. Pixel review and model choice remain agent guidance.
 
-Metrics count serialized tool result payload bytes (text, structured content and base64 for
-inline images). `clientCalls` counts external calls; `operations` counts executed device
-operations, including individual batch steps. Raw inline image bytes and saved image bytes are
-separate, and image dimensions are measured per capture. Setup and app recovery operations use
-monotonic milliseconds. A verification-report response contains metrics through preceding calls;
-the next snapshot includes that report call. These are host measurements, not model-token estimates.
+A session's metrics (`verificationMetrics` in `get_session_report` and `report.json`) count
+serialized tool result payload bytes (text, structured content and base64 for inline images).
+`clientCalls` counts external calls; `operations` counts executed device operations. Raw inline
+image bytes and saved image bytes are separate, and image dimensions are measured per capture.
+Setup and app recovery operations use monotonic milliseconds. A report contains metrics through the
+preceding calls; the next snapshot includes the call that read it. These are host measurements, not
+model-token estimates.
 
-Legacy key=value invocations, full responses and stop-on-error batches remain supported. Validation
-now rejects ignored arguments; migrate callers to the discovered schema. Existing session reports
-without coverage/metrics still decode. New launch-reporting and inspector-provider protocols have
-defaults for custom drivers, which report unknown guarantees rather than assuming support.
+Key=value invocations and full responses remain supported. Validation rejects ignored arguments;
+migrate callers to the discovered schema. Existing session reports without metrics still decode.
+New launch-reporting and inspector-provider protocols have defaults for custom drivers, which report
+unknown guarantees rather than assuming support.
 
 ## Regression evidence
 
-`VerificationReliabilityTests` exercises multiword selectors, recovery diagnostics, unsupported
-checked state, independent navigation after a content failure, coverage persistence, and equivalent
-full/compact assertions. `StructuredVerificationTests` covers CLI JSON/argv selectors and validation
-before device access. `DeviceRuntimeRecoveryTests` covers reinstall/recovery with stable identity,
+`VerificationReliabilityTests` exercises multiword selectors, recovery diagnostics, metrics
+persistence, and equivalent full/compact assertions. `StructuredVerificationTests` covers CLI
+JSON/argv selectors and validation before device access. `DeviceRuntimeRecoveryTests` covers reinstall/recovery with stable identity,
 active ownership locks and failed cleanup. `AgentReportValidationTests` rejects partial pass claims.
 The simulator/ADB launch tests check fresh-process command ordering and environment propagation;
 `ScreenshotScalerTests` verifies a saved 200×100 image becomes 100×50 without inline image output.
-
-The paired verification fixture measures full sequential calls versus compact queries plus batching
-on the same binary and deterministic driver. It is not a replay of a live application run. Both
-execute four device operations and complete two of three required checks: content fails, navigation
-passes, and checked state remains blocked. The test prints exact payload bytes, external call counts,
-setup/recovery timings and coverage for review. No model-token savings are inferred.
-
-The measured fixture on the implementation build produced the following result payloads:
-
-| Measure | Full sequential | Compact query + batch |
-| --- | ---: | ---: |
-| Result payload bytes | 29,235 | 12,934 |
-| Client calls including startup | 5 | 3 |
-| Device operations | 4 | 4 |
-| Completed required checks | 2/3 | 2/3 |
-| Scenario result | fail | fail |
-
-Payload bytes fell 55.76%, with equivalent assertions. A separate continuation regression increased
-completed coverage from 1/3 to 2/3 after a content failure; the remaining unsupported check stayed
-blocked and the overall observed failure remained fail. Injected setup/recovery clocks measured
-0 ms; these fixtures establish instrumentation and correctness, not real-device speedups.

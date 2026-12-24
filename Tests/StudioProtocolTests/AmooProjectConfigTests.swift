@@ -65,7 +65,7 @@ struct AmooProjectConfigTests {
             .validationProblems() == ["profile 'p' field 'password' names an invalid environment variable '1-BAD'"])
         #expect(throws: (any Error).self) {
             let field = #"{"env": "A", "literal": "b", "class": "secret"}"#
-            try load(#"{"version": 1, "profiles": {"p": {"apps": ["a"], "fields": {"f": "# + field + "}}}}")
+            _ = try load(#"{"version": 1, "profiles": {"p": {"apps": ["a"], "fields": {"f": "# + field + "}}}}")
         }
     }
 

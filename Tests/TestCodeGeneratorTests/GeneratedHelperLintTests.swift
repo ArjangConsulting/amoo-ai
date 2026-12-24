@@ -90,8 +90,10 @@ final class GeneratedHelperLintTests: XCTestCase {
             .init(id: "op-4", tool: "assert_visible", arguments: ["label": "Results"]),
             .init(id: "op-5", tool: "dismiss_keyboard", arguments: ["method": "return"]),
             .init(id: "op-6", tool: "assert_selected", arguments: ["id": "tab.home", "expected": "true"]),
+            .init(id: "op-6b", tool: "assert_enabled", arguments: ["id": "tab.home", "expected": "false"]),
             .init(id: "op-7", tool: "assert_not_visible", arguments: ["id": "spinner"]),
             .init(id: "op-8", tool: "press_back", arguments: [:]),
+            .init(id: "op-8b", tool: "assert_selected_count", arguments: ["parent_id": "tab.bar", "expected": "1"]),
             .init(
                 id: "op-9",
                 tool: "swipe_in_direction",
@@ -99,7 +101,10 @@ final class GeneratedHelperLintTests: XCTestCase {
             )
         ])
         let helpers = try helpers(of: source)
-        for name in ["scrollToElement", "textInput", "dismissKeyboard", "requireSingleMatch", "waitForSelection"] {
+        for name in [
+            "scrollToElement", "textInput", "dismissKeyboard", "requireSingleMatch", "waitForSelection",
+            "waitForSelectedCount", "waitForEnabled", "waitForVisibility"
+        ] {
             XCTAssertTrue(helpers.contains("func \(name)("), "\(name) missing:\n\(helpers)")
         }
         try assertLintClean(helpers)
@@ -170,6 +175,86 @@ final class GeneratedHelperLintTests: XCTestCase {
         let source = try generated(operations, context: StudioTestContext(codeStyle: style))
         XCTAssertTrue(source.contains("try steps2()"), source)
         try assertLintClean(source, configuration: Self.configuration)
+        try CompileVerification.verifySwiftCompiles(source)
+    }
+
+    /// A relaunch helper's launch configuration too long for a line wraps one entry per line.
+    func testALongRelaunchConfigurationWrapsItsEntries() throws {
+        let context = StudioTestContext(
+            relaunchHelper: "relaunchApplication(arguments: [{{arguments}}], environment: [{{environment}}])",
+            codeStyle: .init(maxLineLength: 100, explicitTypes: true)
+        )
+        let test = StudioAuthoredTest(
+            formatVersion: 1,
+            name: "Relaunch",
+            description: "",
+            platform: .ios,
+            steps: [],
+            requirements: StudioTestRequirements(
+                launchArguments: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-UITestMode", "enabled"],
+                launchEnvironment: [
+                    "APP_MOCK_SERVER_URL": "http://127.0.0.1:8080", "APP_RESET_STATE": "1", "APP_UI_TEST_MODE": "on"
+                ]
+            ),
+            testContext: context,
+            compiledPlan: .init(compiler: "test", compilerVersion: "1", toolOperations: [
+                .init(id: "1", tool: "relaunch_application", arguments: [:]),
+                .init(id: "2", tool: "assert_visible", arguments: ["id": "home.title"])
+            ])
+        )
+        let source = try XCUITestEmitter().generate(test).source
+
+        XCTAssertTrue(source.contains("""
+                app.launchArguments = [
+                    "-AppleLanguages",
+        """), source)
+        XCTAssertTrue(source.contains("""
+                    environment: [
+                        "APP_MOCK_SERVER_URL": "http://127.0.0.1:8080",
+                        "APP_RESET_STATE": "1",
+                        "APP_UI_TEST_MODE": "on"
+                    ]
+                )
+        """), source)
+        let whole = Self.configuration.replacingOccurrences(
+            of: "disabled_rules:\n  - type_body_length\n  - file_length\n", with: "disabled_rules:\n  - file_length\n"
+        )
+        try assertLintClean(source, configuration: whole)
+        let helper = """
+
+        extension XCTestCase {
+            @MainActor func relaunchApplication(arguments _: [String], environment _: [String: String]) {}
+        }
+        """
+        try CompileVerification.verifySwiftCompiles(source + helper)
+    }
+
+    /// A long `+=` of a literal wraps its entries as an assignment's does.
+    func testALongAppendedLiteralWrapsItsEntries() throws {
+        var test = StudioAuthoredTest(
+            formatVersion: 1,
+            name: "Pinned Language",
+            description: "",
+            platform: .ios,
+            steps: [],
+            testContext: StudioTestContext(codeStyle: .init(maxLineLength: 100, explicitTypes: true)),
+            compiledPlan: .init(compiler: "test", compilerVersion: "1", toolOperations: [
+                .init(id: "1", tool: "assert_visible", arguments: ["id": "home.title"])
+            ])
+        )
+        test.extensionCode = StudioExtensionCode(setUp: [
+            #"app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-FixtureMode", "on"]"#
+        ])
+        let source = try XCUITestEmitter().generate(test).source
+
+        XCTAssertTrue(source.contains("""
+                app.launchArguments += [
+                    "-AppleLanguages",
+        """), source)
+        let whole = Self.configuration.replacingOccurrences(
+            of: "disabled_rules:\n  - type_body_length\n  - file_length\n", with: "disabled_rules:\n  - file_length\n"
+        )
+        try assertLintClean(source, configuration: whole)
         try CompileVerification.verifySwiftCompiles(source)
     }
 }

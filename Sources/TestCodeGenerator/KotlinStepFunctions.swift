@@ -5,8 +5,9 @@ import StudioProtocol
 /// runs of whole steps move, in order, into private functions of the same class, which the test
 /// calls inside its launch block. Each step's statements are marked as the emitter writes them, so
 /// the split happens on step boundaries; the marks never reach the finished file. Under a context
-/// `launchWrapper`, functions are declared on its `launchWrapperReceiver`; with that key unset the
-/// receiver is unknown, so the test stays whole and `wholeUnderWrapperWarning` says why.
+/// `launchWrapper`, functions are declared on its `launchWrapperScope` (the type of `this` in the
+/// wrapper's block); with that key unset the type is unknown, so the test stays whole and
+/// `wholeUnderWrapperWarning` says why.
 public enum KotlinStepFunctions {
     private static let marker = "// amoo-step "
     /// The indentation of a member function's body.
@@ -14,17 +15,17 @@ public enum KotlinStepFunctions {
 
     /// `statements` (one per operation) each preceded by its step mark, when the test may be split.
     static func marking(_ statements: [String], _ test: StudioAuthoredTest) -> [String] {
-        guard test.testContext?.codeStyle?.maxBodyLines != nil, receiverPrefix(test) != nil else {
+        guard test.testContext?.codeStyle?.maxBodyLines != nil, scopePrefix(test) != nil else {
             return statements
         }
         return statements.enumerated().map { "\(functionIndent)\(marker)\($0)\n\($1)" }
     }
 
-    /// What a step function's name is prefixed with: `Type.` for a wrapper's receiver, nothing without
-    /// a wrapper or for a wrapper whose lambda has none, and `nil` when the wrapper's receiver is unknown.
-    private static func receiverPrefix(_ test: StudioAuthoredTest) -> String? {
+    /// What a step function's name is prefixed with: `Type.` for a wrapper's scope, nothing without a
+    /// wrapper or for a wrapper whose block has none, and `nil` when the wrapper's scope is unknown.
+    private static func scopePrefix(_ test: StudioAuthoredTest) -> String? {
         guard test.testContext?.launchWrapper != nil else { return "" }
-        switch test.testContext?.launchWrapperReceiver?.trimmingCharacters(in: .whitespaces) {
+        switch test.testContext?.launchWrapperScope?.trimmingCharacters(in: .whitespaces) {
         case nil, "": return nil
         case "none": return ""
         case let type?: return "\(type)."
@@ -34,9 +35,9 @@ public enum KotlinStepFunctions {
     /// Why an Android test with a body limit and a launch wrapper is never split, or `nil` when it can be.
     public static func wholeUnderWrapperWarning(for test: StudioAuthoredTest) -> String? {
         guard test.platform == .android, test.testContext?.codeStyle?.maxBodyLines != nil,
-              receiverPrefix(test) == nil else { return nil }
+              scopePrefix(test) == nil else { return nil }
         return "warning: codeStyle.maxBodyLines does not split a test launched through launchWrapper until"
-            + " launchWrapperReceiver names the receiver its lambda gives the body (\"none\" for no receiver);"
+            + " launchWrapperScope names the type of `this` in its block (\"none\" when the block has none);"
             + " a longer test stays whole"
     }
 
@@ -47,7 +48,12 @@ public enum KotlinStepFunctions {
 
     /// `source` with its test method split into step functions when it is longer than the limit, and
     /// with no step marks either way.
-    static func splitting(_ source: String, test: StudioAuthoredTest, wrapAt limit: Int) -> String {
+    static func splitting(
+        _ source: String,
+        test: StudioAuthoredTest,
+        wrapAt limit: Int,
+        preLaunchNames: [String: String] = [:]
+    ) throws -> String {
         var lines = source.components(separatedBy: "\n")
         let marks = lines.indices.filter { isMark(lines[$0]) }
         guard let maxBodyLines = test.testContext?.codeStyle?.maxBodyLines,
@@ -70,10 +76,24 @@ public enum KotlinStepFunctions {
         let body = withoutMarks(Array(lines[(methodStart + 1) ..< methodEnd]))
         let methodLines = functionLength(laidOut(body, wrapAt: limit)) + 1
         guard methodLines > maxBodyLines else { return withoutMarks(lines) }
+        // The method is over the limit, so even steps that fit one function move into it: what else
+        // the method holds, such as a launch wrapper and its extras, is what made it too long.
         let runs = grouping(chunks, indent: indent, limit: maxBodyLines, wrapAt: limit)
-        guard runs.count > 1 else { return withoutMarks(lines) }
+        // A local the method declares before its launch does not reach a step function.
         let operations = test.compiledPlan?.toolOperations ?? []
-        var allocator = LocalNameAllocator()
+        for chunk in chunks {
+            let code = withoutMarks(chunk.lines)
+            if let name = PreLaunchSteps.used(Set(preLaunchNames.keys), in: code) {
+                let user = operations.indices.contains(chunk.operation)
+                    ? PreLaunchSteps.stepName(of: operations[chunk.operation]) : name
+                throw PreLaunchSteps.crossingRefusal(
+                    .init(name: name, declaredBy: preLaunchNames[name] ?? name, usedBy: user),
+                    target: "Kotlin step functions (codeStyle.maxBodyLines)",
+                    scope: "the test method, before the launch"
+                )
+            }
+        }
+        var allocator = try LocalNameAllocator(for: test.testContext)
         let names = runs.enumerated().map { index, run in
             allocator.next(StepFunctionNaming.name(
                 for: run.compactMap { operations.indices.contains($0.operation) ? operations[$0.operation] : nil },
@@ -83,7 +103,7 @@ public enum KotlinStepFunctions {
         }
         let functions = zip(names, runs).map { name, run in
             let body = dedented(run.flatMap(\.lines), from: indent).joined(separator: "\n")
-            return "\n    private fun \(receiverPrefix(test) ?? "")\(name)() {\n\(body)\n    }"
+            return "\n    private fun \(scopePrefix(test) ?? "")\(name)() {\n\(body)\n    }"
         }
         let calls = names.map { "\(indent)\($0)()" }
         lines.replaceSubrange(methodEnd ... methodEnd, with: ["    }"] + functions)
@@ -108,19 +128,29 @@ public enum KotlinStepFunctions {
 
     /// Runs of whole steps, each as long as fits under `limit` once wrapped and counted as detekt does, one step alone
     /// when it
-    /// does not fit. A step that uses a `val` an earlier step of the run declared stays in that run.
+    /// does not fit. A run does not end while a `val` one of its steps declared is still used by a later
+    /// step, however far on, since a local does not reach another function.
     private static func grouping(_ chunks: [Chunk], indent: String, limit: Int, wrapAt width: Int) -> [[Chunk]] {
         var runs: [[Chunk]] = []
         var current: [Chunk] = []
-        for chunk in chunks {
+        func length(_ run: [Chunk]) -> Int {
+            functionLength(laidOut(dedented(run.flatMap(\.lines), from: indent).joined(separator: "\n"), wrapAt: width))
+        }
+        for (position, chunk) in chunks.enumerated() {
+            // Whether a step from here on still needs a local the open function declares.
+            let open = current.flatMap(\.lines)
+            let pending = chunks[position...].contains { later in
+                uses(declaredIn: open, by: later.lines, at: indent)
+            }
+            // A step declaring a local for later steps starts a function when the open one and that
+            // span would not fit together, so the span takes no steps from before it.
+            if !current.isEmpty, !pending, let end = spanEnd(of: position, in: chunks, at: indent),
+               length(current + chunks[position ... end]) > limit {
+                runs.append(current)
+                current = []
+            }
             let next = current + [chunk]
-            let body = dedented(next.flatMap(\.lines), from: indent).joined(separator: "\n")
-            let length = functionLength(laidOut(body, wrapAt: width))
-            if !current.isEmpty, length > limit,
-               !uses(
-                   declaredIn: current.flatMap(\.lines).joined(separator: "\n"),
-                   by: chunk.lines.joined(separator: "\n")
-               ) {
+            if !current.isEmpty, length(next) > limit, !pending {
                 runs.append(current)
                 current = [chunk]
             } else {
@@ -133,10 +163,27 @@ public enum KotlinStepFunctions {
         return runs
     }
 
-    private static func uses(declaredIn body: String, by statement: String) -> Bool {
-        body.matches(of: #/\b(?:val|var) ([A-Za-z_][A-Za-z0-9_]*)/#).map { String($0.output.1) }.contains { name in
-            statement.range(of: "(?<![A-Za-z0-9_.])\(name)(?![A-Za-z0-9_])", options: .regularExpression) != nil
+    /// The position of the last chunk that uses a local the chunk at `position` declares, or nil.
+    private static func spanEnd(of position: Int, in chunks: [Chunk], at indent: String) -> Int? {
+        chunks.indices.dropFirst(position + 1).last { later in
+            uses(declaredIn: chunks[position].lines, by: chunks[later].lines, at: indent)
         }
+    }
+
+    /// Whether `statement` uses a name `body` declares at the statements' own `indent` (an extension
+    /// step's `val mark = …`) that it does not declare itself. A `val` inside a block of a step is that
+    /// block's own and never reaches another step.
+    private static func uses(declaredIn body: [String], by statement: [String], at indent: String) -> Bool {
+        let declared = Set(declaredNames(in: body, at: indent)).subtracting(declaredNames(in: statement, at: indent))
+        let text = statement.joined(separator: "\n")
+        return declared.contains { name in
+            text.range(of: "(?<![A-Za-z0-9_.])\(name)(?![A-Za-z0-9_])", options: .regularExpression) != nil
+        }
+    }
+
+    private static func declaredNames(in lines: [String], at indent: String) -> [String] {
+        lines.filter { $0.hasPrefix(indent) && $0.dropFirst(indent.count).first?.isWhitespace == false }
+            .compactMap { $0.firstMatch(of: #/^\s*(?:val|var) ([A-Za-z_][A-Za-z0-9_]*)/#).map { String($0.output.1) } }
     }
 
     private static func dedented(_ lines: [String], from indent: String) -> [String] {

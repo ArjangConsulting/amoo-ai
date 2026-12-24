@@ -60,6 +60,24 @@ extension TestIdentifierNaming {
         return roleFamilies[last] == family
     }
 
+    /// The type a name's ending is respelled for: `typedEnding` when the name already ended in that
+    /// type's word, else the element's own type when the context maps a suffix for it. The ending then
+    /// came from that suffix, and its last word must not be read back as another type's:
+    /// `SearchField` is a search field's suffix, not a `textField`'s `Field`.
+    static func respellType(
+        typedEnding: String?,
+        elementType: String?,
+        naming: StudioTestContext.ElementNaming?
+    ) -> String? {
+        if let typedEnding {
+            return typedEnding
+        }
+        guard let elementType,
+              naming?.suffixes.keys.contains(where: { normalizedType($0) == normalizedType(elementType) }) == true
+        else { return nil }
+        return elementType
+    }
+
     /// `tokens` with an ending role word respelled as the context's suffix for `type` (by default the
     /// type that word names), unless the name already ends with that suffix.
     static func respellingEndingRole(

@@ -108,7 +108,7 @@ final class XCUITestMacCodegenTests: XCTestCase {
             op("take_screenshot")
         ])
 
-        XCTAssertTrue(source.contains("waitForHittability(title"), source)
+        XCTAssertTrue(source.contains("waitForVisibility(title"), source)
         XCTAssertTrue(source.contains(#"XCTAssertEqual(title.value as? String, "Groceries")"#), source)
         XCTAssertTrue(source.contains(#"app.typeText("hi")"#), source)
         XCTAssertTrue(source.contains("XCTAttachment(screenshot: app.screenshot())"), source)
@@ -135,8 +135,10 @@ final class XCUITestMacCodegenTests: XCTestCase {
             op("drag", ["id": "card", "to_id": "done"]),
             op("assert_visible", ["id": "title"]),
             op("assert_selected", ["id": "title", "expected": "true"]),
+            op("assert_selected_count", ["parent_id": "sidebar", "expected": "1"]),
             op("take_screenshot")
         ])
+        XCTAssertTrue(source.contains("waitForSelectedCount(sidebarElements, expected: 1"), source)
         try CompileVerification.verifySwiftCompiles(source, swiftVersion: 6, sdk: .macOS)
     }
 }

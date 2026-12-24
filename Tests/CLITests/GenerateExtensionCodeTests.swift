@@ -14,6 +14,7 @@ final class GenerateExtensionCodeTests: XCTestCase {
         private(set) var requests: [(prefix: String, request: [String: Value])] = []
         var refuse: Set<String> = []
         var refusePhases: Set<String> = []
+        var stepMembers: [String] = []
 
         func emit(prefix: String, request: Value) throws -> Value {
             let fields = request.objectValue ?? [:]
@@ -37,7 +38,8 @@ final class GenerateExtensionCodeTests: XCTestCase {
                 let arguments = fields["step"]?.objectValue?["arguments"] ?? .null
                 return .object([
                     "protocol": .int(1),
-                    "lines": .array([.string("try mock.\(tool ?? "?")(\(arguments.jsonText))")])
+                    "lines": .array([.string("try mock.\(tool ?? "?")(\(arguments.jsonText))")]),
+                    "members": .array(stepMembers.map(Value.string))
                 ])
             }
         }
@@ -118,6 +120,21 @@ final class GenerateExtensionCodeTests: XCTestCase {
         XCTAssertTrue(source.contains(#"try mock.assert_request({"claims":{"sub":"uid-7"},"times":1})"#), source)
     }
 
+    /// A member each step's reply declares alike, a property a step stores a value in, is declared once.
+    func testAMemberSeveralStepsDeclareIsDeclaredOnce() throws {
+        let emitter = FakeEmitter()
+        emitter.stepMembers = ["private var lastMark: Int?"]
+        let result = try runGenerateTestCommand(
+            options: GenerateTestOptions(planPath: plan(fromFlow: flow), outputDirectory: nil),
+            emitters: emitters,
+            extensionEmitter: emitter
+        )
+
+        XCTAssertEqual(result.output.components(separatedBy: "private var lastMark: Int?").count, 2, result.output)
+        let capabilities = try JSONDecoder().decode(Value.self, from: Data(runCapabilitiesCommand([]).output.utf8))
+        XCTAssertEqual(capabilities.objectValue?["codegen"]?.objectValue?["member_dedupe"], .bool(true))
+    }
+
     func testAStepTheExtensionCannotExpressRefusesTheTestUnlessIncompleteIsAllowed() throws {
         let emitter = FakeEmitter()
         emitter.refuse = ["assert_request"]
@@ -166,6 +183,49 @@ final class GenerateExtensionCodeTests: XCTestCase {
         XCTAssertEqual(allowed.exitCode, 0, allowed.output)
         XCTAssertTrue(allowed.output.contains(#"XCTFail("moq setup has no xcuitest equivalent")"#), allowed.output)
         XCTAssertTrue(allowed.output.contains(#"XCTFail("moq teardown has no xcuitest equivalent")"#), allowed.output)
+    }
+
+    private func provenance(_ emitter: FakeEmitter, allowIncomplete: Bool) throws -> [String: Any] {
+        let planPath = try plan(fromFlow: flow)
+        let result = try runGenerateTestCommand(
+            options: GenerateTestOptions(
+                planPath: planPath,
+                outputDirectory: makeScratchDirectory().url.path,
+                allowIncomplete: allowIncomplete
+            ),
+            emitters: emitters,
+            extensionEmitter: emitter
+        )
+        XCTAssertEqual(result.exitCode, 0, result.output)
+        let directory = URL(fileURLWithPath: planPath).deletingLastPathComponent().appending(path: "provenance")
+        let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+        let data = try Data(contentsOf: XCTUnwrap(files.first))
+        return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    }
+
+    func testTheSidecarListsWhatAllowIncompleteLetThrough() throws {
+        let emitter = FakeEmitter()
+        emitter.refuse = ["assert_request"]
+        emitter.refusePhases = ["setup"]
+
+        let sidecar = try provenance(emitter, allowIncomplete: true)
+
+        let refused = try XCTUnwrap(sidecar["refused_steps"] as? [[String: String]])
+        XCTAssertEqual(refused.map { $0["step"] }, ["flags setup", "moq setup", "moq.assert_request"])
+        XCTAssertEqual(refused.map { $0["message"] }, ["no setup here", "no setup here", "no assert_request here"])
+        XCTAssertNil(refused.first?["id"])
+        let operations = ((sidecar["effectivePlan"] as? [String: Any])?["compiledPlan"] as? [String: Any])?[
+            "toolOperations"
+        ] as? [[String: Any]]
+        let id = try XCTUnwrap(refused.last?["id"])
+        XCTAssertTrue(operations?.contains { $0["id"] as? String == id } == true, id)
+    }
+
+    func testTheSidecarHasNoRefusedStepsWhenNothingWasRefused() throws {
+        for allowIncomplete in [true, false] {
+            let sidecar = try provenance(FakeEmitter(), allowIncomplete: allowIncomplete)
+            XCTAssertNil(sidecar["refused_steps"])
+        }
     }
 
     func testAnAndroidComposePlanAsksForComposeAndGetsBeforeAndAfter() throws {

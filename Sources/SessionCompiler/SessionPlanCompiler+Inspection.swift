@@ -14,7 +14,7 @@ extension SessionPlanCompiler {
         "is_keyboard_visible", "current_app", "list_devices", "list_apps", "list_sessions",
         "get_session_report", "take_screenshot_metadata", "find_element_by_description",
         "suggest_test_actions", "analyze_ai_testability", "highlight_a11y_issues",
-        "audit_app", "audit_accessibility", "audit_security"
+        "audit_app", "audit_accessibility", "audit_security", "get_posture"
     ]
 
     /// Tools that change what is on screen, as opposed to querying or asserting. A recorded
@@ -24,7 +24,7 @@ extension SessionPlanCompiler {
         "tap_element", "tap", "double_tap", "long_press",
         "set_text", "type_text", "fill_field",
         "swipe", "swipe_in_direction", "scroll", "scroll_to_element", "drag", "pinch", "press_back",
-        "dismiss_keyboard"
+        "dismiss_keyboard", "press_home", "activate_application"
     ]
 
     static func isTransition(_ action: SessionAction) -> Bool {
@@ -127,6 +127,10 @@ extension SessionPlanCompiler {
     /// what to do about it — "no Studio tool equivalent" points the reader nowhere.
     static func excludedReason(for action: SessionAction) -> String {
         switch action.toolName {
+        case "assert_selected_count":
+            return "assert_selected_count needs expected as a non-negative integer and a scope (id, label,"
+                + " contains_text or parent_id) without description, index or first; this call cannot be"
+                + " carried into the plan, so the count would not be asserted."
         case "drag":
             return "drag recorded with coordinates for at least one end; a generated test needs both the "
                 + "dragged element and the drop target. Re-record with id/label for the source and "
@@ -146,6 +150,33 @@ extension SessionPlanCompiler {
             + "(SwiftUI .accessibilityElement(children: .combine) / merged Compose semantics). "
             + "Add an identifier to the tapped element, or drive it through an addressable ancestor, "
             + "then re-record rather than passing --allow-incomplete."
+    }
+
+    /// Steps that set or check a foldable's hinge posture: host-side device state that no generated
+    /// XCUITest or Espresso test can change or read mid-run.
+    static let untranslatableDeviceStateTools: Set<String> = ["set_posture", "assert_posture"]
+
+    /// A posture step compiles to nothing, with a warning that says the test cannot be accurately
+    /// translated to code. It does not block generation: the flow keeps the step, and the generated
+    /// test runs without it.
+    static func untranslatableDeviceState(index: Int, action: SessionAction) -> SessionPlanWarning? {
+        guard untranslatableDeviceStateTools.contains(action.toolName) else { return nil }
+        let posture = action.arguments["posture"] ?? action.arguments["expected"] ?? "the recorded posture"
+        let reason = action.toolName == "assert_posture"
+            ? "assert_posture checks the device's hinge posture (\(posture)), which a generated test cannot read;"
+            + " this test cannot be accurately translated to code. The check is left out of the generated test;"
+            + " keep it in the flow, or run the test with the device already \(posture)."
+            : "set_posture changes the device's hinge posture (\(posture)), which a generated test cannot do;"
+            + " this test cannot be accurately translated to code. The step is left out of the generated test;"
+            + " run the test with the device already \(posture)."
+        return SessionPlanWarning(
+            kind: .notApplicable,
+            actionIndex: index,
+            toolName: action.toolName,
+            reason: reason,
+            category: .deviceStateUntranslatable,
+            state: "posture=\(posture)"
+        )
     }
 
     static func transientWarning(index: Int, toolName: String) -> SessionPlanWarning {

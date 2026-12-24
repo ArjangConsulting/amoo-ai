@@ -50,7 +50,7 @@ public struct ToolDefinition: Sendable {
     public var outputSchema: ToolOutputSchema?
     /// Groups the tool for catalogs such as Studio's console; set by `ToolCatalogMetadata`.
     public var category: ToolCategory?
-    /// MCP `readOnlyHint`: the tool observes the device and app without changing them.
+    /// The tool observes the device and app without changing them.
     public var readOnly: Bool?
     /// The tool may destroy app or device state irreversibly.
     public var destructive: Bool?
@@ -136,7 +136,7 @@ private func itemsSchemaValue(_ schema: ToolItemsSchema, closed: Bool) -> Value 
     }
 }
 
-/// An image payload returned alongside a tool result as an MCP image content block.
+/// An image payload returned alongside a tool result.
 public struct ToolImageContent: Sendable, Equatable {
     public var data: Data
     public var mimeType: String
@@ -151,7 +151,7 @@ public struct ToolResult: Sendable, Equatable {
     public var content: String
     public var isError: Bool
     public var structuredContent: Value?
-    /// Optional image (screenshot, annotated overlay, …) returned as an MCP image content block.
+    /// Optional image (screenshot, annotated overlay, …) returned with the result.
     public var image: ToolImageContent?
     public var observedElements: [RecordedElement]
     /// What the session recorder persists instead of `content`, when `content` carries values that
@@ -160,6 +160,9 @@ public struct ToolResult: Sendable, Equatable {
     /// The type (amoo's `ElementType` vocabulary) of the element a single-target tool resolved its
     /// selector to. Recorded beside the step, never shown to the caller.
     public var targetElementType: String?
+    /// The toolkit's own type of that element (the exact `XCUIElement.ElementType` name on iOS), when
+    /// the companion reports one. Recorded beside the step, never shown to the caller.
+    public var targetToolkitType: String?
 
     public init(
         content: String,

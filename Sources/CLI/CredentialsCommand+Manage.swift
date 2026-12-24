@@ -64,7 +64,7 @@ func runCredentialsRemove(
             return CLIResult(output: "Fix \(file.path) first: \(error)", exitCode: 1)
         }
     }
-    guard var (file, config) = located, let entry = config.profiles[profile] else {
+    guard let (file, existing) = located, let entry = existing.profiles[profile] else {
         return CLIResult(output: "No profile '\(profile)' in any \(AmooProjectConfig.fileName).", exitCode: 1)
     }
     let items = amooKeychainItems(of: entry, profile: profile)
@@ -73,6 +73,7 @@ func runCredentialsRemove(
     guard confirm(question) else {
         return CLIResult(output: "Cancelled. Nothing was removed.", exitCode: 1)
     }
+    var config = existing
     config.profiles[profile] = nil
     do {
         try config.write(to: file)
@@ -134,7 +135,7 @@ private func fieldStatus(
     case let .environment(variable):
         return environment[variable]?.isEmpty == false
             ? ("\(variable) is set here", true)
-            : ("\(variable) is not set here; set it where amoo runs (the MCP server's env or the shell)", false)
+            : ("\(variable) is not set here; set it in the shell that runs amoo", false)
     case let .keychain(service, account):
         do {
             _ = try await store.load(service: service, account: account)

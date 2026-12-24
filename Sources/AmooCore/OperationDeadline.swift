@@ -11,6 +11,14 @@ public enum OperationDeadline {
         return max(.nanoseconds(1), min(timeout, ContinuousClock.now.duration(to: current)))
     }
 
+    /// Bounds read-only work by the inherited deadline. Without one, the work keeps its own limits.
+    public static func read<Value: Sendable>(
+        _ operation: @escaping @Sendable () async throws -> Value
+    ) async throws -> Value {
+        guard let current else { return try await operation() }
+        return try await read(until: current, operation: operation)
+    }
+
     /// Bounds read-only work even if its backend does not promptly acknowledge cancellation.
     /// Never use this to release ownership of an in-flight device mutation.
     public static func read<Value: Sendable>(
@@ -26,7 +34,7 @@ public enum OperationDeadline {
                     do {
                         try Task.checkCancellation()
                         guard ContinuousClock.now < deadline else { throw DeadlineExceeded() }
-                        let result = try await $current.withValue(deadline, operation: operation)
+                        let result = try await $current.withValue(deadline) { try await operation() }
                         try Task.checkCancellation()
                         guard ContinuousClock.now <= deadline else { throw DeadlineExceeded() }
                         race.finish(.success(result))
@@ -100,5 +108,36 @@ private final class DeadlineResult<Value: Sendable>: Sendable {
         }
         completion.1.forEach { $0.cancel() }
         completion.0?.resume(with: result)
+    }
+}
+
+/// A monotonic budget shared by transport calls, retry delays and read-back.
+public struct OperationBudget: Sendable {
+    /// The earlier of the requested and inherited deadlines.
+    public let deadline: ContinuousClock.Instant
+
+    /// Starts the budget without extending a caller's deadline.
+    public init(_ duration: Swift.Duration) {
+        let end = ContinuousClock.now + duration
+        deadline = min(end, OperationDeadline.current ?? end)
+    }
+
+    /// Time available for the next operation, or an error before dispatch.
+    public func remaining() throws -> Swift.Duration {
+        try Task.checkCancellation()
+        let remaining = ContinuousClock.now.duration(to: deadline)
+        guard remaining > .zero else { throw OperationDeadline.DeadlineExceeded() }
+        return remaining
+    }
+
+    /// Remaining seconds for a transport with its own per-call limit.
+    public func seconds(cappedAt limit: Double) throws -> Double {
+        let parts = try remaining().components
+        return min(limit, Double(parts.seconds) + Double(parts.attoseconds) / 1e18)
+    }
+
+    /// Sleeps at most until the deadline, preserving cancellation.
+    public func pause(for duration: Swift.Duration) async throws {
+        try await Task.sleep(until: min(deadline, .now + duration), clock: .continuous)
     }
 }

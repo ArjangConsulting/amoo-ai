@@ -227,6 +227,25 @@ actor DuplicateElementsDriver: PlatformDriver {
     }
 
     private(set) var swipes: [(from: Point, to: Point)] = []
+    private var geometry: ElementGeometry?
+    private var hierarchy: ViewNode?
+
+    func setHierarchy(_ hierarchy: ViewNode) {
+        self.hierarchy = hierarchy
+    }
+
+    func getViewHierarchy() async throws -> ViewNode {
+        guard let hierarchy else { throw AmooError.notImplemented("getViewHierarchy") }
+        return hierarchy
+    }
+
+    func setGeometry(_ geometry: ElementGeometry) {
+        self.geometry = geometry
+    }
+
+    func elementGeometry() async throws -> ElementGeometry? {
+        geometry
+    }
 
     func swipe(from: Point, to: Point, duration _: Duration) async throws {
         swipes.append((from, to))

@@ -22,7 +22,7 @@ final class DeviceRuntimeAccessTests: XCTestCase {
         let forced = await runEnvDown(
             EnvDownOptions(deviceID: runtime.deviceID, force: true),
             store: store,
-            dependencies: EnvDownDependencies(stopAndroid: { _ in false })
+            dependencies: EnvDownDependencies(stopAndroid: { _ in false }, androidState: { _ in .device })
         )
         XCTAssertEqual(forced.exitCode, 0, forced.output)
         XCTAssertNil(store.runtime(id: runtime.id, includingExpired: true))

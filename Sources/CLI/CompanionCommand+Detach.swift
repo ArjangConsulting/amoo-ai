@@ -1,5 +1,6 @@
 import AmooCore
 import Foundation
+import IOSDriver
 import ProcessRunner
 #if canImport(Darwin)
 import Darwin
@@ -33,6 +34,9 @@ func detachedCompanionStartArguments(
     if options.force {
         arguments.append("--force")
     }
+    if let macInput = options.macInput {
+        arguments += ["--mac-input", macInput.rawValue]
+    }
     return arguments
 }
 
@@ -52,7 +56,7 @@ struct DetachedCompanionHooks: Sendable {
     static let live = Self(
         executablePath: { AmooBuildInfo.current.executablePath },
         spawn: { arguments, logPath in
-            FileManager.default.createFile(atPath: logPath, contents: nil)
+            try Data().write(to: URL(fileURLWithPath: logPath), options: .atomic)
             return try await DetachedProcess.spawn(arguments, logPath: logPath)
         },
         isReady: { await isCompanionReady(host: "127.0.0.1", port: $0) },
@@ -74,6 +78,9 @@ func runDetachedCompanionStart(
     options: CompanionCommandOptions,
     hooks: DetachedCompanionHooks = .live
 ) async -> CLIResult {
+    if let missing = macInputPermissionProblem(options) {
+        return CLIResult(output: missing, exitCode: 1)
+    }
     let platform = options.platform
     let defaultPort = switch platform {
     case .ios: CompanionConfig.defaultPort
@@ -122,4 +129,14 @@ func runDetachedCompanionStart(
         output: "The companion did not become ready on port \(port):\n" + logTail(log),
         exitCode: 1
     )
+}
+
+extension CompanionCommandOptions {
+    /// These options aimed at this Mac: its device id, and the Mac companion's port unless one was given.
+    func forMac() -> Self {
+        var options = self
+        options.deviceID = MacHostBackend.deviceID
+        options.port = port ?? CompanionConfig.defaultMacPort
+        return options
+    }
 }

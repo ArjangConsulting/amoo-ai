@@ -1,13 +1,13 @@
 {
-  "originHash" : "4a6ff018355e218f54468417407b2b371cbff029072e921fb03bb98b6e8756e9",
+  "originHash" : "d156f0c1b84829157fe6b97452076317331995c156fda78893382a67be205407",
   "pins" : [
     {
       "identity" : "cli-wrappers",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/ShipItSwifty/cli-wrappers.git",
       "state" : {
-        "branch" : "main",
-        "revision" : "ee099c48332124ad4270a10f96afca140fbcb10a"
+        "revision" : "75add33877f34e2c14ba76d6650d36202b158cad",
+        "version" : "0.3.1"
       }
     },
     {
@@ -43,7 +43,7 @@
       "location" : "https://github.com/ShipItSwifty/mobile-kits.git",
       "state" : {
         "branch" : "main",
-        "revision" : "f96d64e327e435851a545a6d1a8d2750183458a4"
+        "revision" : "5c90a4ec6a433f3511763f7f86d95c6694339bd7"
       }
     },
     {
@@ -267,8 +267,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/maniramezan/SwiftTestCommons.git",
       "state" : {
-        "revision" : "efe30d0f3a5165e2906d435bbcc5748852a62c25",
-        "version" : "0.5.0"
+        "revision" : "7a1b08c608f4955a617a8485a863c6606802f84a",
+        "version" : "0.8.0"
       }
     },
     {

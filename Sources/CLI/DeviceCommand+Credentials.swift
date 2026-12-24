@@ -13,7 +13,8 @@ func executeCarryingCredentialLaunch(
     store: DeviceRuntimeStore = DeviceRuntimeStore(),
     run: () async -> ToolResult
 ) async -> ToolResult {
-    let runtime = presentedRuntime(flag: options.runtimeID, store: store).flatMap { store.runtime(id: $0) }
+    let runtime = presentedRuntimeToleratingStale(flag: options.runtimeID, store: store)
+        .flatMap { store.runtime(id: $0) }
     await seedCredentialLaunch(executor: executor, runtime: runtime)
     let result = await run()
     if options.tool == "device_launch_app", !result.isError {

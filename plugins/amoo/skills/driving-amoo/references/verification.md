@@ -14,19 +14,19 @@ cannot acquire a new environment.
 **Checks.** Derive the result from every requested check: `fail` if an observed requirement failed;
 `pass` only if every one passed; `partial` if some completed and coverage is missing; `blocked` if none
 completed. Unsupported native state is blocked coverage, never a pass. A gesture's dispatch is not an
-assertion. Use `precondition=true` on setup assertions: a mismatch blocks coverage rather than proving
-a product defect. A selector miss returns nearby candidates: confirm the target, try a stable ID or
+assertion. Mark setup assertions `precondition=true`: a setup mismatch fails the step but does not by
+itself prove a product defect, and a passed one does not establish the requested behavior. A selector miss returns nearby candidates: confirm the target, try a stable ID or
 scoped text, and look at the saved screenshot before calling navigation blocked. A content error does
 not block independent navigation.
 
 **Assertion results.** A failed assertion says what it last observed (`[id] label visible=… value=…`).
 `tap_element` with `expect_*` reports `expected_effect_met` and `expectation_status` (`met`, `not_met`,
 `already_satisfied`, `unverified` with `expectation_error`); in a flow an unmet expectation fails the
-step. `set_text` reports `exact`, `masked_change` or `unverified`; a masked change cannot prove a
+step. A met one confirms the tap (`confirmed_by: "expectation"`, `outcome_status: "target_state_confirmed"`). `set_text` reports `exact`, `masked_change` or `unverified`; a masked change cannot prove a
 secret's value.
 
 **Cost.** Prefer `get_screen_context` and scoped `find_elements` to full trees or screenshots. Batch a
-known sequence of actions and assertions with `run_steps` (up to 20 steps, stops on failure); keep
+known sequence of actions and assertions in one `amoo flow` (stops on failure); keep
 decision-dependent steps separate. Keep one `run_id` (or `AMOO_RUN_ID`) across attempts; `amoo usage
 report` aggregates calls, bytes and timings. Report measured values; do not infer token savings.
 

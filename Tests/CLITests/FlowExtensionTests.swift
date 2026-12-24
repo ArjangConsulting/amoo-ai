@@ -15,20 +15,26 @@ final class FlowExtensionTests: XCTestCase {
         private let failingSteps: Set<String>
         private let protocolVersion: Int
         private let endReply: Value
+        private let startFailures: [String: String]
+        private let stepReply: Value?
 
         init(
             steps: [String] = ["select_variant", "assert_request"],
             failingSteps: Set<String> = [],
             protocolVersion: Int = 1,
-            endReply: Value = .object(["protocol": .int(1), "ok": .bool(true)])
+            endReply: Value = .object(["protocol": .int(1), "ok": .bool(true)]),
+            startFailures: [String: String] = [:],
+            stepReply: Value? = nil
         ) {
             self.steps = steps
             self.failingSteps = failingSteps
             self.protocolVersion = protocolVersion
             self.endReply = endReply
+            self.startFailures = startFailures
+            self.stepReply = stepReply
         }
 
-        func invoke(prefix _: String, verb: String, request: Value, timeout: Swift.Duration) async throws -> Value {
+        func invoke(prefix: String, verb: String, request: Value, timeout: Swift.Duration) async throws -> Value {
             timeouts.append(timeout)
             calls.append((verb, request))
             let fields = request.objectValue ?? [:]
@@ -36,6 +42,9 @@ final class FlowExtensionTests: XCTestCase {
             case "describe":
                 return .object(["protocol": .int(protocolVersion), "steps": .array(steps.map(Value.string))])
             case "flow_start":
+                if let message = startFailures[prefix] {
+                    return .object(["protocol": .int(1), "ok": .bool(false), "message": .string(message)])
+                }
                 return .object([
                     "protocol": .int(1), "ok": .bool(true),
                     "state": .object(["session": .string("s-1")]),
@@ -46,6 +55,7 @@ final class FlowExtensionTests: XCTestCase {
                     "vars": .object(["mock_user": .string("uid-7")])
                 ])
             case "step":
+                if let stepReply { return stepReply }
                 let tool = fields["step"]?.objectValue?["tool"]?.stringValue ?? ""
                 let failed = failingSteps.contains(tool)
                 return .object([
@@ -145,6 +155,7 @@ final class FlowExtensionTests: XCTestCase {
         let claims = calls[3].request.objectValue?["step"]?.objectValue?["arguments"]?.objectValue?["claims"]
         XCTAssertEqual(claims, .object(["sub": .string("uid-7")]))
         XCTAssertEqual(calls[4].request.objectValue?["passed"], .bool(true))
+        XCTAssertEqual(calls[4].request.objectValue?["verdict"], .string("pass"))
         XCTAssertEqual(result.steps[1].tool, "moq.select_variant")
         XCTAssertEqual(result.steps[1].result, .object(["seen": .object(["session": .string("s-1")])]))
 
@@ -167,6 +178,7 @@ final class FlowExtensionTests: XCTestCase {
         let calls = await invoker.calls
         XCTAssertEqual(calls.last?.verb, "flow_end")
         XCTAssertEqual(calls.last?.request.objectValue?["passed"], .bool(false))
+        XCTAssertEqual(calls.last?.request.objectValue?["verdict"], .string("fail"))
     }
 
     func testAStepTheExtensionDoesNotOfferFailsBeforeAnyStepRuns() async throws {
@@ -326,9 +338,37 @@ final class FlowExtensionTests: XCTestCase {
         XCTAssertEqual(silent.teardown, [])
         XCTAssertFalse(silent.lines.contains { $0.contains("flow_end") })
     }
+}
 
-    // MARK: - process invoker
+/// Protocol versions and the timeout an extension step asks for.
+extension FlowExtensionTests {
+    /// Each request lists the protocol versions amoo reads, so an extension that speaks several can pick one.
+    func testRequestsListTheProtocolsAmooReads() async throws {
+        let invoker = FakeInvoker()
+        let flow = try decodeFlow(#"{ "platform": "ios", "steps": [ { "tool": "moq.select_variant" } ] }"#)
 
+        _ = await runFlowSteps(flow, executor: RecordingExecutor(), context: context(invoker))
+
+        let first = await invoker.calls.first
+        XCTAssertEqual(first?.request.objectValue?["protocols"], .array([.int(1)]))
+    }
+
+    /// An extension's own step arguments may be camelCase; its timeoutMs extends the call like timeout_ms.
+    func testACamelCaseTimeoutExtendsTheExtensionCall() async throws {
+        let invoker = FakeInvoker()
+        let flow = try decodeFlow("""
+        { "platform": "ios", "steps": [ { "tool": "moq.select_variant", "arguments": { "timeoutMs": 90000 } } ] }
+        """)
+
+        _ = await runFlowSteps(flow, executor: RecordingExecutor(), context: context(invoker))
+
+        let longest = await invoker.timeouts.max()
+        XCTAssertGreaterThanOrEqual(longest ?? .zero, .seconds(100))
+    }
+}
+
+/// The invoker that runs the real program.
+extension FlowExtensionTests {
     func testTheProcessInvokerFindsTheProgramOnTheExtensionPathAndSendsTheRequest() async throws {
         let scratch = try makeScratchDirectory()
         let program = scratch.url.appending(path: "amoo-ext-echo")
@@ -358,29 +398,100 @@ final class FlowExtensionTests: XCTestCase {
     }
 }
 
-/// Protocol versions and the timeout an extension step asks for.
+/// What a failed start and a failed step leave in `report.json`.
 extension FlowExtensionTests {
-    /// Each request lists the protocol versions amoo reads, so an extension that speaks several can pick one.
-    func testRequestsListTheProtocolsAmooReads() async throws {
-        let invoker = FakeInvoker()
-        let flow = try decodeFlow(#"{ "platform": "ios", "steps": [ { "tool": "moq.select_variant" } ] }"#)
-
-        _ = await runFlowSteps(flow, executor: RecordingExecutor(), context: context(invoker))
-
-        let first = await invoker.calls.first
-        XCTAssertEqual(first?.request.objectValue?["protocols"], .array([.int(1)]))
+    private func report(_ result: FlowRunResult) throws -> [String: Any] {
+        let report = FlowReport(
+            flow: "/f.amoo.json",
+            platform: "ios",
+            deviceID: "D1",
+            port: 1,
+            result: result,
+            elapsedMilliseconds: 1
+        )
+        return try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(report)) as? [String: Any])
     }
 
-    /// An extension's own step arguments may be camelCase; its timeoutMs extends the call like timeout_ms.
-    func testACamelCaseTimeoutExtendsTheExtensionCall() async throws {
-        let invoker = FakeInvoker()
+    /// The message was printed only, so a report said `extension_not_started` and nothing of why.
+    func testAFailedStartKeepsTheExtensionsMessageInTheReport() async throws {
+        let invoker = FakeInvoker(startFailures: ["flags": "no fixture for ${user} hunter2"])
         let flow = try decodeFlow("""
-        { "platform": "ios", "steps": [ { "tool": "moq.select_variant", "arguments": { "timeoutMs": 90000 } } ] }
+        { "platform": "ios", "extensions": ["moq", "flags"], "steps": [ { "tool": "press_back", "repeat": 2 } ] }
         """)
+        var context = context(invoker)
+        context.secrets.register("hunter2")
 
-        _ = await runFlowSteps(flow, executor: RecordingExecutor(), context: context(invoker))
+        let result = await runFlowSteps(flow, executor: RecordingExecutor(), context: context)
 
-        let longest = await invoker.timeouts.max()
-        XCTAssertGreaterThanOrEqual(longest ?? .zero, .seconds(100))
+        let written = try report(result)
+        XCTAssertEqual(written["verdict"] as? String, "fail")
+        XCTAssertEqual(written["verdict_reason"] as? String, "extension_not_started")
+        XCTAssertEqual(written["not_run"] as? Int, 2)
+        let notes = try XCTUnwrap(written["teardown"] as? [[String: Any]])
+        XCTAssertEqual(notes.count, 1)
+        XCTAssertEqual(notes.first?["extension"] as? String, "flags")
+        XCTAssertEqual(notes.first?["ok"] as? Bool, false)
+        let message = try XCTUnwrap(notes.first?["message"] as? String)
+        XCTAssertTrue(message.contains("amoo-ext-flags flow_start"), message)
+        XCTAssertTrue(message.contains("no fixture for"), message)
+        XCTAssertFalse(message.contains("hunter2"), message)
+        XCTAssertEqual(result.lines, ["✗ Flow extensions did not start: \(message)"])
+        XCTAssertEqual(written["message"] as? String, message)
+        let verbs = await invoker.calls.map(\.verb)
+        XCTAssertEqual(verbs, ["describe", "flow_start", "describe", "flow_start", "flow_end", "flow_end"])
+    }
+
+    func testATeardownsFailureKindIsKeptInTheReport() async throws {
+        func note(_ reply: [String: Value]) async throws -> [String: Any] {
+            let fields = reply.merging(["protocol": .int(1)]) { given, _ in given }
+            let flow = try decodeFlow(#"{ "platform": "ios", "steps": [ { "tool": "moq.select_variant" } ] }"#)
+            let result = await runFlowSteps(
+                flow, executor: RecordingExecutor(), context: context(FakeInvoker(endReply: .object(fields)))
+            )
+            XCTAssertTrue(result.succeeded)
+            let notes = try XCTUnwrap(report(result)["teardown"] as? [[String: Any]])
+            return try XCTUnwrap(notes.first)
+        }
+
+        let kind: Value = .object(["failure_kind": .string("session_not_released")])
+        let named = try await note(["ok": .bool(false), "message": .string("still open"), "result": kind])
+        XCTAssertEqual(named["failure_kind"] as? String, "session_not_released")
+        XCTAssertEqual(named["message"] as? String, "still open")
+        XCTAssertEqual(named["ok"] as? Bool, false)
+
+        let unnamed = try await note(["ok": .bool(false), "message": .string("still open")])
+        XCTAssertEqual(Set(unnamed.keys), ["extension", "ok", "message"])
+    }
+
+    func testAStepsResultNamesTheRunsReasonAndClass() async throws {
+        func run(_ fields: [String: Value]) async throws -> FlowRunResult {
+            let reply = Value.object([
+                "protocol": .int(1), "ok": .bool(false), "message": .string("no match"), "result": .object(fields)
+            ])
+            let flow = try decodeFlow("""
+            { "platform": "ios", "on_error": "continue", "steps": [
+              { "tool": "moq.assert_request" }, { "tool": "press_back" } ] }
+            """)
+            return await runFlowSteps(
+                flow, executor: RecordingExecutor(), context: context(FakeInvoker(stepReply: reply))
+            )
+        }
+
+        let coded = try await run(["code": .string("no_such_endpoint")])
+        XCTAssertEqual(coded.verdictReason, "no_such_endpoint")
+        XCTAssertEqual(coded.passed, 1, "an ordinary failure follows on_error")
+
+        let kind = try await run(["code": .string("no_match"), "failure_kind": .string("request_missing")])
+        XCTAssertEqual(kind.verdictReason, "request_missing", "failure_kind comes before code")
+
+        let precondition = try await run(["failure_class": .string("precondition")])
+        XCTAssertEqual(precondition.verdict, .fail)
+        XCTAssertEqual(precondition.notRun, 1, "a failed precondition stops the run whatever on_error says")
+        XCTAssertNil(precondition.verdictReason)
+
+        let unknown = try await run(["verdict": .string("unknown"), "code": .string("server_unreachable")])
+        XCTAssertEqual(unknown.verdict, .unknown)
+        XCTAssertEqual(unknown.verdictReason, "server_unreachable")
+        XCTAssertEqual(unknown.notRun, 1)
     }
 }

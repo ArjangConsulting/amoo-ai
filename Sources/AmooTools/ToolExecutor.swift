@@ -145,8 +145,7 @@ public actor DriverToolExecutor: ToolExecutor {
         var answeredDialog: BlockingSystemDialog?
         do {
             try Task.checkCancellation()
-            _ = try ToolRequest(name: toolName, arguments: arguments)
-            try await validateCheck(arguments: arguments)
+            try checkRequest(tool: toolName, arguments)
             let callArguments: [String: String]
             (callArguments, credentialClass) = try await preparedArguments(toolName: toolName, arguments: arguments)
             (executionTool, executionArguments) = try await canonicalGesture(tool: toolName, arguments: callArguments)
@@ -184,12 +183,12 @@ public actor DriverToolExecutor: ToolExecutor {
         result = notingDialogAnsweredBeforeGesture(result)
         result = await diagnosingFailure(result, tool: executionTool, arguments: executionArguments, marks: marks)
         result = await capturingRunScreenAfterFailure(result, tool: toolName, arguments: arguments, marks: marks)
-        result = outcomeFields(result, tool: executionTool)
+        result = outcomeFields(result, tool: executionTool, arguments: arguments)
         if !credentialRedactor.isEmpty {
             result = result.redacted(using: credentialRedactor)
         }
         result = compactResult(result, tool: toolName, arguments: arguments)
-        result = notingTarget(result, tool: executionTool, arguments: executionArguments)
+        result = Self.notingDriverNotes(notingTarget(result, tool: executionTool, arguments: executionArguments))
         await recordIfNeeded(toolName: executionTool, arguments: executionArguments, result: result)
         await measureOperation(tool: toolName, arguments: arguments, result: result, started: start)
         // After recording, so the session's evidence keeps every field.
@@ -204,7 +203,7 @@ public actor DriverToolExecutor: ToolExecutor {
         arguments: [String: String],
         result: ToolResult
     ) async {
-        guard toolName != "run_steps", Self.controlPlaneTools.contains(toolName) == false,
+        guard Self.controlPlaneTools.contains(toolName) == false,
               let sessionID = arguments["session_id"],
               let manager = sessionManager,
               let session = await manager.session(sessionID),
@@ -223,10 +222,10 @@ public actor DriverToolExecutor: ToolExecutor {
             intent: sessionIntent(toolName: toolName, arguments: arguments, isError: result.isError),
             observedElements: result.observedElements,
             diagnosticEvidence: diagnosticEvidence(toolName: toolName, arguments: arguments, result: result),
-            targetElementType: result.targetElementType
+            targetElementType: result.targetElementType,
+            targetToolkitType: result.targetToolkitType
         )
         await session.record(action)
-        await trackVerification(tool: toolName, arguments: arguments, result: result)
         // Persist so a mid-session crash or a server restart still leaves a compilable history
         // behind. The manager batches the actual writes — see `SessionManager.persist`.
         await manager.persist(sessionID)
@@ -255,7 +254,8 @@ public actor DriverToolExecutor: ToolExecutor {
             "assert_absent",
             "assert_value",
             "assert_enabled",
-            "assert_selected",
+            "assert_selected", "assert_selected_count",
+            "assert_posture",
             "assert_checked",
             "assert_state_description"
         ]
@@ -265,7 +265,7 @@ public actor DriverToolExecutor: ToolExecutor {
         if [
             "find_elements", "get_view_hierarchy", "get_screen_context", "describe_screen",
             "take_screenshot", "take_screenshot_metadata", "record_video", "start_recording", "stop_recording",
-            "current_app", "list_devices", "list_apps", "device_pull_app_file"
+            "current_app", "list_devices", "list_apps", "device_pull_app_file", "get_posture"
         ].contains(toolName) {
             return .diagnostic
         }
@@ -316,8 +316,8 @@ public actor DriverToolExecutor: ToolExecutor {
     /// Parses `KEY=VALUE` pairs separated by newlines or commas.
     ///
     /// Newlines take precedence when present: the CLI joins repeated `--env` flags that way so a
-    /// value is free to contain a comma, which the comma form — still accepted, and what MCP
-    /// clients send — cannot express.
+    /// value is free to contain a comma, which the comma form — still accepted, and what flows
+    /// send — cannot express.
     /// Resolves the `scope` argument to the process a query should run against.
     ///
     /// `app` keeps each driver's own resolution (the bound app under test, else frontmost).
@@ -349,21 +349,16 @@ public actor DriverToolExecutor: ToolExecutor {
         unit: String?,
         driver: any PlatformDriver
     ) async throws -> (x: Double, y: Double) {
-        switch (unit ?? "points").lowercased() {
-        case "points", "point", "pt":
+        switch try CoordinateUnit(argument: unit) {
+        case .points:
             return (x, y)
-        case "pixels", "pixel", "px":
+        case .pixels:
             let screen = try await driver.screenGeometry()
             guard screen.scale > 0 else { return (x, y) }
             return (x / screen.scale, y / screen.scale)
-        case "normalized", "fraction":
+        case .normalized:
             let screen = try await driver.screenGeometry()
             return (x * screen.widthPoints, y * screen.heightPoints)
-        default:
-            throw AmooError.commandFailed(
-                command: "unit",
-                output: "Unknown unit '\(unit ?? "")'. Use points, pixels, or normalized."
-            )
         }
     }
 
@@ -465,34 +460,8 @@ extension DriverToolExecutor {
         return "\nThe device did not answer in time. If the screen is large or dense (accessibility text sizes,"
             + " long lists), the accessibility snapshot can take longer than the 12s default: scope the next"
             + " query (find_elements with id or parent_id, not an unfiltered one), relaunch the app to"
-            + " reset a stuck snapshot, or raise the deadline by starting the MCP server with"
-            + " AMOO_RPC_TIMEOUT_SECONDS=<seconds> (1-600)."
-    }
-}
-
-extension DriverToolExecutor {
-    /// A supplied session ID must resolve to an active session; omission alone uses the default.
-    func resolveDriver(arguments: [String: String]) async throws -> any PlatformDriver {
-        guard let sessionID = arguments["session_id"] else { return defaultDriver }
-        guard let manager = sessionManager, let session = await manager.session(sessionID) else {
-            throw ToolExecutionError(
-                code: "session_not_found",
-                message: "Session not found in this MCP server process. Live session IDs cannot attach across"
-                    + " server processes or agent contexts using separate servers. Continue in the owning context,"
-                    + " or call start_session here on an available device; release the owner's session first"
-                    + " if reusing its device. Never drop session_id to bypass this error."
-            )
-        }
-        guard await session.isActive else {
-            let idle = await manager.wasEndedForInactivity(sessionID)
-            throw ToolExecutionError(
-                code: "session_closed",
-                message: idle
-                    ? "Session was ended after its idle limit to release the device (AMOO_SESSION_IDLE_MINUTES)."
-                    + " Its recording is saved. Call start_session again; the companion stays warm."
-                    : "Session is closed. Start a new session."
-            )
-        }
-        return session.driver
+            + " reset a stuck snapshot, or raise the deadline by setting"
+            + " AMOO_RPC_TIMEOUT_SECONDS=<seconds> (1-600) in the environment of the amoo env up, amoo device"
+            + " or amoo flow command."
     }
 }

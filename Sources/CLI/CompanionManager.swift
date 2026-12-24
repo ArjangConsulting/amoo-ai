@@ -330,11 +330,11 @@ final class CompanionManager: @unchecked Sendable {
         // takes the same `-destination` and rejects the alias just as readily.
         let buildDeviceUDID = try await resolvedDeviceUDID(for: config)
         let buildResult = try await XcodeBuild(context: shellContext)
-            .trailingArgument("build-for-testing")
+            .buildForTesting()
+            .project(config.companionDir + "/AmooCompanion.xcodeproj")
             .option(.scheme(config.scheme))
             .option(.destination(xcodeDestination(for: config, deviceUDID: buildDeviceUDID)))
             .option(.derivedDataPath(config.companionDir + "/build"))
-            .option(.project(config.companionDir + "/AmooCompanion.xcodeproj"))
             .run()
             .processResult
 
@@ -351,12 +351,11 @@ final class CompanionManager: @unchecked Sendable {
         #endif
     }
 
-    private func xcodeDestination(for config: CompanionConfig, deviceUDID: String) -> String {
+    private func xcodeDestination(for config: CompanionConfig, deviceUDID: String) -> XcodeBuildDestinationSpecifier {
         if config.isMac {
-            return "platform=macOS"
+            return XcodeBuildDestinationSpecifier("platform=macOS")
         }
-        let platform = config.isPhysicalDevice ? "iOS" : "iOS Simulator"
-        return "platform=\(platform),id=\(deviceUDID)"
+        return .id(platform: config.isPhysicalDevice ? .iOS : .iOSSimulator, id: deviceUDID)
     }
 
     /// Turns the `booted` placeholder into a concrete simulator UDID.
@@ -388,20 +387,17 @@ final class CompanionManager: @unchecked Sendable {
     private func launchCompanion(xctestrunPath: String, config: CompanionConfig) async throws {
         #if os(macOS)
         let logPath = Self.launchLogPath(port: config.port)
-        FileManager.default.createFile(atPath: logPath, contents: nil)
+        try Data().write(to: URL(fileURLWithPath: logPath), options: .atomic)
 
         let deviceUDID = try await resolvedDeviceUDID(for: config)
 
         do {
             let process = try await XcodeBuild(context: shellContext)
-                .trailingArgument("test-without-building")
+                .testWithoutBuilding()
                 .option(.xctestrun(xctestrunPath))
                 .option(.destination(xcodeDestination(for: config, deviceUDID: deviceUDID)))
-                .trailingArguments([
-                    "-only-testing",
-                    "\(config.testBundle)/CompanionRunner/testRunCompanion",
-                    "-test-timeouts-enabled", "NO"
-                ])
+                .option(.onlyTesting("\(config.testBundle)/CompanionRunner/testRunCompanion"))
+                .option(.testTimeoutsEnabled(false))
                 // xcodebuild does NOT forward its own environment into the test runner process:
                 // only `TEST_RUNNER_`-prefixed variables cross that boundary, arriving with the
                 // prefix stripped. The unprefixed pair is kept for any path that execs the runner

@@ -20,7 +20,7 @@ func runDeviceDiscovery(
             return deviceCommandResult(
                 options: options,
                 content: "Unknown platform '\(raw)'. Expected 'ios', 'android' or 'macos'.",
-                isError: true,
+                verdict: .fail,
                 structured: nil
             )
         }
@@ -43,14 +43,14 @@ func runDeviceDiscovery(
         return deviceCommandResult(
             options: options,
             content: lines.isEmpty ? "No devices found." : lines.joined(separator: "\n"),
-            isError: false,
+            verdict: .pass,
             structured: .object(["devices": .array(rows)])
         )
     } catch {
         return deviceCommandResult(
             options: options,
             content: "list_devices failed: \(error)",
-            isError: true,
+            verdict: .fail,
             structured: nil
         )
     }

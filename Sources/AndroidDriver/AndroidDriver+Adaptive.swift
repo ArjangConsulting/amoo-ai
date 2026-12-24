@@ -3,32 +3,22 @@ import AmooLogging
 import Foundation
 
 public extension AndroidDriver {
-    func setPosture(_ posture: DevicePosture) async throws -> DevicePosture {
+    /// Reads the committed state first and leaves a device already in `posture` alone. Otherwise the
+    /// emulator console moves the hinge and the committed state is read until it matches. Without
+    /// `timeout` the whole change may take 5 seconds.
+    func setPosture(_ posture: DevicePosture, timeout: AmooCore.Duration?) async throws -> PostureChange {
         let logger = AmooLogger.forType(Self.self)
         logger.info("Changing emulator posture", context: "action=setPosture state=\(posture.rawValue)")
         do {
-            try await requireEmulator(capability: "device.posture")
-            let identifier = switch posture {
-            case .closed: 1
-            case .halfOpened: 2
-            case .opened: 3
-            }
-            try await emulatorCommand(["posture", String(identifier)])
-            let deadline = ContinuousClock.now + .seconds(5)
-            var observed = "unavailable"
-            repeat {
-                try Task.checkCancellation()
-                let result = try await adb.run(
-                    adbArgs() + ["shell", "cmd", "device_state", "state"], timeoutSeconds: 2
-                )
-                observed = result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-                if Self.committedPosture(observed) == posture {
-                    logger.info("Emulator posture verified", context: "action=setPosture state=\(posture.rawValue)")
-                    return posture
-                }
-                try await Task.sleep(for: .milliseconds(100))
-            } while ContinuousClock.now < deadline
-            throw AmooError.commandFailed(command: "setPosture", output: "Posture did not settle: \(observed)")
+            let change = try await changePosture(
+                to: posture, budget: OperationBudget(.milliseconds(max(1, timeout?.milliseconds ?? 5000)))
+            )
+            logger.info(
+                "Emulator posture verified",
+                context: "action=setPosture state=\(posture.rawValue)"
+                    + " changed=\(change.changed.map(String.init) ?? "unknown")"
+            )
+            return change
         } catch {
             logger.error(
                 "Emulator posture failed",
@@ -65,6 +55,98 @@ public extension AndroidDriver {
 }
 
 extension AndroidDriver {
+    private static let emulatorConsoleMethod = "emulator_console"
+
+    private func changePosture(to posture: DevicePosture, budget: OperationBudget) async throws -> PostureChange {
+        var before = PostureObservation.undetermined(.readFailed, source: Self.postureSource, settable: true)
+        let seconds: TimeInterval
+        do {
+            try await requireEmulator(capability: "device.posture.set", deadline: budget.deadline)
+            before = try await OperationDeadline.read(until: budget.deadline) { try await self.readPosture() }
+            guard before.known != posture else {
+                return PostureChange(posture: posture, changed: false, observation: before)
+            }
+            seconds = try budget.seconds(cappedAt: 3)
+        } catch is OperationDeadline.DeadlineExceeded {
+            throw PostureChangeFailure.expiredBeforeChange(observation: before)
+        }
+        try await sendPosture(posture, timeoutSeconds: seconds, before: before)
+        return try await PostureChange(
+            posture: posture,
+            changed: before.known == nil ? nil : true,
+            observation: settledPosture(posture, budget: budget),
+            method: Self.emulatorConsoleMethod
+        )
+    }
+
+    /// Sends the console command. Only the console's own refusal says the hinge did not move; a command
+    /// that timed out or lost its answer may have moved it, so the read-back decides.
+    private func sendPosture(
+        _ posture: DevicePosture,
+        timeoutSeconds: TimeInterval,
+        before: PostureObservation
+    ) async throws {
+        let identifier = switch posture {
+        case .closed: 1
+        case .halfOpened: 2
+        case .opened: 3
+        }
+        do {
+            try await emulatorCommand(["posture", String(identifier)], timeoutSeconds: timeoutSeconds)
+        } catch let AmooError.commandFailed(_, output) where Self.consoleRefusal(output) != nil {
+            throw PostureChangeFailure(
+                kind: .changeRefused,
+                message: "The emulator console refused the change (\(Self.consoleRefusal(output) ?? "KO")).",
+                acted: false,
+                observation: before,
+                recovery: ["Restart the emulator, and check that its device profile is a foldable."]
+            )
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            try Task.checkCancellation()
+            AmooLogger.forType(Self.self).error(
+                "Emulator console did not confirm the posture command",
+                error: error,
+                context: "action=setPosture state=\(posture.rawValue)"
+            )
+        }
+    }
+
+    /// Reads the committed state until it is `posture`. At the deadline it throws with the last posture
+    /// read since the command was sent, so one failed read does not hide a known one.
+    private func settledPosture(_ posture: DevicePosture, budget: OperationBudget) async throws -> PostureObservation {
+        var last = PostureObservation.undetermined(
+            .readFailed,
+            source: Self.postureSource,
+            evidence: ["error": "no posture was read before the deadline"],
+            settable: true
+        )
+        do {
+            while true {
+                let observation = try await OperationDeadline.read(until: budget.deadline) {
+                    try await self.readPosture()
+                }
+                if observation.known == posture {
+                    return observation
+                }
+                if observation.known != nil || last.known == nil {
+                    last = observation
+                }
+                try await budget.pause(for: .milliseconds(100))
+            }
+        } catch is OperationDeadline.DeadlineExceeded {
+            throw PostureChangeFailure(
+                kind: last.known == nil ? .postureUnknown : .postureNotReached,
+                message: last.known == nil ? "Could not verify the committed state."
+                    : "The requested posture did not settle.",
+                acted: true,
+                observation: last,
+                recovery: ["Check get_posture before retrying with a longer timeout_ms."]
+            )
+        }
+    }
+
     private func applyDisplayPreset(
         identifier: Int,
         expected: DeviceDisplayConfiguration
@@ -129,9 +211,14 @@ extension AndroidDriver {
         return expected
     }
 
-    private func requireEmulator(capability: String) async throws {
+    private func requireEmulator(capability: String, deadline: ContinuousClock.Instant? = nil) async throws {
         if activeSerial == nil {
-            let devices = try await connectedDevices().filter { $0.state == "device" }
+            let connected = if let deadline {
+                try await OperationDeadline.read(until: deadline) { try await self.connectedDevices() }
+            } else {
+                try await connectedDevices()
+            }
+            let devices = connected.filter { $0.state == "device" }
             guard devices.count == 1, let device = devices.first else {
                 throw AmooError.deviceNotFound("Select one Android emulator explicitly.")
             }
@@ -142,16 +229,23 @@ extension AndroidDriver {
         }
     }
 
-    private func emulatorCommand(_ arguments: [String]) async throws {
-        let result = try await adb.run(adbArgs() + ["emu"] + arguments, timeoutSeconds: 3)
+    private func emulatorCommand(_ arguments: [String], timeoutSeconds: TimeInterval = 3) async throws {
+        let result = try await adb.run(adbArgs() + ["emu"] + arguments, timeoutSeconds: timeoutSeconds)
         let output = result.stdout + result.stderr
-        guard result.exitCode == 0, !output.split(whereSeparator: \.isNewline).contains(where: {
-            $0.trimmingCharacters(in: .whitespaces).hasPrefix("KO")
-        }), output.split(whereSeparator: \.isNewline).contains(where: {
-            $0.trimmingCharacters(in: .whitespaces) == "OK"
-        }) else {
+        guard result.exitCode == 0, Self.consoleRefusal(output) == nil,
+              output.split(whereSeparator: \.isNewline).contains(where: {
+                  $0.trimmingCharacters(in: .whitespaces) == "OK"
+              })
+        else {
             throw AmooError.commandFailed(command: "adb emu \(arguments.joined(separator: " "))", output: output)
         }
+    }
+
+    /// The line in which the emulator console refused a command, such as `KO: Failed to set posture`.
+    private static func consoleRefusal(_ output: String) -> String? {
+        output.split(whereSeparator: \.isNewline).lazy
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .first { $0.hasPrefix("KO") }
     }
 
     static func committedPosture(_ output: String) -> DevicePosture? {

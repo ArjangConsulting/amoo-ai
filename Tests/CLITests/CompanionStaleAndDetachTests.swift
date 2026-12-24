@@ -18,7 +18,7 @@ final class CompanionStaleAndDetachTests: XCTestCase {
             platform: "ios", host: "127.0.0.1", port: 59998, store: store, isBuildCurrent: { false }
         )
         XCTAssertTrue(stale.output.contains("companion status: stale"), stale.output)
-        XCTAssertTrue(stale.output.contains("rebuilds"), stale.output)
+        XCTAssertTrue(stale.output.contains("amoo companion build --platform ios"), stale.output)
         XCTAssertEqual(stale.exitCode, 1)
 
         let current = await companionStatusResult(
@@ -26,6 +26,62 @@ final class CompanionStaleAndDetachTests: XCTestCase {
         )
         XCTAssertTrue(current.output.contains("companion status: built"), current.output)
         XCTAssertEqual(current.exitCode, 1)
+    }
+
+    /// `companion build` and `make companion-build` write no `warm` record.
+    func testABuildWithoutAWarmRecordIsReportedFromDisk() async throws {
+        let store = try CompanionStatusStore(companionDir: makeTemporaryDirectory())
+        func status(hasBuild: Bool, isCurrent: Bool) async -> String {
+            await companionStatusResult(
+                platform: "android",
+                host: "127.0.0.1",
+                port: 59998,
+                store: store,
+                hasBuild: { hasBuild },
+                isBuildCurrent: { isCurrent }
+            ).output
+        }
+        let built = await status(hasBuild: true, isCurrent: true)
+        XCTAssertTrue(built.contains("companion status: built"), built)
+        let stale = await status(hasBuild: true, isCurrent: false)
+        XCTAssertTrue(stale.contains("companion status: stale"), stale)
+        XCTAssertTrue(stale.contains("amoo companion build --platform android"), stale)
+        let missing = await status(hasBuild: false, isCurrent: false)
+        XCTAssertTrue(missing.contains("companion status: not_started"), missing)
+
+        // A record outlives the products it described.
+        store.write(warmRecord(.built, platform: "android", device: "", port: 59998, detail: nil))
+        let removed = await status(hasBuild: false, isCurrent: false)
+        XCTAssertTrue(removed.contains("companion status: not_started"), removed)
+    }
+
+    /// The command itself: an up-to-date build (nothing compiles) after a failed `warm`.
+    func testStatusSaysBuiltRightAfterCompanionBuildDespiteAnEarlierFailedWarm() async throws {
+        let dir = try makeTemporaryDirectory()
+        let config = AndroidCompanionConfig(companionDir: dir, serial: nil)
+        let manager = AndroidCompanionManager()
+        let paths = manager.apkPaths(companionDir: dir, useBundled: false)
+        for path in [paths.app, paths.test] {
+            let url = URL(fileURLWithPath: path)
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(), withIntermediateDirectories: true
+            )
+            try Data("apk".utf8).write(to: url)
+        }
+        try manager.writeSourceFingerprint(config: config)
+        CompanionStatusStore(companionDir: dir)
+            .write(warmRecord(.failed, platform: "android", device: "", port: 59998, detail: "no build"))
+        let runner = MockCLIProcessRunner(results: [])
+        let arguments = ["--platform", "android", "--companion-dir", dir, "--port", "59998"]
+
+        let build = try await runCompanionCommand(
+            options: parseCompanionCommandOptions(args: ["build"] + arguments).get(), processRunner: runner
+        )
+        XCTAssertEqual(build.exitCode, 0, build.output)
+        let status = try await runCompanionCommand(
+            options: parseCompanionCommandOptions(args: ["status"] + arguments).get(), processRunner: runner
+        )
+        XCTAssertTrue(status.output.contains("companion status: built"), status.output)
     }
 
     func testStalenessOnlyRewritesTheBuiltPhase() async throws {

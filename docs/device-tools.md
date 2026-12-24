@@ -1,7 +1,7 @@
 # Device tools
 
 What `amoo device <tool>` and `amoo flow` do, tool by tool. Machine-readable discovery, launch
-receipts, required coverage and measured execution are in [AI-driven verification](verification.md).
+receipts, assertion verdicts and measured execution are in [AI-driven verification](verification.md).
 
 amoo is a CLI. It does not run an AI provider: an agent (or a person, or a script) leases a device and
 calls tools, and amoo answers each call with one JSON object.
@@ -42,9 +42,14 @@ amoo env down --runtime-id <runtime> --json
 
 `env up` leases a simulator or emulator, starts its companion on a free port, and prints the
 `runtime_id`; `--runtime-id` (or `AMOO_RUNTIME_ID`) then supplies the platform, device and port to
-`amoo device` and `amoo flow`. `amoo device` with no tool lists every tool and its arguments, and
-`amoo capabilities --tool <tool>` prints one schema. Both companions bind IPv4 loopback; remote network
-exposure is not a supported deployment mode. Physical devices need USB forwarding; see
+`amoo device` and `amoo flow`; a stale `AMOO_RUNTIME_ID` is an error, not a silent fallback to a booted
+device, and the flags go after the subcommand. `amoo device` with no tool lists every tool and its arguments, and
+`amoo capabilities --tool <tool>` prints one schema. Without `--tool`, its `codegen` object says what
+`amoo generate` carries over from a flow (`pre_launch_steps`: extension steps before the first launch
+run before it in a generated test; `pre_launch_hook`: the XCUITest context's `preLaunchHook` holds them
+under a harness that launches the app; `member_dedupe`: a member several emit replies declare alike is
+declared once). Its `failure_kinds` lists every `failure_kind` amoo itself writes in a result; a flow
+extension's steps can add [their own](flow-extensions.md#a-steps-result). Both companions bind IPv4 loopback; remote network exposure is not a supported deployment mode. Physical devices need USB forwarding; see
 [prerequisites](prerequisites.md).
 
 Install the CLI with `brew install arjangconsulting/tap/amoo`; no source checkout is required.
@@ -75,10 +80,13 @@ it still identifies the selected emulator. It still verifies both process exit a
 
 For a snapshot-related emulator failure, stop its runtime, verify `device_shutdown`, then use
 `amoo env up --platform android --avd <name> --cold-boot`. This bypasses snapshot loading and
-saving while preserving installed apps and their data. The flag rejects already running AVDs.
+saving while preserving installed apps and their data. The flag rejects already running AVDs,
+including one adb reports as offline, and names the command that stops it
+([An Android device adb cannot reach](device-runtimes.md#an-android-device-adb-cannot-reach)).
 
 `set_posture posture=closed|half_opened|opened` changes a foldable emulator's hinge posture
-and waits for Android's committed device state. `set_display_preset preset=phone|unfolded|tablet`
+and waits for Android's committed device state; it also folds an iOS simulator
+([Folding a device](#folding-a-device)). `set_display_preset preset=phone|unfolded|tablet`
 changes a resizable emulator's display, verifying the dimensions and density advertised by that
 emulator. Both tools are available through `amoo device` and in flows.
 Re-query elements after each transition because the layout, active display, and coordinates can change.
@@ -86,13 +94,177 @@ Re-query elements after each transition because the layout, active display, and 
 These controls use the [Android emulator console commands](https://developer.android.com/blog/posts/emulator-control-for-adaptive-app-development).
 They reject physical devices and unsupported emulator configurations. A successful result verifies
 device configuration; use app assertions or WebView observations to check playback and document
-continuity. Native XCUITest/Espresso export currently excludes these host-side configuration steps
-with a warning that blocks complete test generation.
+continuity. Native XCUITest/Espresso export excludes `set_display_preset` with a warning that blocks
+complete test generation. Posture steps (`set_posture`, `assert_posture`) are left out of a generated
+test without blocking it; see [Posture steps in generated tests](#posture-steps-in-generated-tests).
 
 Android hierarchy captures are serialized within the companion. When a child disappears during a
 capture or no window root is available, the companion makes up to three complete capture attempts
 with a short backoff for window registration. Exhausted retries remain an error rather than an
 empty element list, so absence assertions cannot pass on an incomplete tree.
+
+## Reading a foldable's posture
+
+`get_posture` reads a foldable's hinge posture from the host, with no companion running:
+
+```sh
+amoo device --runtime-id <id> --json get_posture
+```
+
+Its `structured` result:
+
+```json
+{ "posture": "closed", "posture_status": "known", "candidates": ["closed"],
+  "source": "simulator_hinge_log", "settable": true, "read_attempts": 1, "active_display_stale": true,
+  "evidence": { "hinge_state": "Closed", "hinge_line_time": "2026-12-18 23:47:17.511",
+                "hinge_read_window": "2m", "hinge_reads": "1",
+                "display_count": "2", "cover_display_active": "false", "inner_display_active": "true" } }
+```
+
+It never guesses. When the source cannot settle on one posture, `posture` is `"unknown"`,
+`posture_status` is `"indeterminate"`, `candidates` lists every posture still possible and `reason`
+says why. That is still a successful read (exit 0); only a device with no posture at all fails, with
+`unsupported_capability`.
+
+| Platform | Source | What it can tell |
+| --- | --- | --- |
+| iOS simulator | SpringBoard's hinge line, `xcrun simctl spawn <udid> log show --predicate 'process == "SpringBoard" AND eventMessage CONTAINS "Sending MagicPose event to client"'` | The last line's `hingeState`: `Closed`, `PartiallyOpen`, `OpenFlat` give `closed`, `half_opened`, `opened`. The last 2 minutes are read first (10 s deadline), then the whole boot (30 s). A line under 1 s old is read once more; two such reads that disagree give all three, `reason: transitional`. No line since boot, a line this build cannot parse, or a failed or timed-out read: all three, `reason: read_failed`. Another `hingeState` value: all three, `reason: unrecognized_state`. `devicectl device info displays` is read too, only to refuse a one-display simulator and as evidence. |
+| Physical iOS foldable | `xcrun devicectl device info displays` | Cover display active, inner off: `closed`. Anything else rules nothing out: inner active is `reason: indistinguishable` (a closed device can keep reporting its inner display active), both or neither active is `reason: transitional`. One display: unsupported. Not tested on hardware. |
+| Android emulator or device | `adb shell cmd device_state state` | The committed state `CLOSED`, `HALF_OPENED` or `OPENED`. Another committed state on a device that offers fold states: all three, `reason: unrecognized_state`. A device without fold states, or without the `device_state` service: unsupported. |
+
+`devicectl`'s `active` flag names the display of the last layout the device published, and after
+some Open to Closed transitions none is published, so a closed simulator can go on reporting its
+inner display active until an app comes to the front. On a simulator the hinge line decides and the
+display read never overrides it: `active_display_stale` is `true` when the two disagree, `false` when
+they agree, and absent when either named no posture (or on Android and physical iOS devices).
+
+A failed or timed-out host read gives all three candidates with `reason: read_failed` and the error
+in `evidence.error` (a failed simulator display read is kept as `evidence.displays_error`). `transitional` and `read_failed` are read once more after a second
+(`read_attempts: 2`). `reason: device_not_resolved` means no device was named and the host saw none or
+several, so it read nothing: pass `--runtime-id`. `settable` is `true` only where `set_posture` works:
+an Android emulator, or an iOS simulator while Device Hub can be used ([Folding a device](#folding-a-device)).
+
+`get_posture` is an observation: in a recording or flow it is diagnostic evidence, and test
+generation treats it as not applicable rather than as a missing step.
+
+## Requiring a posture
+
+`assert_posture expected=closed|half_opened|opened` checks that a foldable is in one posture, read
+as `get_posture` reads it (no companion needed):
+
+```sh
+amoo device --runtime-id <id> --json assert_posture expected=closed
+```
+
+| Read | Verdict | Exit | `code` / `failure_kind` |
+| --- | --- | --- | --- |
+| Settles on the expected posture | pass | 0 | |
+| Settles on another posture | fail, `failure_class: "precondition"` | 1 | `posture_mismatch` |
+| Cannot tell (`posture` would be `unknown`) | unknown | 4 | `posture_unknown` |
+| The device has no posture | fail | 1 | `unsupported_capability` / `posture_unsupported` |
+
+`expected` takes exactly one posture. The result carries `expected`, `observed` and every
+`get_posture` field (`candidates`, `reason`, `source`, `evidence`, `read_attempts`). An unknown
+result never counts as a pass or an app failure; its `recovery` lists what settles it: read the
+posture again with `get_posture`, put a `set_posture` step before the assertion, or fold the device
+by hand and run again. In a flow, a mismatch stops the run like any failed precondition and an
+unknown ends it `UNKNOWN`. `amoo flow check` refuses `"optional": true` on `assert_posture`
+(`optional_gate`): an optional gate gates nothing.
+
+## Folding a device
+
+`set_posture posture=closed|half_opened|opened` folds an Android emulator through its console and an iOS
+simulator through Xcode's Device Hub, then reads the posture back. Physical devices cannot be folded
+from the host: Android reports `unsupported_capability`, and iOS reads the posture and succeeds only if
+the device is already there.
+
+```sh
+amoo device --runtime-id <id> --json set_posture posture=closed
+```
+
+`timeout_ms` bounds the first read, the change and its read-back: 180000 by default on iOS, because the
+first fold of a new simulator can take a minute and a half (later ones take seconds), and 5000 on an
+Android emulator. On a busy Mac the first iOS read alone can take 30 seconds, so a short `timeout_ms`
+usually ends before anything is pressed.
+Both platforms read the posture first and leave a device already there alone (`changed: false`). A
+failure says in `acted` whether anything was sent to the device: `false` when the budget ran out first
+or the emulator console refused (`change_refused`), `true` once a command or press was sent. After one, a
+different posture at the deadline is `posture_not_reached` and no readable posture is `posture_unknown`.
+Check `get_posture` before retrying.
+No press or window read starts after that budget; only cleanup does: an Accessibility call Device Hub has
+not answered yet (2 seconds), putting its selection back (about 10 seconds, only when it was changed) and the
+screenshot of a failed call (3 seconds). Give the command running amoo a limit above it, such as 240 seconds: killing amoo
+mid-fold leaves the device and Device Hub as they were at that moment.
+
+### Folding an iOS simulator
+
+No command-line tool moves the hinge, so amoo presses Device Hub's Closed, Partially Open and Open
+buttons through macOS Accessibility. It needs Xcode 27 or later, a desktop session, and Accessibility
+granted to the app amoo runs in (System Settings > Privacy & Security > Accessibility).
+`amoo preflight --platform ios` reports this as `ios.device-hub-posture`.
+
+- The hinge is read first. A simulator already in the posture is not touched: `changed: false`.
+- Device Hub is started when it is not running, and is left running. When it runs with its main window
+  closed, a new one is opened behind the front app's window and stays open (`window_reopened: true`).
+- Device Hub's selected device changes for a few seconds and is put back, also when the fold fails. When
+  that was needed and failed, `selection_restore_failed` is `true` and a warning says so: Device Hub may
+  still show this simulator, and the next fold tries again.
+- After closing, the inner display can stay active. amoo then presses Partially Open and Closed once
+  more. If that does not help, the result is still a success, with `active_display_stale: true` and a
+  warning: launch the app under test next, which makes the cover display active.
+
+amoo uses the copy of Device Hub that is running. When none is running it launches the one inside the
+Xcode that `xcode-select -p` names, or the only installed copy. When several copies are running, or several
+are installed and none is inside that Xcode, it fails with `device_hub_multiple_copies` and lists them in
+`device_hub.candidates`. Choose with an environment variable:
+
+```sh
+export AMOO_DEVICE_HUB_PATH=/Applications/Xcode.app/Contents/Applications/DeviceHub.app
+```
+
+| Outcome | Verdict | Exit | `code` / `failure_kind` |
+| --- | --- | --- | --- |
+| Already in the posture, or folded and read back | pass | 0 | |
+| Folded, but the hinge settled elsewhere | fail, `failure_class: "precondition"` | 1 | `postcondition_failed` / `posture_not_reached` |
+| Known to be in another posture, and nothing was pressed | fail, `failure_class: "precondition"` | 1 | `posture_not_controllable` / one of the names below |
+| The hinge cannot be read | unknown | 4 | `posture_unknown`; `blocker` names what stopped the press, if anything |
+| The device has no posture | fail | 1 | `unsupported_capability` / `posture_unsupported` |
+
+A success carries the `get_posture` fields, `requested`, `observed` and `changed`, and
+`method` when the device was moved: `device_hub` for a press, `emulator_console` on Android, where the
+result also has the screen state, foreground app and viewport. A failure adds `acted`
+and `recovery`, the steps that fix it. When a Device Hub session ran, also one that failed or ended
+before a press, both carry a `device_hub` object: `window`, `launched`, `window_reopened`,
+`selection_changed`, `selection_restored`, `selection_restore_failed`, `press_attempts`,
+`accessibility_retries`, `lock_wait_ms`, `recovery` (on a success: `none`, `reclosed`, `failed` or
+`not_attempted`) and `app_version`, each present when known. `selection_restored: false` alone needs no
+attention: nothing was selected before, or someone picked another device meanwhile.
+
+| `failure_kind` | Cause |
+| --- | --- |
+| `change_refused` | The Android emulator console answered `KO`. |
+| `posture_not_reached` | With `acted: false`, the time budget ran out before anything was sent; with `acted: true`, the hinge settled elsewhere. |
+| `accessibility_not_granted` | The app amoo runs in may not use Accessibility. |
+| `desktop_session_missing` | amoo runs outside the Mac's desktop session, for example over ssh. |
+| `unsupported_host` | The host is not a Mac. |
+| `device_hub_not_running` | Device Hub is not installed or did not start. |
+| `device_hub_multiple_copies` | Several copies are running or installed and amoo cannot tell which to use, or another copy than the chosen one is running. |
+| `device_hub_invalid_copy` | `AMOO_DEVICE_HUB_PATH` cannot be used. |
+| `device_hub_busy` | Another process is pressing its buttons. |
+| `device_hub_device_not_shown` | Device Hub does not list the simulator, or its main window was closed and a new one could not be opened. |
+| `device_hub_name_ambiguous` | Two simulators share the name, so the wrong one could be folded. |
+| `device_hub_controls_missing` | Device Hub shows no fold buttons for the device. |
+| `device_hub_selection_changed` | Someone selected another device meanwhile. |
+| `device_hub_timeout` | The time budget ran out, or Device Hub kept not answering. |
+| `device_hub_accessibility_error` | Device Hub answered an Accessibility call with an unexpected error. |
+
+### Posture steps in generated tests
+
+A generated XCUITest or Espresso test can neither fold a device nor read its hinge, so the compiler
+leaves `set_posture` and `assert_posture` out of the plan with a `device_state_untranslatable`
+warning (kind `notApplicable`), and `amoo generate test` prints that the test cannot be accurately
+translated to code. Generation is not blocked; run the generated test with the device already in that
+posture.
 
 ## Reusable test flows
 
@@ -105,8 +277,10 @@ amoo flow Examples/sign-in.amoo.json
 
 `amoo flow check <file> [--var name=value]... [--json]` lists every problem a run would refuse the
 flow for or fail a step on, without a device or runtime: unknown flow and step keys, unknown tools,
-arguments a tool does not take or values it rejects, and `${name}` references that neither `vars`,
-`--var` nor the environment define (`${device}` and `${output_dir}` count as defined). It asks each
+arguments a tool does not take, values or combinations of arguments it rejects (the tool's own checks, with
+the run's message), and `${name}` references that neither `vars`,
+`--var` nor the environment define (`${device}`, `${output_dir}` and `${evidence_dir}` count as defined; a run sets the last two from
+`--output-dir`, and the flow's `vars` or `--var` may point `${evidence_dir}` elsewhere). It asks each
 extension the flow uses which steps it offers, as a run does; since an extension may also set
 variables, an undefined `${name}` in a flow that uses one is only a warning. It exits 0 with no
 problem and 1 with any; `--json` prints `{"ok", "flow", "findings": [{"severity", "code", "step",
@@ -127,8 +301,11 @@ as a secret (`password`, `token`, `secret`, `api_key`, `credential`, `authorizat
 a flow or a call cannot be expanded. `amoo capabilities --tool wait|wait_for|screenshot|call` describes the flow-only steps.
 
 Each step names a normal device tool. `${name}` in an argument value (anywhere in the string)
-resolves from the flow's `"vars"`, then `--var name=value`, then the process environment, so
-credentials do not enter source control. A run never prints those values: every `--var` value, every
+uses `--var name=value` over the flow's `"vars"` and falls back to the environment for missing names.
+At step execution, an extension can override a value. Keep credentials in the environment.
+For example, with `--output-dir run` and `"vars": {"evidence_dir": "${output_dir}/images"}`,
+`${evidence_dir}` resolves to `run/images`. Both validation and execution follow that reference.
+Passing `--var evidence_dir=shots` overrides the entire expression. A run never prints those values: every `--var` value, every
 environment value a step reads, and every flow var whose name reads as a secret (`password`, `token`,
 `secret`, …) shows as `<redacted>` in the step results, `report.json` and anything the executor records. `amoo generate plan --from-flow` resolves only `"vars"`;
 any other `${name}` stays in the plan as written, and `amoo generate test` refuses that plan rather
@@ -136,12 +313,94 @@ than type the placeholder. Argument values may be JSON strings, numbers or boole
 The runner stops at the first failed action or assertion and prints the verified result for every
 completed step; a step (or the whole flow) with `"on_error": "continue"`, or `--continue-on-error`,
 keeps going and the exit code is still 1 if anything failed. `--continue-on-error` overrides step
-and flow settings. A step with `"optional": true` is
+and flow settings, with two exceptions that stop the run whatever `on_error` or `--continue-on-error`
+say, because every later step would report on the wrong screen or on a device in an unknown state:
+
+- A failed assertion called with `precondition=true` (a setup check). Its result carries
+  `"failure_class": "precondition"`, its line reads `✗ 3. assert_visible (precondition): …`, and the run
+  fails (exit 1).
+- A step whose tool could not tell whether its condition held: its result has `"verdict": "unknown"`
+  and the line starts with `?`, followed by the result's `recovery` suggestions. Nothing was asserted,
+  so the step takes no failure screenshot and the run is UNKNOWN (exit 4), unless an earlier step
+  failed under `continue`: a definite failure outranks an unknown step, which is still counted. An
+  unknown step stops the run even when it is `optional`.
+
+The steps after a stop are counted as `not run`. Every run ends with one line:
+
+```
+Verdict: UNKNOWN (posture_unknown): 2 passed, 0 failed, 1 unknown, 5 not run
+```
+
+The reason in parentheses is the deciding step's `failure_kind` (or error `code`); a pass has none.
+Exit codes: 0 pass, 1 fail, 4 unknown, 64 usage. Treat exit 4 as "not evaluated": report what the
+recovery lines ask for, and never retry it into a pass or report it as an app failure. `report.json`
+carries the same verdict as `verdict`, `verdict_reason`, `unknown` and `not_run`, and an unknown
+step's `status` is `unknown`; these keys were added without changing `format_version`, so read
+`verdict` rather than `failed == 0`, which an unknown run also satisfies.
+
+With `--output-dir`, a run that ends before its first step writes `report.json` too, with
+`verdict: "fail"`, `failed: 1`, `stopped: true`, an empty `steps`, and `not_run` counting the flow's
+steps (0 when the flow could not be read). Its `verdict_reason` says what kind of end it was, and `message`
+why, in the words the output has; a run whose steps ran has no `message` unless
+[a signal ended it](#interrupting-a-flow):
+
+| `verdict_reason` | Exit | The run |
+| --- | --- | --- |
+| `flow_refused` | 1 | The check before step 1 found a problem in the flow. |
+| `flow_refused` | 64 | The command line was wrong, or the flow has no steps or an unknown platform. |
+| `flow_error` | 1 | The flow file could not be read, or the runtime, port, device lock or companion client failed. |
+| `extension_not_started` | 1 | A flow extension is missing or did not start; `teardown` also has [its message](flow-extensions.md#verbs). |
+| `interrupted` | 130, 143 | SIGINT or SIGTERM came before step 1. Here `verdict` is `unknown` and `failed` is 0. |
+
+Keys the run never settled are left out: `platform` when the flow could not be read, `port` before a
+port was chosen, `flow` when a command-line error left the flow file unclear. With `--devices` each
+device's report is in `<output-dir>/<device>/`, and `<output-dir>` itself has one only when the
+`--devices` list is malformed.
+
+`report.json` from an earlier run in the same directory is removed when a run starts. So no
+`report.json` after `amoo flow --output-dir` means that amoo could not write one:
+
+- the process crashed, or was killed by SIGKILL or a second signal;
+- the directory cannot be created or written: the output says `Report not written: …`;
+- the command line gave `--output-dir` no value;
+- `--help` was asked for, which runs nothing.
+
+#### Interrupting a flow
+
+SIGTERM (a CI job limit, a caller's deadline) and SIGINT (Ctrl-C) end `amoo flow` in order, with or
+without `--output-dir`:
+
+1. The step in flight is cancelled and no other step starts. It is reported with the status `unknown` and
+   `failure_kind: "interrupted"`, because it may have acted; the steps after it count as not run.
+2. With `"terminate_app_at_end": true`, every app the run launched ends, one whose launch was cut off
+   included.
+3. Every extension that answered `flow_start` gets `flow_end` with `verdict: "unknown"`. A `flow_start` in
+   flight may first finish.
+4. Recordings are saved and `report.json` is written, with `message: "Interrupted by SIGTERM."` (or
+   `SIGINT`) and `stopped: true`.
+5. amoo exits 143 for SIGTERM or 130 for SIGINT, whatever the verdict and with `--devices` too.
+
+The verdict is `unknown` with `verdict_reason: "interrupted"`, except that an earlier failed step keeps it
+at `fail` with its own reason, and a signal that comes after the last step leaves it as the steps decided.
+
+A device or extension that does not answer cannot hold this up: app ends are given up on 3 seconds after
+the signal, extensions after 6 (shared among those left) and recordings after 7, and the process exits
+after 9 whatever is still running. A second signal exits at once, without the rest of the cleanup, so
+allow about 10 seconds between SIGTERM and SIGKILL. Signals within half a second of the first count as
+the same one, since `timeout` and some wrappers deliver theirs twice.
+
+The runtime from `amoo env up` and its companion are processes of their own and stay up; run
+`amoo env down` as after any other flow. A device lock the flow took itself is released.
+
+A step with `"optional": true` is
 reported when it fails but never stops the flow or fails the run; use it only for a step whose outcome
 does not matter to the check, never to make a failing check pass on some devices. Since nothing acts
 on its failure, an optional step that fails returns when its own work ends, at about its `timeout_ms`:
 it answers no system dialog to run again and makes no reads to explain the miss (no
-`available_controls`), and its result says `"failure_follow_up": "skipped"`. `"repeat": N` runs a step N times. `scroll_to_element`, `tap_element`
+`available_controls`), and its result says `"failure_follow_up": "skipped"`. `"warm_relaunch_ok": true` on a `device_launch_app` after the first
+launch accepts that a generated Android test keeps the app's process there, and silences that
+`generate test` warning ([details](test-context.md)); a run ignores it, and `amoo flow check` refuses it
+on any other step (`misplaced_step_key`). `"repeat": N` runs a step N times. `scroll_to_element`, `tap_element`
 and `screenshot` steps already wait for the screen to settle, so a `wait_for` with `idle` after them only
 adds calls; a `tap_element` whose next step is an assertion or `wait_for` skips its own after-tap read.
 See [`Examples/sign-in.amoo.json`](../Examples/sign-in.amoo.json) for the format. A tool named
@@ -152,7 +411,7 @@ Flow-only steps cover what used to need a shell loop:
 
 | Step | Arguments | Does |
 | --- | --- | --- |
-| `wait` | `duration_ms` or `seconds` | Pauses. |
+| `wait` | `duration_ms` or `seconds` | Pauses. A generated test has no such pause; before an `assert_absent` or an extension's `assert_*` step with an exact `times`, `generate plan` records a warning that `generate test` prints. |
 | `wait_for` | `id`/`label`/`contains_text`, `timeout_ms` (default 10000) | Waits for the element (an `assert_visible` with a timeout). |
 | `wait_for` | `idle: true`, `stable_ms` (500), `timeout_ms` | Waits until the screen stops changing — first frame after a launch, end of a rotation, a dialog still animating in (the system can drop a tap made during that animation). |
 | `screenshot` | `name` (optional) | Saves `<--output-dir>/NN-<name>.png`, numbered by step. |
@@ -165,7 +424,7 @@ Flow-only steps cover what used to need a shell loop:
 ```
 
 The called file is an ordinary flow that also runs on its own. Inside it, `${name}` comes from `with`,
-then its own `vars` (its parameters' defaults), then the built-ins (`${device}`, `${output_dir}`),
+then its own `vars` (its parameters' defaults), then the built-ins (`${device}`, `${output_dir}`, `${evidence_dir}`),
 extension variables and the environment. It never reads the calling flow's `vars` or `--var`: a name
 only the caller defines is an error that says to pass it in `with`, and a `with` key the called flow
 does not use is an error listing the names it accepts. A `with` value may itself use the caller's
@@ -195,7 +454,8 @@ whose steps' tools or selectors differ from the flow's.
 
 One flow can run on several devices at once: `amoo flow f.amoo.json --devices UDID1:22111,UDID2:22112
 --output-dir out/` runs them in parallel, writes screenshots to `out/<device>/`, and ends with a
-`PASS`/`FAIL` line per device (`${device}` is available as a variable). An iOS entry without
+`PASS`, `FAIL` or `UNKNOWN` line per device (`${device}` is available as a variable). It exits 1 if
+any device failed, else 4 if any device was unknown, else 0. An iOS entry without
 `:port` uses the port derived from its UDID. Flow-only steps are dropped (or, for `wait_for` on an
 element, turned into `assert_visible`) by `generate plan --from-flow`.
 
@@ -223,8 +483,12 @@ changes nothing visible waits out the 800ms settle window; pass `expect_id`, `ex
 `expect_contains_text` (`expect_absent=true` to wait for it to go away, `expect_timeout_ms`, default
 5000) and the call instead waits on the device for exactly that element and returns as soon as it
 shows (or, with `expect_absent`, is gone), reporting `expected_effect_met` and `expectation_status`.
+A met expectation confirms the tap: the result reads "confirmed by its expectation", with
+`confirmed_by: "expectation"`, `postcondition_verified: true` and `outcome_status:
+"target_state_confirmed"`.
 With `expect_absent`, the element is read before the tap; if it was already gone the status is
-`already_satisfied` and `expected_effect_met` is omitted, because waiting proves nothing. In a flow,
+`already_satisfied` and `expected_effect_met` is omitted, because waiting proves nothing. A generated
+test does check after the tap, so `generate plan` warns when no earlier step showed the element. In a flow,
 a missed or unreadable expectation fails the step. A companion that does not
 advertise `query.waitForElement.absent` is polled from the host instead. `check_effect` is skipped when an expectation is given.
 Pixel changes and app postconditions remain unverified; unchanged semantics do not prove identical screenshots.
@@ -257,7 +521,29 @@ naming them, since density and window insets move a screen point; a step without
 the toolkit's own `swipeUp()` and the like. The live swipe is the same one: the host sends the
 step's own `distance` (converted to pixels with the display density on Android) and `duration_ms`,
 and 0 for one left out, which the companion fills with 300 or 400. With both left out, the iOS
-companion runs XCUITest's own directional swipe, as the exported test does. `scroll_to_element` scrolls until a target is on screen: a
+companion runs XCUITest's own directional swipe, as the exported test does.
+
+A `distance` in points or dp travels a different share of a list on each screen size. For a gesture
+whose travel should follow the element, such as pull to refresh or a carousel page, pass
+`distance_fraction` instead: a share, more than 0 and at most 1, of the element's height (`up`,
+`down`) or width (`left`, `right`). The swipe is centred on the element, so both ends stay inside it:
+`distance_fraction: 0.7` down runs from 15% to 85% of its height. It needs `element_id` (or
+`element_label`) and takes neither `distance` nor `from_x`/`from_y`; `duration_ms` still applies
+(400 when left out). Live, the host finds the element and drags between those two points, reporting
+`distance` (the travel in the unit `distance` takes: points on iOS, dp on Android, named in `unit`)
+with `from` and `to` in screen frame units. A scroll view's frame can run under the navigation bar and tab bar
+(a SwiftUI `List` or `ScrollView` usually does), so a large fraction can start on a bar, or above the
+navigation bar where the status bar sits, and move nothing. On iOS the swipe is then refused before
+anything is sent (`failure_kind: "start_covered"`), naming the bar and giving the largest fraction
+that starts clear of it in `suggested_distance_fraction`. A generated test takes the same shares of
+the frame, so record the fraction the live run accepted. Android hierarchies say nothing about paint
+order, so there the start is not checked. The export does the same: XCUITest swipes from
+the element's normalized point by `frame.height * fraction`, Compose
+`performTouchInput { swipe(start = percentOffset(…), end = percentOffset(…), durationMillis) }`, and
+Espresso a pasted `swipeAcross` action over shares of the view's bounds. A macOS export refuses it,
+since a Mac replays the swipe as a wheel scroll.
+
+`scroll_to_element` scrolls until a target is on screen: a
 match whose frame lies wholly past the screen's edge is off screen whatever the platform's visible
 flag says. With the keyboard up, its drags stay inside the scroll area above it; right after a text
 step it waits up to 2.5 s for a keyboard that is still sliding in, and a drag that moves nothing
@@ -275,6 +561,31 @@ control when you intend that action. A generated test does the same: XCUITest em
 helper, and Espresso and Compose call `closeSoftKeyboard()`; with `method=return` it presses the keyboard's
 return key on iOS and sends the focused field's IME action on Android. Deadlines are 12s per call; set `AMOO_RPC_TIMEOUT_SECONDS` (1–600) when a very
 large accessibility tree needs longer.
+
+### Background and foreground
+
+`press_home` sends the app to the background; `activate_application` brings it back in the same
+process, where `device_launch_app` would restart it:
+
+```json
+{ "tool": "press_home" },
+{ "tool": "wait", "arguments": { "duration_ms": "1000" } },
+{ "tool": "activate_application" }
+```
+
+`app_id` defaults to the app the flow, session or runtime launched last. With neither, the step fails as
+`invalid_argument` before anything is sent, and `amoo flow check` reports it. An app that is not running
+is refused as `app_not_running` instead of being started. The call returns once the app is frontmost, or
+fails after `timeout_ms` (5000 by default).
+
+- **Android**: resumes the app's task as its launcher icon does, without a force-stop or clearing the
+  task. A result `warnings` entry says when Android did not report resuming the task, in which case the
+  launcher screen may have opened on top. `press_home` returns before Android's `ProcessLifecycleOwner`
+  reports the background, 700 ms after the last pause, so wait a second between the two when the app's own
+  background or foreground work matters.
+- **iOS**: launches the bundle through `simctl` (`devicectl` on a physical device) without its
+  terminate option, which brings a running app forward.
+- **macOS**: not available, like `press_home`.
 
 ### Drag and drop, and pinch
 
@@ -350,7 +661,8 @@ amoo generate test --plan out/plan.json --out out/
 ```
 
 The test is named after the flow's file (`sign-in.amoo.json` generates `SignInTest`) unless
-`--test-name` names it. A tap's `expect_id` / `expect_label` compiles to the assertion that follows it. To make the generated
+`--test-name` names it. The class gets a `Test` suffix unless the name already ends in `Test` or
+`Tests` (`--test-name SignInTest` generates `SignInTest`, not `SignInTestTest`). A tap's `expect_id` / `expect_label` compiles to the assertion that follows it. To make the generated
 file fit a host test target (its base class, launch and assertion helpers, identifier catalog), pass
 an app-owned test context with `--context`; see [`docs/test-context.md`](test-context.md). A recorded
 `report.json` from an earlier release still recompiles with `amoo generate plan --report`.
@@ -373,7 +685,7 @@ exposes each tab twice), pick one with `index` (0-based, in the device's order) 
 Espresso, and `onAllNodes(...)[n]` in Compose (`set_text` / `fill_field` take no pick yet). `find_elements` also prints each element's current `value` (never for secure fields,
 and never written to the session report) and, for a whole-screen listing, hides repeated-label static
 text and scroll bars unless `include_noise=true`. A timeout can occur after a device action started: inspect before retrying.
-`set_text` / `fill_field` take `timeout_ms` to wait for their field to appear visible and enabled; see
+`set_text` / `fill_field` wait up to `timeout_ms` (default 5000) for their field to appear visible and enabled; see
 [verification](verification.md) for their failure codes and the `stage_ms` timings.
 
 #### Selector constraints
@@ -405,13 +717,23 @@ The same constraints reach `report.json`, `plan.json` and every emitter: XCUITes
 `.matching(identifier:)` and `NSPredicate` filters, Espresso uses `allOf(…)` with
 `isDescendantOfA(…)`, and Compose joins matchers with `and` and `hasAnyAncestor(…)`.
 
+#### Asserting visibility
+
+`assert_visible` passes when a part of the element is on screen: its frame, cut to the containers
+around it, has a size and overlaps the app's. It does not ask whether a tap would reach the element,
+so a plain container that nothing taps passes, and so does an element that something covers. A
+missing, zero-sized, off-screen or scrolled-out element fails. The generated check means the same:
+`waitForVisibility(element, …)` in XCUITest, `isDisplayed()` in Espresso and `assertIsDisplayed()` in
+Compose. The steps that tap or drag an element still wait for it to be hittable in XCUITest.
+
 #### Asserting enabled or disabled
 
 `assert_enabled` (`expected=true|false`, default `true`, plus the usual selector, `timeout_ms`,
 `parent_id`, `index`/`first`) polls until a visible element is enabled, or with `expected=false`
 disabled (a submit button while a form shows an error). A missing element fails both, and
 `expected=false` needs `id`, `label` or `contains_text`: a `description` search skips disabled
-elements. A recorded `expected=false` becomes `XCTAssertFalse(element.isEnabled)` in XCUITest,
+elements. A generated test polls too, up to the step's `timeout_ms`: `expected=false` becomes
+`waitForEnabled(element, expected: false, …)` in XCUITest, and a wait for the state followed by
 `check(matches(not(isEnabled())))` in Espresso and `assertIsNotEnabled()` in Compose.
 
 #### Asserting selection
@@ -435,8 +757,45 @@ The description is in the device's language or the app's own: the Android compan
 node whose description matches with the attribute `composeSelection` (`selected` / `not_selected`),
 so any language is recognised. With a companion that does not send the mark, only the English pair is.
 
-`find_elements` prints each element's `selected` state, but that is an observation: it is never
-compiled into an assertion. When a recorded observation read a selected state, the plan carries a
+#### Counting selected elements
+
+`assert_selected_count` (`expected=<N>`, an integer of 0 or more, required; `id`/`label`/`contains_text`
+and/or `parent_id`, at least one of them; `timeout_ms`, default 5000, which you can raise or lower)
+asserts how many of a set of elements are selected, for example "no day in this grid is selected":
+`assert_selected_count parent_id=calendar.grid expected=0`. `parent_id` may be the only selector,
+and every descendant of that one element is then a candidate. `description`, `index` and `first` are
+refused, since a guess or a pick has no meaning for a count.
+
+Like a hand-written UI test that waits for visibility before it checks anything, the tool first waits,
+within `timeout_ms`, for its scope to be present: at least one element must match the selector
+inside `parent_id`. A scope that never appears fails, even for `expected=0`, with
+`failure_kind: selector_miss`, `observed: no_candidates` and a `scope_status` of `parent_not_found`
+or `no_candidates`; an unloaded screen is never read as "nothing is selected". Once candidates are
+present it polls (every 200 ms, to the same deadline) until the count equals `expected`, then fails
+with `assertion_mismatch`.
+
+Elements are counted as the device reports them. Nothing is merged or de-duplicated, so a control the
+system exposes twice counts twice; name the selectable items with a selector or `parent_id`. A
+`parent_id` matching several elements is `ambiguous_selector` and one that cannot be resolved because
+the hierarchy is unreadable is `scope_unavailable`, as for every scoped query. Selection is read as
+`assert_selected` reads it (including Compose's checked-with-selection-state reading). If any
+candidate reports no selected state the call fails with `selected_state_unsupported`: an unreported
+state is never counted as unselected, so narrow the selector to elements that report one.
+
+The result carries `expected`, `observed_count`, `candidates`, `decided_by`, `selected` (at most 12
+elements, `id` and `label` only), `selected_truncated`, `selector` and `timeout_ms`. It accepts
+`precondition` like every assertion. In a generated test it keeps the same two steps, a wait for the
+first candidate and then a wait for the count, with the recorded `timeout_ms`; see
+[the codegen pipeline](codegen-pipeline.md#counting-selected-elements-in-generated-tests). An Espresso
+Views test can express only `expected=0`, so generation stops for a larger count there; assert each
+element with `assert_selected` instead.
+
+`find_elements` prints each element's selected state, but that is an observation: it is never
+compiled into an assertion. Structured rows carry `selected: true` or `selected: false` (both kept in
+the default compact rows), and the key is absent only when the platform did not report the state, so
+"not selected" and "not reported" are never alike. Each text line ends its identity and value with
+`selected` or `not selected` the same way, and shows nothing for an unreported state. The text kept
+for the session report and the code generators never includes it. When a recorded observation read a selected state, the plan carries a
 `selected_state_not_asserted` warning naming the action and the state, so the gap is visible.
 
 `find_elements` and `list_apps` default to 50 results;
@@ -452,14 +811,14 @@ bounds or centroids, and view only a small crop when visual interpretation is ne
 control, pass its `id`, `label` or `contains_text` (with `parent_id`, `index` or `first` as for a tap):
 the saved image is cut to that element plus `padding` points (default 8), and `crop_origin_points`
 maps a position in the crop back to gesture points. For a transient state, batch the action and an immediate
-`take_screenshot` with `settle_timeout_ms=0` in one `run_steps` call. Set `check_effect=false` on
+`take_screenshot` with `settle_timeout_ms=0` in one `amoo flow`. Set `check_effect=false` on
 a triggering `tap_element` to skip its post-tap hierarchy reads. For tighter timing, use a
 coordinate `tap` from freshly queried geometry to avoid its foreground-app observation too.
 Capture before asserting the eventual outcome, and use a cold fixture when cached data would
 skip loading. Batching removes client round trips; device and recording latency still apply,
 so it does not guarantee capture within a subsecond window. Reusable deterministic action
 sequences can use `amoo flow` to avoid a model round trip per action. Keep focused inspections
-within 20 actions where practical without dropping required checks.
+within 20 actions where practical without dropping the assertions the task needs.
 
 Calls serialize per device: a lease taken by `amoo env up` holds an OS file lock, so a second process
 cannot drive the same device, and a call that times out may still finish on the device.
@@ -473,14 +832,9 @@ appropriate fixture data. Do not put secrets in test names or app-owned context 
 Audit results describe the inspected screen and include per-rule evidence coverage. No findings
 is not a whole-app security certification; deep-link validation requires scenario evidence.
 
-For a short known sequence, `run_steps` accepts an array of up to 20
-`{"tool":"…","arguments":{…}}` objects, including `take_screenshot` observations. Actions,
-assertions and observations execute in order under the same device queue, stop at the first failure,
-and each attempted step is recorded once. Screenshot steps save to a file
-(`output` or a temporary `saved_path`); batch responses contain compact summaries, never inline images. Nested batches,
-lifecycle calls and per-step session overrides are rejected before execution. Per-step timeouts
-are capped at 10 seconds and gesture durations at 3 seconds. Completed actions are not rolled back.
-Use normal discovery calls to decide the sequence first; batch responses contain compact summaries.
+For a short known sequence, use `amoo flow`: its steps run in order on the device, and
+`amoo flow check` validates every step before a run. Use normal discovery calls to decide the
+sequence first. Completed actions are not rolled back.
 
 ### Testing a release executable
 
@@ -516,13 +870,15 @@ is silent and does not verify audible output or touch gestures. See
 When an element step fails while a dialog holds the screen (Android's "<app> isn't responding", an iOS
 alert or sheet such as "Save Password?"), the failure names it: `blocking_dialog` holds its title,
 buttons and `system`. On iOS an app's own alert looks the same as Apple's sheets, so only a known Apple
-prompt title (Save Password, Update Password, Sign In to Apple Account) has `system: true`; any other
+prompt title (Save Password, Update Password, Sign In to Apple Account, Apple Account Verification,
+Apple Account Required) has `system: true`; any other
 alert is reported as "a dialog in front" and is never answered. `dismiss_system_dialogs=true` on the
 step, or `"dismiss_system_dialogs": true` at the top of a flow for every step, lets amoo press a system
 dialog's harmless button (Wait, Not Now, Cancel) and run the step once more; the result carries
 `dismissed_dialog`. This covers a step that failed before anything was sent too, such as a
 `tap_element` whose selector matched nothing behind the sheet or a swipe the companion could not
-send. The press is checked: a sheet still sliding in can drop it, so amoo presses once more if the
+send. Before each press amoo reads the dialog again and presses only a visible, enabled button
+inside it; a dialog that closed meanwhile is not pressed and the step goes ahead. The press is checked: a sheet still sliding in can drop it, so amoo presses once more if the
 dialog stays. A gesture that already landed is never sent again, so `tap_element` also answers a system
 dialog it finds in front before it taps: a tap above a half sheet such as "Save Password?" is absorbed
 by the sheet's backdrop yet reports `completed`. On iOS it looks in the hierarchy of the hittable check
@@ -535,10 +891,10 @@ front. It looks for the target again for up to two seconds after the
 answer, and reports `dismissed_dialog_when: before_gesture` (`after_gesture` when an expectation
 answered one, `before_and_after_gesture` when both did, `after_failure` when a failed step was run
 again). Every tap the check runs for carries `system_dialog_precheck`: its `result` (`answered`,
-`refused`, `none_found`, `left_alone`, or `skipped_no_hierarchy` for an iOS tap with no hierarchy read,
-as with `check_hittable=false` and `check_effect=false`), where it `looked_in` (`hierarchy`, `host`,
-`foreground`), the sheet host's `host_state` and, when it was read, `host_elements` (how many elements
-its last read returned), with its time in `stage_ms.system_dialog_precheck`.
+`refused`, `none_found`, `left_alone`, `already_closed` when the dialog left before amoo pressed anything, or `skipped_no_hierarchy` for an iOS tap with no hierarchy read,
+as with `check_hittable=false` and `check_effect=false`), where it `looked_in` (`hierarchy`,
+`springboard`, `host`, `foreground`), the sheet host's `host_state` and, when it was read, `host_elements` (how many elements
+its last read returned), with its time in `stage_ms.system_dialog_precheck`; `springboard_read_ms` is the time of a SpringBoard read, when one ran.
 
 A gesture that names no element (`tap`, `double_tap`, `long_press`, `swipe`, `swipe_in_direction`,
 `scroll`, `drag`, `pinch`) lands wherever it is sent and fails nowhere, so the same look runs before it
@@ -553,7 +909,7 @@ it runs again after the gesture (`system_dialog_precheck.after_gesture`). One fo
 A swipe, scroll, drag or pinch then fails with `system_dialog_after_gesture`
 (`dispatch_status: dispatched`): it may have landed on the sheet, and it is never sent twice, so run
 the step again. A tap still passes, since a tap on a sign-in button is what raises "Save Password?".
-The result carries the look's `system_dialog_precheck`, with its time in `ms` (about 100 ms on an iOS
+The result carries the look's `system_dialog_precheck`, with its time in `ms` (about 200 ms on an iOS
 simulator with nothing in front). A generated XCUITest answers a prompt before
 each such gesture too; a generated Android test already retries each Espresso gesture past one, and
 Compose input reaches the app under a dialog.
@@ -577,6 +933,12 @@ sheet's host process, so `blocking_dialog` still names the sheet and `dismiss_sy
 answers it with Not Now. A miss whose screen read finds only the application element also says so
 (`only_root_element: true`).
 
+iOS services post some alerts through SpringBoard (`com.apple.springboard`), over whatever app is in
+front: "Apple Account Verification" (Not Now, Settings) is one, and so is a permission alert. The app's
+tree never shows them, so a step that finds no dialog there reads SpringBoard as well. An Apple Account
+prompt is answered with Not Now, never Settings; a permission alert is named in the failure and left
+for the flow to answer.
+
 A simulator where a UI test once typed into a password field offers the sheet after every later
 sign-in. Answering it is the default, and a test generated from a flow that sets
 `dismiss_system_dialogs` answers it the same way (see
@@ -586,7 +948,8 @@ booting the simulator, through the `allowPasswordAutoFill` restriction in the si
 settings. Its outcome is reported as `password_autofill` on the device: `disabled`, `already_off`,
 `left_on` or `unsupported`. That changes the device from what users have, so it fits runs that do
 not test sign-in behaviour. iOS reads the setting only at boot, so a simulator that is already
-running is left on (`left_on`, with the `simctl shutdown` to run first), and one that has never
+running is left on (`left_on`, and a top-level `warnings` entry says why and names the
+`simctl shutdown` to run first), and one that has never
 booted is booted once to create its settings. The setting stays on the simulator. The key is iOS's
 own rather than a documented interface; `unsupported` means this iOS version has no such restriction
 and nothing was changed.
@@ -603,8 +966,10 @@ Concurrent builds can continue after the snapshot is complete.
 
 Screenshots report `capture_suspect` for nearly black, white, transparent or uniform frames, plus
 `capture_analysis`, `screen_state`, `foreground_app_id` and native `viewport` dimensions. This is
-an advisory image-quality check, not an app-failure verdict. Unsupported decoding reports
-`analysis_unavailable` and omits `capture_suspect`. Posture/display operations return the same
+an advisory image-quality check, not an app-failure verdict. `screen_state` is `on`, `locked` or `off` on
+Android, where anything but `on` (`unknown` included, a read that failed) adds a warning. iOS and macOS
+offer no way to read it, so there it is `unsupported` and says nothing about the image. Unsupported decoding reports
+`analysis_unavailable` and omits `capture_suspect`. On Android, posture and display operations return the same
 device context; verified posture alone does not establish an unlocked screen or app readiness.
 
 Action responses and recorded diagnostic evidence carry `outcome_status`: `dispatched`,
@@ -636,13 +1001,18 @@ A runtime holds its device for the `env up --ttl <minutes>` lease (60 by default
 `flow` call on the runtime renews it by that same lease; `env up --runtime-id <id> --ttl <minutes>`
 sets a new one.
 
-Explicit assertions accept `precondition=true`. A mismatch records `preconditionFailed`, which
-leaves that requirement incomplete and derives blocked/partial coverage. A passing setup assertion
-alone does not complete a requirement. A later behavior assertion supplies its actual verdict.
+Explicit assertions accept `precondition=true` to mark a setup assertion. A failed one is still a
+failure (exit 1), labelled `"failure_class": "precondition"` so a caller can tell the app was never
+judged, and in a flow it stops the run whatever `on_error` says. A passing setup assertion alone does
+not show the behavior under test, so a later behavior assertion supplies that verdict.
+
+`amoo device` exits 0 when the call passed, 1 when it failed, 3 when another session controls the
+device, 4 when the tool could not tell (`"verdict": "unknown"` in the result; `--json` prints
+`"verdict"` beside `"ok"`), and 64 on a usage error.
 
 
 
 `tap_element` includes bounded `target_state` observations (selected, checked, state_description,
 value) after dispatch with effect checks enabled. Missing or ambiguous targets return null.
-Observations do not create assertions or complete coverage; batch explicit assertions with the tap
-when proof is required. Set check_effect=false to omit this read for latency-sensitive captures.
+Observations do not create assertions; follow the tap with an explicit assertion when proof is
+required. Set check_effect=false to omit this read for latency-sensitive captures.

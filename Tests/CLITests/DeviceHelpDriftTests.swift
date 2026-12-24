@@ -3,14 +3,14 @@ import AmooTools
 import Foundation
 import XCTest
 
-/// Guards `amoo device --help` against drifting away from the MCP tool schemas it documents.
+/// Guards `amoo device --help` against drifting away from the tool schemas it documents.
 ///
 /// The two listings used to be maintained by hand and independently, so `take_screenshot`'s
 /// `output=` argument — implemented, schema-documented, and auto-filled by the REPL — was
 /// invisible to anyone driving the CLI directly. These tests fail the build instead.
 final class DeviceHelpDriftTests: XCTestCase {
     /// Tools deliberately left out of the CLI's "Common tools" listing: they either belong to the
-    /// MCP session lifecycle (which `amoo device` does not manage — every call is one-shot) or are
+    /// session lifecycle (which `amoo device` does not manage — every call is one-shot) or are
     /// covered by a dedicated `amoo` subcommand.
     private static let intentionallyOmitted: Set<String> = [
         "start_session", "end_session", "list_sessions", "get_session_report",
@@ -21,10 +21,6 @@ final class DeviceHelpDriftTests: XCTestCase {
         "audit_app", "audit_accessibility", "audit_security",
         "device_boot", "device_shutdown"
     ]
-
-    /// Arguments every listing may omit: `session_id` is bolted onto every driver-routed tool by
-    /// `ToolCatalog`, and `amoo device` has no session to route to.
-    private static let ignoredArguments: Set<String> = ["session_id"]
 
     func testEveryDocumentedArgumentMatchesATool() {
         let defined = Set(ToolCatalog().toolDefinitions().map(\.name))
@@ -37,13 +33,13 @@ final class DeviceHelpDriftTests: XCTestCase {
     }
 
     func testEveryToolArgumentIsDocumented() {
-        let definitions = ToolCatalog().toolDefinitions()
+        let definitions = ToolCatalog().cliToolDefinitions()
         let byName = Dictionary(uniqueKeysWithValues: definitions.map { ($0.name, $0) })
 
         for entry in Self.helpEntries() {
             guard let definition = byName[entry.tool] else { continue }
             let undocumented = definition.properties.keys
-                .filter { !Self.ignoredArguments.contains($0) && !entry.arguments.contains($0) }
+                .filter { !entry.arguments.contains($0) }
                 .sorted()
             XCTAssertTrue(
                 undocumented.isEmpty,

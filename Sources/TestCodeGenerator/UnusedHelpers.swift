@@ -55,7 +55,9 @@ enum UnusedHelpers {
                       !keeping.contains(name)
                 else { continue }
                 let block = blockRange(at: index, in: lines)
+                // A call qualified with the library's module reaches the library's function, not this helper.
                 let rest = (lines[..<block.lowerBound] + lines[block.upperBound...]).joined(separator: "\n")
+                    .replacingOccurrences(of: "TestCommonsXCUI.\(name)(", with: "")
                 guard rest.range(of: "\\b\(name)\\b", options: .regularExpression) == nil else { continue }
                 lines.removeSubrange(block)
                 removed = true

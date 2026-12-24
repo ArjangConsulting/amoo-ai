@@ -43,13 +43,28 @@ final class SetTextCaptureRaceTests: XCTestCase {
 
     func testAMissingFieldIsASelectorMissThatWasNotDispatched() async {
         let driver = FieldDriver(races: 0, appearsAfterReads: .max)
-        let (result, fields) = await run("set_text", ["id": "email", "value": "a@example.com"], driver: driver)
+        let (result, fields) = await run(
+            "set_text", ["id": "email", "value": "a@example.com", "timeout_ms": "1"], driver: driver
+        )
         XCTAssertTrue(result.isError)
         XCTAssertEqual(fields["code"], .string("element_not_found"), result.content)
         XCTAssertEqual(fields["dispatch_status"], .string("not_dispatched"))
         XCTAssertEqual(fields["failure_kind"], .string("selector_miss"))
         let looks = await driver.looksBeforeFirstAppRead
-        XCTAssertEqual(looks, 1, "without timeout_ms one look decides")
+        XCTAssertEqual(looks, 1, "an explicit timeout_ms still bounds the look")
+    }
+
+    /// A fill right after a launch raced the first frame: its one look missed a field that was on
+    /// screen a moment later.
+    func testWithoutATimeoutAFieldThatAppearsLateIsStillFilled() async {
+        for tool in ["set_text", "fill_field"] {
+            let driver = FieldDriver(races: 0, appearsAfterReads: 3)
+            let (result, fields) = await run(tool, ["id": "email", "value": "a@example.com"], driver: driver)
+            XCTAssertFalse(result.isError, "\(tool): \(result.content)")
+            let writes = await driver.writes
+            XCTAssertEqual(writes, 1, tool)
+            XCTAssertGreaterThan(fields["stage_ms"]?.objectValue?["field_wait"]?.intValue ?? 0, 0, tool)
+        }
     }
 
     func testTimeoutWaitsForAFieldThatAppearsLate() async {
@@ -80,7 +95,9 @@ final class SetTextCaptureRaceTests: XCTestCase {
 
     func testAHiddenFieldIsNotActionableAndNotDispatched() async {
         let driver = FieldDriver(races: 0, disabled: true)
-        let (result, fields) = await run("set_text", ["id": "email", "value": "a@example.com"], driver: driver)
+        let (result, fields) = await run(
+            "set_text", ["id": "email", "value": "a@example.com", "timeout_ms": "1"], driver: driver
+        )
         XCTAssertTrue(result.isError)
         XCTAssertEqual(fields["code"], .string("element_not_actionable"), result.content)
         XCTAssertEqual(fields["dispatch_status"], .string("not_dispatched"))

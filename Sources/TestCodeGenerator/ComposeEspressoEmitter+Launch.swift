@@ -5,7 +5,7 @@ extension ComposeEspressoEmitter {
     static func launchBlock(body: String, wrapper: String?, environment: [String: String]) -> String {
         if let wrapper {
             let opening = LaunchPlacement.kotlinWrapperOpening(wrapper, environment: environment, literal: literal)
-            return "\(opening)\n\(body)\n        }"
+            return "\(opening)\(body.isEmpty ? "" : "\n\(body)")\n        }"
         }
         let extras = environment.sorted { $0.key < $1.key }
             .map { "        launchIntent.putExtra(\(literal($0.key)), \(literal($0.value)))\n" }
@@ -17,8 +17,7 @@ extension ComposeEspressoEmitter {
                 ) { "No launcher activity found for ${targetContext.packageName}" }
                 launchIntent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
         \(extras)
-                ActivityScenario.launch<Activity>(launchIntent).use {
-        \(body)
+                ActivityScenario.launch<Activity>(launchIntent).use {\(body.isEmpty ? "" : "\n\(body)")
                 }
         """
     }

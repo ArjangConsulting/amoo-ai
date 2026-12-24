@@ -164,7 +164,9 @@ final class DeviceRuntimeLifecycleTests: XCTestCase {
         var dependencies = EnvUpDependencies()
         dependencies.health = DeviceRuntimeHealth(processMatches: { _, _ in true }, isReady: { _ in true })
         dependencies
-            .resolve = { _, _ in XCTFail("Reuse must keep the existing device"); throw EnvError.noDevice("unexpected") }
+            .resolve = { _, _, _ in
+                XCTFail("Reuse must keep the existing device"); throw EnvError.noDevice("unexpected")
+            }
         dependencies
             .start = { _, _, _ in
                 XCTFail("Reuse must not start a second process"); throw EnvError.noDevice("unexpected")
@@ -294,7 +296,7 @@ final class DeviceRuntimeLifecycleTests: XCTestCase {
         let failed = await runEnvDown(
             EnvDownOptions(runtimeID: runtime.id, json: true),
             store: store,
-            dependencies: EnvDownDependencies(stopAndroid: { _ in false })
+            dependencies: EnvDownDependencies(stopAndroid: { _ in false }, androidState: { _ in .device })
         )
         XCTAssertEqual(failed.exitCode, 1)
         XCTAssertNotNil(store.runtime(id: runtime.id))
@@ -303,7 +305,7 @@ final class DeviceRuntimeLifecycleTests: XCTestCase {
         let retried = await runEnvDown(
             EnvDownOptions(runtimeID: runtime.id),
             store: store,
-            dependencies: EnvDownDependencies(stopAndroid: { _ in true })
+            dependencies: EnvDownDependencies(stopAndroid: { _ in true }, androidState: { _ in .device })
         )
         XCTAssertEqual(retried.exitCode, 0, retried.output)
         XCTAssertNil(store.runtime(id: runtime.id))

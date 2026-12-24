@@ -50,10 +50,15 @@ public enum LaunchPlacement {
         literal: (String) -> String
     ) -> String {
         guard wrapper.contains(extrasPlaceholder) else { return "        \(wrapper) {" }
-        let pairs = environment.sorted { $0.key < $1.key }
+        let pairs = kotlinPairs(environment, literal: literal)
+        return "        \(wrapper.replacingOccurrences(of: extrasPlaceholder, with: pairs)) {"
+    }
+
+    /// `environment` as Kotlin `"KEY" to "value"` pairs, sorted by key, for an `{{extras}}` placeholder.
+    static func kotlinPairs(_ environment: [String: String], literal: (String) -> String) -> String {
+        environment.sorted { $0.key < $1.key }
             .map { "\(literal($0.key)) to \(literal($0.value))" }
             .joined(separator: ", ")
-        return "        \(wrapper.replacingOccurrences(of: extrasPlaceholder, with: pairs)) {"
     }
 
     /// The recorded launch environment keys the generated test has nowhere to put, given the context:

@@ -42,13 +42,22 @@ every action to `run_dir`, for walking back a failure.
 | Orient on a screen | get_screen_context; describe_screen for more |
 | Locate a target | find_elements with id, label or contains_text |
 | Act and confirm | tap_element with expect_id / expect_label (expect_absent=true for one that goes) |
-| Verify a postcondition | assert_visible, assert_absent, assert_enabled, assert_value, assert_selected, assert_checked, assert_state_description |
+| Verify a postcondition | assert_visible, assert_absent, assert_enabled, assert_value, assert_selected, assert_selected_count (`parent_id` + `expected=N`; waits for the scope first), assert_checked, assert_state_description |
 | Compare screens | get_screen_context, then assert_screen_changed from_token=… |
 | Reach a row below the fold | scroll_to_element |
+| Background and foreground | press_home, then activate_application (same process; device_launch_app restarts the app). Put a 1000 ms wait between them when the app's background work matters |
 | Inspect layout or an image | take_screenshot |
 | WebView-only state | webview_dom or webview_eval |
-| Rotation, folding, tablet sizes | set_orientation, set_posture, set_display_preset, then re-query |
+| Rotation, folding, tablet sizes | set_orientation, set_posture, set_display_preset, then re-query; on an iOS simulator set_posture presses Device Hub's fold buttons (needs Accessibility; the first fold of a new simulator can take 90 s and the default budget is 180 s, so run it with a command timeout of at least 240 s): on a failure relay its `recovery` to the user, never grant permissions or press the buttons yourself |
+| Read a foldable's hinge | get_posture: `posture` is closed, half_opened, opened, or `unknown` with the `candidates` it could not separate; never read unknown as a posture |
+| Require a hinge posture | assert_posture expected=closed\|half_opened\|opened (one value): fails as a precondition on another posture, unknown when the read cannot tell; generated tests leave it out with a warning |
 | Keyboard | press_key; dismiss_keyboard only for a dedicated hide button |
+
+A call or flow has three verdicts: pass (exit 0), fail (exit 1) and unknown (exit 4, `"verdict":
+"unknown"`, a flow's `Verdict: UNKNOWN (<reason>)` line), which means amoo could not tell and nothing
+was asserted. On unknown, stop and report what the `recovery` lines ask for; never retry it into a pass
+and never report it as an app failure. Mark setup checks `precondition=true`: a failed one stops a flow
+even under `on_error: continue`, because later steps would run on the wrong screen.
 
 Target elements by id: tap, fill and scroll with the element's accessibility identifier (iOS) or test
 tag / resource id (Android), read from find_elements. A label or text match breaks when the copy or

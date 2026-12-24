@@ -22,11 +22,19 @@ final class RuntimeAllocationLock: @unchecked Sendable {
         self.descriptor = descriptor
     }
 
-    /// Waits for the lock named `name` in `directory`, polling every 100 ms until `timeout`.
+    static let defaultTimeout: Duration = .seconds(300)
+
+    /// Waits for the lock named `name` in `directory`, polling every 100 ms until `timeout` or cancellation.
+    ///
+    /// - Parameters:
+    ///   - timeoutMessage: Replaces the stock error text.
+    ///   - waitingNotice: Written to stderr once if the lock is taken, for a wait long enough to look like a hang.
     static func acquire(
         _ name: String,
         in directory: URL,
-        timeout: Duration = .seconds(300)
+        timeout: Duration = RuntimeAllocationLock.defaultTimeout,
+        timeoutMessage: String? = nil,
+        waitingNotice: String? = nil
     ) async throws -> RuntimeAllocationLock {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let path = directory.appending(path: ".allocate-\(name).lock").path
@@ -44,11 +52,16 @@ final class RuntimeAllocationLock: @unchecked Sendable {
                     throw EnvError.companionFailed("Cannot take the runtime allocation lock at \(path).")
                 }
                 guard started.duration(to: .now) < timeout else {
-                    throw EnvError.companionFailed("Timed out waiting for another `env up` to choose its \(name).")
+                    throw EnvError.companionFailed(
+                        timeoutMessage ?? "Timed out waiting for another `env up` to choose its \(name)."
+                    )
                 }
                 if !waited {
                     logger.info("Waiting for another env up to choose", context: "lock=\(name)")
                     waited = true
+                    if let waitingNotice {
+                        FileHandle.standardError.write(Data("\(waitingNotice)\n".utf8))
+                    }
                 }
                 try await Task.sleep(for: .milliseconds(100))
             }

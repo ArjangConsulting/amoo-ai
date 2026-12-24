@@ -17,10 +17,14 @@ public enum TestCodeGeneratorError: Error, CustomStringConvertible, Equatable {
     case unsupportedOnTarget(tool: String, target: String, reason: String)
     /// A pattern entry in `selectorExpressions` that cannot be used as written.
     case invalidSelectorPattern(key: String, reason: String)
+    /// A test context value that cannot be used as written, such as a malformed `preLaunchHook`.
+    case invalidContextValue(key: String, reason: String)
     /// A recorded id that several equally specific `selectorExpressions` patterns match.
     case ambiguousSelectorPattern(id: String, keys: [String])
     /// A `varExpressions` variable in an argument that is not text, such as `timeout_ms`.
     case varExpressionInNonTextArgument(tool: String, argument: String, name: String)
+    /// A finished file longer than the context's `codeStyle.maxFileLines`.
+    case fileTooLong(fileName: String, lines: Int, limit: Int)
 
     public var description: String {
         switch self {
@@ -34,6 +38,8 @@ public enum TestCodeGeneratorError: Error, CustomStringConvertible, Equatable {
             "Tool '\(tool)' has invalid argument '\(argument)': '\(value)'."
         case let .invalidSelectorPattern(key, reason):
             "The selectorExpressions pattern '\(key)' is invalid: \(reason)."
+        case let .invalidContextValue(key, reason):
+            "The test context's \(key) is invalid: \(reason)"
         case let .ambiguousSelectorPattern(id, keys):
             "The recorded id '\(id)' matches equally specific selectorExpressions patterns"
                 + " \(keys.map { "'\($0)'" }.joined(separator: " and ")). Add an exact entry for it,"
@@ -50,6 +56,9 @@ public enum TestCodeGeneratorError: Error, CustomStringConvertible, Equatable {
                 + " substituting a weaker assertion."
         case let .unsupportedOnTarget(tool, target, reason):
             "'\(tool)' cannot be generated for \(target): \(reason)"
+        case let .fileTooLong(fileName, lines, limit):
+            "\(fileName) would have \(lines) lines, over codeStyle.maxFileLines (\(limit)). Split the flow into"
+                + " shorter flows, or paste fewer helpers: set useTestCommons, or bind the repository's own."
         }
     }
 }
@@ -111,7 +120,8 @@ enum TestHelperRendering {
 
         // A helper that does not take the expectation cannot tell selected from unselected, or a
         // disabled control from an enabled one.
-        let statesExpectation = [StudioTool.assertSelected, .assertChecked].map(\.rawValue).contains(operation.tool)
+        let statesExpectation = [StudioTool.assertSelected, .assertSelectedCount, .assertChecked].map(\.rawValue)
+            .contains(operation.tool)
             || (operation.tool == StudioTool.assertEnabled.rawValue && operation.arguments["expected"] != nil)
         if statesExpectation, !helper.callTemplate.contains("{{expected}}") {
             throw TestCodeGeneratorError.invalidArgument(
@@ -185,8 +195,7 @@ enum GestureDirection: String {
 enum TestIdentifierNaming {
     /// PascalCases a free-form test name into a valid Swift/Kotlin identifier fragment.
     static func pascalCase(_ raw: String) -> String {
-        let words = raw.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
-        let camel = words.map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined()
+        let camel = identifierWords(raw).map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined()
         guard let first = camel.first else { return "GeneratedTest" }
         return first.isNumber ? "_\(camel)" : camel
     }
@@ -196,7 +205,7 @@ enum TestIdentifierNaming {
     /// review and maintain.
     static func camelCase(_ raw: String, fallback: String) -> String {
         let pascal = pascalCase(raw)
-        guard let first = pascal.first else { return fallback }
+        guard !identifierWords(raw).isEmpty, numberAlone(raw) == nil, let first = pascal.first else { return fallback }
         let identifier = first.lowercased() + pascal.dropFirst()
         guard identifier != "_" else { return fallback }
         return reservedLocalNames.contains(identifier) ? "\(identifier)Element" : identifier
@@ -265,7 +274,9 @@ enum TestIdentifierNaming {
         if combined.isEmpty {
             combined = ["element"]
         }
-        let kept = respellingEndingRole(Array(combined.prefix(4)), naming: naming, as: typedEnding)
+        let respellAs = roleSegmentIndex == nil
+            ? respellType(typedEnding: typedEnding, elementType: elementType, naming: naming) : typedEnding
+        let kept = respellingEndingRole(Array(combined.prefix(4)), naming: naming, as: respellAs)
         return camelCase(kept.joined(separator: " "), fallback: "element")
     }
 
@@ -283,7 +294,7 @@ enum TestIdentifierNaming {
         roleSegmentIndex: Int?
     ) -> (tokens: [String], fromLabel: Bool) {
         let labelClause = label?.split(separator: ",").first.map(String.init) ?? label
-        let fromLabel = words(from: labelClause)
+        let fromLabel = textWords(from: labelClause)
         if !fromLabel.isEmpty {
             return (fromLabel, true)
         }
@@ -298,7 +309,7 @@ enum TestIdentifierNaming {
         if let index = plainIndex, segments[index] != appRoot {
             return (words(from: segments[index]), false)
         }
-        return (words(from: containsText), false)
+        return (textWords(from: containsText), false)
     }
 
     /// A semantic container segment (`task_list` → `task`), trusted only when a label anchored
@@ -400,16 +411,6 @@ enum TestIdentifierNaming {
         }
     }
 
-    static func words(from raw: String?) -> [String] {
-        guard let raw, !raw.isEmpty else { return [] }
-        // Drop apostrophes so "Don't" reads as one word ("dont"), not "Don" + "t".
-        return raw
-            .filter { $0 != "'" && $0 != "\u{2019}" }
-            .split(whereSeparator: { !$0.isLetter && !$0.isNumber })
-            .map(String.init)
-            .filter { !$0.isEmpty }
-    }
-
     private static func dropAdjacentDuplicates(_ words: [String]) -> [String] {
         var result: [String] = []
         for word in words where result.last?.lowercased() != word.lowercased() {
@@ -478,7 +479,7 @@ enum TestIdentifierNaming {
     }
 
     /// Local variables live alongside `app`, and must never be Swift keywords or contextual names.
-    private static let reservedLocalNames: Set<String> = [
+    static let reservedLocalNames: Set<String> = [
         "actor", "app", "associatedtype", "break", "case", "catch", "class", "continue", "default",
         "defer", "deinit", "do", "else", "enum", "extension", "fallthrough", "false", "fileprivate",
         "for", "func", "guard", "if", "import", "in", "indirect", "init", "inout", "internal", "is",

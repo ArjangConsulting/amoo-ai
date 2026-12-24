@@ -25,7 +25,6 @@ public actor TestSession {
     private(set) var recordedErrorCount = 0
     public private(set) var isActive: Bool = true
     public private(set) var codegenIntent: SessionCodegenIntent?
-    public internal(set) var verification: VerificationCoverage?
     public internal(set) var verificationMetrics = VerificationMetrics()
 
     public func setCodegenIntent(_ intent: SessionCodegenIntent) {

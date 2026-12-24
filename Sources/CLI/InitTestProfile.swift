@@ -35,8 +35,7 @@ func saveInitTestProfile(at root: URL, platform: Platform? = nil) throws {
                 "makeApplication(",
                 "relaunchApplication(",
                 "UITestConstants.",
-                "UITestCalendar.",
-                "CalendarAccessibilityID.",
+                "AccessibilityID.",
                 "element(id:",
                 "onboarding",
                 "reset"
@@ -87,15 +86,15 @@ func saveInitTestProfile(at root: URL, platform: Platform? = nil) throws {
     - Timing: fill timeoutExpressions with repository constants, keyed by milliseconds or default.
     - Factory: customize factoryOverride using the existing fluent launch helpers.
 
-    ## Scenario launch and calendar rules
+    ## Scenario launch and data rules
 
     Review these rules against the existing harness; discovery does not invent launch flags.
     - Initial state: confirm automation flags, onboarding behavior, and reset rules from existing tests.
     - Onboarding tests: confirm how existing tests enter onboarding.
     - Persistence tests: confirm when state resets and which relaunch helper preserves it.
     - Label selectors: confirm the required language/locale and existing launch helpers.
-    - Calendar selectors: use the calendar identifier catalog and relative date helpers (today,
-      previous month); do not substitute a recording's literal date for relative scenario intent.
+    - Date-dependent selectors: use the repository's identifier catalog and relative date helpers
+      where they exist; do not substitute a recording's literal date for relative scenario intent.
     - Keep recordings, plans, and provenance outside test source directories. Create Swift files
       only when generation is requested. Compile and run exports in the real target.
 

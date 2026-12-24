@@ -61,12 +61,22 @@ enum KotlinSourceFinishing {
     /// `source` in the layout ktlint's `ktlint_official` style accepts: no helper it never calls (the
     /// context's own `members` aside), only the imports it uses, sorted; no run of blank lines and
     /// none opening the class body; long statements wrapped; and one final newline.
-    static func styled(_ source: String, for test: StudioAuthoredTest) -> String {
+    /// `preLaunchNames`: each local the test method declares before its launch, with the step that
+    /// declares it; a split that would leave a use of one in a step function is refused.
+    static func styled(
+        _ source: String,
+        for test: StudioAuthoredTest,
+        preLaunchNames: [String: String] = [:]
+    ) throws -> String {
         let context = test.testContext
+        // Refuses an unusable name limit even when no step function needs a name.
+        _ = try LocalNameAllocator(for: context)
         let members = Set((test.extensionCode?.members ?? []).flatMap { member in
             member.matches(of: #/fun (?:<[^>]*> )?([A-Za-z_][A-Za-z0-9_]*)\(/#).map { String($0.output.1) }
         })
-        let split = KotlinStepFunctions.splitting(source, test: test, wrapAt: lineLimit(context))
+        let split = try KotlinStepFunctions.splitting(
+            source, test: test, wrapAt: lineLimit(context), preLaunchNames: preLaunchNames
+        )
         var styled = sortedImports(prunedImports(UnusedHelpers.removingKotlin(from: split, keeping: members)))
             .replacingOccurrences(of: #"\n{3,}"#, with: "\n\n", options: .regularExpression)
             .replacingOccurrences(of: #" \{\n\n+(    \S)"#, with: " {\n$1", options: .regularExpression)

@@ -835,6 +835,10 @@ extension ElementSnapshot {
         if let placeholder {
             element.placeholder = placeholder
         }
+        // Sent in the semantics attributes, which the host lifts into its element's `toolkitType`.
+        if let toolkitType {
+            element.semantics.attributes[ElementSemantics.toolkitTypeAttribute] = toolkitType
+        }
 
         var rect = Amoo_Rect()
         rect.x = frame.origin.x

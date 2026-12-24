@@ -28,8 +28,8 @@ enum SimulatorPasswordAutoFill {
             case .alreadyOff: "Password AutoFill: already off."
             case .leftOn:
                 "Password AutoFill is still on: the simulator was already running, and env up does not shut down"
-                    + " a running simulator. Run `xcrun simctl shutdown \(udid)`, then env up again with"
-                    + " --disable-password-autofill."
+                    + " a running simulator. If nothing else uses it, stop this runtime (`amoo env down`), run"
+                    + " `xcrun simctl shutdown \(udid)`, then env up again with --disable-password-autofill."
             case .unsupported:
                 "Password AutoFill was left on: this iOS version's settings have no allowPasswordAutoFill restriction."
             }

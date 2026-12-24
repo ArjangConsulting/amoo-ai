@@ -15,6 +15,15 @@ public struct AgentRunReport: Codable, Sendable {
         public var truncated: Bool
     }
 
+    /// Friction the agent met in amoo itself, never a verdict on the app.
+    public struct Finding: Codable, Sendable {
+        /// The amoo command or tool.
+        public var tool: String
+        public var problem: String
+        /// What the agent did instead; empty when nothing helped.
+        public var workaround: String
+    }
+
     public let schemaVersion: Int
     public let runID: String
     public let status: String
@@ -28,6 +37,8 @@ public struct AgentRunReport: Codable, Sendable {
     /// Measured run totals from amoo telemetry; absent when the installed transport cannot report usage.
     public let usage: [String: Int]?
     public let artifacts: [AgentEvidenceArtifact]
+    /// Absent when amoo caused no friction. It never affects the verdict or the coverage.
+    public let findings: [Finding]?
 
     // Keep the linear contract checks together so reviewers can audit every acceptance condition.
     // swiftlint:disable function_body_length cyclomatic_complexity
@@ -61,6 +72,7 @@ public struct AgentRunReport: Codable, Sendable {
         if let usage, usage.count > 32 || usage.values.contains(where: { $0 < 0 }) {
             errors.append("Usage must contain at most 32 nonnegative measured counters")
         }
+        errors += findingErrors()
         let provenanceKeys = ["app_id", "app_build", "device_id", "device_os", "locale", "host_binary", "host_version"]
         for key in provenanceKeys where provenance[key]?.isEmpty != false {
             errors.append("Missing provenance: \(key); use unknown when unavailable")
@@ -183,6 +195,18 @@ public extension AgentRunReport {
 }
 
 private extension AgentRunReport {
+    func findingErrors() -> [String] {
+        guard let findings else { return [] }
+        func isBlank(_ text: String) -> Bool {
+            text.allSatisfy(\.isWhitespace)
+        }
+        let valid = findings.count <= 16 && findings.allSatisfy { finding in
+            !isBlank(finding.tool) && !isBlank(finding.problem)
+                && [finding.tool, finding.problem, finding.workaround].allSatisfy { $0.count <= 400 }
+        }
+        return valid ? [] : ["Findings must be at most 16, each naming a tool and a problem in at most 400 characters"]
+    }
+
     static func isSHA256(_ value: String) -> Bool {
         value.count == 64 && value.allSatisfy { "0123456789abcdef".contains($0) }
     }

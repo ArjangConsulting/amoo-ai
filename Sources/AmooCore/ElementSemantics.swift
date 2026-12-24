@@ -2,6 +2,10 @@ import Foundation
 
 /// Capture-scoped node identity, geometry, and raw provider properties. References expire with the capture.
 public struct ElementSemantics: Sendable, Equatable, Codable {
+    /// The `attributes` key a companion reports an element's toolkit type under, which the host
+    /// lifts into `ElementInfo.toolkitType`.
+    public static let toolkitTypeAttribute = "toolkitType"
+
     public var isCheckable: Bool?
     public var isChecked: Bool?
     public var stateDescription: String?

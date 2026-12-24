@@ -41,6 +41,35 @@ enum ElementPick: Equatable {
         default: return nil
         }
     }
+
+    /// Refuses `pick` with a description: a guess has one best match, so there is nothing to pick among.
+    static func requirePreciseSelector(_ selector: ElementSelector, pick: Self?) throws {
+        guard pick != nil, selector.description != nil else { return }
+        throw ToolExecutionError(
+            code: "invalid_argument",
+            message: "index and first need a precise selector (id, label, or contains_text), not a description."
+        )
+    }
+}
+
+/// The space a call's `x`/`y` arguments are in: the optional `unit` argument, points by default.
+enum CoordinateUnit {
+    case points
+    case pixels
+    case normalized
+
+    init(argument raw: String?) throws {
+        switch (raw ?? "points").lowercased() {
+        case "points", "point", "pt": self = .points
+        case "pixels", "pixel", "px": self = .pixels
+        case "normalized", "fraction": self = .normalized
+        default:
+            throw ToolExecutionError(
+                code: "invalid_argument",
+                message: "Unknown unit '\(raw ?? "")'. Use points, pixels, or normalized."
+            )
+        }
+    }
 }
 
 /// A `start_session` `port` that is not a usable TCP port.
@@ -55,7 +84,27 @@ struct InvalidCompanionPortError: Error, CustomStringConvertible {
 }
 
 extension DriverToolExecutor {
+    /// `set_permission`'s `granted`, true by default.
+    static func permissionGrant(_ raw: String?) throws -> Bool {
+        let value = raw?.lowercased() ?? "true"
+        switch value {
+        case "true", "1", "yes", "grant": return true
+        case "false", "0", "no", "revoke": return false
+        default:
+            throw ToolExecutionError(
+                code: "invalid_argument", message: "Invalid value for granted: '\(value)'. Use true or false."
+            )
+        }
+    }
+
     /// The optional `port` argument of `start_session`; `nil` when absent or empty.
+    /// Why `start_session` cannot take `mac_input` as given, or nil when it can.
+    nonisolated static func macInputProblem(_ raw: String?, platform: Platform) -> String? {
+        guard let raw else { return nil }
+        guard let mode = MacInputMode(rawValue: raw) else { return "mac_input must be foreground or background." }
+        return mode == .foreground || platform == .macos ? nil : "mac_input applies to platform macos only."
+    }
+
     nonisolated static func parseCompanionPort(_ raw: String?) throws -> Int? {
         guard let raw, !raw.isEmpty else { return nil }
         guard let port = Int(raw), InvalidCompanionPortError.allowed.contains(port) else {

@@ -88,4 +88,32 @@ extension TapChecksTests {
         )
         XCTAssertEqual(result.structuredContent?.objectValue?["expectation_status"]?.stringValue, "met")
     }
+
+    /// A met expectation shows where the tap went, so the result says the tap was confirmed and by what,
+    /// not that its target state is unconfirmed and hittability unchecked.
+    func testAMetExpectationConfirmsTheTap() async throws {
+        let driver = TapCheckDriver(target: Self.addButton, hierarchy: screen())
+        let result = await DriverToolExecutor(driver: driver).execute(
+            toolName: "tap_element", arguments: ["id": "add", "expect_id": "spinner", "expect_absent": "true"]
+        )
+        let fields = try XCTUnwrap(result.structuredContent?.objectValue)
+        XCTAssertEqual(fields["confirmed_by"], .string("expectation"))
+        XCTAssertEqual(fields["postcondition_verified"], .bool(true))
+        XCTAssertEqual(fields["outcome_status"], .string("target_state_confirmed"))
+        XCTAssertTrue(result.content.hasPrefix("Tap on element [add]"), result.content)
+        XCTAssertTrue(result.content.contains("confirmed by its expectation ('spinner' to disappear)"), result.content)
+        XCTAssertFalse(result.content.contains("unconfirmed"), result.content)
+        XCTAssertFalse(result.content.contains("Hittability was not checked"), result.content)
+    }
+
+    func testAnInconclusiveExpectationLeavesTheTapUnconfirmed() async {
+        let driver = TapCheckDriver(target: Self.addButton, hierarchy: screen(), missingIDs: ["spinner"])
+        let result = await DriverToolExecutor(driver: driver).execute(
+            toolName: "tap_element", arguments: ["id": "add", "expect_id": "spinner", "expect_absent": "true"]
+        )
+        let fields = result.structuredContent?.objectValue
+        XCTAssertNil(fields?["confirmed_by"])
+        XCTAssertEqual(fields?["outcome_status"], .string("dispatched"))
+        XCTAssertTrue(result.content.contains("target state unconfirmed"), result.content)
+    }
 }

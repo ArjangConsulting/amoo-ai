@@ -38,10 +38,10 @@ public struct ToolCatalog: Sendable {
         definitions.filter { !Self.longLivedOnlyTools.contains($0.name) }
     }
 
-    /// Tools whose state outlives one call: a session, its report and checks, a warm companion.
+    /// Tools whose state outlives one call: a session and its report, a warm companion.
     public static let longLivedOnlyTools: Set<String> = [
         "start_session", "end_session", "list_sessions", "get_session_report", "compile_session_to_plan",
-        "session_startup_status", "get_verification_report", "companion_warm", "companion_status"
+        "session_startup_status", "companion_warm", "companion_status"
     ]
 
     /// What a one-call CLI process says instead of running a long-lived-only tool.
@@ -76,9 +76,8 @@ public struct ToolCatalog: Sendable {
     }
 
     private static func makeDefinitions(profile: ToolProfile) -> [ToolDefinition] {
-        // All driver-routed tools advertise an optional session_id so MCP
-        // clients that honor schema (additionalProperties: false) can route
-        // calls to a specific session created by start_session.
+        // A process that holds sessions routes a call to one with `session_id`, which is not a tool
+        // argument: see `DriverToolExecutor.schemaArguments(tool:_:)`.
         let driverRouted = (
             DeviceTools.definitions.map { $0.categorized(.device) }
                 + ActionTools.definitions.map { $0.categorized(.action) }
@@ -86,16 +85,15 @@ public struct ToolCatalog: Sendable {
                 + QueryTools.definitions.map { $0.categorized(.query) }
                 + AuditTools.definitions.map { $0.categorized(.audit) }
                 + AssistantTools.definitions.map { $0.categorized(.assistant) }
-        ).map { $0.allowingSessionID() }
+        ).map { $0.withDriverArguments() }
 
         return (driverRouted
             + SessionTools.definitions.map { $0.categorized(.session) }
             + CompanionTools.definitions.map { $0.categorized(.companion) }
-            + WebViewTools.definitions.map { $0.categorized(.webView).allowingSessionID() }
-            + IntentTools.definitions.map { $0.categorized(.intent).allowingSessionID() }
-            + BatchTools.definitions.map { $0.categorized(.batch) }
+            + WebViewTools.definitions.map { $0.categorized(.webView).withDriverArguments() }
+            + IntentTools.definitions.map { $0.categorized(.intent).withDriverArguments() }
             + CapabilityDiscovery.definitions.map { $0.categorized(.query) }
-            + VerificationTools.definitions.map { $0.categorized(.session) })
+            + RunTelemetryTools.definitions.map { $0.categorized(.session) })
             .map(ToolContracts.enrich)
             .map(ToolCatalogMetadata.apply)
             .filter { profile.includes($0.name) }
@@ -110,15 +108,11 @@ extension ToolDefinition {
         "assert_state_description"
     ]
 
-    /// Returns a copy of the definition with `session_id` added as an optional
-    /// property. Driver-routed tools opt in to this so AI clients can scope
-    /// calls to a session created by `start_session`.
-    func allowingSessionID() -> ToolDefinition {
-        var copy = self
-        copy.properties["session_id"] = ToolInputProperty(
-            type: "string",
-            description: "Session id from start_session; routes and records this call"
-        )
+    /// Returns a copy of a tool that acts on a device with `response_mode` and, where the tool takes
+    /// them, system-dialog dismissal, selector scoping and picking, value recording and credential
+    /// references.
+    func withDriverArguments() -> ToolDefinition {
+        var copy = ToolContracts.addingResponseMode(self)
         copy = copy.allowingSystemDialogDismissal()
         if [
             "find_elements",
@@ -129,7 +123,7 @@ extension ToolDefinition {
             "assert_enabled",
             "assert_absent",
             "assert_value",
-            "assert_selected", "assert_checked", "assert_state_description"
+            "assert_selected", "assert_selected_count", "assert_checked", "assert_state_description"
         ].contains(name) {
             copy.properties["parent_id"] = .init(
                 type: "string",

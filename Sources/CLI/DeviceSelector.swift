@@ -327,17 +327,14 @@ struct PlatformDeviceSelector {
     /// Candidates a hint-less pick may land on: never a device another session controlled, and —
     /// with nobody at the keyboard to confirm — never a physical device.
     private func autoSelectable(_ candidates: [AvailableDevice]) throws -> [AvailableDevice] {
-        var all = candidates
-        // Without a hint, never auto-pick a device another session holds a runtime on.
-        let presented = presentedRuntime(flag: nil, store: runtimeStore)
-        let available = all.filter {
+        // Without a hint, never auto-pick a device another session holds a runtime on, even when
+        // every candidate is held: the caller then launches a fresh one instead of taking over.
+        let presented = presentedRuntimeToleratingStale(flag: nil, store: runtimeStore)
+        var all = candidates.filter {
             if case .claimedByOther = runtimeStore.access(deviceID: $0.deviceID, presenting: presented) {
                 return false
             }
             return true
-        }
-        if !available.isEmpty {
-            all = available
         }
         // Nor, without someone at the keyboard to confirm, a physical device.
         if !interactive, !all.isEmpty {

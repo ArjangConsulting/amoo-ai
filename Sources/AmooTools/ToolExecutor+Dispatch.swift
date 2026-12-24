@@ -17,14 +17,8 @@ extension DriverToolExecutor {
         case "get_run_telemetry":
             return try await executeRunTelemetry(arguments: arguments)
 
-        case "get_verification_report":
-            return try await executeVerificationReport(arguments: arguments)
-
         case "device_health":
             return try await executeDeviceHealth(driver: driver, arguments: arguments)
-
-        case "run_steps":
-            return try await executeBatch(arguments: arguments)
 
         // Device lifecycle
         case "device_boot":
@@ -38,15 +32,15 @@ extension DriverToolExecutor {
                 throw ToolExecutionError(
                     code: "device_mismatch",
                     message: "device_shutdown targets \(target?.id ?? "an unidentified device"), not \(expected)."
-                        + " Pass the session_id that owns \(expected), or omit device_id. Nothing was shut down."
+                        + " Target the runtime that owns \(expected), or omit device_id. Nothing was shut down."
                 )
             }
             try await driver.shutdown()
             guard let target else { return .success("Device shut down") }
             return .success(
                 "Shut down \(target.platform.rawValue) device \(target.id)."
-                    + " Pass session_id to target a session's device;"
-                    + " without one this acts on the server's default \(target.platform.rawValue) device.",
+                    + " It acts on the device the call targets: --runtime-id, --device, or the default"
+                    + " \(target.platform.rawValue) device.",
                 structuredContent: .object([
                     "platform": .string(target.platform.rawValue), "device_id": .string(target.id)
                 ])
@@ -214,37 +208,19 @@ extension DriverToolExecutor {
             )
 
         case "swipe_in_direction":
-            guard let dirStr = arguments["direction"] else {
-                return .error("Missing required argument: direction (up|down|left|right)")
-            }
-            guard let direction = parseDirection(dirStr) else {
-                return .error("Invalid direction: \(dirStr). Use up, down, left, or right.")
-            }
             let requested = SwipeRequest(arguments)
-            let distance = requested.distance ?? 300
-            if let tooShort = Self.gestureDistanceError(tool: "swipe_in_direction", distance: distance) {
-                return tooShort
+            let step = try DirectionalSwipe(arguments)
+            let direction = step.direction
+            if arguments["distance_fraction"] != nil {
+                return try await swipeElementByFraction(direction, arguments: arguments, driver: driver)
             }
-            let ms = requested.milliseconds ?? 400
-            // Both given means both must match, like id + label everywhere else.
-            let elementID = arguments["element_id"].flatMap { $0.isEmpty ? nil : $0 }
-            let elementLabel = arguments["element_label"].flatMap { $0.isEmpty ? nil : $0 }
-            let element: ElementSelector? = elementID == nil && elementLabel == nil
-                ? nil
-                : ElementSelector(id: elementID, label: elementLabel)
             let gesture = PickedSwipe(
                 direction: direction,
-                distance: distance,
-                durationMilliseconds: ms,
+                distance: step.distance,
+                durationMilliseconds: requested.milliseconds ?? 400,
                 lookUntil: Self.swipeLookDeadline(arguments: arguments)
             )
-            if let pick = try ElementPick.parse(arguments) {
-                guard let element else {
-                    return .error(
-                        "swipe_in_direction failed: index/first pick one of several matches of"
-                            + " element_id or element_label; pass one of them."
-                    )
-                }
+            if let pick = step.pick, let element = step.element {
                 return try await swipePickedElement(
                     element,
                     pick: pick,
@@ -253,25 +229,20 @@ extension DriverToolExecutor {
                     appID: queryScopeAppID(arguments: arguments, driver: driver)
                 )
             }
-            try await swipeWaitingForElement(element, gesture: gesture, requested: requested, driver: driver)
-            return await swipeOutcome(dirStr, requested: requested, driver: driver, arguments: arguments)
+            try await swipeWaitingForElement(step.element, gesture: gesture, requested: requested, driver: driver)
+            return await swipeOutcome(direction.rawValue, requested: requested, driver: driver, arguments: arguments)
 
         case "scroll":
-            guard let dirStr = arguments["direction"] else {
-                return .error("Missing required argument: direction (up|down|left|right)")
-            }
-            guard let direction = parseDirection(dirStr) else {
-                return .error("Invalid direction: \(dirStr). Use up, down, left, or right.")
-            }
-            let distance = arguments["distance"].flatMap(Double.init) ?? 300
-            if let tooShort = Self.gestureDistanceError(tool: "scroll", distance: distance) {
-                return tooShort
-            }
+            let direction = try Self.gestureDirection(arguments["direction"])
+            let distance = try Self.gestureDistance(tool: "scroll", arguments: arguments)
             let (area, aboveKeyboard) = await scrollArea(
                 driver: driver, appID: queryScopeAppID(arguments: arguments, driver: driver)
             )
             try await scroll(direction, by: distance, within: aboveKeyboard ? area : nil, driver: driver)
-            return .success("Scrolled \(dirStr) by \(distance)" + (aboveKeyboard ? " above the keyboard" : ""))
+            return .success(
+                "Scrolled \(direction.rawValue) by \(distance)" +
+                    (aboveKeyboard ? " above the keyboard" : "")
+            )
 
         case "drag":
             return try await executeDrag(arguments: arguments, driver: driver)
@@ -311,7 +282,7 @@ extension DriverToolExecutor {
             guard let value = arguments["value"] else {
                 return .error("Missing required argument: value or credential")
             }
-            guard let selector = try preferredSelector(arguments: arguments) else {
+            guard let selector = try Self.preferredSelector(arguments: arguments) else {
                 return .error("At least one of id, label, or contains_text is required")
             }
             return try await executeSetText(
@@ -331,6 +302,9 @@ extension DriverToolExecutor {
             try await driver.pressHome()
             return .success("Pressed home")
 
+        case "activate_application":
+            return try await executeActivateApplication(driver: driver, arguments: arguments)
+
         case "open_url":
             guard let url = arguments["url"] else {
                 return .error("Missing required argument: url")
@@ -339,7 +313,7 @@ extension DriverToolExecutor {
             return .success("Opened URL: \(url)")
 
         case "tap_element":
-            guard let selector = try preferredSelector(arguments: arguments) else {
+            guard let selector = try Self.preferredSelector(arguments: arguments) else {
                 return .error("At least one of id, label, or contains_text is required")
             }
             let appID = queryScopeAppID(arguments: arguments, driver: driver)
@@ -501,14 +475,7 @@ extension DriverToolExecutor {
             else {
                 return .error("Missing required arguments: app_id, permission")
             }
-            let grantedRaw = arguments["granted"]?.lowercased() ?? "true"
-            let granted: Bool
-            switch grantedRaw {
-            case "true", "1", "yes", "grant": granted = true
-            case "false", "0", "no", "revoke": granted = false
-            default:
-                return .error("Invalid value for granted: '\(grantedRaw)'. Use true or false.")
-            }
+            let granted = try Self.permissionGrant(arguments["granted"])
             try await driver.setPermission(PermissionChange(appID: appID, permission: permission, granted: granted))
             return .success("\(granted ? "Granted" : "Revoked") \(permission) for \(appID)")
 
@@ -553,8 +520,11 @@ extension DriverToolExecutor {
             }
             return .success("Orientation set to \(reported.rawValue)")
 
-        case "set_posture", "set_display_preset":
-            return try await executeAdaptiveDevice(tool: toolName, arguments: arguments, driver: driver)
+        case "set_posture", "get_posture", "assert_posture":
+            return try await executePosture(tool: toolName, arguments: arguments, driver: driver)
+
+        case "set_display_preset":
+            return try await executeAdaptiveDevice(arguments: arguments, driver: driver)
 
         // Audit tools
         case "assert_accessibility_journey":
@@ -579,7 +549,7 @@ extension DriverToolExecutor {
         case "audit_security":
             return try await executeAudit(driver: driver, arguments: arguments, rulePacks: RulePacks.security)
 
-        // Assistant-facing MCP tools
+        // Assistant-facing tools
         case "describe_screen":
             return try await executeDescribeScreen(driver: driver)
 
@@ -635,7 +605,7 @@ extension DriverToolExecutor {
             return try await executeResetCompanion(arguments: arguments)
 
         case "webview_eval":
-            return await executeWebViewEval(arguments: arguments)
+            return try await executeWebViewEval(arguments: arguments)
 
         case "webview_dom":
             return await executeWebViewDom(arguments: arguments)
@@ -652,7 +622,7 @@ extension DriverToolExecutor {
             guard let value = arguments["value"] else {
                 return .error("Missing required argument: value or credential")
             }
-            guard let selector = try preferredSelector(arguments: arguments, includeDescription: true) else {
+            guard let selector = try Self.preferredSelector(arguments: arguments, includeDescription: true) else {
                 return .error("At least one of id, label, contains_text, or field_description is required")
             }
             return try await executeSetText(
@@ -666,7 +636,7 @@ extension DriverToolExecutor {
 
         case "assert_visible":
             // Selector first, `description` as the fuzzy fallback — see `ElementAssertionKind`.
-            if let selector = try preferredSelector(arguments: arguments, includeDescription: false) {
+            if let selector = try Self.preferredSelector(arguments: arguments, includeDescription: false) {
                 return try await executeElementAssertion(
                     kind: .visible,
                     selector: selector,
@@ -685,7 +655,7 @@ extension DriverToolExecutor {
             )
 
         case "assert_enabled":
-            guard let selector = try preferredSelector(arguments: arguments, includeDescription: true) else {
+            guard let selector = try Self.preferredSelector(arguments: arguments, includeDescription: true) else {
                 return .error("An element selector is required")
             }
             let disabled = arguments["expected"]?.lowercased() == "false"
@@ -700,7 +670,7 @@ extension DriverToolExecutor {
             )
 
         case "assert_absent":
-            guard let selector = try preferredSelector(arguments: arguments, includeDescription: true) else {
+            guard let selector = try Self.preferredSelector(arguments: arguments, includeDescription: true) else {
                 return .error("An element selector is required")
             }
             return try await executeElementAssertion(
@@ -711,7 +681,7 @@ extension DriverToolExecutor {
             )
 
         case "assert_value":
-            guard let selector = try preferredSelector(arguments: arguments, includeDescription: true) else {
+            guard let selector = try Self.preferredSelector(arguments: arguments, includeDescription: true) else {
                 return .error("An element selector is required")
             }
             guard arguments["expected"] != nil || arguments["contains"] != nil else {
@@ -729,6 +699,9 @@ extension DriverToolExecutor {
 
         case "assert_selected":
             return try await executeAssertSelected(arguments: arguments, driver: driver)
+
+        case "assert_selected_count":
+            return try await executeAssertSelectedCount(arguments: arguments, driver: driver)
 
         case "assert_screen_changed":
             guard let baseline = arguments["from_token"] else {

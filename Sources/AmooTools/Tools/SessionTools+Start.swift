@@ -32,6 +32,14 @@ extension SessionTools {
                     + "reuse: never compile; fail if products are missing. "
                     + "rebuild: force companion compilation."
             ),
+            "mac_input": .init(
+                type: "string",
+                description: "platform macos only. foreground (default): clicks and keys through XCUITest,"
+                    + " which move the cursor and bring the app to the front. background: presses,"
+                    + " typing and screenshots from the host (Accessibility, ScreenCaptureKit), so the"
+                    + " user's cursor and frontmost app stay put; a step it cannot do runs in the"
+                    + " foreground with a warning. Needs Accessibility and Screen Recording."
+            ),
             "build_path": .init(
                 type: "string",
                 description: "Optional path to an .app bundle or .apk to install before launching."
@@ -85,7 +93,7 @@ extension SessionTools {
         outputSchema: ToolOutputSchema(
             properties: [
                 "session_id": .init(type: "string", description: "Identifier for the new session"),
-                "owner": .init(type: "object", description: "Owning MCP process; live IDs cannot cross processes"),
+                "owner": .init(type: "object", description: "Owning amoo process; live IDs cannot cross processes"),
                 "app_id": .init(type: "string", description: "Bundle/package id"),
                 "device_id": .init(type: "string", description: "Resolved device UDID or serial"),
                 "platform": .init(type: "string", description: "ios or android"),

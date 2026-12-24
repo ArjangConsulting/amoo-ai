@@ -12,7 +12,7 @@ func unknownArgumentMessage(tool: String, arguments: [String: String]) -> String
     }
     let unknown = Set(arguments.keys).subtracting(definition.properties.keys).sorted()
     guard !unknown.isEmpty else { return nil }
-    let accepted = definition.properties.keys.filter { $0 != "session_id" }.sorted()
+    let accepted = definition.properties.keys.sorted()
     let noun = unknown.count == 1 ? "argument" : "arguments"
     // Arguments are snake_case; a camelCase spelling of one gets named.
     let meant = unknown.map { SnakeCase.converting($0) }

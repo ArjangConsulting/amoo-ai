@@ -78,7 +78,16 @@ struct AccessibilityCheckExclusions: Codable, Equatable {
             .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
             .map { try validated($0, argument: "exclude_checks") }
         var elements: [String: [String]] = [:]
-        for entry in (rawElements ?? "").split(separator: ",") {
+        for entry in try elementEntries(rawElements) {
+            try elements[validated(entry.check, argument: "exclude_elements"), default: []].append(entry.element)
+        }
+        let trimmedReason = reason?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return Self(checks: checks, elements: elements, reason: trimmedReason?.isEmpty == false ? trimmedReason : nil)
+    }
+
+    /// The `<check>:<element id or label>` entries of `exclude_elements`, before the project's checks are known.
+    static func elementEntries(_ raw: String?) throws -> [(check: String, element: String)] {
+        try (raw ?? "").split(separator: ",").map { entry in
             let parts = entry.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
             guard parts.count == 2, !parts[1].isEmpty else {
                 throw ToolExecutionError(
@@ -86,10 +95,8 @@ struct AccessibilityCheckExclusions: Codable, Equatable {
                     message: "exclude_elements entries are <check>:<element id or label>, got '\(entry)'."
                 )
             }
-            try elements[validated(parts[0], argument: "exclude_elements"), default: []].append(parts[1])
+            return (parts[0], parts[1])
         }
-        let trimmedReason = reason?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return Self(checks: checks, elements: elements, reason: trimmedReason?.isEmpty == false ? trimmedReason : nil)
     }
 
     /// Whether `issue` belongs to an excluded element of one of the checks evaluated on `platform`.
@@ -165,9 +172,7 @@ extension DriverToolExecutor {
         driver: any PlatformDriver,
         arguments: [String: String]
     ) async throws -> ToolResult {
-        guard let appID = arguments["app_id"], !appID.isEmpty else {
-            throw ToolExecutionError(code: "invalid_argument", message: "Requires app_id")
-        }
+        let appID = try AccessibilityInspectionRequest.requiredAppID(arguments)
         let policy: AccessibilityCheckPolicy
         switch accessibilityPolicy() {
         case .notConfigured:
@@ -188,7 +193,7 @@ extension DriverToolExecutor {
                     + " only repeat checks, so there is nothing to run."
             )
         }
-        let settleMilliseconds = try settleArgument(arguments["settle_ms"])
+        let settleMilliseconds = try Self.settleArgument(arguments["settle_ms"])
         var exclusions = try AccessibilityCheckExclusions.parse(
             checks: arguments["exclude_checks"],
             elements: arguments["exclude_elements"],
@@ -362,7 +367,7 @@ extension DriverToolExecutor {
         )
     }
 
-    private func settleArgument(_ raw: String?) throws -> Int {
+    static func settleArgument(_ raw: String?) throws -> Int {
         guard let raw else { return 1500 }
         guard let value = Int(raw), (0 ... 10000).contains(value) else {
             throw ToolExecutionError(code: "invalid_argument", message: "settle_ms must be an integer in 0...10000")

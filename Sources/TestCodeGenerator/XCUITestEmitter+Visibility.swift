@@ -1,0 +1,120 @@
+import StudioProtocol
+
+/// `assert_visible` as XCUITest, with the meaning it has live.
+///
+/// Live, the iOS companion reads visibility from geometry: a part of the element's frame lies inside the
+/// app's frame and inside every container's, up to its window. What covers the element, or whether a tap
+/// would reach it, does not matter, so a plain container (SwiftUI's `.accessibilityElement(children:
+/// .contain)`), which XCUITest never reports as hittable, is visible. A missing, zero-sized, off-screen or
+/// scrolled-out element is not. Steps that send a gesture still wait with `waitForHittability`.
+extension XCUITestEmitter {
+    /// The wait of `assert_visible`. A context that binds `waitForHittability` owns this wait too, as it
+    /// did before the two were told apart.
+    static func visibilityWait(
+        _ variable: String,
+        _ operation: StudioToolOperation,
+        context: StudioTestContext?
+    ) throws -> String {
+        let isBound = context?.waitBindings["waitForHittability"] != nil
+        return try waitCall(
+            isBound ? "waitForHittability" : "waitForVisibility", variable, operation, context: context
+        )
+    }
+
+    /// Emitted only into a test that calls `waitForVisibility`.
+    static func visibilityHelper(for target: Target) -> String {
+        visibilityWaitHelper + (target == .macos ? macOnScreenHelper : onScreenHelper)
+    }
+
+    private static let visibilityWaitHelper = """
+        private func waitForVisibility(
+            _ element: XCUIElement,
+            named name: String = "Element",
+            timeout: TimeInterval? = nil,
+            file: StaticString = #filePath,
+            line: UInt = #line
+        ) {
+            XCTAssertTrue(
+                isOnScreen(element, timeout: timeout ?? defaultTimeout),
+                "\\(name) was not visible before the timeout.\\n\\(element.debugDescription)",
+                file: file,
+                line: line
+            )
+        }
+
+        private func isOnScreen(_ element: XCUIElement, timeout: TimeInterval) -> Bool {
+            let deadline: Date = .now.addingTimeInterval(timeout)
+            while !isOnScreen(element) {
+                guard Date.now < deadline else {
+                    return false
+                }
+                RunLoop.current.run(until: .now.addingTimeInterval(0.1))
+            }
+            return true
+        }
+
+
+    """
+
+    /// The companion reads XCTest's `visibleFrame`, which the public snapshot lacks: the element's frame
+    /// cut to each container's, starting over at a window. This walks the app's snapshot to the same
+    /// result. An element the app's snapshot leaves out (some picker wheels, another app's element behind
+    /// a context's own lookup) has no containers to read, so it has to be hittable.
+    private static let onScreenHelper = """
+        /// Whether a part of `element` lies inside the app and every container it is in. An element
+        /// that something covers, or that takes no taps, still counts.
+        private func isOnScreen(_ element: XCUIElement) -> Bool {
+            guard let target: any XCUIElementSnapshot = try? element.snapshot(),
+                  !target.frame.isEmpty,
+                  let root: any XCUIElementSnapshot = try? app.snapshot() else {
+                return false
+            }
+            var matches: [(frame: CGRect, visible: CGRect)] = []
+            var pending: [(node: any XCUIElementSnapshot, area: CGRect)] = [(root, root.frame)]
+            while let (node, area): (any XCUIElementSnapshot, CGRect) = pending.popLast() {
+                let isWindow: Bool = node.elementType == .window
+                let visible: CGRect = isWindow ? node.frame : node.frame.intersection(area)
+                if node.elementType == target.elementType,
+                   node.identifier == target.identifier,
+                   node.label == target.label {
+                    matches.append((node.frame, visible))
+                }
+                pending += node.children.map { ($0, visible) }
+            }
+            guard !matches.isEmpty else {
+                return element.exists && element.isHittable
+            }
+            // One that moved between the two snapshots is still the element when nothing else matches.
+            let same: [(frame: CGRect, visible: CGRect)] = matches.count == 1
+                ? matches
+                : matches.filter { $0.frame == target.frame }
+            return same.contains { !$0.visible.isEmpty && $0.visible.intersects(root.frame) }
+        }
+
+
+    """
+
+    /// On a Mac, XCTest's `visibleFrame` falls back to the element's own frame when a container leaves
+    /// nothing of it, and the companion compares that with the display that shows the app's window.
+    private static let macOnScreenHelper = """
+        /// Whether a part of `element` lies on the display that shows the app's window. An element
+        /// that something covers, or that takes no clicks, still counts.
+        private func isOnScreen(_ element: XCUIElement) -> Bool {
+            guard let frame: CGRect = try? element.snapshot().frame, !frame.isEmpty else {
+                return false
+            }
+            var display: CGDirectDisplayID = CGMainDisplayID()
+            if let window: CGRect = try? app.windows.firstMatch.snapshot().frame, !window.isEmpty {
+                var found: CGDirectDisplayID = 0
+                var count: UInt32 = 0
+                let centre = CGPoint(x: window.midX, y: window.midY)
+                if CGGetDisplaysWithPoint(centre, 1, &found, &count) == .success, count > 0 {
+                    display = found
+                }
+            }
+            return frame.intersects(CGDisplayBounds(display))
+        }
+
+
+    """
+}

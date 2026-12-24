@@ -4,7 +4,7 @@ import StudioProtocol
 import XCTest
 
 /// `codeStyle.maxBodyLines` moves runs of whole steps out of a long test method into private step
-/// functions of the same class, called in order.
+/// functions of the class's extension, called in order.
 final class StepFunctionsCodegenTests: XCTestCase {
     private func taps(_ count: Int) -> [StudioToolOperation] {
         (0 ..< count).map { index in
@@ -44,15 +44,15 @@ final class StepFunctionsCodegenTests: XCTestCase {
         for name in ["steps1", "steps2", "steps3"] {
             let lines = try body(of: name, in: code)
             XCTAssertLessThanOrEqual(lines.count, 12, "\(name)\n\(code)")
-            XCTAssertTrue(code.contains("    @MainActor private func \(name)() throws {"), code)
+            XCTAssertTrue(code.contains("    @MainActor func \(name)() throws {"), code)
         }
         XCTAssertLessThan(
             try XCTUnwrap(code.range(of: "row.item0")).lowerBound,
             try XCTUnwrap(code.range(of: "row.item9")).lowerBound
         )
-        XCTAssertFalse(
-            code.contains("extension LongFlowTest {\n    func steps1"),
-            "step functions stay in the class:\n\(code)"
+        XCTAssertTrue(
+            code.contains("private extension LongFlowTest {\n    @MainActor func steps1"),
+            "step functions lead the extension:\n\(code)"
         )
         try CompileVerification.verifySwiftCompiles(code, swiftVersion: 6)
     }

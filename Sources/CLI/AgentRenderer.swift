@@ -16,8 +16,8 @@ enum AgentScope: Equatable, Sendable {
     case user
 }
 
-/// Which flavour of an agent file to render. A plugin-bundled agent gets amoo's MCP server from
-/// the plugin itself, so it never declares its own; a standalone file scopes it to the subagent.
+/// Which flavour of an agent file to render. A plugin-bundled agent ships
+/// inside the plugin; a standalone file is installed on its own.
 enum AgentRenderMode: Equatable, Sendable {
     case standalone
     case plugin

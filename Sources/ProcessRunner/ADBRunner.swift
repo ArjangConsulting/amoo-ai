@@ -44,16 +44,6 @@ public protocol ADBRunning: Sendable {
     func removeForward(serial: String?, localPort: Int) async throws
 }
 
-public extension ADBRunning {
-    func run(_ arguments: [String], timeoutSeconds: TimeInterval) async throws -> ProcessResult {
-        try await run(arguments)
-    }
-
-    func launch(serial: String?, appID: String, arguments: [String], environment _: [String: String]) async throws {
-        try await launch(serial: serial, appID: appID, arguments: arguments)
-    }
-}
-
 public struct ADBRunner: ADBRunning {
     /// Deadline for the raw `run(_:)` passthrough; the typed operations use MobileDevices' own deadlines.
     private static let readTimeoutSeconds: TimeInterval = 20
@@ -72,6 +62,12 @@ public struct ADBRunner: ADBRunning {
         self.shutdownTimeout = shutdownTimeout
     }
 
+    /// The `adb` this runner executes: the SDK's when `context`'s environment names one, else `adb` on
+    /// `PATH`. Raw `adb` commands must use it too, since two adb versions restart each other's server.
+    public static func executable(context: ShellContext = .init()) -> String {
+        Adb(context: context).command().executableName
+    }
+
     @discardableResult
     public func run(_ arguments: [String]) async throws -> ProcessResult {
         try await run(arguments, timeoutSeconds: Self.readTimeoutSeconds)
@@ -80,7 +76,7 @@ public struct ADBRunner: ADBRunning {
     public func run(_ arguments: [String], timeoutSeconds: TimeInterval) async throws -> ProcessResult {
         do {
             return try await Adb(context: context)
-                .rawArguments(arguments)
+                .custom(arguments)
                 .timeout(.seconds(timeoutSeconds))
                 .run()
                 .processResult

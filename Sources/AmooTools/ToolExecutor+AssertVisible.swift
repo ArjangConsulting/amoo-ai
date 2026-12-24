@@ -66,7 +66,7 @@ extension DriverToolExecutor {
             isError: true,
             structuredContent: .object([
                 "passed": .bool(false),
-                "failure_kind": .string("assertion_mismatch"),
+                "failure_kind": .failureKind(.assertionMismatch),
                 "query": .string(description),
                 "query_lowercased": .string(lowered),
                 "screen_summary": .string(lastScreenSummary)

@@ -13,7 +13,7 @@ func renderFlowCheckHelp() -> String {
     Lists every problem in a flow that `amoo flow` would refuse it for or fail a step on, without a
     device or runtime: unknown flow and step keys, unknown tools, arguments a tool does not take or
     values it rejects, and ${name} references that neither "vars", --var nor the environment define.
-    ${device} and ${output_dir} count as defined. Each extension the flow uses is asked which steps
+    ${device}, ${output_dir} and ${evidence_dir} count as defined. Each extension the flow uses is asked which steps
     it offers (its `describe`), as a run does before step 1; an extension may set variables at
     flow_start, so in a flow that uses one an undefined ${name} is a warning.
 
@@ -69,7 +69,8 @@ func runFlowCheckCommand(_ arguments: [String]) async -> CLIResult {
     do {
         let data = try Data(contentsOf: fileURL)
         (findings, expanded) = await checkFlowExpanding(data, context: FlowCheckContext(
-            variables: ["device": "booted", "output_dir": "<output-dir>"].merging(variables) { _, given in given },
+            variables: variables,
+            outputDirectory: "<output-dir>",
             environment: ProcessInfo.processInfo.environment,
             describe: extensionDescriber(flowPath: fileURL.path, data: data),
             fileURL: fileURL
@@ -126,13 +127,13 @@ private func extensionDescriber(flowPath: String, data: Data) -> @Sendable (Stri
 /// The run's own check before step 1: the problems that would make it refuse the flow or fail a step,
 /// as one refusal, or `nil` to run. A file that is not a flow at all is left to the run, which says so.
 func flowRunRefusal(_ data: Data, at fileURL: URL? = nil, overrides: FlowOverrides) async -> FlowOutcome? {
-    var variables = overrides.variables
-    variables["device"] = variables["device"] ?? overrides.deviceID ?? "booted"
-    if let outputDirectory = overrides.outputDirectory {
-        variables["output_dir"] = outputDirectory
-    }
     let findings = await checkFlow(data, context: FlowCheckContext(
-        variables: variables, environment: ProcessInfo.processInfo.environment, describe: nil, fileURL: fileURL
+        variables: overrides.variables,
+        deviceID: overrides.deviceID,
+        outputDirectory: overrides.outputDirectory,
+        environment: ProcessInfo.processInfo.environment,
+        describe: nil,
+        fileURL: fileURL
     )).filter { $0.code != "invalid_flow" }
     guard findings.contains(where: { $0.severity == .error }) else { return nil }
     logger.info("Refused a flow before step 1", context: "findings=\(findings.count)")

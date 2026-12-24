@@ -140,11 +140,44 @@ final class CLITests: XCTestCase {
 
     func testFlagsStillConfigureTheREPL() async {
         let launches = CallRecorder<[String]>()
-        let app = CLIApp(launchREPL: { await launches.record($0) })
+        let app = CLIApp(launchREPL: { await launches.record($0) }, isInteractiveTerminal: { true })
         let result = await app.run(args: ["--platform", "ios"])
         XCTAssertEqual(result.exitCode, 0)
         let recorded = await launches.values()
         XCTAssertEqual(recorded, [["--platform", "ios"]])
+    }
+
+    /// The incident: `amoo --json device --runtime-id X …` fell into the REPL, dropped the runtime
+    /// and drove a booted device nobody had given it.
+    func testGlobalFlagBeforeDeviceIsAUsageErrorAndStartsNothing() async {
+        let launches = CallRecorder<[String]>()
+        let app = CLIApp(launchREPL: { await launches.record($0) }, isInteractiveTerminal: { true })
+        for args in [
+            ["--json", "device", "--runtime-id", "runtime-abc", "current_app"],
+            ["--json", "--runtime-id", "runtime-abc"],
+            ["--platform", "ios", "device", "current_app"],
+            ["--runtime-id=runtime-abc"],
+            ["--json"]
+        ] {
+            let result = await app.run(args: args)
+            XCTAssertEqual(result.exitCode, 64, "\(args)")
+            XCTAssertTrue(
+                result.output.contains("amoo device --json --runtime-id <id> <tool>"),
+                "\(args): \(result.output)"
+            )
+        }
+        let recorded = await launches.values()
+        XCTAssertTrue(recorded.isEmpty, "a misplaced flag must never start the REPL")
+    }
+
+    func testFlagsOnlyInvocationWithoutATerminalIsAUsageError() async {
+        let launches = CallRecorder<[String]>()
+        let app = CLIApp(launchREPL: { await launches.record($0) }, isInteractiveTerminal: { false })
+        let result = await app.run(args: ["--platform", "ios"])
+        XCTAssertEqual(result.exitCode, 64)
+        XCTAssertTrue(result.output.contains("needs a terminal"), result.output)
+        let recorded = await launches.values()
+        XCTAssertTrue(recorded.isEmpty)
     }
 
     func testToolsOutput() async {
@@ -274,12 +307,8 @@ func createAndroidAPKFixtures(at companionDir: String) throws {
         .appendingPathComponent("app/build/outputs/apk/androidTest/debug", isDirectory: true)
     try FileManager.default.createDirectory(at: appPath, withIntermediateDirectories: true)
     try FileManager.default.createDirectory(at: testPath, withIntermediateDirectories: true)
-    FileManager.default.createFile(
-        atPath: appPath.appendingPathComponent("app-debug.apk").path, contents: Data()
-    )
-    FileManager.default.createFile(
-        atPath: testPath.appendingPathComponent("app-debug-androidTest.apk").path, contents: Data()
-    )
+    try Data().write(to: appPath.appendingPathComponent("app-debug.apk"))
+    try Data().write(to: testPath.appendingPathComponent("app-debug-androidTest.apk"))
 }
 
 actor MockCLIProcessRunner: ProcessRunner {
@@ -291,7 +320,9 @@ actor MockCLIProcessRunner: ProcessRunner {
     }
 
     func run(_ arguments: [String]) async throws -> ProcessResult {
-        commands.append(arguments)
+        // A host with ANDROID_HOME set runs the SDK's adb by path; record the same argv on every host.
+        let usesSDKPath = arguments.first?.hasSuffix("/platform-tools/adb") == true
+        commands.append(usesSDKPath ? ["adb"] + arguments.dropFirst() : arguments)
         guard !results.isEmpty else {
             return ProcessResult(exitCode: 0, stdout: "", stderr: "")
         }

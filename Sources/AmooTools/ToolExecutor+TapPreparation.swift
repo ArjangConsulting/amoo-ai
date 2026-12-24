@@ -127,7 +127,7 @@ extension DriverToolExecutor {
             throw ToolExecutionError(
                 code: "element_not_found",
                 message: "tap_element failed: no element matched the selector",
-                extra: ["dispatch_status": .string("not_dispatched"), "failure_kind": .string("selector_miss")]
+                extra: ["dispatch_status": .string("not_dispatched"), "failure_kind": .failureKind(.selectorMiss)]
             )
         }
         guard matched.isVisible, matched.isEnabled else {
@@ -193,7 +193,7 @@ final class TapLookLog: Sendable {
     }
 
     /// `result` with this look's dialog check, when it ran: `system_dialog_precheck` (`result`:
-    /// found and answered, refused, none_found, left_alone or skipped_no_hierarchy; `looked_in`;
+    /// found and answered, refused, none_found, left_alone, already_closed or skipped_no_hierarchy; `looked_in`;
     /// `host_state`) and `stage_ms.system_dialog_precheck`.
     func annotatingPrecheck(_ result: ToolResult) -> ToolResult {
         let (precheck, report) = state.withLock { ($0.precheck, $0.precheckReport) }

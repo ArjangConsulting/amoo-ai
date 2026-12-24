@@ -24,7 +24,7 @@ extension DriverToolExecutor {
         arguments: [String: String],
         driver: any PlatformDriver
     ) async throws -> ScreenshotCrop? {
-        guard let selector = try preferredSelector(arguments: arguments) else { return nil }
+        guard let selector = try Self.preferredSelector(arguments: arguments) else { return nil }
         guard let pixelsPerPoint, pixelsPerPoint > 0 else {
             throw ToolExecutionError(
                 code: "crop_unavailable",
@@ -39,7 +39,7 @@ extension DriverToolExecutor {
             throw ToolExecutionError(
                 code: "element_not_found",
                 message: "take_screenshot found no element matching \(Self.describeConstraints(selector)) to crop to.",
-                extra: ["failure_kind": .string("selector_miss")]
+                extra: ["failure_kind": .failureKind(.selectorMiss)]
             )
         }
         let name = element.id.isEmpty ? element.label : element.id

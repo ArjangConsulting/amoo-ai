@@ -39,7 +39,53 @@ id and, optionally, a `.app` to run:
   on the current Space. A restored window can land on another Space, where neither accessibility nor
   XCUITest can see it. Pass the flag yourself to choose otherwise.
 - Only one session can drive the Mac at a time. `amoo env up` does not lease it.
-- The companion listens on port 22086 by default.
+- The companion listens on port 22086 by default. From a shell, start it with
+  `amoo companion start --platform macos --app <bundle-id> --detach`, then drive it with
+  `amoo device --platform macos <tool>` or `amoo flow`.
+
+## Background input
+
+By default every click, scroll and keystroke goes through XCUITest, which moves your cursor and
+brings the app in front of what you are doing. Start the companion with `--mac-input background`
+(or pass `mac_input: background` to `start_session`) to leave both alone:
+
+```bash
+amoo companion start --platform macos --app com.example.notes --mac-input background --detach
+amoo device --platform macos device_launch_app app_id=com.example.notes
+amoo device --platform macos tap_element id=save
+```
+
+Every later `amoo device` and `amoo flow` call on that companion's port drives the same way.
+
+| Step | In the background |
+| --- | --- |
+| Launch | The app opens behind your windows |
+| `tap`, `tap_element` | The control's accessibility press; a text field is focused with the caret where the click would put it |
+| `type_text`, `set_text`, `clear_text` | Keystrokes sent to the app's own process; `set_text` selects the field's contents and types over them |
+| `press_key` | Plain keys (return, tab, arrows, characters) the same way |
+| `take_screenshot` | Only the app's own windows, drawn where they are on their display over a grey backdrop: no other app, no desktop and no cursor. With no app bound, or no window of it on screen, the whole display is captured and the result says so |
+| Queries and assertions | Unchanged: the companion reads the accessibility tree without bringing the app forward |
+
+A press acts on what the app's own hit test finds at the point. The app's window may be covered by
+yours, and the press lands where a click would land once the app is in front, so the generated
+XCUITest (which clicks) does what the recorded step did.
+
+Some steps cannot run in the background: double click, long press, drags, swipes, scrolling, a
+control with no accessibility press (custom-drawn views, canvases), a pop-up button or menu, keyboard
+shortcuts (keys with a modifier go through the menu bar), a point where nothing of the app is, and a
+point under a window that stays above the app even once it is in front (the Dock, a notification,
+another app's floating panel). Those run in the foreground as they always have, then put your cursor
+back; the app stays in front. The step's result carries a warning saying why it ran in the
+foreground.
+
+A step falls back only when nothing of it reached the app. A press the app did not answer may
+still have gone through, so it is not clicked again: the step fails and says so. Cancelling a step
+stops its typing at the next key. `set_text` on a field that hides the length of its contents
+runs in the foreground, since selecting a guessed range could leave old text in place.
+
+Background input needs Accessibility and Screen Recording for the app amoo runs in: your terminal,
+or the app hosting your agent. `amoo preflight --platform macos` reports both as
+`macos.background-input`, and the companion refuses to start in background mode without them.
 
 ## Geometry
 
@@ -57,9 +103,9 @@ size in points and its backing scale (2 on Retina). On a multi-display Mac this 
 | `swipe`, `drag` | A mouse drag between the points |
 | `scroll`, `swipe_in_direction` | The scroll wheel (a mouse drag would select text instead) |
 
-Not available: `pinch`, `set_orientation`, `press_home`, location, permissions, appearance, screen
-recording and `amoo device stream`. Uninstalling an app and shutting the device down are refused,
-because the device is your own Mac.
+Not available: `pinch`, `set_orientation`, `press_home`, `activate_application`, location,
+permissions, appearance, screen recording and `amoo device stream`. Uninstalling an app and shutting the
+device down are refused, because the device is your own Mac.
 
 ## Generating a test
 
@@ -73,7 +119,7 @@ a macOS UI-testing bundle whose target application is the app you recorded.
 | `set_text` | click, select all (`typeKey("a", .command)`), delete, then `typeText` |
 | `scroll`, `swipe_in_direction`, `scroll_to_element` | `scroll(byDeltaX:deltaY:)` on the element, else on `app.windows.firstMatch` (the app element has an infinite frame) |
 | `drag` | `source.click(forDuration:thenDragTo:)` |
-| `pinch`, `press_back` | Generation stops with an `unsupportedOnTarget` error; a Mac has neither |
+| `pinch`, `press_back`, `press_home` | Generation stops with an `unsupportedOnTarget` error; a Mac has none of them |
 
 Waits, assertions, `type_text` and screenshots are the same as on iOS. The scroll deltas follow the
 companion: content moves the way the gesture does, so `scroll(down)` is a negative `deltaY`, and
@@ -88,7 +134,9 @@ since a Mac is neither a phone nor a tablet.
 
 - You and amoo share one desktop. Switching apps or moving windows while a session runs can move the
   target app's window to another display or under another window. Queries follow the bound target
-  app rather than whatever app is frontmost.
+  app rather than whatever app is frontmost. With [background input](#background-input) you can keep
+  working while it runs, apart from the steps that fall back to the foreground. The target window has
+  to stay on the current Space either way.
 - The companion runs in the App Sandbox. It finds a target app by its running instance, so the app
   must be launched (by the session or by you) before it can be queried.
 

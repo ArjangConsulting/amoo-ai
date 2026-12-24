@@ -156,7 +156,7 @@ The implementation status and remaining source gaps are:
 
 Use the existing per-device `DeviceOperationQueue` for audit and screen-reader work. An actor
 alone does not prevent races across suspension points. Background audit hooks must remain
-inside the same ordering boundary, including `run_steps`, flow replay and session teardown.
+inside the same ordering boundary, including flow replay and session teardown.
 
 ## Auditing while moving between screens
 
@@ -439,15 +439,15 @@ The original recommendations motivating this slice were:
 3. Separate execution status, verdict, and coverage. Successful speech capture is `notAssessed`
    until explicit semantic assertions are evaluated. Report requested/evaluated checks,
    not-evaluated reasons, truncation, app/build/device/locale provenance and cleanup separately.
-4. Pin the executable used by generated MCP/subagent configuration to an absolute path; shell
-   aliases do not select a spawned MCP binary. Expose companion capabilities and fingerprints,
+4. Pin the executable used by generated subagent configuration to an absolute path; shell
+   aliases do not select a spawned binary. Expose companion capabilities and fingerprints,
    and return unsupported-capability remediation rather than blindly restarting old companions.
 5. Validate a compact versioned subagent report with run ID, assertion outcomes, coverage,
    evidence references and cleanup. Keep raw evidence out of the parent transcript. A reported
    pass requires all requested checks evaluated and passed, not merely tool execution success.
 6. Preserve traversal within a bounded multi-phase speech command when testing forward/backward
    order. Separate calls that restore disabled VoiceOver cannot establish continuous focus
-   recovery. Do not bypass process-owned MCP sessions; delegate requirements or introduce an
+   recovery. Do not bypass process-owned runtimes; delegate requirements or introduce an
    explicit runtime-transfer protocol if exact-state handoff is needed.
 
 ## Primary references

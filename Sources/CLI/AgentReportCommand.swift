@@ -60,11 +60,14 @@ private func validateAgentReportShape(_ data: Data) throws {
         "coverage",
         "artifacts"
     ]
-    guard Set(object.keys).subtracting(["usage"]) == keys,
+    guard Set(object.keys).subtracting(["usage", "findings"]) == keys,
           let coverage = object["coverage"] as? [String: Any],
           Set(coverage.keys) == ["requested", "evaluated", "notEvaluated", "truncated"],
           let assertions = object["assertions"] as? [[String: Any]],
           assertions.allSatisfy({ Set($0.keys) == ["check", "outcome", "evidence"] }),
+          (object["findings"] as? [[String: Any]] ?? []).allSatisfy({
+              Set($0.keys) == ["tool", "problem", "workaround"]
+          }),
           let artifacts = object["artifacts"] as? [[String: Any]],
           artifacts.allSatisfy({ Set($0.keys) == ["path", "sha256", "runID", "checks"] }) else {
         throw EnvCommandParseError.usage("Unexpected or missing report fields; keep raw evidence in local artifacts")

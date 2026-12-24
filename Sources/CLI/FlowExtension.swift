@@ -4,6 +4,7 @@ import AmooTools
 import Foundation
 import ProcessRunner
 import SwiftyShell
+import TestSession
 
 private let logger = AmooLogger.forType(FlowExtensionSession.self)
 
@@ -76,10 +77,28 @@ enum FlowExtensionError: Error, CustomStringConvertible, Equatable {
     }
 }
 
+/// Why a run's extensions did not start, and which one stopped them.
+struct FlowExtensionStartError: Error, CustomStringConvertible {
+    var prefix: String
+    var underlying: any Error
+    /// Whether a signal ended the run before it could start. The extensions already started then still
+    /// need their `flow_end`.
+    var interrupted = false
+
+    var description: String {
+        "\(underlying)"
+    }
+}
+
 /// Finds `amoo-ext-<prefix>` in `AMOO_EXTENSION_PATH`, then `PATH`, and runs it with the request on stdin.
 struct ProcessFlowExtensionInvoker: FlowExtensionInvoking {
     var environment: [String: String] = ProcessInfo.processInfo.environment
     var runner: any ProcessRunner = SystemProcessRunner()
+    /// Masked in the stderr an error quotes before it is shortened, so a cut cannot leave part of one.
+    var secrets = ArtifactRedactor()
+
+    /// How much of a failed program's stderr its error quotes: the end, where the cause usually is.
+    static let quotedStderrLength = 2000
 
     func executablePath(for prefix: String) throws -> String {
         let name = "amoo-ext-\(prefix)"
@@ -104,10 +123,16 @@ struct ProcessFlowExtensionInvoker: FlowExtensionInvoking {
         let name = "amoo-ext-\(prefix)"
         let body = try String(bytes: JSONEncoder().encode(request), encoding: .utf8) ?? "{}"
         let command = Command(executable).args([verb]).stdin(.string(body)).timeout(timeout)
-        let result = try await runner.run(ProcessExecutionRequest(command: command, context: ShellContext()))
+        let result: ProcessResult
+        do {
+            result = try await runner.run(ProcessExecutionRequest(command: command, context: ShellContext()))
+        } catch let ShellError.exitFailure(_, output) {
+            // The runner throws on a non-zero exit, with an error that leaves out what the program said.
+            result = output.processResult
+        }
         guard result.exitCode == 0 else {
             throw FlowExtensionError.failed(
-                executable: name, verb: verb, exitCode: result.exitCode, stderr: result.stderr
+                executable: name, verb: verb, exitCode: result.exitCode, stderr: quotedStderr(result.stderr)
             )
         }
         let reply: Value
@@ -120,6 +145,11 @@ struct ProcessFlowExtensionInvoker: FlowExtensionInvoking {
             throw FlowExtensionError.malformedReply(executable: name, verb: verb, detail: "not an object")
         }
         return reply
+    }
+
+    private func quotedStderr(_ stderr: String) -> String {
+        let text = secrets.redact(stderr.trimmingCharacters(in: .whitespacesAndNewlines))
+        return text.count > Self.quotedStderrLength ? "…" + text.suffix(Self.quotedStderrLength) : text
     }
 }
 
@@ -140,21 +170,29 @@ struct FlowExtensionRun: Sendable, Equatable {
     }
 }
 
-/// The extensions one flow run uses: their opaque state, and the launch environment and variables
-/// they contributed. Each extension is described and started before the first step and ended after
-/// the last one, so it can open and release per-run resources such as a mock-server session.
 /// What an extension said when the run ended: a note when `ok`, a teardown warning otherwise.
-/// Neither changes the run's pass/fail result.
+/// Neither changes the run's pass/fail result. A run whose extensions did not start
+/// (`verdict_reason` `extension_not_started`) has one note instead: why, from the one that failed.
 struct FlowTeardownNote: Encodable, Equatable {
     var `extension`: String
     var ok: Bool
     var message: String
+    /// `result.failure_kind` of the extension's `flow_end` reply; `nil`, so left out, when it sent none.
+    var failureKind: String?
+
+    enum CodingKeys: String, CodingKey {
+        case `extension`, ok, message
+        case failureKind = "failure_kind"
+    }
 
     var line: String {
         ok ? "• flow_end \(`extension`): \(message)" : "⚠ flow_end \(`extension`) teardown warning: \(message)"
     }
 }
 
+/// The extensions one flow run uses: their opaque state, and the launch environment and variables
+/// they contributed. Each extension is described and started before the first step and ended after
+/// the last one, so it can open and release per-run resources such as a mock-server session.
 actor FlowExtensionSession {
     private let invoker: any FlowExtensionInvoking
     private let run: FlowExtensionRun
@@ -173,23 +211,37 @@ actor FlowExtensionSession {
     /// Describes and starts each of `prefixes`: the flow's declared extensions and those its `steps`
     /// use. Throws on the first one that is missing, speaks another protocol, does not offer a step,
     /// or fails to start; the ones already started are ended first.
-    func start(prefixes: [String], steps: [FlowStep], variables flowVariables: [String: String]) async throws {
+    func start(
+        prefixes: [String],
+        steps: [FlowStep],
+        variables flowVariables: [String: String],
+        interruption: FlowInterruption
+    ) async throws(FlowExtensionStartError) {
         let tools = steps.compactMap { FlowExtensionTool(toolName: $0.tool) }
-        do {
-            for prefix in prefixes {
-                let offered = try await describe(prefix: prefix)
+        for prefix in prefixes {
+            do {
+                let offered = try await interruption.limited(to: FlowInterruptionLimit.step) {
+                    try await self.describe(prefix: prefix)
+                }
                 for tool in tools where tool.prefix == prefix && !offered.contains(tool.step) {
                     throw FlowExtensionError.unknownStep(tool: "\(tool.prefix).\(tool.step)", offered: offered)
                 }
-                let reply = try await call(prefix: prefix, verb: "flow_start", fields: [
-                    "vars": .object(flowVariables.mapValues(Value.string))
-                ])
+                guard !interruption.isInterrupted else { throw FlowInterrupted() }
+                let reply = try await interruption.limited(to: FlowInterruptionLimit.extensionStart) {
+                    try await self.call(prefix: prefix, verb: "flow_start", fields: [
+                        "vars": .object(flowVariables.mapValues(Value.string))
+                    ])
+                }
                 started.append(prefix)
                 try requireOK(reply, prefix: prefix, verb: "flow_start")
+            } catch {
+                logger.error("Extension did not start", error: error, context: "action=start prefix=\(prefix)")
+                guard !(error is FlowInterrupted) else {
+                    throw FlowExtensionStartError(prefix: prefix, underlying: error, interrupted: true)
+                }
+                _ = await end(verdict: .fail, interruption: interruption)
+                throw FlowExtensionStartError(prefix: prefix, underlying: error)
             }
-        } catch {
-            await end(passed: false)
-            throw error
         }
     }
 
@@ -243,19 +295,34 @@ actor FlowExtensionSession {
 
     /// Ends every started extension, newest first, and returns what each said. A failed end is a
     /// teardown warning, not a failed step: the run's result is already decided and was sent to the
-    /// extension as `passed`.
-    func end(passed: Bool, appsLaunched: Int = 0, appTerminated: Bool = false) async -> [FlowTeardownNote] {
+    /// extension as `verdict` (and `passed`, true only for a pass).
+    ///
+    /// Once a signal ended the run, the calls share ``FlowInterruptionLimit/extensionEnd``. What an
+    /// extension says can quote a value the flow gave it, so `secrets` are masked in it.
+    func end(
+        verdict: ToolVerdict,
+        appsLaunched: Int = 0,
+        appTerminated: Bool = false,
+        interruption: FlowInterruption,
+        secrets: ArtifactRedactor = ArtifactRedactor()
+    ) async -> [FlowTeardownNote] {
         var notes: [FlowTeardownNote] = []
         while let prefix = started.popLast() {
             do {
-                let reply = try await call(prefix: prefix, verb: "flow_end", fields: [
-                    "passed": .bool(passed),
-                    "apps_launched": .int(appsLaunched),
-                    "app_terminated": .bool(appTerminated)
-                ])
+                let limit = interruption.share(of: FlowInterruptionLimit.extensionEnd, among: started.count + 1)
+                let reply = try await interruption.limited(to: limit) {
+                    try await self.call(prefix: prefix, verb: "flow_end", fields: [
+                        "passed": .bool(verdict == .pass),
+                        "verdict": .string(verdict.rawValue),
+                        "apps_launched": .int(appsLaunched),
+                        "app_terminated": .bool(appTerminated)
+                    ])
+                }
                 let fields = reply.objectValue ?? [:]
                 let ok = fields["ok"]?.boolValue == true
-                let message = fields["message"]?.stringValue
+                let message = (fields["message"]?.stringValue).map(secrets.redact)
+                let failureKind = fields["result"]?.objectValue?["failure_kind"]?.stringValue
+                    .map(secrets.redact)
                 if !ok {
                     let failure = FlowExtensionError.failed(
                         executable: "amoo-ext-\(prefix)",
@@ -269,12 +336,14 @@ actor FlowExtensionSession {
                         context: "action=flow_end prefix=\(prefix)"
                     )
                 }
-                if !ok || message?.isEmpty == false {
-                    notes.append(FlowTeardownNote(extension: prefix, ok: ok, message: message ?? "no message"))
+                if !ok || message?.isEmpty == false || failureKind != nil {
+                    notes.append(FlowTeardownNote(
+                        extension: prefix, ok: ok, message: message ?? "no message", failureKind: failureKind
+                    ))
                 }
             } catch {
                 logger.error("Extension did not end cleanly", error: error, context: "action=flow_end prefix=\(prefix)")
-                notes.append(FlowTeardownNote(extension: prefix, ok: false, message: "\(error)"))
+                notes.append(FlowTeardownNote(extension: prefix, ok: false, message: secrets.redact("\(error)")))
             }
         }
         return notes

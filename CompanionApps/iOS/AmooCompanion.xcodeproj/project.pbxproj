@@ -55,6 +55,7 @@
 		6C6FBE10AA9B2D9F91ECB13B /* XCUITestBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46DB122F5ECC1F9D8A44A9F2 /* XCUITestBridge.swift */; };
 		718FFF4F7886FC24A72173F2 /* ServerTimingInterceptor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4853E9BFBD2F7718B86E9D84 /* ServerTimingInterceptor.swift */; };
 		719228FA65C1CCF989FA5972 /* AccessibilityHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14B81131AADDD8CDE7E99184 /* AccessibilityHandler.swift */; };
+		72174D40886D593AA113E740 /* XCUIElementType+ToolkitName.swift in Sources */ = {isa = PBXBuildFile; fileRef = D179F91CF807F9E01298C3BE /* XCUIElementType+ToolkitName.swift */; };
 		7366EBF725E2980E1BE4543E /* device.pb.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1CD06E38643ED828C2A8C5F /* device.pb.swift */; };
 		746A92F77CC21F046B1F27EE /* AccessibilityHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14B81131AADDD8CDE7E99184 /* AccessibilityHandler.swift */; };
 		7A31830786D5A616077469A8 /* GestureHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = E34BE11D1662A376B05DF84D /* GestureHandler.swift */; };
@@ -75,6 +76,7 @@
 		AA1D36B4E7DDF908A4819175 /* SwiftProtobuf in Frameworks */ = {isa = PBXBuildFile; productRef = A69CEAD12D8D941F78F6EDEE /* SwiftProtobuf */; };
 		AC458CABB2C53E88E8F70057 /* VoiceOverPhase.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A2FBCA0D578060494989B26 /* VoiceOverPhase.swift */; };
 		AC930418DE37FF64AD0C3C5A /* actions.pb.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F1EAB0469F724F93EED28D7 /* actions.pb.swift */; };
+		B1AEBDB758BABDCC463F8256 /* XCUIElementType+ToolkitName.swift in Sources */ = {isa = PBXBuildFile; fileRef = D179F91CF807F9E01298C3BE /* XCUIElementType+ToolkitName.swift */; };
 		B3686691E01F54F909F3E4EC /* ai.grpc.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BB1758DAB4D25453D047AFE /* ai.grpc.swift */; };
 		B3B756594712CF1FACD8AD4B /* TextHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3165D2688F04FA444D74B83 /* TextHandler.swift */; };
 		B5CC65883514D47CA9589183 /* device.grpc.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2AACA87C79958C37D51E23B /* device.grpc.swift */; };
@@ -156,6 +158,7 @@
 		C4A7C4CE416E84D848CDB57F /* XCUITestBridge+MacDisplay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "XCUITestBridge+MacDisplay.swift"; sourceTree = "<group>"; };
 		C92975927754DD911FB22D1A /* AmooCompanionUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = AmooCompanionUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		CE71619A8386E729F68A73C4 /* accessibility.pb.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = accessibility.pb.swift; sourceTree = "<group>"; };
+		D179F91CF807F9E01298C3BE /* XCUIElementType+ToolkitName.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "XCUIElementType+ToolkitName.swift"; sourceTree = "<group>"; };
 		D1CD06E38643ED828C2A8C5F /* device.pb.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = device.pb.swift; sourceTree = "<group>"; };
 		D3DA386AD027DAC8AB386D13 /* common.grpc.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = common.grpc.swift; sourceTree = "<group>"; };
 		D4C1E9DA91D9EC8DF0BDEC7D /* AccessibilityJourneyRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibilityJourneyRunner.swift; sourceTree = "<group>"; };
@@ -343,6 +346,7 @@
 				45AD2153457130C91BDE23A1 /* NativeAccessibilityInspector+VoiceOver.swift */,
 				F9CE7CCB4CD474B7C638685D /* ScrollDirection.swift */,
 				5BAB2764C1BE905427CB1E01 /* ViewNodeSnapshot.swift */,
+				D179F91CF807F9E01298C3BE /* XCUIElementType+ToolkitName.swift */,
 				46DB122F5ECC1F9D8A44A9F2 /* XCUITestBridge.swift */,
 				C4A7C4CE416E84D848CDB57F /* XCUITestBridge+MacDisplay.swift */,
 			);
@@ -517,6 +521,7 @@
 				664774DB3A96E4E446B13BE6 /* VoiceOverRecoveryJournal.swift in Sources */,
 				4A02E0BAA433A957026CC07E /* VoiceOverTraversal+Lifetime.swift in Sources */,
 				582B4A239217344150A0D16B /* VoiceOverTraversal.swift in Sources */,
+				72174D40886D593AA113E740 /* XCUIElementType+ToolkitName.swift in Sources */,
 				1C87F25588E8FCEEA0C87F6A /* XCUITestBridge+MacDisplay.swift in Sources */,
 				CDBAC70C4DCB93CCA73A8E88 /* XCUITestBridge.swift in Sources */,
 				60E77A54BC227699930C68D1 /* accessibility.grpc.swift in Sources */,
@@ -580,6 +585,7 @@
 				E371E140B5BDF202FE267827 /* VoiceOverRecoveryJournal.swift in Sources */,
 				549D12BF350943F35606D80F /* VoiceOverTraversal+Lifetime.swift in Sources */,
 				C8F4424954331CF965150004 /* VoiceOverTraversal.swift in Sources */,
+				B1AEBDB758BABDCC463F8256 /* XCUIElementType+ToolkitName.swift in Sources */,
 				BE97ECFBD10F80E69EC021B6 /* XCUITestBridge+MacDisplay.swift in Sources */,
 				6C6FBE10AA9B2D9F91ECB13B /* XCUITestBridge.swift in Sources */,
 				DECBD1E454115A739522B8F0 /* accessibility.grpc.swift in Sources */,

@@ -70,7 +70,7 @@ public enum SessionTools {
                         items: .object(
                             properties: [
                                 "timestamp": .init(type: "string", description: "ISO-8601 timestamp"),
-                                "toolName": .init(type: "string", description: "MCP tool name"),
+                                "toolName": .init(type: "string", description: "Tool name"),
                                 "result": .init(type: "string", description: "Result text"),
                                 "isError": .init(type: "boolean", description: "Whether this call failed")
                             ],
@@ -166,7 +166,7 @@ public enum SessionTools {
                                     type: "integer",
                                     description: "Index into the session's action list"
                                 ),
-                                "toolName": .init(type: "string", description: "Recorded MCP tool name"),
+                                "toolName": .init(type: "string", description: "Recorded tool name"),
                                 "reason": .init(type: "string", description: "Why this action needs review")
                             ],
                             required: ["actionIndex", "toolName", "reason"]

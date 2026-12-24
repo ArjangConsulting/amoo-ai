@@ -8,7 +8,8 @@ import SwiftyShell
 /// Android CLI does not expose, while this boundary owns structured layout and visual targeting.
 public protocol AndroidCLIRunning: Sendable {
     func version() async throws -> String
-    func layout(device: String?, diff: Bool) async throws -> [AndroidLayoutSnapshotElement]
+    /// The elements of every window on screen, each followed by its descendants. Needs Android CLI 1.1.
+    func layout(device: String?) async throws -> [AndroidLayoutSnapshotElement]
     func captureScreen(device: String?, output: String, annotated: Bool) async throws
     func resolveScreen(screenshot: String, instruction: String) async throws -> String
 }
@@ -63,25 +64,18 @@ public struct AndroidCLIRunner: AndroidCLIRunning {
         try await run(command.version()).stdout.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    public func layout(device: String? = nil, diff: Bool = false) async throws -> [AndroidLayoutSnapshotElement] {
-        let output = try await run(command.layout(device: device, diff: diff)).stdout
-        // AndroidCLI 1.0 currently emits kebab-case keys, while AndroidCLIKit 0.6.0's model
-        // decodes the earlier camelCase spelling. Normalize both known spellings here so IDs and
-        // descriptions are not silently discarded; remove this shim once the upstream parser
-        // accepts both forms.
-        let normalizedOutput = output
-            .replacingOccurrences(of: "\"resource-id\"", with: "\"resourceId\"")
-            .replacingOccurrences(of: "\"content-desc\"", with: "\"contentDesc\"")
-        return try AndroidCLIOutputParser.layoutElements(from: normalizedOutput).map {
+    public func layout(device: String? = nil) async throws -> [AndroidLayoutSnapshotElement] {
+        let output = try await run(command.layout(device: device)).stdout
+        return try AndroidCLIOutputParser.layoutWindows(from: output).flatMap(\.flattenedElements).map {
             AndroidLayoutSnapshotElement(
                 text: $0.text,
-                resourceID: $0.resourceId,
-                contentDescription: $0.contentDesc,
-                interactions: $0.interactions ?? [],
-                state: $0.state ?? [],
+                resourceID: $0.resourceID,
+                contentDescription: $0.contentDescription,
+                interactions: $0.interactions,
+                state: $0.state,
                 bounds: $0.bounds,
                 center: $0.center,
-                isOffScreen: $0.offScreen ?? false
+                isOffScreen: $0.isOffScreen
             )
         }
     }
@@ -91,7 +85,7 @@ public struct AndroidCLIRunner: AndroidCLIRunning {
         output: String,
         annotated: Bool = false
     ) async throws {
-        _ = try await run(command.screenCapture(device: device, output: output, annotate: annotated))
+        _ = try await run(command.screenCapture(device: device, output: output, annotate: annotated ? .defaults : nil))
     }
 
     public func resolveScreen(screenshot: String, instruction: String) async throws -> String {
@@ -100,7 +94,7 @@ public struct AndroidCLIRunner: AndroidCLIRunning {
     }
 
     private var command: AndroidCLI {
-        AndroidCLI(context: context, executablePath: executablePath, sdkPath: sdkPath)
+        AndroidCLI(context: context, executablePath: executablePath).sdk(sdkPath)
     }
 
     private func run(_ command: AndroidCLI) async throws -> ProcessResult {

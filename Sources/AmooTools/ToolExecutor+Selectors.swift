@@ -18,7 +18,7 @@ extension DriverToolExecutor {
     /// - Parameter includeDescription: whether `description` / `field_description` may select by
     ///   themselves when no exact constraint is present.
     /// - Throws: `invalid_argument` when a description is combined with an exact constraint.
-    func preferredSelector(
+    static func preferredSelector(
         arguments: [String: String],
         includeDescription: Bool = false
     ) throws -> ElementSelector? {

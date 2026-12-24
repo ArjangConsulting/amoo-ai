@@ -43,8 +43,16 @@ func makeDeviceCommandDriver(
     case .android:
         AndroidDriver(companion: companion, inspectionMode: .productionDefault(), serial: options.deviceID)
     case .macos:
-        IOSDriver(companion: companion, backend: MacHostBackend(), deviceID: MacHostBackend.deviceID)
+        IOSDriver.mac(companion: companion, input: registeredMacInput(port: options.port))
     }
+}
+
+/// How the Mac companion on `port` was told to deliver input (`companion start --mac-input`), so
+/// every later call drives the way the companion was started. Foreground when it was not started
+/// through `amoo companion start`.
+func registeredMacInput(port: Int, registry: CompanionRegistry = CompanionRegistry()) -> MacInputMode {
+    registry.registration(platform: CompanionPlatform.macos.rawValue, port: port)?.macInput
+        .flatMap(MacInputMode.init(rawValue:)) ?? .foreground
 }
 
 /// Refuses a device another session controls, then guards a free device against simultaneous
@@ -55,7 +63,7 @@ func acquireRuntimeDeviceAccess(
     runtimeID: String?,
     store: DeviceRuntimeStore = DeviceRuntimeStore()
 ) throws -> DeviceAccessLock? {
-    let presented = presentedRuntime(flag: runtimeID, store: store)
+    let presented = try presentedRuntime(flag: runtimeID, store: store)
     try enforceDeviceAccess(deviceID: deviceID, runtime: presented, store: store)
     guard let deviceID, deviceID != "booted" else { return nil }
     if case .owned = store.access(deviceID: deviceID, presenting: presented) {

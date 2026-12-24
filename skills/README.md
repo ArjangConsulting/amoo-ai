@@ -7,7 +7,7 @@ and pointers to the canonical platform accessibility skills.
 Start with [`driving-amoo`](../plugins/amoo/skills/driving-amoo/SKILL.md) when operating a device. Its entrypoint covers
 selection, inspection, mutation, assertions and completion. Load its coordinate or recording
 references only for those tasks. Detailed code-generation guidance is unnecessary for a simple
-inspection. `AMOO_TOOL_PROFILE=drive|record|audit` can also reduce MCP discovery context.
+inspection. `AMOO_TOOL_PROFILE=drive|record|audit` can also reduce discovery context.
 
 For a bounded check with an explicit expected result and a compact JSON verdict plus evidence paths,
 delegate to the [`amoo`](../plugins/amoo/agents/amoo.md) subagent. Some consuming repositories name
@@ -31,7 +31,6 @@ The skills in this directory are contributor references, not a bundle every devi
 
 | Skill | Load when |
 | --- | --- |
-| `mcp-server-swift` | Editing MCP transport, schemas or handlers |
 | `grpc-swift` | Editing the host/companion transport |
 | `ios-accessibility` / `android-accessibility` | Pointers to canonical app-review/fix and companion evidence guidance |
 | `ios-simulator` / `android-emulator` | Editing device setup or diagnosing platform setup |

@@ -18,7 +18,7 @@ enum StudioToolExecutorError: Error, CustomStringConvertible {
     }
 }
 
-/// Adapts Studio's typed plan operations to the same verified tool executor used by MCP and flows.
+/// Adapts Studio's typed plan operations to the same verified tool executor used by `amoo device` and flows.
 /// Connections are cached for the Studio process lifetime so a plan runs against one persistent
 /// companion/driver instead of reconnecting between steps.
 actor CLIStudioToolExecutor: StudioToolExecuting, StudioElementSuggesting {
@@ -48,7 +48,7 @@ actor CLIStudioToolExecutor: StudioToolExecuting, StudioElementSuggesting {
         appId: String?
     ) async throws -> StudioToolExecutionResult {
         let connection = try await connection(deviceId: deviceId, platform: platform, appId: appId)
-        let call = Self.mcpCall(for: operation)
+        let call = Self.toolCall(for: operation)
         let result = await connection.executor.execute(toolName: call.tool, arguments: call.arguments)
         guard !result.isError else { throw StudioToolExecutorError.toolFailed(result.content) }
 
@@ -64,9 +64,9 @@ actor CLIStudioToolExecutor: StudioToolExecuting, StudioElementSuggesting {
         return .init(output: result.content, artifacts: artifacts, structuredContent: structured)
     }
 
-    /// Translates plan vocabulary the MCP executor does not implement into the MCP tools the
+    /// Translates plan vocabulary the tool executor does not implement into the tools the
     /// session compiler records them from, so authored plans and the console run the same checks.
-    static func mcpCall(for operation: StudioToolOperation) -> (tool: String, arguments: [String: String]) {
+    static func toolCall(for operation: StudioToolOperation) -> (tool: String, arguments: [String: String]) {
         var arguments = operation.arguments
         switch operation.tool {
         case StudioTool.assertNotVisible.rawValue:

@@ -1,33 +1,47 @@
 import Foundation
 
 extension XCUITestEmitter {
-    /// `source` with the helpers it pasted into the test class moved to a `private extension` of the
-    /// class in the same file, so the class body holds only its state, lifecycle and test, and stays
-    /// within a linted type body length however many helpers the test needs. A helper is a private
+    /// `source` with the `stepFunctions` a long test is split into, then the helpers pasted into the
+    /// test class, moved to a `private extension` of the class in the same file, so the class body holds
+    /// only its state, lifecycle and test, and stays within a linted type body length, which counts no
+    /// extension, however long the test is and however many helpers it needs. A helper is a private
     /// function the class declares that is neither an override, the test, nor one of the context's own
     /// `members`. In the extension a helper drops its `private`, which the extension's carries, as
     /// SwiftFormat's `extensionAccessControl` rule writes it; the class's private `app` and
-    /// `defaultTimeout` stay reachable from an extension in the same file.
-    static func movingHelpersToExtension(_ source: String, className: String, members: String) -> String {
+    /// `defaultTimeout` stay reachable from an extension in the same file, and a class-level
+    /// `@MainActor` covers the extension's functions too.
+    static func movingHelpersToExtension(
+        _ source: String,
+        className: String,
+        members: String,
+        stepFunctions: [String] = []
+    ) -> String {
         var lines = source.components(separatedBy: "\n")
         guard let header = lines.firstIndex(where: { $0.contains("class \(className):") }),
               let close = lines.lastIndex(of: "}"), close > header
         else { return source }
         let blocks = memberBlocks(in: lines, from: header + 1, to: close)
-        let moved = blocks.filter { isHelper(lines[$0.declaration], members: members) }
+        let steps = blocks.filter { block in
+            stepFunctions.contains { lines[block.declaration].contains("private func \($0)()") }
+        }
+        let helpers = blocks.filter { block in
+            isHelper(lines[block.declaration], members: members)
+                && !steps.contains { $0.declaration == block.declaration }
+        }
+        let moved = steps + helpers
         guard !moved.isEmpty else { return source }
-        let helpers = moved.map { block in
+        let functions = moved.map { block in
             lines[block.range].enumerated().map { offset, line in
                 block.range.lowerBound + offset == block.declaration ? droppingPrivate(line) : line
             }
             .joined(separator: "\n")
         }
-        for block in moved.reversed() {
+        for block in moved.sorted(by: { $0.declaration > $1.declaration }) {
             lines.removeSubrange(block.range)
         }
         let body = lines.joined(separator: "\n")
             .replacingOccurrences(of: #"\n([ \t]*\n){2,}"#, with: "\n\n", options: .regularExpression)
-        return body + "\n\nprivate extension \(className) {\n" + helpers.joined(separator: "\n\n") + "\n}"
+        return body + "\n\nprivate extension \(className) {\n" + functions.joined(separator: "\n\n") + "\n}"
     }
 
     private struct MemberBlock {

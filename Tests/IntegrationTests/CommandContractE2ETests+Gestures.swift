@@ -374,6 +374,11 @@ extension CommandContractE2ETests {
             )
         }
 
+        let activated = await server.execute(
+            toolName: "activate_application", arguments: ["app_id": Self.fixtureAppID]
+        )
+        XCTAssertFalse(activated.isError, activated.content)
+
         let relaunch = await server.execute(toolName: "device_launch_app", arguments: ["app_id": Self.fixtureAppID])
         XCTAssertFalse(relaunch.isError)
     }

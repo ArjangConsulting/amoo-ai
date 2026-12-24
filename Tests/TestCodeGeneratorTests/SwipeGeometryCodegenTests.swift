@@ -66,6 +66,56 @@ final class SwipeGeometryCodegenTests: XCTestCase {
         ), compose)
     }
 
+    func testAFractionSwipeTravelsThatShareOfTheElementOnEveryToolkit() throws {
+        let operations = [
+            swipe(["direction": "down", "element_id": "feed", "distance_fraction": "0.7"]),
+            swipe(["direction": "left", "element_id": "feed", "distance_fraction": "0.5", "duration_ms": "900"])
+        ]
+        let ios = try XCUITestEmitter().generate(test(operations, platform: .ios)).source
+        XCTAssertTrue(ios.contains(
+            ".coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)), by: CGVector(dx: 0, dy: feed"
+        ), ios)
+        XCTAssertTrue(ios.contains(".frame.height * 0.7), milliseconds: 400)"), ios)
+        XCTAssertTrue(
+            ios.contains(".coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5)), by: CGVector(dx: -feed"),
+            ios
+        )
+        XCTAssertTrue(ios.contains(".frame.width * 0.5, dy: 0), milliseconds: 900)"), ios)
+        try CompileVerification.verifySwiftCompiles(ios)
+        let espresso = try EspressoEmitter().generate(test(operations, platform: .android)).source
+        XCTAssertTrue(espresso.contains("perform(swipeAcross(0.5f, 0.15f, 0.5f, 0.85f, 400L))"), espresso)
+        XCTAssertTrue(espresso.contains("perform(swipeAcross(0.75f, 0.5f, 0.25f, 0.5f, 900L))"), espresso)
+        XCTAssertFalse(espresso.contains("fun swipeBy("), espresso)
+        try CompileVerification.verifyKotlinCompiles(espresso)
+        let compose = try ComposeEspressoEmitter().generate(test(operations, platform: .android)).source
+        XCTAssertTrue(compose.contains(
+            "swipe(start = percentOffset(0.5f, 0.15f), end = percentOffset(0.5f, 0.85f), durationMillis = 400L)"
+        ), compose)
+        XCTAssertFalse(compose.contains("import androidx.compose.ui.geometry.Offset"), compose)
+        XCTAssertFalse(compose.contains("import androidx.compose.ui.unit.dp"), compose)
+        try CompileVerification.verifyKotlinCompiles(compose)
+    }
+
+    func testAFractionNeedsAnElementAndNoOtherTravel() {
+        let cases: [([String: String], String)] = [
+            (["direction": "down", "distance_fraction": "0.5"], "element_id"),
+            (["direction": "down", "element_id": "feed", "distance_fraction": "0.5", "distance": "300"], "distance"),
+            (["direction": "down", "element_id": "feed", "distance_fraction": "1.5"], "distance_fraction"),
+            (["direction": "down", "element_id": "feed", "distance_fraction": "0"], "distance_fraction")
+        ]
+        for (arguments, argument) in cases {
+            for (emitter, platform) in [
+                (XCUITestEmitter() as any StudioCodeEmitting, Platform.ios),
+                (EspressoEmitter(), .android),
+                (ComposeEspressoEmitter(), .android)
+            ] {
+                XCTAssertThrowsError(try emitter.generate(test([swipe(arguments)], platform: platform))) { error in
+                    XCTAssertTrue("\(error)".contains(argument), "\(arguments): \(error)")
+                }
+            }
+        }
+    }
+
     func testAnArgumentAToolkitCannotHonourIsRefusedByName() {
         let point = [swipe(["direction": "up", "from_x": "40", "from_y": "300"])]
         for emitter in [EspressoEmitter() as any StudioCodeEmitting, ComposeEspressoEmitter()] {

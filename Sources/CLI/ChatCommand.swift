@@ -333,11 +333,7 @@ private func makeChatDriver(
                 serial: resolvedDeviceID
             ))
         case .macos:
-            return .success(IOSDriver(
-                companion: companion,
-                backend: MacHostBackend(),
-                deviceID: MacHostBackend.deviceID
-            ))
+            return .success(IOSDriver.mac(companion: companion, input: .foreground))
         }
     } catch {
         return .failure(CLIResult(output: "Failed to create driver: \(error)", exitCode: 1))
@@ -408,7 +404,7 @@ func renderChatHelp() -> String {
     """
     Usage: amoo chat [options]
 
-    Start an interactive AI chat session that can control devices via MCP tools.
+    Start an interactive AI chat session that can control devices through amoo's tools.
 
     Options:
       --model, -m <name>       Ollama model to use (default: qwen3.6:latest)

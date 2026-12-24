@@ -38,7 +38,8 @@ installing it. A flow that uses a missing extension fails before its first step.
 
 amoo runs `amoo-ext-<prefix> <verb>` with one JSON object on stdin and reads one JSON object from stdout.
 stderr is free for the extension's own logging. A non-zero exit, or stdout that is not a JSON object, is a
-failure. Each call may take 60 seconds, or the step's `timeout_ms` (or `timeoutMs`) plus 10 seconds when
+failure; after a non-zero exit the message quotes the end of stderr (2000 characters at most), with secret
+values masked. Each call may take 60 seconds, or the step's `timeout_ms` (or `timeoutMs`) plus 10 seconds when
 that is longer.
 
 A step's arguments belong to the extension, and amoo passes them through as written. amoo's own JSON
@@ -69,9 +70,9 @@ An extension that speaks several versions answers in the highest one listed. Any
 | Verb | When | Request adds | Reply adds |
 | --- | --- | --- | --- |
 | `describe` | Once per run, before anything else, for each extension the flow declares or a step uses | — | `steps`: the step names it offers (strings, or `{name}` objects). A flow step it does not list fails the run before any step runs. |
-| `flow_start` | Once per run, before the first step | `vars`: the flow's variables | `ok`. `false` fails the run before any step runs. |
-| `step` | For each of its steps | `step: {tool, name?, number, arguments}`; `tool` is the part after the dot | `ok`, `message` (the step's line in the output), `result` (any JSON, saved in `report.json`) |
-| `flow_end` | After the last step, whenever `flow_start` succeeded | `passed`: whether the run passed; `apps_launched`: how many apps the run launched (`device_launch_app`, `start_session`); `app_terminated`: whether amoo ended every app the run launched first, so `false` with `apps_launched: 0` means there was nothing to end | `ok`, optional `message`. See below. |
+| `flow_start` | Once per run, before the first step | `vars`: the flow's variables | `ok`; with `false`, `message` says why. `false` fails the run before any step runs. See below. |
+| `step` | For each of its steps | `step: {tool, name?, number, arguments}`; `tool` is the part after the dot | `ok`, `message` (the step's line in the output), `result` (any JSON, saved in `report.json`; amoo reads [some keys](#a-steps-result) of an object) |
+| `flow_end` | After the last step, or when the run's extensions did not all start, for each one that answered `flow_start` | `verdict`: the run's verdict, `pass`, `fail` or `unknown`; `passed`: `true` only for `pass`; `apps_launched`: how many apps the run launched (`device_launch_app`, `start_session`); `app_terminated`: whether amoo ended every app the run launched first, so `false` with `apps_launched: 0` means there was nothing to end | `ok`, optional `message` and `result.failure_kind`. See below. |
 
 An app the run launched keeps running after the last step, and keeps calling with whatever the
 extension set up for the run, such as a mock-server session `flow_end` is about to release. A flow that
@@ -79,17 +80,59 @@ sets `"terminate_app_at_end": true` has amoo end every app it launched (`device_
 `start_session`) after the last step, including when a step failed and stopped the run, and only then
 call `flow_end`, with `app_terminated: true` when each of them ended.
 
+When an extension does not start (it is missing, `describe` does not offer a step, or `flow_start`
+fails or replies `ok: false`), the run fails with `verdict_reason: "extension_not_started"` and no step
+runs. `report.json` then has one `teardown` entry, `{extension, ok: false, message}`, naming that
+extension; `message` is what amoo printed and contains the extension's own `message`. Every extension
+that answered `flow_start`, one that replied `ok: false` included, still gets `flow_end`, but what it
+says there is not kept.
+
 `flow_end`'s reply never changes the run's result: it was decided before `flow_end` and sent as
-`passed`. A `message` with `ok: true` is printed as a note (`• flow_end <prefix>: …`). `ok: false`, or an
+`verdict` and `passed`. A `message` with `ok: true` is printed as a note (`• flow_end <prefix>: …`). `ok: false`, or an
 extension that fails to answer, is printed as a teardown warning (`⚠ flow_end <prefix> teardown warning: …`).
-Both go in `report.json` under `teardown` as `{extension, ok, message}`. A check that should fail the
+Both go in `report.json` under `teardown` as `{extension, ok, message}`, plus `failure_kind` when the
+reply's `result` object has one (`{"ok": false, "message": "…", "result": {"failure_kind": "session_not_released"}}`),
+so a script can tell what kind of cleanup failed without parsing `message`. Secret values are masked in both, as in a step's result. A check that should fail the
 run belongs in a step before the end, such as `<prefix>.assert_request`, where it is an ordinary
 failed step.
+
+When SIGTERM or SIGINT [ends the run](device-tools.md#interrupting-a-flow), amoo kills the extension's
+`step` in flight, so its reply and any new `state` are lost, lets a `flow_start` in flight answer for up
+to 3 seconds, and calls `flow_end` with `verdict: "unknown"` (`fail` after an earlier failed step). The
+`flow_end` calls then have until 6 seconds after the signal, all together, instead of 60 seconds each.
+Each call runs in a process group of its own, so a signal to amoo's group, such as Ctrl-C, does not reach
+the extension.
 
 `amoo flow --devices` runs one flow per device, so each device gets its own `run.id`, `flow_start` and
 `flow_end`: an extension that opens a resource per run (a mock-server session) keeps parallel devices apart.
 
+### A step's result
+
+`report.json` keeps a step's `result` as the extension wrote it, with secret values masked. When it is an object and `ok` is not
+`true`, amoo reads these keys, each a string, as it does from its own tools:
+
+| Key | Meaning | Effect |
+| --- | --- | --- |
+| `failure_kind` | What kind of failure this is, such as `request_missing`. A stable snake_case name for scripts to match; wording for people goes in `message`. | The run's `verdict_reason`, and the reason in the `Verdict:` line, when this step decides the verdict. |
+| `code` | The error's own code, such as `no_such_endpoint`. | The same, when there is no `failure_kind`. |
+| `failure_class` | `precondition`: the failed check was of the setup, so the app was never judged. amoo reads no other value. | The step fails as `(precondition)` and stops the run whatever `on_error` or `--continue-on-error` say. An `optional` step stays optional. |
+| `verdict` | `unknown`: the step could not tell. amoo reads no other value, and reads this one whatever `ok` says; send it with `ok: false`. | The run stops as UNKNOWN (exit 4) unless an earlier step failed; `failure_kind` or `code` is its reason. |
+
+```json
+{ "protocol": 1, "ok": false, "message": "GET /v1/me was never requested",
+  "result": { "failure_kind": "request_missing", "code": "no_match", "requests": 0 } }
+```
+
+These names are part of protocol 1. Every other key is the extension's own. An extension that exits
+non-zero or does not reply with JSON leaves no `result`: to report a failure, exit 0 with `ok: false`.
+amoo reads them from `step` replies only, except `failure_kind`, which it also keeps from a
+[`flow_end`](#verbs) reply without letting it decide anything.
+
 ## Generated tests: `emit`
+
+A generated test has no `wait` steps. When a flow pauses before an `assert_*` step whose `times` is a whole
+number, `0` included, `amoo generate plan` records a `wait_before_absence_dropped` warning that
+`generate test` prints: without the pause, the emitted check can pass before an extra request arrives.
 
 `amoo generate plan --from-flow` keeps an extension step in the plan as written: its tool stays
 `prefix.step`, and its arguments are kept as the flow's JSON (`${name}` references to the flow's
@@ -113,8 +156,8 @@ The reply needs `protocol: 1` and may carry:
 | Field | Placement |
 | --- | --- |
 | `imports` | Module (Swift) or fully qualified (Kotlin) imports, deduplicated. |
-| `members` | Declarations on the test class. XCUITest: the class is not main-actor isolated (its members are, one by one), so amoo writes `@MainActor` on each `func`, `var`, `let` or `subscript` at the member's top level, as the class used to imply, unless it already states an isolation (`@MainActor`, another global actor, `nonisolated`, `@concurrent`). Nested types are left as written. |
-| `lines` | The phase's statements. XCUITest: `setup` before `app.launch()` in `setUp`, `teardown` after the failure attachments in `tearDown`. Espresso and Compose: an `@Before` and an `@After` method. `step`: where the step was in the flow. |
+| `members` | Declarations on the test class, from any phase's reply; a member several replies declare alike (a property each step stores into) is declared once, on an amoo whose `amoo capabilities` reports `codegen.member_dedupe: true`. XCUITest: the class is not main-actor isolated (its members are, one by one), so amoo writes `@MainActor` on each `func`, `var`, `let` or `subscript` at the member's top level, as the class used to imply, unless it already states an isolation (`@MainActor`, another global actor, `nonisolated`, `@concurrent`). Nested types are left as written. |
+| `lines` | The phase's statements. XCUITest: `setup` before `app.launch()` in `setUp`, `teardown` after the failure attachments in `tearDown`. Espresso and Compose: an `@Before` and an `@After` method. `step`: where the step was in the flow; see [Steps before the launch](#steps-before-the-launch). |
 | `requires` | `"throws"` and/or `"async"`: what the test function needs. `async` makes an XCUITest method `async throws`; it is refused for setup or teardown in XCTest's synchronous lifecycle and for Kotlin, whose JUnit tests cannot suspend. |
 
 | `launch_environment` | Protocol 2, `setup` only: launch environment key to the code for its value. See below. |
@@ -122,7 +165,8 @@ The reply needs `protocol: 1` and may carry:
 A reply with nothing but `protocol` emits nothing. `ok: false` with a `message` means the extension
 cannot express that part in this framework: generation stops and names it, as it does for a step
 with no equivalent, unless `--allow-incomplete` is passed, which puts a failing statement there (for a refused
-`setup` or `teardown`, in that method).
+`setup` or `teardown`, in that method). With `--out`, the generated file's
+[provenance sidecar](codegen-pipeline.md) then lists each one under `refused_steps`.
 A missing extension, a non-zero exit or a reply that is not JSON stops generation.
 
 ### Variables as code (protocol 2)
@@ -146,6 +190,30 @@ typed JSON value) is the extension's to wrap or refuse with `ok: false`. A mappe
 key stops generation. A step whose request carried `expressions` and whose reply says `protocol: 1` is
 counted as a refusal, since a version-1 extension would have written the reference as text. Without
 `varExpressions`, requests carry no `expressions` and a version-1 reply works as before.
+
+### Steps before the launch
+
+A step written before the flow's first `device_launch_app` or `start_session` (preparing a fixture or a
+server response the app reads at startup) runs before the launch in the generated test too, after every
+extension's `setup` lines:
+
+- XCUITest: in `setUp`, right before `app.launch()`. Under `synchronousLifecycle` that is
+  `setUpWithError`, so code that needs `async` is refused.
+- Espresso and Compose: in the test method, before `ActivityScenario.launch` or the context's
+  `launchWrapper`.
+
+A step from a called flow counts where the call expands. A local such a step declares (`let mark = …`,
+`val mark = …`) lives where its code lands: a later step can use it in Espresso and Compose while the
+test method stays whole, but not in XCUITest, where it is in `setUp`, nor once `codeStyle.maxBodyLines`
+moves the later step into a step function. Generation stops there, naming both steps; an extension
+that needs a value across the launch keeps it in a member. Generation stops, naming the step, when a
+built-in step comes before the launch, or when the test context's harness launches the app
+(`harnessLaunchesApp`) before any generated code runs. On XCUITest, a harness that calls a method of
+its own right before its launch can name it in the context's
+[`preLaunchHook`](test-context.md#the-pre-launch-hook); the steps, after every extension's setup lines,
+then go in an override of it. `amoo capabilities` reports
+`"codegen": {"pre_launch_steps": true}` on an amoo that places these steps; an older one moved them
+after the launch.
 
 ### Launch environment from setup (protocol 2)
 

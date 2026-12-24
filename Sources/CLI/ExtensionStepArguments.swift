@@ -50,7 +50,7 @@ struct ExtensionStepArguments {
     ) throws -> Value {
         switch written {
         case let .string(text):
-            let kept = VarExpressions.filling(text, from: vars, keeping: expressions)
+            let kept = FlowVariableText.filling(text, from: vars, keeping: Set(expressions.keys))
             guard let rendered = VarExpressions.code(for: kept, expressions: expressions, framework: framework) else {
                 return filled ?? written
             }
@@ -60,7 +60,7 @@ struct ExtensionStepArguments {
         case let .object(members):
             var result: [String: Value] = [:]
             for (key, value) in members {
-                if VarExpressions.referencedNames(in: key).contains(where: { expressions[$0] != nil }) {
+                if FlowVariableText.identifierReferences(in: key).contains(where: { expressions[$0] != nil }) {
                     throw ExtensionCodeError.referenceInKey(tool: operation.tool, key: key)
                 }
                 result[key] = try walk(

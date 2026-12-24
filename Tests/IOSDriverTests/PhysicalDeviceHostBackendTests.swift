@@ -77,6 +77,20 @@ final class PhysicalDeviceHostBackendTests: XCTestCase {
         ])
     }
 
+    func testActivatingAnAppDoesNotTerminateIt() async throws {
+        let devicectl = MockDeviceCtlRunner()
+        let driver = IOSDriver.physicalDevice(
+            companion: MockDeviceCompanionClient(),
+            devicectl: devicectl,
+            deviceID: "device-1"
+        )
+        try await driver.activateApp(appID: "com.example.app")
+        let commands = await devicectl.rawCommands
+        XCTAssertEqual(commands, [["device", "process", "launch", "--device", "device-1", "com.example.app"]])
+        let calls = await devicectl.calls()
+        XCTAssertEqual(calls, [])
+    }
+
     // MARK: - Capability Gap
 
     func testSetPermissionIsRejectedOnPhysicalDevice() async throws {
@@ -261,7 +275,7 @@ final class PhysicalDeviceHostBackendTests: XCTestCase {
 
 // MARK: - Test Doubles
 
-private actor MockDeviceCtlRunner: DeviceCtlRunning {
+actor MockDeviceCtlRunner: DeviceCtlRunning {
     /// Backs `device info appearance` / `device settings appearance` like the device does.
     private var appearance: [String: Any] = [
         "userInterfaceStyle": "light", "textSize": "Large",
@@ -306,8 +320,24 @@ private actor MockDeviceCtlRunner: DeviceCtlRunning {
         _recordingStarts
     }
 
+    private var commandAnswer: (@Sendable ([String]) throws -> ProcessResult)?
+
+    /// Answers every command passed to `run`; without one, a command succeeds and echoes its arguments.
+    func setCommandAnswer(_ answer: @escaping @Sendable ([String]) throws -> ProcessResult) {
+        commandAnswer = answer
+    }
+
+    func setListings(devices: String, apps: String) {
+        _devicesJSON = devices
+        _appsJSON = apps
+    }
+
+    private(set) var rawCommands: [[String]] = []
+
     func run(_ arguments: [String]) async throws -> ProcessResult {
-        ProcessResult(exitCode: 0, stdout: arguments.joined(separator: " "), stderr: "")
+        rawCommands.append(arguments)
+        return try commandAnswer?(arguments)
+            ?? ProcessResult(exitCode: 0, stdout: arguments.joined(separator: " "), stderr: "")
     }
 
     func listDevices() async throws -> String {

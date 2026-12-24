@@ -15,17 +15,21 @@ import Foundation
 public struct ForeignBuildDetector: Sendable {
     let processRunner: any ProcessRunner
     let ownProcessIDs: Set<Int32>
+    let adbExecutable: String
 
     /// - Parameters:
     ///   - processRunner: how to run `pgrep`. Defaults to the real system runner.
     ///   - ownProcessIDs: PIDs to treat as "ours" and exclude from the result. Defaults to this
     ///     process's ancestry, so the `xctest` runner hosting `swift test` never flags itself.
+    ///   - adbExecutable: the `adb` to list a device's processes with.
     public init(
         processRunner: any ProcessRunner = SystemProcessRunner(),
-        ownProcessIDs: Set<Int32> = ProcessAncestry.current()
+        ownProcessIDs: Set<Int32> = ProcessAncestry.current(),
+        adbExecutable: String = ADBRunner.executable()
     ) {
         self.processRunner = processRunner
         self.ownProcessIDs = ownProcessIDs
+        self.adbExecutable = adbExecutable
     }
 
     /// The advisory string attached to a `start_session` / `device_install_app` result when a
@@ -101,7 +105,7 @@ public extension ForeignBuildDetector {
             return Self.parseIOSHijackers(result.stdout, udid: deviceID, ownProcessIDs: ownProcessIDs)
         case .android:
             guard let result = try? await processRunner.run([
-                "adb",
+                adbExecutable,
                 "-s",
                 deviceID,
                 "shell",

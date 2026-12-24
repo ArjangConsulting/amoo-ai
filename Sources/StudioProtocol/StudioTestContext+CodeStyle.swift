@@ -19,16 +19,57 @@ public extension StudioTestContext {
         /// closing brace, without blank or comment lines, as detekt's `LongMethod` counts. SwiftLint
         /// warns above its value and detekt reports at its threshold, so this is SwiftLint's warning
         /// value (40 → 40) or detekt's threshold − 1 (60 → 59). A longer test method moves runs of whole steps, in
-        /// order, into private step functions of the same class, named after the flow's called flow
+        /// order, into private step functions of the same class (in Swift, of its `private extension`, which
+        /// SwiftLint's `type_body_length` does not count), named after the flow's called flow
         /// when a run lies in one, else `steps1()`, `steps2()`, …; each function looks up again the
         /// elements it uses. The body is counted as wrapped to the line limit. Under a Kotlin
-        /// `launchWrapper`, the split needs the context's `launchWrapperReceiver`.
+        /// `launchWrapper`, the split needs the context's `launchWrapperScope`.
         public var maxBodyLines: Int?
+        /// iOS: an element lookup whose type the run proved queries that type (`app.buttons["save"]`)
+        /// instead of every element (`app.descendants(matching: .any)["save"]`), so a name that says
+        /// `Button` matches a query that checks it. The proof is the step's `toolkit_type` (the exact
+        /// `XCUIElement.ElementType` the companion reported), else an `element_type` that stands for
+        /// one XCUITest type only (`staticText`, `cell`, `secureTextField`, …; not `button`, which also
+        /// covers links and tabs, nor `textField`, which also covers search fields and text views). A
+        /// type only the operation implies stays untyped. Off by default: a typed lookup fails when the
+        /// app later changes the element's type. Android lookups stay untyped: a Compose test tag and
+        /// an Espresso resource id have no typed form.
+        public var typedLookups: Bool
+        /// The most lines a generated file may have, every line counted, as SwiftLint's `file_length`
+        /// counts by default. A longer file is refused, since only the flow's author can say where to
+        /// split it: into shorter flows, or with fewer pasted helpers (`useTestCommons`, or bindings to
+        /// the repository's own). Checked last, on the wrapped file. Absent, any length is written.
+        public var maxFileLines: Int?
+        /// Swift: a wrapped array or dictionary literal ends its last entry with a comma, as SwiftLint's
+        /// `trailing_comma` asks under `mandatory_comma: true`. Off by default, since the rule's default
+        /// rejects that comma. Only a literal `maxLineLength` wraps, or one in a helper amoo pastes, is
+        /// affected, and it does nothing without that key. Function calls never take the comma; wrapped Kotlin always
+        /// has it.
+        public var trailingCommas: Bool
+        /// The most characters a name the generator makes up may have: an element local or a step
+        /// function, in Swift and Kotlin, as SwiftLint's `identifier_name` limits (its default warns
+        /// above 40). A longer name loses whole words from before its role word, so
+        /// `monthlyNewsletterStatusButton` keeps `Button`; a number that tells two names apart fits
+        /// within the limit. At least 20. Names the context or an extension supplies, and the class and
+        /// test names, which come from the test's own name, are never shortened.
+        public var maxIdentifierLength: Int?
 
-        public init(maxLineLength: Int? = nil, explicitTypes: Bool = false, maxBodyLines: Int? = nil) {
+        public init(
+            maxLineLength: Int? = nil,
+            explicitTypes: Bool = false,
+            maxBodyLines: Int? = nil,
+            typedLookups: Bool = false,
+            maxFileLines: Int? = nil,
+            trailingCommas: Bool = false,
+            maxIdentifierLength: Int? = nil
+        ) {
             self.maxLineLength = maxLineLength
             self.explicitTypes = explicitTypes
             self.maxBodyLines = maxBodyLines
+            self.typedLookups = typedLookups
+            self.maxFileLines = maxFileLines
+            self.trailingCommas = trailingCommas
+            self.maxIdentifierLength = maxIdentifierLength
         }
 
         public init(from decoder: Decoder) throws {
@@ -36,6 +77,10 @@ public extension StudioTestContext {
             maxLineLength = try container.decodeIfPresent(Int.self, forKey: .maxLineLength)
             explicitTypes = try container.decodeIfPresent(Bool.self, forKey: .explicitTypes) ?? false
             maxBodyLines = try container.decodeIfPresent(Int.self, forKey: .maxBodyLines)
+            typedLookups = try container.decodeIfPresent(Bool.self, forKey: .typedLookups) ?? false
+            maxFileLines = try container.decodeIfPresent(Int.self, forKey: .maxFileLines)
+            trailingCommas = try container.decodeIfPresent(Bool.self, forKey: .trailingCommas) ?? false
+            maxIdentifierLength = try container.decodeIfPresent(Int.self, forKey: .maxIdentifierLength)
         }
 
         public func encode(to encoder: Encoder) throws {
@@ -45,6 +90,14 @@ public extension StudioTestContext {
                 try container.encode(explicitTypes, forKey: .explicitTypes)
             }
             try container.encodeIfPresent(maxBodyLines, forKey: .maxBodyLines)
+            if typedLookups {
+                try container.encode(typedLookups, forKey: .typedLookups)
+            }
+            try container.encodeIfPresent(maxFileLines, forKey: .maxFileLines)
+            if trailingCommas {
+                try container.encode(trailingCommas, forKey: .trailingCommas)
+            }
+            try container.encodeIfPresent(maxIdentifierLength, forKey: .maxIdentifierLength)
         }
     }
 
@@ -88,7 +141,7 @@ public extension StudioTestContext {
 }
 
 private enum CodeStyleKey: String, CodingKey, CaseIterable {
-    case maxLineLength, explicitTypes, maxBodyLines
+    case maxLineLength, explicitTypes, maxBodyLines, typedLookups, maxFileLines, trailingCommas, maxIdentifierLength
 }
 
 private enum ElementNamingKey: String, CodingKey, CaseIterable {

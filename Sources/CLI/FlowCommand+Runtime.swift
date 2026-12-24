@@ -1,9 +1,13 @@
 import AmooCore
 import AmooLogging
 import AmooTools
+import AndroidDriver
+import CompanionProtocol
 import Foundation
+import IOSDriver
 import ProcessRunner
 import SessionCompiler
+import StudioProtocol
 import TestSession
 
 private let logger = AmooLogger.forType(FlowOverrides.self)
@@ -24,7 +28,7 @@ func adoptPresentedRuntime(
     store: DeviceRuntimeStore = DeviceRuntimeStore(),
     environment: [String: String] = ProcessInfo.processInfo.environment
 ) throws -> DeviceRuntime? {
-    guard let presented = presentedRuntime(flag: overrides.runtimeID, environment: environment, store: store) else {
+    guard let presented = try presentedRuntime(flag: overrides.runtimeID, environment: environment, store: store) else {
         return nil
     }
     guard let held = store.runtime(id: presented) else {
@@ -60,6 +64,8 @@ func flowCompanionPort(
         try await resolveAndroidCompanionPort(deviceID: flow.deviceID, explicitPort: flow.port)
     } else if let explicit = flow.port {
         explicit
+    } else if platform == .macos {
+        CompanionConfig.defaultMacPort
     } else if !overrides.devices.isEmpty || overrides.variables["device"] != nil, let udid = flow.deviceID {
         IOSCompanionPort.derived(forUDID: udid)
     } else {
@@ -85,30 +91,46 @@ let flowReportFormatVersion = 1
 /// structured result, so a failed run can be read without probing the device again.
 struct FlowReport: Encodable {
     /// The report's layout version, raised when a key is renamed or removed, so a reader can tell which
-    /// layout it holds.
+    /// layout it holds. Adding `verdict`, `verdict_reason`, `unknown`, `not_run` and the step status
+    /// `unknown` kept version 1: a reader that took `failed == 0` for a pass must read `verdict` now.
     var formatVersion = flowReportFormatVersion
     /// The adopted runtime's run, whose ledger holds the flow's calls.
     var runID: String?
-    var flow: String
-    var platform: String
+    /// `nil`, so left out, when a command-line error left the flow file unclear.
+    var flow: String?
+    /// `nil` when the flow could not be read.
+    var platform: String?
     var deviceID: String?
-    var port: Int
+    /// `nil` when the run ended before it settled a port.
+    var port: Int?
     var amooCommit = AmooBuildInfo.current.sourceCommit
+    /// The run's verdict: `fail` when any step failed, else `unknown` when a step could not tell, else
+    /// `pass`. Read this, not `failed == 0`, which also holds for an unknown run.
+    var verdict: ToolVerdict
+    /// What decided a run that did not pass: the deciding step's `failure_kind` or `code`, or for a run
+    /// no step of which ran, `flow_refused`, `flow_error` or `extension_not_started`. `interrupted` when a
+    /// signal ended a run without a failed step before every step ran.
+    var verdictReason: String?
+    /// Why a run no step of which ran was refused or failed, as it was printed, or which signal ended the
+    /// run (`Interrupted by SIGTERM.`); `nil`, so left out, for any other run.
+    var message: String?
     var passed: Int
     var failed: Int
     var optionalFailed: Int
+    var unknown: Int
+    var notRun: Int
     var stopped: Bool
     var elapsedMilliseconds: Int
     var steps: [FlowStepRecord]
     var recordings: [String]
-    /// `nil` when no extension said anything at `flow_end`, so the key is left out.
+    /// `nil` when every extension started and none said anything at `flow_end`, so the key is left out.
     var teardown: [FlowTeardownNote]?
 
     init(
-        flow: String,
-        platform: String,
+        flow: String?,
+        platform: String?,
         deviceID: String?,
-        port: Int,
+        port: Int?,
         result: FlowRunResult,
         elapsedMilliseconds: Int
     ) {
@@ -116,9 +138,14 @@ struct FlowReport: Encodable {
         self.platform = platform
         self.deviceID = deviceID
         self.port = port
+        verdict = result.verdict
+        verdictReason = result.verdict == .pass ? nil : result.verdictReason
+        message = result.message
         passed = result.passed
         failed = result.failed
         optionalFailed = result.optionalFailed
+        unknown = result.unknown
+        notRun = result.notRun
         stopped = result.stopped
         self.elapsedMilliseconds = elapsedMilliseconds
         steps = result.steps
@@ -138,7 +165,9 @@ struct FlowReport: Encodable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case flow, platform, port, passed, failed, stopped, steps, recordings, teardown
+        case flow, platform, port, verdict, passed, failed, unknown, stopped, steps, recordings, teardown, message
+        case verdictReason = "verdict_reason"
+        case notRun = "not_run"
         case formatVersion = "format_version"
         case runID = "run_id"
         case deviceID = "device_id"
@@ -172,12 +201,11 @@ func writeFlowReport(_ report: FlowReport, to directory: URL) -> String {
 
 extension FlowRunContext {
     /// The context for one run of `flow`: its `vars`, the device as `${device}`, `--output-dir` as
-    /// `${output_dir}`, then `--var`.
+    /// `${output_dir}` (and as `${evidence_dir}` unless the flow's `vars` set that), then `--var`.
     init(flow: TestFlow, overrides: FlowOverrides) {
-        var variables = flow.vars
-        variables["device"] = flow.deviceID ?? "booted"
-        variables["output_dir"] = overrides.outputDirectory
-        variables.merge(overrides.variables) { _, override in override }
+        let variables = flow.resolvedVariables(
+            overrides.variables, device: flow.deviceID, outputDirectory: overrides.outputDirectory
+        )
         self.init(
             variables: variables,
             outputDirectory: overrides.outputDirectory.map { URL(fileURLWithPath: $0) },
@@ -210,11 +238,32 @@ func flowSecretValues(_ flow: TestFlow, overrides: [String: String], environment
     values += flow.vars.filter { ArtifactRedactor.isSensitiveKey($0.key) }.map(\.value)
     let written = flow.steps.flatMap { Array($0.arguments.values) + Array(($0.callWith ?? [:]).values) }
         + Array(flow.vars.values)
-    for name in Set(written.flatMap(SessionPlanCompiler.unresolvedVariableNames))
+    for name in Set(written.flatMap(FlowVariableText.references))
         where flow.vars[name] == nil && overrides[name] == nil {
         values += environment[name].map { [$0] } ?? []
     }
     return values.filter { !$0.isEmpty }
+}
+
+/// A session for the extensions `flow` uses, or `nil` when it uses none.
+func flowExtensionSession(
+    for flow: TestFlow,
+    at fileURL: URL,
+    platform: Platform,
+    overrides: FlowOverrides,
+    secrets: ArtifactRedactor
+) -> FlowExtensionSession? {
+    guard !flow.extensionPrefixes.isEmpty else { return nil }
+    return FlowExtensionSession(
+        invoker: ProcessFlowExtensionInvoker(secrets: secrets),
+        run: FlowExtensionRun(
+            id: UUID().uuidString,
+            flowPath: fileURL.path,
+            outputDirectory: overrides.outputDirectory,
+            platform: platform.rawValue,
+            deviceID: flow.deviceID
+        )
+    )
 }
 
 // MARK: - --record-video
@@ -233,20 +282,64 @@ func startFlowRecording(
 }
 
 /// Saves every recording still running and reports it; a recording that failed fails the run.
-func finishFlowRecordings(start: ToolResult?, executor: DriverToolExecutor, into result: inout FlowRunResult) async {
+func finishFlowRecordings(
+    start: ToolResult?,
+    executor: DriverToolExecutor,
+    interruption: FlowInterruption,
+    into result: inout FlowRunResult
+) async {
     if let start, start.isError {
         result.failed += 1
         result.lines.append("✗ --record-video: \(start.content)")
     }
-    for outcome in await executor.stopActiveRecordings() {
+    let outcomes: [Result<SavedVideo, any Error>]
+    do {
+        outcomes = try await interruption.limited(to: FlowInterruptionLimit.finish) {
+            await executor.stopActiveRecordings()
+        }
+    } catch {
+        logger.error("Did not stop the recordings", error: error, context: "action=finish")
+        result.lines.append("– Recordings were not saved: \(error)")
+        return
+    }
+    for outcome in outcomes {
         switch outcome {
         case let .success(saved):
             result.recordings.append(saved.path)
             let length = saved.recordedSeconds.map { String(format: " (%.1fs)", $0) } ?? ""
             result.lines.append("● Video saved to \(saved.path)\(length)")
         case let .failure(error):
-            result.failed += 1
+            // An interrupted run was judged, and told its extensions so, before its recordings were cut short.
+            if !interruption.isInterrupted {
+                result.failed += 1
+            }
             result.lines.append("✗ Recording was not saved: \(error)")
         }
     }
+}
+
+/// The driver a flow runs on, over `companion` (listening on `port`).
+func makeFlowDriver(
+    platform: Platform,
+    deviceID: String?,
+    port: Int,
+    companion: GRPCCompanionClient
+) async -> any PlatformDriver {
+    switch platform {
+    case .ios:
+        await makeIOSDriver(companion: companion, deviceID: deviceID ?? "booted")
+    case .android:
+        AndroidDriver(
+            companion: companion,
+            inspectionMode: .productionDefault(),
+            serial: normalizedAndroidDeviceID(deviceID)
+        )
+    case .macos:
+        IOSDriver.mac(companion: companion, input: registeredMacInput(port: port))
+    }
+}
+
+private func normalizedAndroidDeviceID(_ deviceID: String?) -> String? {
+    guard let deviceID, !deviceID.isEmpty, deviceID != "booted" else { return nil }
+    return deviceID
 }

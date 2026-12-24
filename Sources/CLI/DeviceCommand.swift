@@ -65,10 +65,10 @@ Usage: amoo device [--platform ios|android|macos] [--port <port>] [--device <id>
 
   --runtime-id <id>   Runtime from `amoo env up` (or AMOO_RUNTIME_ID). Devices controlled by another
                  session are refused.
-  --json         Print {"tool","ok","content","structured"} as one JSON object on stdout. Logs go to
-                 stderr, so don't merge them (2>&1) into what a JSON parser reads.
+  --json         Print {"tool","ok","verdict","content","structured"} as one JSON object on stdout.
+                 Logs go to stderr, so don't merge them (2>&1) into what a JSON parser reads.
   --arguments-json  Read a JSON argument object, preserving multiword selectors without shell splitting.
-  Schema: amoo capabilities --tool <tool>
+  One tool's arguments: amoo device <tool> --help. Schema: amoo capabilities --tool <tool>
 
 Coordinates:
   Gestures take points; screenshots come back in pixels (points x scale). Pass
@@ -109,7 +109,7 @@ Environment variables:
 
   Environment is fixed when a process starts, so a variable only reaches an app
   that is launched with it — relaunch (terminate + launch) to change one. The
-  equivalent tool argument (flows, run_steps) is comma-separated:
+  equivalent tool argument (flows) is comma-separated:
 
     environment=UITEST=1,API_HOST=http://localhost:8080
 
@@ -130,6 +130,10 @@ Native video:
   duration_seconds=5 blocks for 1–60 seconds. Results report recorded_seconds, the clip's real
   length: the encoder starts about a second after the call. `amoo flow --record-video` records a run.
 
+Exit codes:
+  0 ok, 1 failed, 3 device controlled by another session, 4 unknown (the tool could not tell;
+  nothing was asserted, so neither retry it into a pass nor report it as a failure), 64 usage.
+
 Defaults:
   platform=ios
   ios port=22087
@@ -138,7 +142,7 @@ Defaults:
 
 func renderDeviceHelp() -> String {
     let tools = ToolCatalog().cliToolDefinitions().sorted { $0.name < $1.name }.map { definition in
-        let arguments = definition.properties.keys.filter { $0 != "session_id" }.sorted().map { key in
+        let arguments = definition.properties.keys.sorted().map { key in
             "[\(key)=<\(definition.properties[key]?.type ?? "string")>]"
         }.joined(separator: " ")
         return "  \(definition.name) \(arguments)"
@@ -218,13 +222,13 @@ func runDeviceCommand(
         await withSpinner("Running \(options.tool)") {
             await executor.execute(toolName: options.tool, arguments: toolArguments)
         }
-    }
+    }.notingStaleCompanion(staleCompanionNote(platform: options.platform, port: options.port), tool: options.tool)
     await companion.shutdown()
 
     return deviceCommandResult(
         options: options,
         content: result.isError ? annotatedDeviceError(result.content, options: options) : result.content,
-        isError: result.isError,
+        verdict: result.verdict,
         structured: result.structuredContent
     )
 }

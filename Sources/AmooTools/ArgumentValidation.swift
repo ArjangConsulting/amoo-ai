@@ -1,11 +1,17 @@
 // swiftlint:disable multiline_arguments
+import AmooCore
 import Foundation
 
 public extension ToolCatalog {
-    /// Validates an invocation without connecting to or changing a device.
-    static func validateArguments(tool: String, arguments: [String: String]) -> ToolResult? {
+    /// Validates an invocation without connecting to or changing a device: what a run would refuse it for
+    /// from its arguments alone. `platform` is the one it would run on, when known.
+    static func validateArguments(
+        tool: String,
+        arguments: [String: String],
+        platform: Platform? = nil
+    ) -> ToolResult? {
         do {
-            _ = try ToolRequest(name: tool, arguments: arguments)
+            _ = try ToolRequest(name: tool, arguments: arguments, platform: platform)
             return nil
         } catch let error as ToolExecutionError {
             return error.result
@@ -21,9 +27,16 @@ extension ToolRequest {
             .map { ($0.name, $0) }
     )
 
+    /// Whether the tool `name` declares the argument `key`.
+    static func declares(_ key: String, tool name: String) -> Bool {
+        contracts[name]?.properties[key] != nil
+    }
+
     static func validateSchema(name: String, arguments: [String: String]) throws {
         guard let definition = contracts[name] else {
-            throw ToolExecutionError(code: "unknown_tool", message: "Unknown tool: \(name). Use get_capabilities.")
+            throw ToolExecutionError(
+                code: "unknown_tool", message: "Unknown tool: \(name). `amoo capabilities` lists the tools."
+            )
         }
         if let key = arguments.keys.sorted().first(where: { definition.properties[$0] == nil }) {
             let error = invalidArgument(key, example: "get_capabilities tool=\(name) lists accepted arguments")

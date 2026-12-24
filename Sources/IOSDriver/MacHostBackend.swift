@@ -16,9 +16,13 @@ public struct MacHostBackend: IOSHostBackend {
 
     private let workspace: any MacWorkspace
     private let installed = InstalledMacApps()
+    /// Whether a launch brings the app in front. Background input launches it behind the user's
+    /// windows, where it is driven without taking their focus.
+    private let activatesOnLaunch: Bool
 
-    public init(workspace: any MacWorkspace = SystemMacWorkspace()) {
+    public init(workspace: any MacWorkspace = SystemMacWorkspace(), activatesOnLaunch: Bool = true) {
         self.workspace = workspace
+        self.activatesOnLaunch = activatesOnLaunch
     }
 
     // MARK: Device lifecycle
@@ -87,7 +91,12 @@ public struct MacHostBackend: IOSHostBackend {
             )
         }
         try await workspace.terminate(bundleID: appID)
-        try await workspace.launch(appAt: url, arguments: Self.launchArguments(arguments), environment: environment)
+        try await workspace.launch(
+            appAt: url,
+            arguments: Self.launchArguments(arguments),
+            environment: environment,
+            activates: activatesOnLaunch
+        )
     }
 
     /// `arguments`, with AppKit's saved window state ignored unless the caller decided otherwise.

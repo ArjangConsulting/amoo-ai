@@ -24,7 +24,11 @@ final class SwiftConcurrencyCompileTests: XCTestCase {
         .init(id: "op-7", tool: "assert_not_visible", arguments: ["id": "spinner"]),
         .init(id: "op-8", tool: "take_screenshot", arguments: [:]),
         .init(id: "op-9", tool: "press_back", arguments: [:]),
-        .init(id: "op-10", tool: "dismiss_keyboard", arguments: ["method": "return"])
+        .init(id: "op-10", tool: "dismiss_keyboard", arguments: ["method": "return"]),
+        .init(id: "op-11", tool: "assert_selected_count", arguments: ["parent_id": "calendar.grid", "expected": "0"]),
+        .init(id: "op-12", tool: "assert_selected_count", arguments: ["id": "day", "expected": "2"]),
+        .init(id: "op-13", tool: "press_home", arguments: [:]),
+        .init(id: "op-14", tool: "activate_application", arguments: [:])
     ]
 
     private func makeTest(context: StudioTestContext? = nil) -> StudioAuthoredTest {

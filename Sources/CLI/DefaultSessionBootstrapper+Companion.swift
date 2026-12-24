@@ -179,6 +179,7 @@ extension DefaultSessionBootstrapper {
         let host: String
         let port: Int
         let dir: String
+        let hasBuild: @Sendable () -> Bool
         let isBuildCurrent: @Sendable () -> Bool
         let runner = processRunner
         switch platform {
@@ -186,15 +187,18 @@ extension DefaultSessionBootstrapper {
             let udid = await resolveIOSWarmDevice(hint: deviceHint)
             let config = await iosCompanionConfig(udid: udid, appID: nil)
             (host, port, dir) = (config.host, config.port, config.companionDir)
+            hasBuild = { CompanionManager(processRunner: runner).hasBuild(config: config) }
             isBuildCurrent = { CompanionManager(processRunner: runner).isBuildCurrent(config: config) }
         case .android:
             let resolvedPort = try await resolveAndroidCompanionPort(deviceID: deviceHint, processRunner: processRunner)
             let config = AndroidCompanionConfig(port: resolvedPort, serial: deviceHint)
             (host, port, dir) = (config.host, config.port, config.companionDir)
+            hasBuild = { AndroidCompanionManager(processRunner: runner).hasBuild(config: config) }
             isBuildCurrent = { AndroidCompanionManager(processRunner: runner).isBuildCurrent(config: config) }
         case .macos:
             let config = macCompanionConfig(appID: nil)
             (host, port, dir) = (config.host, config.port, config.companionDir)
+            hasBuild = { CompanionManager(processRunner: runner).hasBuild(config: config) }
             isBuildCurrent = { CompanionManager(processRunner: runner).isBuildCurrent(config: config) }
         }
         let store = CompanionStatusStore(companionDir: dir)
@@ -203,6 +207,7 @@ extension DefaultSessionBootstrapper {
             host: host,
             port: port,
             store: store,
+            hasBuild: hasBuild,
             isBuildCurrent: isBuildCurrent
         )
         return result.output

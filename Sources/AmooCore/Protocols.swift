@@ -63,6 +63,8 @@ public protocol DeviceDriver: Sendable {
 public protocol AppManagement: AppLaunchReporting, AppFileTransfer, Sendable {
     func installApp(path: String) async throws
     func launchApp(appID: String, arguments: [String], environment: [String: String]) async throws
+    /// Brings a running app back to the foreground, keeping its process and state, unlike ``launchApp``.
+    func activateApp(appID: String) async throws
     func terminateApp(appID: String) async throws
     func uninstallApp(appID: String) async throws
     func listApps() async throws -> [AppInfo]
@@ -86,9 +88,16 @@ public protocol ScreenCapture: Sendable {
     /// A screenshot of a locked/off screen is otherwise silently indistinguishable from
     /// the app under test actually rendering black.
     func screenState() async throws -> ScreenPowerState?
+    /// Whether this driver has a way to read ``screenState()`` at all. When it has none, a `nil` state
+    /// says nothing about the device; when it has one, `nil` is a read that failed.
+    var canReadScreenState: Bool { get }
 }
 
 public extension ScreenCapture {
+    var canReadScreenState: Bool {
+        false
+    }
+
     func screenState() async throws -> ScreenPowerState? {
         nil
     }
@@ -196,8 +205,17 @@ public protocol DeviceConfigurator: Sendable {
     /// Rotates the device, returning the orientation it reports afterwards — read back, not
     /// echoed, so a request the device ignored is visible to the caller.
     func setOrientation(_ orientation: DeviceOrientation) async throws -> DeviceOrientation
-    /// Changes an emulator's hinge posture and verifies its committed device state.
-    func setPosture(_ posture: DevicePosture) async throws -> DevicePosture
+    /// Changes a foldable emulator's or simulator's hinge posture and verifies it with a read; a device
+    /// already in `posture` is not touched. `timeout` bounds the change; `nil` uses the driver's default.
+    ///
+    /// Throws ``PostureChangeFailure`` for every change that does not end in `posture`, a spent budget
+    /// included; its `acted` says whether anything was sent to the device. A cancelled change throws
+    /// `CancellationError`, and a device with no posture, or none that can be changed,
+    /// ``AmooError/unsupportedCapability(key:reason:)``.
+    func setPosture(_ posture: DevicePosture, timeout: Duration?) async throws -> PostureChange
+    /// Reads a foldable device's hinge posture. Throws only when the device has no posture at all;
+    /// a read that cannot settle on one posture returns the candidates it could not separate.
+    func posture() async throws -> PostureObservation
     /// Changes a resizable emulator's display preset and reads back its dimensions and density.
     func setDisplayPreset(_ preset: DisplayPreset) async throws -> DeviceDisplayConfiguration
 }
@@ -371,6 +389,10 @@ public extension AppManagement {
         throw AmooError.notImplemented("launchApp")
     }
 
+    func activateApp(appID _: String) async throws {
+        throw AmooError.notImplemented("activateApp")
+    }
+
     func terminateApp(appID _: String) async throws {
         throw AmooError.notImplemented("terminateApp")
     }
@@ -427,13 +449,16 @@ public extension AccessibilityProvider {
         throw AmooError.notImplemented("isKeyboardVisible")
     }
 
-    /// Defaults ignore the scope, preserving each driver's existing resolution.
-    func findElements(_ selector: ElementSelector, appID _: String?) async throws -> [ElementInfo] {
-        try await findElements(selector)
+    /// A driver without scoped queries answers only for the default resolution: reading the app under
+    /// test instead of the process asked for would report the wrong screen.
+    func findElements(_ selector: ElementSelector, appID: String?) async throws -> [ElementInfo] {
+        guard appID == nil else { throw AmooError.notImplemented("findElements(appID:)") }
+        return try await findElements(selector)
     }
 
-    func getViewHierarchy(appID _: String?) async throws -> ViewNode {
-        try await getViewHierarchy()
+    func getViewHierarchy(appID: String?) async throws -> ViewNode {
+        guard appID == nil else { throw AmooError.notImplemented("getViewHierarchy(appID:)") }
+        return try await getViewHierarchy()
     }
 
     var systemUIAppID: String? {
@@ -450,38 +475,6 @@ public extension AccessibilityProvider {
 
     func screenGeometry() async throws -> ScreenSize {
         throw AmooError.notImplemented("screenGeometry")
-    }
-}
-
-public extension DeviceConfigurator {
-    func setPosture(_: DevicePosture) async throws -> DevicePosture {
-        throw AmooError.unsupportedCapability(key: "device.posture", reason: "Requires an Android foldable emulator.")
-    }
-
-    func setDisplayPreset(_: DisplayPreset) async throws -> DeviceDisplayConfiguration {
-        throw AmooError.unsupportedCapability(
-            key: "device.displayPreset", reason: "Requires an Android resizable emulator."
-        )
-    }
-
-    func setPermission(_: PermissionChange) async throws {
-        throw AmooError.notImplemented("setPermission")
-    }
-
-    func setLocation(latitude _: Double, longitude _: Double) async throws {
-        throw AmooError.notImplemented("setLocation")
-    }
-
-    func clearLocation() async throws {
-        throw AmooError.notImplemented("clearLocation")
-    }
-
-    func setAppearance(_: Appearance) async throws {
-        throw AmooError.notImplemented("setAppearance")
-    }
-
-    func setOrientation(_: DeviceOrientation) async throws -> DeviceOrientation {
-        throw AmooError.notImplemented("setOrientation")
     }
 }
 

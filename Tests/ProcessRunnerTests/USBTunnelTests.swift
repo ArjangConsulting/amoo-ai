@@ -72,7 +72,7 @@ final class USBTunnelTests: XCTestCase {
 
         let commands = await mock.recordedCommands()
         // First command is the availability probe, second is the tunnel itself.
-        XCTAssertEqual(commands.last, ["iproxy", "\(listener.port):22087", "-u", "UDID-1"])
+        XCTAssertEqual(commands.last, ["iproxy", "-u", "UDID-1", "\(listener.port):22087"])
         XCTAssertEqual(handle.localPort, listener.port)
         XCTAssertEqual(handle.devicePort, 22087)
         XCTAssertEqual(handle.deviceUDID, "UDID-1")

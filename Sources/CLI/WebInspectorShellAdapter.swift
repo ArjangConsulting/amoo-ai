@@ -18,5 +18,8 @@ struct WebInspectorShellAdapter: WebInspectorShell {
 
 /// The live resolver used by `amoo device` and `amoo studio serve`.
 func makeWebInspecting(processRunner: any ProcessRunner) -> any WebInspecting {
-    PlatformWebInspecting(shell: WebInspectorShellAdapter(processRunner: processRunner))
+    PlatformWebInspecting(
+        shell: WebInspectorShellAdapter(processRunner: processRunner),
+        adbExecutable: ADBRunner.executable()
+    )
 }

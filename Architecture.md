@@ -378,6 +378,8 @@ The contract is split by execution plane:
 | `setContentSize` | Dynamic type size | `size: ContentSize` | Host-executed; accessibility testing |
 | `setLocale` | Change locale | `locale: String` | Host-executed |
 | `setStatusBar` | Override status bar | `overrides: StatusBarOverrides` | Host-executed; clean screenshots |
+| `posture` | Read a foldable's hinge posture | | Host-executed (simulator: SpringBoard's hinge line through `simctl spawn … log show`, with `devicectl device info displays` as evidence; physical iOS: `devicectl device info displays`; Android: `adb shell cmd device_state`); returns `PostureObservation`, whose `candidates` keep every posture the read could not rule out |
+| `setPosture` | Fold a foldable and verify it | `posture`, `timeout` | Host-executed (iOS simulator: Device Hub's fold buttons through the `MobileDeviceHub` kit, read back from the hinge line; Android emulator: `adb emu posture`; physical devices: unsupported); returns `PostureChange` or throws `PostureChangeFailure` |
 
 ### AI Context Actions (our differentiator)
 

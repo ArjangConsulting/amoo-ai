@@ -10,6 +10,7 @@ extension DriverToolExecutor {
     func notingTarget(_ result: ToolResult, tool: String, arguments: [String: String]) -> ToolResult {
         var noted = result
         noted.targetElementType = result.isError ? nil : recordedTargetType(toolName: tool)
+        noted.targetToolkitType = result.isError ? nil : recordedTargetToolkitType(toolName: tool)
         return Self.advisingStableSelector(
             noted, tool: tool, arguments: arguments, matchedID: ResolvedTargetType.current?.elementID
         )

@@ -48,7 +48,7 @@ extension DriverToolExecutor {
         arguments: [String: String],
         driver: any PlatformDriver
     ) async throws -> ToolResult {
-        guard let selector = try preferredSelector(arguments: arguments, includeDescription: true) else {
+        guard let selector = try Self.preferredSelector(arguments: arguments, includeDescription: true) else {
             return .error("An element selector is required: id, label, contains_text, or description")
         }
         let expected = try Self.parseExpectedSelection(arguments["expected"])
@@ -155,14 +155,14 @@ extension DriverToolExecutor {
         let detail: String
         switch observation {
         case .none:
-            fields["failure_kind"] = .string("observation_failed")
+            fields["failure_kind"] = .failureKind(.observationFailed)
             detail = "the device could not be queried before the deadline, so no state was observed"
         case .notFound:
-            fields["failure_kind"] = .string("selector_miss")
+            fields["failure_kind"] = .failureKind(.selectorMiss)
             fields["last_observation_status"] = .string("no_match")
             detail = "no element matched, so selection was not checked (the element must exist)"
         case let .selected(isSelected, id, label):
-            fields["failure_kind"] = .string("assertion_mismatch")
+            fields["failure_kind"] = .failureKind(.assertionMismatch)
             fields["element_id"] = .string(id)
             fields["element_label"] = .string(label)
             detail = "observed selected=\(isSelected) on [\(id)] \(label)"

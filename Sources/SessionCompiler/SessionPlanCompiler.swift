@@ -122,47 +122,8 @@ public enum SessionPlanCompiler {
     /// Legacy recordings may still contain these calls; ignore them instead of emitting failing test steps.
     static let controlPlaneTools: Set<String> = [
         "start_session", "start_test_session", "end_session", "end_test_session",
-        "list_sessions", "get_session_report", "compile_session_to_plan", "session_startup_status", "run_steps"
+        "list_sessions", "get_session_report", "compile_session_to_plan", "session_startup_status"
     ]
-
-    // One case per MCP tool that needs remapping; splitting the lookup would only hide the table.
-    // swiftlint:disable cyclomatic_complexity
-
-    /// MCP tool names that map onto Studio's codegen-facing tool vocabulary, and how their
-    /// arguments translate. Anything not listed here has no Studio-tool equivalent and is
-    /// excluded from `compiledPlan.toolOperations` (but still included, untranslated, in the
-    /// replayable `testFlow`).
-    static func translate(toolName: String, arguments: [String: String]) -> TranslatedAction? {
-        if let tool = StudioTool(rawValue: toolName), directTranslations.contains(tool) {
-            return standingInForCredential(.init(studioTool: tool, studioArguments: arguments, approximate: false))
-        }
-        switch toolName {
-        case "fill_field":
-            return standingInForCredential(translateFillField(arguments))
-        case "drag":
-            return translateDrag(arguments)
-        case "pinch":
-            return translatePinch(arguments)
-        case "assert_visible":
-            return translateAssertVisible(arguments)
-        case "assert_absent":
-            return translateAssertAbsent(arguments)
-        case "assert_value":
-            return translateAssertValue(arguments)
-        case "assert_enabled":
-            return translateAssertEnabled(arguments)
-        case "assert_checked":
-            return translateAssertChecked(arguments)
-        case "assert_state_description":
-            return translateAssertStateDescription(arguments)
-        case "assert_selected":
-            return translateAssertSelected(arguments)
-        default:
-            return nil
-        }
-    }
-
-    // swiftlint:enable cyclomatic_complexity
 
     struct ProcessedAction {
         let operation: StudioToolOperation?
@@ -196,7 +157,8 @@ public enum SessionPlanCompiler {
             )
         }
 
-        if let warning = unsupportedAccessibilityAssertion(index: index, action: action) {
+        if let warning = unsupportedAccessibilityAssertion(index: index, action: action)
+            ?? untranslatableDeviceState(index: index, action: action) {
             return ProcessedAction(operation: nil, step: nil, warnings: [warning])
         }
 
@@ -378,18 +340,26 @@ public enum SessionPlanCompiler {
     ///   `defaultRetryTapInterval`. See that property for why this is tunable and not a fixed
     ///   constant — every run of repeated taps reports its gaps in `retryRunObservations` so the
     ///   value can be chosen from real recordings.
+    /// - Parameter context: The app's test context, else the one the recording's codegen intent
+    ///   carries. Its `labelExpressions` decide which text selectors are the project's own localized
+    ///   lookups rather than visible copy.
     public static func compile(
         report: SessionReport,
         testName: String?,
         testDescription: String?,
-        retryTapInterval: TimeInterval? = nil
+        retryTapInterval: TimeInterval? = nil,
+        context: StudioTestContext? = nil
     ) throws -> CompileSessionToPlanResult {
         let interval = retryTapInterval ?? retryTapIntervalFromEnvironment()
         guard let platform = Platform(lenient: report.platform) else {
             throw SessionPlanCompilerError.unsupportedPlatform(report.platform)
         }
+        // The relaunch acknowledgement is for the plan; the live tool takes no such argument.
         let flowSteps = report.actions.map {
-            CompiledSessionFlow.Step(tool: $0.toolName, arguments: $0.arguments)
+            CompiledSessionFlow.Step(
+                tool: $0.toolName,
+                arguments: $0.arguments.filter { $0.key != RelaunchConfiguration.warmRelaunchOKKey }
+            )
         }
         let testFlow = CompiledSessionFlow(
             platform: report.platform,
@@ -408,7 +378,8 @@ public enum SessionPlanCompiler {
         )
         let toolOperations = annotatePresetOptionTaps(processed.compactMap(\.operation))
         let steps = processed.compactMap(\.step)
-        var warnings = processed.flatMap(\.warnings) + SessionPlanQualityReview.warnings(for: report.actions)
+        let context = try context ?? recordedContext(of: report)
+        var warnings = processed.flatMap(\.warnings) + qualityWarnings(report.actions, toolOperations, context: context)
         if (report.launchArguments + Array(report.launchEnvironment.values))
             .contains(where: { $0.contains("<redacted") }) {
             warnings.append(SessionPlanWarning(
@@ -457,10 +428,7 @@ public enum SessionPlanCompiler {
             )
         )
 
-        if let json = report.codegenIntent?.contextJSON {
-            let context = try JSONDecoder().decode(StudioTestContext.self, from: Data(json.utf8))
-            studioTest = studioTest.replacingTestContext(context)
-        }
+        studioTest = context.map { studioTest.replacingTestContext($0) } ?? studioTest
         return CompileSessionToPlanResult(
             testFlow: testFlow,
             studioTest: studioTest,

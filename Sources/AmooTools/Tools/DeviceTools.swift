@@ -44,8 +44,8 @@ public enum DeviceTools {
         ),
         ToolDefinition(
             name: "device_shutdown",
-            description: "Shut down the simulator/emulator device of session_id, or the server's default device"
-                + " when none is given. Pass device_id to name the device you expect; the call refuses"
+            description: "Shut down the simulator/emulator device the call targets (`--runtime-id`, `--device` or the"
+                + " default). Pass device_id to name the device you expect; the call refuses"
                 + " when the targeted device is a different one, so it never shuts down the wrong emulator.",
             properties: [
                 "device_id": .init(
@@ -93,10 +93,6 @@ public enum DeviceTools {
                     type: "string",
                     description: "How long to wait for the app to become frontmost before"
                         + " reporting the launch as failed. Defaults to 5000."
-                ),
-                "session_id": .init(
-                    type: "string",
-                    description: "Optional session id; routes the call to the session's driver"
                 )
             ],
             required: ["app_id"]
@@ -175,14 +171,26 @@ public enum DeviceTools {
         ToolDefinition(
             name: "set_posture",
             title: "Set Posture",
-            description: "Change an Android foldable emulator's hinge posture. Verifies the committed device state."
-                + " Supports closed, half_opened, and opened. Physical devices and iOS are unsupported."
-                + " Re-query elements after the transition; coordinates and visible displays can change.",
+            description: "Change a foldable's hinge posture and verify it. Supports closed, half_opened, and"
+                + " opened. An Android emulator is folded through its console. An iOS simulator is folded by"
+                + " pressing Device Hub's fold buttons through macOS Accessibility, which the app amoo runs in"
+                + " must be granted: Device Hub is started when it is not running, its selected device changes"
+                + " for a few seconds and is put back, and the hinge is read back. A simulator already in the"
+                + " posture succeeds with changed=false and is not touched. A press that cannot be read back is"
+                + " unknown, never a success. Physical devices cannot be set from the host. Re-query elements"
+                + " after the transition; coordinates and visible displays can change.",
             properties: [
-                "posture": .init(type: "string", description: "closed, half_opened, or opened")
+                "posture": .init(type: "string", description: "closed, half_opened, or opened"),
+                "timeout_ms": .init(
+                    type: "integer",
+                    description: "Budget for the whole change; default 180000 on an iOS simulator, where the"
+                        + " first fold of a new device can take a minute and a half, and 5000 on an Android emulator"
+                )
             ],
             required: ["posture"]
         ),
+        getPosture,
+        assertPosture,
         ToolDefinition(
             name: "set_display_preset",
             title: "Set Display Preset",
@@ -254,13 +262,8 @@ public enum DeviceTools {
         ToolDefinition(
             name: "list_apps",
             title: "List Apps",
-            description: "List apps installed on the current session's device (or the default driver's device).",
-            properties: [
-                "session_id": .init(
-                    type: "string",
-                    description: "Optional session id; defaults to the server's default driver"
-                )
-            ],
+            description: "List apps installed on the device the call targets.",
+            properties: [:],
             outputSchema: ToolOutputSchema(
                 properties: [
                     "apps": .init(

@@ -103,6 +103,8 @@ public struct SessionBootstrapRequest: Sendable {
     /// Explicit companion port for this session. `nil` lets the bootstrapper choose a per-device
     /// port, so sessions on different simulators/emulators can run side by side.
     public let port: Int?
+    /// How input reaches the app on this Mac (`platform` macOS only).
+    public let macInput: MacInputMode
 
     public init(
         appID: String,
@@ -113,9 +115,11 @@ public struct SessionBootstrapRequest: Sendable {
         freshInstall: Bool = false,
         arguments: [String] = [],
         environment: [String: String] = [:],
-        port: Int? = nil
+        port: Int? = nil,
+        macInput: MacInputMode = .foreground
     ) {
         self.port = port
+        self.macInput = macInput
         self.appID = appID
         self.platform = platform
         self.deviceHint = deviceHint

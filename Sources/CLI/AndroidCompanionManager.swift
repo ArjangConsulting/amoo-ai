@@ -385,11 +385,10 @@ final class AndroidCompanionManager: @unchecked Sendable {
         let gradlewPath = config.companionDir + "/gradlew"
         let result: ProcessResult
         do {
-            result = try await Gradle(context: shellContext)
-                .settingGradlewPath(gradlewPath)
+            result = try await Gradle(context: shellContext, executablePath: gradlewPath)
                 .updatingConfiguration { $0.workingDirectory(config.companionDir) }
                 .task(.assembleDebug)
-                .task(.custom("assembleAndroidTest"))
+                .task(GradleTask("assembleAndroidTest"))
                 .run()
                 .processResult
         } catch {
@@ -414,14 +413,14 @@ final class AndroidCompanionManager: @unchecked Sendable {
     func clearStaleCompanion(config: AndroidCompanionConfig) async {
         for package in ["com.amoo.companion.test", "com.amoo.companion"] {
             _ = try? await Adb(context: shellContext)
-                .serial(config.serial)
+                .device(config.serial)
                 .amForceStop(package: package)
                 .run()
                 .processResult
         }
         _ = try? await Adb(context: shellContext)
-            .serial(config.serial)
-            .removeForwardTCP(localPort: config.port)
+            .device(config.serial)
+            .removeForward(local: .tcp(config.port))
             .run()
             .processResult
     }
@@ -430,8 +429,8 @@ final class AndroidCompanionManager: @unchecked Sendable {
         let result: ProcessResult
         do {
             result = try await Adb(context: shellContext)
-                .serial(config.serial)
-                .forwardTCP(localPort: config.port, remotePort: config.port)
+                .device(config.serial)
+                .forward(local: .tcp(config.port), remote: .tcp(config.port))
                 .run()
                 .processResult
         } catch {
@@ -445,12 +444,12 @@ final class AndroidCompanionManager: @unchecked Sendable {
 
     private func launchInstrumentation(config: AndroidCompanionConfig) async throws -> any SpawnedProcess {
         let logPath = Self.launchLogPath(port: config.port)
-        FileManager.default.createFile(atPath: logPath, contents: nil)
+        try Data().write(to: URL(fileURLWithPath: logPath), options: .atomic)
 
         do {
             return try await Adb(context: shellContext)
-                .serial(config.serial)
-                .rawArguments(Self.instrumentArguments(port: config.port))
+                .device(config.serial)
+                .custom(Self.instrumentArguments(port: config.port))
                 // The file is freshly created above; use append for both streams so SwiftyShell
                 // can safely share one destination without competing overwrite handles.
                 .stdout(.file(path: logPath, append: true))

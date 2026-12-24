@@ -94,9 +94,10 @@ is supplied, its digest is computed once and shared with every `env up`.
 Version-1 JSON: `ok`, `results[]`, optional `error`. Each result uses the env schema: `device`
 (id/name/os), `runtime_id`, `platform`, `port`, `companion_pid`, `log`, `app`
 (id/path/sha256/installed/launched), version/commit and `error`. Exit 1 means at least one device
-failed; successes stay controlled until `init down`. `--out` rewrites the file **after every device**, so
-an interrupted run still records the runtimes it started. The file is created `0600` (atomically) and holds
-runtime ids: keep it private. Runtime TTL and ownership checks still apply; neither `init device` nor
+failed, including one that `AMOO_MAX_DEVICES` refused to boot (`env up`'s exit 5), whose result carries
+[`capacity`](device-runtimes.md#host-device-limit); successes stay controlled until `init down`. `--out`
+rewrites the file **after every device**, so an interrupted run still records the runtimes it started. The
+file is created `0600` (atomically) and holds runtime ids: keep it private. Runtime TTL and ownership checks still apply; neither `init device` nor
 `init down` forces another session's runtime.
 
 ## Remembered locations (`AGENTS.md`)

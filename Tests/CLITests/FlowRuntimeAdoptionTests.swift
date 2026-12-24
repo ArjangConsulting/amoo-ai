@@ -136,6 +136,13 @@ final class FlowRuntimeAdoptionTests: XCTestCase {
         XCTAssertEqual(flow.deviceID, "D5687BD6")
     }
 
+    /// `companion start --platform macos` listens on the Mac companion's port, not the iOS one.
+    func testAMacFlowWithoutAPortUsesTheMacCompanionsPort() async throws {
+        var flow = flow(platform: "macos")
+        let port = try await flowCompanionPort(&flow, platform: .macos, overrides: .init()) { _ in nil }
+        XCTAssertEqual(port, CompanionConfig.defaultMacPort)
+    }
+
     func testFlowRefusesACompanionForAnotherSimulator() async throws {
         let requested = "D5687BD6-6B26-49AE-AF56-A423984999AB"
         let owner = "C342D46C-EF2D-4439-BCA0-3E0D5AB94785"

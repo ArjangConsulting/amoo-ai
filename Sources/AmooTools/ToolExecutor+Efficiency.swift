@@ -4,7 +4,7 @@ import Foundation
 import Tracing
 
 extension DriverToolExecutor {
-    /// Runs one tool call for every surface (MCP, CLI, flows) inside an OpenTelemetry
+    /// Runs one tool call for every surface (CLI, flows, Studio) inside an OpenTelemetry
     /// `execute_tool <name>` span, and records the run-level cost entry.
     public func execute(toolName: String, arguments: [String: String]) async -> ToolResult {
         await withSpan("execute_tool \(toolName)", ofKind: .internal) { span in
@@ -18,8 +18,9 @@ extension DriverToolExecutor {
         let started = ContinuousClock.now
         let runID = runIdentity(arguments: arguments)
         let call = await runTelemetry.begin(runID: runID, tool: toolName, sessionID: arguments["session_id"])
+        let checked = schemaArguments(tool: toolName, arguments)
         var result = await RunCallIdentity.$current.withValue(call) {
-            if let invalid = ToolCatalog.validateArguments(tool: toolName, arguments: arguments) {
+            if let invalid = ToolCatalog.validateArguments(tool: toolName, arguments: checked) {
                 return invalid
             }
             return await self.executeUnmeasured(toolName: toolName, arguments: arguments)
@@ -112,7 +113,7 @@ extension DriverToolExecutor {
     func measureOperation(
         tool toolName: String, arguments: [String: String], result: ToolResult, started start: ContinuousClock.Instant
     ) async {
-        if let call = RunCallIdentity.current, !Self.controlPlaneTools.contains(toolName), toolName != "run_steps" {
+        if let call = RunCallIdentity.current, !Self.controlPlaneTools.contains(toolName) {
             let saved = result.structuredContent?.objectValue?["saved_path"] != nil
             await runTelemetry.operation(
                 call, milliseconds: Self.elapsedMilliseconds(since: start),
@@ -123,7 +124,7 @@ extension DriverToolExecutor {
             )
         }
         if let id = arguments["session_id"], let session = await sessionManager?.session(id),
-           !Self.controlPlaneTools.contains(toolName), toolName != "run_steps" {
+           !Self.controlPlaneTools.contains(toolName) {
             await session.recordOperation(
                 milliseconds: Self.elapsedMilliseconds(since: start),
                 recovery: ["device_install_app", "device_launch_app", "device_uninstall_app"].contains(toolName),
@@ -153,7 +154,8 @@ extension DriverToolExecutor {
 
     /// Shapes a result for the model. Clients such as Claude Code hand the model `structuredContent`,
     /// so element rows there are compacted by default: no semantics or bounds, default-valued fields
-    /// (`id: ""`, `visible: true`, `enabled: true`, `selected: false`) omitted, coordinates rounded.
+    /// (`id: ""`, `visible: true`, `enabled: true`) omitted, coordinates rounded. `selected` is kept whether true or
+    /// false and is absent only when the platform did not report it.
     /// `response_mode=full` keeps everything; `response_mode=compact` also shortens the text summary.
     func compactResult(_ original: ToolResult, tool: String, arguments: [String: String]) -> ToolResult {
         let mode = arguments["response_mode"] ?? "default"
@@ -202,9 +204,8 @@ extension DriverToolExecutor {
     /// `repeat_count`, `repeat_hint`): repeats were the most common retry pattern in recorded runs,
     /// usually a swipe looking for something or a tap whose effect went unchecked.
     func flagRepeatedCall(_ result: ToolResult, tool: String, arguments: [String: String]) -> ToolResult {
-        guard !ToolCatalogMetadata.isReadOnly(tool), !Self.controlPlaneTools.contains(tool), tool != "run_steps"
-        else { return result }
-        let ignored: Set = ["session_id", "run_id", "response_mode", "check_id"]
+        guard !ToolCatalogMetadata.isReadOnly(tool), !Self.controlPlaneTools.contains(tool) else { return result }
+        let ignored: Set = ["session_id", "run_id", "response_mode"]
         let signature = tool + "|" + arguments.filter { !ignored.contains($0.key) }
             .sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: "&")
         let key = arguments["session_id"] ?? "default"
@@ -239,7 +240,7 @@ extension DriverToolExecutor {
             switch (key, value) {
             case ("semantics", _), ("bounds", _),
                  ("id", .string("")), ("visible", .bool(true)), ("enabled", .bool(true)),
-                 ("selected", .bool(false)), ("checkable", .bool(false)):
+                 ("checkable", .bool(false)):
                 continue
             case let ("x", .double(number)), let ("y", .double(number)):
                 compact[key] = .double((number * 10).rounded() / 10)
