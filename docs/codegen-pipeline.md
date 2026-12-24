@@ -456,7 +456,8 @@ A tap's `expect_absent` on an element no earlier step showed is flagged too. Liv
 before the tap is `already_satisfied` and is not looked at again; the generated absence check runs after
 the tap, so it fails if the tap brings the element up. The check itself is kept as authored. An assertion
 or gesture on the element, an earlier tap's `expect_*` for it, or a recorded observation counts as shown,
-until a step proves it gone.
+under every id, label and `contains_text` the step gave, until a step proves it gone or the app is
+launched or terminated. An expected `contains_text` is met by any shown label that contains it.
 
 A visible-copy warning marks a compiled step that acts on an element (`tap_element`, `set_text`,
 `fill_field`, `scroll_to_element`, `swipe_in_direction`, `drag` on either end, `pinch`) found by

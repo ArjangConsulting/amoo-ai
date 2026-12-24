@@ -16,17 +16,16 @@ public enum SessionPlanQualityReview {
         var result: [StudioPlanWarning] = []
         var observed = Set<String>()
         // Everything an earlier step proved was on screen, for a tap that expects its element to go.
-        var shown = Set<String>()
+        var shown = ShownElements()
         var lastMutation: Int?
         for (index, action) in actions.enumerated() where !action.isError {
             let tool = action.toolName
             let target = selector(action.arguments)
-            record(action, target: target, in: &shown)
-            if let expectation = SessionPlanCompiler.tapPostcondition(action),
-               let expected = selector(expectation.arguments) {
+            shown.record(action)
+            if let expectation = SessionPlanCompiler.tapPostcondition(action) {
                 if expectation.toolName == "assert_visible" {
-                    shown.insert(expected)
-                } else if shown.remove(expected) == nil {
+                    shown.insert(expectation.arguments)
+                } else if !shown.remove(expectation.arguments) {
                     result.append(unshownAbsence(index, expectation))
                 }
             }
@@ -61,24 +60,6 @@ public enum SessionPlanQualityReview {
             ))
         }
         return result
-    }
-
-    /// Tools that find their element on screen, or fail.
-    private static let actingTools: Set<String> = [
-        "tap_element", "set_text", "fill_field", "scroll_to_element", "swipe_in_direction", "drag", "pinch"
-    ]
-
-    /// Adds what `action` proved was on screen to `shown`, and removes what it proved was gone.
-    private static func record(_ action: SessionAction, target: String?, in shown: inout Set<String>) {
-        for element in action.observedElements {
-            shown.formUnion([element.id.map { "id:\($0)" }, element.label.map { "label:\($0)" }].compactMap(\.self))
-        }
-        guard let target else { return }
-        if action.toolName == "assert_absent" {
-            shown.remove(target)
-        } else if action.toolName.hasPrefix("assert_") || actingTools.contains(action.toolName) {
-            shown.insert(target)
-        }
     }
 
     /// The warning for a tap's `expect_absent` on an element no earlier step showed.

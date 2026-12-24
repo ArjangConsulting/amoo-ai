@@ -91,6 +91,53 @@ final class SessionPlanQualityReviewTests: XCTestCase {
         XCTAssertEqual(absenceWarnings([action("find_elements", ["id": "sheet.title"]), closing]).count, 1)
     }
 
+    private func closing(_ expected: [String: String]) -> SessionAction {
+        let expectation = Dictionary(uniqueKeysWithValues: expected.map { ("expect_\($0.key)", $0.value) })
+        return action("tap_element", ["id": "sheet.done", "expect_absent": "true"].merging(expectation) { $1 })
+    }
+
+    /// Every way a step names an element counts, whichever one the expectation uses.
+    func testAnElementIsShownUnderEachNameAStepGaveIt() {
+        let both = action("assert_visible", ["id": "sheet.title", "label": "Filter results"])
+        for expected in [
+            ["id": "sheet.title"], ["label": "Filter results"], ["contains_text": "Filter"],
+            ["id": "sheet.title", "label": "Filter results"], ["id": "sheet.title", "contains_text": "results"]
+        ] {
+            XCTAssertEqual(absenceWarnings([both, closing(expected)]), [], "\(expected)")
+        }
+        for expected in [
+            ["label": "Filter"], ["contains_text": "Sort"], ["id": "sheet.title", "label": "Sort results"]
+        ] {
+            XCTAssertEqual(absenceWarnings([both, closing(expected)]).count, 1, "\(expected)")
+        }
+        let part = action("assert_visible", ["contains_text": "Filter results"])
+        XCTAssertEqual(absenceWarnings([part, closing(["contains_text": "Filter"])]), [])
+        XCTAssertEqual(absenceWarnings([part, closing(["contains_text": "Filter results for milk"])]).count, 1)
+
+        let scoped = action("tap_element", ["label": "Apply", "parent_id": "sheet"])
+        XCTAssertEqual(absenceWarnings([scoped, closing(["id": "sheet"])]), [])
+        let drag = action("drag", ["id": "card", "to_id": "column.done"])
+        XCTAssertEqual(absenceWarnings([drag, closing(["id": "column.done"])]), [])
+    }
+
+    /// One element known by two names is gone under both.
+    func testAnElementGoneUnderOneNameIsGoneUnderTheOther() {
+        let both = action("assert_visible", ["id": "sheet.title", "label": "Filters"])
+        let gone = action("assert_absent", ["id": "sheet.title"])
+        XCTAssertEqual(absenceWarnings([both, gone, closing(["label": "Filters"])]).count, 1)
+        let goneFromTheRow = action("assert_absent", ["id": "sheet.title", "parent_id": "row"])
+        XCTAssertEqual(absenceWarnings([both, goneFromTheRow, closing(["label": "Filters"])]), [])
+    }
+
+    func testALaunchOrATerminationClearsWhatWasShown() {
+        let shown = action("assert_visible", ["id": "sheet.title"])
+        for tool in ["device_launch_app", "device_terminate_app"] {
+            let restart = action(tool, ["app_id": "com.example.app"])
+            XCTAssertEqual(absenceWarnings([shown, restart, closing]).map(\.actionIndex), [2], tool)
+            XCTAssertEqual(absenceWarnings([restart, shown, closing]), [], tool)
+        }
+    }
+
     /// The warning never touches the check: it reaches the plan as the absence the flow authored.
     func testTheAbsenceCheckStaysInThePlan() throws {
         let now = Date()
