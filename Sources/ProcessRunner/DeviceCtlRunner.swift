@@ -29,6 +29,8 @@ public protocol DeviceCtlRunning: Sendable {
         arguments: [String],
         environment: [String: String]
     ) async throws
+    /// Brings a running app to the front: `devicectl device process launch` without `--terminate-existing`.
+    func activate(device: String, appID: String) async throws
     func terminate(device: String, appID: String) async throws
     func uninstall(device: String, appID: String) async throws
     func listApps(device: String) async throws -> String
@@ -50,6 +52,10 @@ public protocol DeviceCtlRunning: Sendable {
 }
 
 public extension DeviceCtlRunning {
+    func activate(device: String, appID: String) async throws {
+        try await run(["device", "process", "launch", "--device", device, appID])
+    }
+
     func appearanceSettings(device: String) async throws -> String {
         try await run(["device", "info", "appearance", "--device", device, "--json-output", "-"]).stdout
     }
@@ -110,6 +116,12 @@ public struct DeviceCtlRunner: DeviceCtlRunning {
     }
 
     // MARK: - App Management
+
+    /// Bounded unlike ``launch(device:appID:arguments:environment:)``: the app already runs, so only an
+    /// unreachable device takes long.
+    public func activate(device: String, appID: String) async throws {
+        try await run(["device", "process", "launch", "--device", device, appID], timeoutSeconds: 20)
+    }
 
     public func install(device: String, appPath: String) async throws {
         try await execute(DeviceCtl(context: context).install(device: device, path: appPath))

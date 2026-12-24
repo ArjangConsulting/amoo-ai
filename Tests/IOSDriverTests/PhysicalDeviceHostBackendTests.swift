@@ -3,6 +3,7 @@ import CompanionProtocol
 import Foundation
 import IOSDriver
 import ProcessRunner
+import SwiftyShell
 import XCTest
 
 final class PhysicalDeviceHostBackendTests: XCTestCase {
@@ -89,6 +90,21 @@ final class PhysicalDeviceHostBackendTests: XCTestCase {
         XCTAssertEqual(commands, [["device", "process", "launch", "--device", "device-1", "com.example.app"]])
         let calls = await devicectl.calls()
         XCTAssertEqual(calls, [])
+    }
+
+    /// `devicectl` can hang on a paired device it cannot reach.
+    func testActivatingAnAppHasTheTimeLimitOfOtherDevicectlCalls() async throws {
+        let context = ShellContext(executor: MockExecutor { command, _ in
+            XCTAssertEqual(command.arguments.suffix(4), ["launch", "--device", "device-1", "com.example.app"])
+            XCTAssertEqual(command.timeoutOverride, .seconds(20))
+            return ShellOutput(stdout: "", stderr: "", exitCode: 0)
+        })
+        let driver = IOSDriver.physicalDevice(
+            companion: MockDeviceCompanionClient(),
+            devicectl: DeviceCtlRunner(context: context),
+            deviceID: "device-1"
+        )
+        try await driver.activateApp(appID: "com.example.app")
     }
 
     // MARK: - Capability Gap
