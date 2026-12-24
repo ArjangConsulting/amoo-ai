@@ -47,6 +47,7 @@ nonisolated final class _2FALoginTest: XCTestCase {
         waitForExistence(greeting, named: "greeting", timeout: 5.0)
         XCTAssertEqual(greeting.label, "Hi there")
         waitForExistence(emailField, named: "emailField", timeout: 5.0)
+        waitForValue(emailField, "value == %@", "user@example.com", timeout: 5.0)
         XCTAssertEqual(emailField.value as? String, "user@example.com")
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.lifetime = .keepAlways
@@ -214,6 +215,11 @@ private extension _2FALoginTest {
             file: file,
             line: line
         )
+    }
+
+    @MainActor func waitForValue(_ element: XCUIElement, _ format: String, _ text: String, timeout: TimeInterval) {
+        let matches = XCTNSPredicateExpectation(predicate: NSPredicate(format: format, text), object: element)
+        _ = XCTWaiter().wait(for: [matches], timeout: timeout)
     }
 
     @MainActor func requireSingleMatch(

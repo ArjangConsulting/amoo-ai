@@ -1,4 +1,5 @@
 import AmooCore
+import Foundation
 import StudioProtocol
 @testable import TestCodeGenerator
 import XCTest
@@ -22,6 +23,48 @@ final class BoundStateCheckCodegenTests: XCTestCase {
                 .init(id: "op-1", tool: tool, arguments: arguments)
             ])
         )).source
+    }
+
+    private static let stateChecks: [StudioToolOperation] = [
+        .init(id: "a", tool: "assert_value", arguments: ["id": "name", "value": "Ada", "timeout_ms": "9000"]),
+        .init(id: "b", tool: "assert_value", arguments: ["id": "note", "contains": "50%"]),
+        .init(id: "c", tool: "assert_enabled", arguments: ["id": "submit", "expected": "false"]),
+        .init(id: "d", tool: "assert_selected", arguments: ["id": "tab", "expected": "true"]),
+        .init(id: "e", tool: "assert_selected", arguments: ["id": "other", "expected": "false"])
+    ]
+
+    private func checks(shared: Bool) throws -> String {
+        try XCUITestEmitter(useTestCommons: shared).generate(StudioAuthoredTest(
+            formatVersion: 1,
+            name: "State",
+            description: "",
+            platform: .ios,
+            steps: [.init(id: "step-1", instruction: "Check", expected: "State")],
+            compiledPlan: .init(
+                compiler: "session-compiler", compilerVersion: "1", toolOperations: Self.stateChecks
+            )
+        )).source
+    }
+
+    func testAValueIsWaitedForAsLongAsTheStepAllows() throws {
+        let source = try checks(shared: false)
+        XCTAssertTrue(source.contains(#"waitForValue(name, "value == %@", "Ada", timeout: 9.0)"#), source)
+        XCTAssertTrue(source.contains(#"waitForValue(note, "value CONTAINS %@", "50%", timeout: 5.0)"#), source)
+        try CompileVerification.verifySwiftCompiles(source, swiftVersion: 6)
+    }
+
+    func testTheLibraryWaitsForStateAndValueWithoutPastedHelpers() throws {
+        let source = try checks(shared: true)
+        XCTAssertTrue(source.contains(".value(.equals(\"Ada\"))"), source)
+        XCTAssertTrue(source.contains("tab.waitToBeSelected("), source)
+        XCTAssertTrue(source.contains("other.wait(for: .unselected, "), source)
+        for helper in ["waitForValue", "waitForEnabled", "waitForSelection"] {
+            XCTAssertFalse(source.contains(helper), source)
+        }
+        guard let modulePath = ProcessInfo.processInfo.environment["TESTCOMMONS_XCUI_MODULE_PATH"] else {
+            throw XCTSkip("Set TESTCOMMONS_XCUI_MODULE_PATH to compile against SwiftTestCommonsXCUI")
+        }
+        try CompileVerification.verifySwiftCompiles(source, additionalImportPaths: [modulePath], swiftVersion: 6)
     }
 
     func testABoundStateWaitIsCalledWithItsOwnShape() throws {

@@ -148,6 +148,10 @@ extension XCUITestEmitter {
         context: StudioTestContext?
     ) throws -> String {
         guard let template = context?.waitBindings[helper.name] else {
+            // The library has these two waits, so a test that uses it pastes no helper for them.
+            if usesTestCommons, helper == .enabled || helper == .selection {
+                return testCommonsStateWait(helper, variable, expected: expected == "true", timeout: timeout)
+            }
             return "\(helper.name)(\(variable), expected: \(expected), named: \(literal(variable)),"
                 + " timeout: \(timeout))"
         }
@@ -160,6 +164,20 @@ extension XCUITestEmitter {
         return fillingPromptFlag(template).replacingOccurrences(of: "{{element}}", with: variable)
             .replacingOccurrences(of: "{{timeout}}", with: timeout)
             .replacingOccurrences(of: "{{expected}}", with: expected)
+    }
+
+    private static func testCommonsStateWait(
+        _ helper: XCUITestWait,
+        _ variable: String,
+        expected: Bool,
+        timeout: String
+    ) -> String {
+        let arguments = "timeout: .seconds(\(timeout)), named: \(literal(variable))"
+        let isSelection = helper == .selection
+        if expected {
+            return "\(variable).\(isSelection ? "waitToBeSelected" : "waitToBeEnabled")(\(arguments))"
+        }
+        return "\(variable).wait(for: \(isSelection ? ".unselected" : ".disabled"), \(arguments))"
     }
 
     static func timeoutExpression(_ operation: StudioToolOperation, context: StudioTestContext?) throws -> String {

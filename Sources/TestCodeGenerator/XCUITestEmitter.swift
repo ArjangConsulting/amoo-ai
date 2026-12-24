@@ -412,15 +412,13 @@ public struct XCUITestEmitter: StudioCodeEmitting {
             let (_, variable, declaration) = try lookup(
                 operation, context: context, localNames: &localNames, lookups: &lookups
             )
-            let assertion = if let exact {
-                "XCTAssertEqual(\(variable).value as? String, \(literal(exact)))"
-            } else {
-                "XCTAssertTrue(((\(variable).value as? String) ?? \"\").contains(\(literal(substring ?? ""))))"
-            }
+            let check = try valueCheck(
+                variable, exact: exact, substring: substring ?? "", operation, context: context
+            )
             return try """
             \(declaration)
             \(indent)\(presenceWait(variable, operation, context: context))
-            \(indent)\(assertion)
+            \(indent)\(check)
             """
 
         case .takeScreenshot:

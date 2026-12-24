@@ -53,6 +53,7 @@ extension XCUITestEmitter {
             + (body.contains(XCUITestWait.selection.callPrefix) ? selectionHelper : "")
             + (body.contains(XCUITestWait.enabled.callPrefix) ? enabledHelper : "")
             + (body.contains(XCUITestWait.selectedCount.callPrefix) && !usesTestCommons ? selectedCountHelper : "")
+            + (body.contains("waitForValue(") ? valueHelper : "")
             + (body.contains("requireSingleMatch(") ? singleMatchHelper : "")
             + (body.contains("hasSingleMatch(") ? hasSingleMatchHelper : "")
             + (body.contains("requireSingleMatch(") || body.contains("hasSingleMatch(") ? distinctMatchesHelper : "")
@@ -60,6 +61,39 @@ extension XCUITestEmitter {
             + KeyboardDismissal.xcuiTestHelper(body: body, context: context)
             + (body.contains("swipe(from: ") ? SwipeGeometry.xcuiTestHelper : "")
     }
+
+    /// The check of an element's value, which is polled for the step's timeout as the live `assert_value`
+    /// does: an exact value, or else a substring.
+    static func valueCheck(
+        _ variable: String,
+        exact: String?,
+        substring: String,
+        _ operation: StudioToolOperation,
+        context: StudioTestContext?
+    ) throws -> String {
+        let timeout = try timeoutExpression(operation, context: context)
+        let text = literal(exact ?? substring)
+        if usesTestCommons {
+            let match = exact == nil ? ".contains(\(text))" : ".equals(\(text))"
+            return "\(variable).wait(for: .value(\(match)), timeout: .seconds(\(timeout)), "
+                + "named: \(literal(variable)))"
+        }
+        let format = exact == nil ? "value CONTAINS %@" : "value == %@"
+        let assertion = exact == nil
+            ? "XCTAssertTrue(((\(variable).value as? String) ?? \"\").contains(\(text)))"
+            : "XCTAssertEqual(\(variable).value as? String, \(text))"
+        return "waitForValue(\(variable), \(literal(format)), \(text), timeout: \(timeout))\n\(indent)\(assertion)"
+    }
+
+    /// Emitted only into a test that checks a value. The assertion after it reports one that never matches.
+    static let valueHelper = """
+        private func waitForValue(_ element: XCUIElement, _ format: String, _ text: String, timeout: TimeInterval) {
+            let matches = XCTNSPredicateExpectation(predicate: NSPredicate(format: format, text), object: element)
+            _ = XCTWaiter().wait(for: [matches], timeout: timeout)
+        }
+
+
+    """
 
     /// Emitted only into a test that checks a label or text selector. It waits for a match first, so
     /// it counts the screen the step acts on.

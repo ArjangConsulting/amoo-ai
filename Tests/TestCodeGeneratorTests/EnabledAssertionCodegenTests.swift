@@ -32,9 +32,13 @@ final class EnabledAssertionCodegenTests: XCTestCase {
                 let source = try XCUITestEmitter(useTestCommons: shared).generate(test(arguments, platform: .ios))
                     .source
                 XCTAssertTrue(source.contains(#"waitForExistence(submit, named: "submit", timeout: 8.0)"#), source)
-                let wait = "waitForEnabled(submit, expected: \(expected), named: \"submit\", timeout: 8.0)"
-                XCTAssertTrue(source.contains(wait), source)
-                XCTAssertTrue(source.contains("element.wait(for: \\.isEnabled, toEqual: expected"), source)
+                let call = "timeout: .seconds(8.0), named: \"submit\""
+                let library = expected
+                    ? "submit.waitToBeEnabled(\(call))" : "submit.wait(for: .disabled, \(call))"
+                let pasted = "waitForEnabled(submit, expected: \(expected), named: \"submit\", timeout: 8.0)"
+                XCTAssertTrue(source.contains(shared ? library : pasted), source)
+                // The library has the wait, so a test that uses it pastes no helper.
+                XCTAssertEqual(source.contains("element.wait(for: \\.isEnabled, toEqual: expected"), !shared, source)
             }
         }
     }
