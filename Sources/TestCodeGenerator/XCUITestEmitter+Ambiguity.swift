@@ -45,10 +45,10 @@ extension XCUITestEmitter {
 
     /// The helpers only a body that calls them carries.
     static func bodyDrivenHelpers(_ body: String, context: StudioTestContext?, target: Target) -> String {
-        (body.contains("waitForVisibility(") ? visibilityHelper(for: target) : "")
-            + (body.contains("waitForSelection(") ? selectionHelper : "")
-            + (body.contains("waitForEnabled(") ? enabledHelper : "")
-            + (body.contains("waitForSelectedCount(") && !usesTestCommons ? selectedCountHelper : "")
+        (body.contains(XCUITestWait.visibility.callPrefix) ? visibilityHelper(for: target) : "")
+            + (body.contains(XCUITestWait.selection.callPrefix) ? selectionHelper : "")
+            + (body.contains(XCUITestWait.enabled.callPrefix) ? enabledHelper : "")
+            + (body.contains(XCUITestWait.selectedCount.callPrefix) && !usesTestCommons ? selectedCountHelper : "")
             + (body.contains("requireSingleMatch(") ? singleMatchHelper : "")
             + (callsPastedTextInput(body) ? textInputHelper : "")
             + KeyboardDismissal.xcuiTestHelper(body: body, context: context)

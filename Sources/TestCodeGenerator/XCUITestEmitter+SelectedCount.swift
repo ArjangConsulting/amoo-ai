@@ -22,10 +22,9 @@ extension XCUITestEmitter {
         let type = context?.codeStyle?.explicitTypes == true ? ": XCUIElementQuery" : ""
         let timeout = try timeoutExpression(operation, context: context)
         let existence = try waitCall(
-            "waitForExistence", "\(variable).firstMatch", operation, context: context, named: variable
+            .existence, "\(variable).firstMatch", operation, context: context, named: variable
         )
-        let count = "waitForSelectedCount(\(variable), expected: \(expected), named: \(literal(variable)),"
-            + " timeout: \(timeout))"
+        let count = stateWait(.selectedCount, variable, expected: "\(expected)", timeout: timeout)
         return """
         \(indent)let \(variable)\(type) = \(candidates)
         \(indent)\(existence)

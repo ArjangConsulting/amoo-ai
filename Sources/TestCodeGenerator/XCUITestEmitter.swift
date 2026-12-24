@@ -247,7 +247,7 @@ public struct XCUITestEmitter: StudioCodeEmitting {
             )
             return try """
             \(declaration)
-            \(indent)\(waitCall("waitForHittability", variable, operation, context: context))
+            \(indent)\(waitCall(.hittability, variable, operation, context: context))
             \(indent)\(variable).tap()
             """
 
@@ -264,7 +264,7 @@ public struct XCUITestEmitter: StudioCodeEmitting {
             }
             return try """
             \(declaration)
-            \(indent)\(waitCall("waitForHittability", variable, operation, context: context))
+            \(indent)\(waitCall(.hittability, variable, operation, context: context))
             \(indent)replaceText(in: \(variable), with: \(literal(value)))
             """
 
@@ -292,7 +292,7 @@ public struct XCUITestEmitter: StudioCodeEmitting {
             )
             return try """
             \(declaration)
-            \(indent)\(waitCall("waitForHittability", variable, operation, context: context))
+            \(indent)\(waitCall(.hittability, variable, operation, context: context))
             \(indent)\(geometry?.xcuiTestCall(on: variable) ?? "\(variable).\(gesture)()")
             """
 
@@ -332,8 +332,7 @@ public struct XCUITestEmitter: StudioCodeEmitting {
                 operation, context: context, localNames: &localNames, lookups: &lookups
             )
             let timeout = try timeoutExpression(operation, context: context)
-            let enabledWait =
-                "waitForEnabled(\(variable), expected: \(expected), named: \(literal(variable)), timeout: \(timeout))"
+            let enabledWait = stateWait(.enabled, variable, expected: "\(expected)", timeout: timeout)
             return try """
             \(declaration)
             \(indent)\(presenceWait(variable, operation, context: context))
@@ -352,8 +351,7 @@ public struct XCUITestEmitter: StudioCodeEmitting {
                 operation, context: context, localNames: &localNames, lookups: &lookups
             )
             let timeout = try timeoutExpression(operation, context: context)
-            let selectionWait =
-                "waitForSelection(\(variable), expected: \(expected), named: \(literal(variable)), timeout: \(timeout))"
+            let selectionWait = stateWait(.selection, variable, expected: "\(expected)", timeout: timeout)
             return try """
             \(declaration)
             \(indent)\(presenceWait(variable, operation, context: context))
@@ -447,7 +445,7 @@ public struct XCUITestEmitter: StudioCodeEmitting {
         )
         let wait = operation.tool == StudioTool.assertVisible.rawValue
             ? try visibilityWait(variable, operation, context: context)
-            : try waitCall(exists ? "waitForExistence" : "waitForAbsence", variable, operation, context: context)
+            : try waitCall(exists ? .existence : .absence, variable, operation, context: context)
         // The wait already asserts, and `continueAfterFailure = false` stops the test there, so a
         // trailing XCTAssert would be unreachable. Name the element in the wait instead — that is
         // what makes the failure readable.

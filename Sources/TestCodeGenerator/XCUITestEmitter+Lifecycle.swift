@@ -18,7 +18,7 @@ extension XCUITestEmitter {
 
     /// The wait helpers of a test that uses TestCommonsXCUI: each forwards to the library's wait of
     /// the same name, with the test's default timeout.
-    static let testCommonsWaits = ["waitForExistence", "waitForHittability", "waitForAbsence"].map { name in
+    static let testCommonsWaits = XCUITestWait.allCases.filter(\.forwardsToTestCommons).map(\.name).map { name in
         """
             private func \(name)(
                 _ element: XCUIElement,
@@ -114,8 +114,8 @@ extension XCUITestEmitter {
               let timeout = line.range(of: ", timeout: ", options: .backwards), open < timeout.lowerBound else {
             return nil
         }
-        let helper = line[..<open].split(separator: ".").last
-        guard ["waitForHittability", "waitForVisibility", "waitForExistence"].contains(helper),
+        let helper = line[..<open].split(separator: ".").last.flatMap { XCUITestWait(rawValue: String($0)) }
+        guard helper?.provesPresence == true,
               line[..<open].allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" || $0 == "." }) else {
             return nil
         }

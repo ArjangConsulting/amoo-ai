@@ -69,23 +69,33 @@ extension XCUITestEmitter {
     ) throws -> String {
         try ExpectationMerging.needsVisible(operation)
             ? visibilityWait(variable, operation, context: context)
-            : waitCall("waitForExistence", variable, operation, context: context)
+            : waitCall(.existence, variable, operation, context: context)
     }
 
     static func waitCall(
-        _ helper: String,
+        _ helper: XCUITestWait,
         _ variable: String,
         _ operation: StudioToolOperation,
         context: StudioTestContext? = nil,
         named name: String? = nil
     ) throws -> String {
         let timeout = try timeoutExpression(operation, context: context)
-        if let template = context?.waitBindings[helper] {
+        if let template = context?.waitBindings[helper.name] {
             return fillingPromptFlag(template).replacingOccurrences(of: "{{element}}", with: variable)
                 .replacingOccurrences(of: "{{timeout}}", with: timeout)
         }
         return
-            "\(helper)(\(variable), named: \(literal(name ?? variable)), timeout: \(timeout))"
+            "\(helper.name)(\(variable), named: \(literal(name ?? variable)), timeout: \(timeout))"
+    }
+
+    /// A call of a helper that waits for a state to equal `expected`. No `waitBindings` entry replaces it.
+    static func stateWait(
+        _ helper: XCUITestWait,
+        _ variable: String,
+        expected: String,
+        timeout: String
+    ) -> String {
+        "\(helper.name)(\(variable), expected: \(expected), named: \(literal(variable)), timeout: \(timeout))"
     }
 
     static func timeoutExpression(_ operation: StudioToolOperation, context: StudioTestContext?) throws -> String {

@@ -42,7 +42,7 @@ extension XCUITestEmitter {
         \(declaration)
         \(indent)\(scroll)
         \(check)
-        \(indent)\(waitCall("waitForHittability", variable, operation, context: context))
+        \(indent)\(waitCall(.hittability, variable, operation, context: context))
         """
     }
 

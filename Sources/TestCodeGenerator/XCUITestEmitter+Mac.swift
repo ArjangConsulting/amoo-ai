@@ -86,7 +86,7 @@ extension XCUITestEmitter {
             )
             return try """
             \(declaration)
-            \(indent)\(waitCall("waitForHittability", variable, operation, context: context))
+            \(indent)\(waitCall(.hittability, variable, operation, context: context))
             \(indent)\(variable).click()
             """
 
@@ -106,8 +106,8 @@ extension XCUITestEmitter {
             return try """
             \(sourceDeclaration)
             \(targetDeclaration)
-            \(indent)\(waitCall("waitForHittability", source, operation, context: context))
-            \(indent)\(waitCall("waitForExistence", target, operation, context: context))
+            \(indent)\(waitCall(.hittability, source, operation, context: context))
+            \(indent)\(waitCall(.existence, target, operation, context: context))
             \(indent)\(source).click(forDuration: \(timing.holdSeconds), thenDragTo: \(target))
             """
 
@@ -170,7 +170,7 @@ extension XCUITestEmitter {
             )
             return try """
             \(declaration)
-            \(indent)\(waitCall("waitForHittability", variable, operation, context: context))
+            \(indent)\(waitCall(.hittability, variable, operation, context: context))
             \(indent)\(variable).\(scroll)
             """
 
@@ -192,7 +192,7 @@ extension XCUITestEmitter {
             return try """
             \(declaration)
             \(indent)for _ in 0 ..< \(attempts) where !\(variable).isHittable { \(scrollWindow).\(scroll) }
-            \(indent)\(waitCall("waitForHittability", variable, operation, context: context))
+            \(indent)\(waitCall(.hittability, variable, operation, context: context))
             """
 
         default:

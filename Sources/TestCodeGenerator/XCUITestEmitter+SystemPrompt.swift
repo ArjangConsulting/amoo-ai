@@ -29,7 +29,7 @@ extension XCUITestEmitter {
             )
         }
         let wait = bindings?.waitAnsweringSystemPrompt
-        for condition in waitConditions {
+        for condition in XCUITestWait.allCases.compactMap(\.condition) {
             // The plain helpers assert the condition, so it is wrapped and a timeout only waits again
             // after a prompt was answered.
             source = source.replacingOccurrences(
@@ -37,7 +37,9 @@ extension XCUITestEmitter {
                 with: "            \(answering(condition, binding: wait, indent: "            ")),\n"
             )
         }
-        for (call, condition) in zip(testCommonsCalls, waitConditions) {
+        for helper in XCUITestWait.allCases where helper.forwardsToTestCommons {
+            guard let condition = helper.condition else { continue }
+            let call = "TestCommonsXCUI.\(helper.name)"
             // TestCommons asserts inside, so its wait is preceded by one that answers a prompt.
             source = source.replacingOccurrences(
                 of: "        \(call)(\n",
@@ -132,19 +134,6 @@ extension XCUITestEmitter {
         return "waitAnsweringSystemPrompt(timeout: timeout ?? defaultTimeout\(lookFirst)) {\n"
             + "\(indent)    \(timed)\n\(indent)}"
     }
-
-    private static let waitConditions = [
-        "element.waitForExistence(timeout: timeout ?? defaultTimeout)",
-        "element.wait(for: \\.isHittable, toEqual: true, timeout: timeout ?? defaultTimeout)",
-        "element.wait(for: \\.exists, toEqual: false, timeout: timeout ?? defaultTimeout)",
-        "isOnScreen(element, timeout: timeout ?? defaultTimeout)"
-    ]
-
-    private static let testCommonsCalls = [
-        "TestCommonsXCUI.waitForExistence",
-        "TestCommonsXCUI.waitForHittability",
-        "TestCommonsXCUI.waitForAbsence"
-    ]
 
     /// `titles` as the lines of an array literal in `systemPromptHelpers`, one title each.
     private static func titleLines(_ titles: [String]) -> String {
@@ -266,4 +255,18 @@ extension XCUITestEmitter {
 
 
     """#
+}
+
+private extension XCUITestWait {
+    /// The condition the pasted helper asserts, which a test that answers system prompts wraps; `nil` for a
+    /// state check, which follows a wait that has answered one.
+    var condition: String? {
+        switch self {
+        case .existence: "element.waitForExistence(timeout: timeout ?? defaultTimeout)"
+        case .hittability: "element.wait(for: \\.isHittable, toEqual: true, timeout: timeout ?? defaultTimeout)"
+        case .absence: "element.wait(for: \\.exists, toEqual: false, timeout: timeout ?? defaultTimeout)"
+        case .visibility: "isOnScreen(element, timeout: timeout ?? defaultTimeout)"
+        case .selection, .enabled, .selectedCount: nil
+        }
+    }
 }

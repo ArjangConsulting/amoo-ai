@@ -15,10 +15,8 @@ extension XCUITestEmitter {
         _ operation: StudioToolOperation,
         context: StudioTestContext?
     ) throws -> String {
-        let isBound = context?.waitBindings["waitForHittability"] != nil
-        return try waitCall(
-            isBound ? "waitForHittability" : "waitForVisibility", variable, operation, context: context
-        )
+        let isBound = context?.waitBindings[XCUITestWait.hittability.name] != nil
+        return try waitCall(isBound ? .hittability : .visibility, variable, operation, context: context)
     }
 
     /// Emitted only into a test that calls `waitForVisibility`.

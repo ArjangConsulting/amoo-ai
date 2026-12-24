@@ -39,8 +39,8 @@ extension XCUITestEmitter {
         return try """
         \(sourceDeclaration)
         \(targetDeclaration)
-        \(indent)\(waitCall("waitForHittability", source, operation, context: context))
-        \(indent)\(waitCall("waitForExistence", target, operation, context: context))
+        \(indent)\(waitCall(.hittability, source, operation, context: context))
+        \(indent)\(waitCall(.existence, target, operation, context: context))
         \(indent)\(drag)
         """
     }
@@ -62,7 +62,7 @@ extension XCUITestEmitter {
         )
         return try """
         \(declaration)
-        \(indent)\(waitCall("waitForHittability", variable, operation, context: context))
+        \(indent)\(waitCall(.hittability, variable, operation, context: context))
         \(indent)\(variable).\(call)
         """
     }
