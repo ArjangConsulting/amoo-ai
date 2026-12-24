@@ -121,6 +121,7 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
         \(semanticsImports)import androidx.compose.ui.test.assertIsDisplayed
         import androidx.compose.ui.test.assertIsEnabled\(EnabledAssertion.composeImport(body: body))
         import androidx.compose.ui.test.assertTextContains
+        import androidx.compose.ui.test.ComposeTimeoutException
         import androidx.compose.ui.test.assertTextEquals
         import androidx.compose.ui.test.hasContentDescription\(ancestorImport)
         import androidx.compose.ui.test.hasTestTag

@@ -30,7 +30,8 @@ extension ComposeEspressoEmitter {
     }
 
     /// A check of a node's state: the presence `wait`, a wait until `assertion` holds, then `assertion`
-    /// itself, whose failure says what the node was instead.
+    /// itself, whose failure says what the node was instead. The wait's own timeout names only the time
+    /// that passed, so it is caught and the assertion fails the test.
     static func stateCheck(
         _ assertion: String,
         after wait: String,
@@ -38,8 +39,12 @@ extension ComposeEspressoEmitter {
     ) throws -> String {
         try """
         \(wait)
-        \(indent)composeTestRule.waitUntil(timeoutMillis = \(timeoutMilliseconds(for: operation))L) {
-        \(indent)    runCatching { \(assertion) }.isSuccess
+        \(indent)try {
+        \(indent)    composeTestRule.waitUntil(timeoutMillis = \(timeoutMilliseconds(for: operation))L) {
+        \(indent)        runCatching { \(assertion) }.isSuccess
+        \(indent)    }
+        \(indent)} catch (expected: ComposeTimeoutException) {
+        \(indent)    // The assertion below says what the state was instead.
         \(indent)}
         \(indent)\(assertion)
         """

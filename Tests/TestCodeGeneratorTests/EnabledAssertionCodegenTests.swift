@@ -77,6 +77,7 @@ final class EnabledAssertionCodegenTests: XCTestCase {
         }
     }
 
+    /// The wait's timeout says nothing about the node, so it is caught and the assertion fails the test.
     func testComposeWaitsForTheStateThenAssertsIt() throws {
         for (expected, assertion) in [("true", "assertIsEnabled()"), ("false", "assertIsNotEnabled()")] {
             let arguments = ["id": "submit", "expected": expected, "timeout_ms": "8000"]
@@ -86,8 +87,16 @@ final class EnabledAssertionCodegenTests: XCTestCase {
                 let check = "taggedNode(hasTestTag(\"submit\")).\(assertion)"
                 let code = compact(source).replacingOccurrences(of: "8_000", with: "8000")
                 XCTAssertTrue(
-                    code.contains("waitUntil(timeoutMillis=8000L){runCatching{\(check)}.isSuccess}\(check)"), source
+                    code.contains(
+                        "try{composeTestRule.waitUntil(timeoutMillis=8000L){runCatching{\(check)}.isSuccess}}"
+                            + "catch(expected:ComposeTimeoutException){"
+                            + "//Theassertionbelowsayswhatthestatewasinstead.}\(check)"
+                    ),
+                    source
                 )
+                if !shared {
+                    try CompileVerification.verifyKotlinCompiles(source)
+                }
             }
         }
     }
