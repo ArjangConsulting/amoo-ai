@@ -89,11 +89,17 @@ public actor AndroidDriver: PlatformDriver {
     }
 
     public func appState(appID: String) async throws -> AppState {
-        // `pidof` exits non-zero when the package has no live process, and adb propagates that
-        // exit code — so a "not running" answer arrives as a thrown ShellError, not empty stdout.
-        let process = try? await adb.run(adbArgs() + ["shell", "pidof", appID])
-        if let stdout = process?.stdout, !stdout.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return .running
+        // `pidof` exits 1 and prints nothing when the package has no live process, and adb propagates
+        // that exit code, so a "not running" answer arrives as a thrown error. Any other failure is adb's
+        // or the device's and says nothing about the app.
+        do {
+            let process = try await adb.run(adbArgs() + ["shell", "pidof", appID])
+            if !process.stdout.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return .running
+            }
+        } catch let ProcessRunnerError.nonZeroExit(_, exitCode, output)
+            where exitCode == 1 && output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            // Not running: the package list below says whether it is installed.
         }
         let packages = try await adb.listPackages(serial: activeSerial)
         return packages.split(separator: "\n")

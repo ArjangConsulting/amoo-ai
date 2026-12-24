@@ -1,5 +1,6 @@
 import AmooCore
 @testable import AmooTools
+import ProcessRunner
 import XCTest
 
 final class ActivateApplicationToolTests: XCTestCase {
@@ -7,10 +8,10 @@ final class ActivateApplicationToolTests: XCTestCase {
     private actor SwitchingDriver: PlatformDriver {
         private(set) var calls: [String] = []
         private(set) var front = "com.example.launcher"
-        private let state: AppState
+        private let state: AppState?
         private let ignoresActivation: Bool
 
-        init(state: AppState = .running, ignoresActivation: Bool = false) {
+        init(state: AppState? = .running, ignoresActivation: Bool = false) {
             self.state = state
             self.ignoresActivation = ignoresActivation
         }
@@ -38,8 +39,12 @@ final class ActivateApplicationToolTests: XCTestCase {
 
         func setTargetApp(bundleID _: String) async throws {}
 
+        /// Without a state, reading it fails as it does when adb lost the device.
         func appState(appID _: String) async throws -> AppState {
-            state
+            guard let state else {
+                throw ProcessRunnerError.deviceDisconnected(command: "adb", output: "adb: device 'phone' not found")
+            }
+            return state
         }
 
         func currentApp() async throws -> CurrentApp {
@@ -98,6 +103,31 @@ final class ActivateApplicationToolTests: XCTestCase {
             let calls = await driver.calls
             XCTAssertEqual(calls, [])
         }
+    }
+
+    func testAnUnknownStateIsRefusedInsteadOfRiskingAColdLaunch() async {
+        let driver = SwitchingDriver(state: .unknown)
+        let result = await DriverToolExecutor(driver: driver).execute(
+            toolName: "activate_application", arguments: ["app_id": "com.example.app"]
+        )
+        XCTAssertTrue(result.isError)
+        let fields = result.structuredContent?.objectValue
+        XCTAssertEqual(fields?["code"], .string("app_state_unknown"))
+        XCTAssertEqual(fields?["dispatch_status"], .string("not_dispatched"))
+        let calls = await driver.calls
+        XCTAssertEqual(calls, [])
+    }
+
+    func testAStateThatCannotBeReadIsReportedAsThatError() async {
+        let driver = SwitchingDriver(state: nil)
+        let result = await DriverToolExecutor(driver: driver).execute(
+            toolName: "activate_application", arguments: ["app_id": "com.example.app"]
+        )
+        XCTAssertTrue(result.isError)
+        XCTAssertTrue(result.content.contains("device 'phone' not found"), result.content)
+        XCTAssertNotEqual(result.structuredContent?.objectValue?["code"], .string("app_not_running"))
+        let calls = await driver.calls
+        XCTAssertEqual(calls, [])
     }
 
     func testAnAppThatStaysInTheBackgroundFailsUnderTheToolsOwnName() async {

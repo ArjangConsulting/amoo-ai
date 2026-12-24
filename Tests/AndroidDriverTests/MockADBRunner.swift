@@ -16,6 +16,7 @@ actor MockADBRunner: ADBRunning {
     private var _openURLCalls: [String] = []
     private var _packageList = "package:com.example.app\n"
     private var _failingRawCommandSuffix: [String]?
+    private var _rawCommandError: (any Error)?
     private var _listDevicesCallCount = 0
     private var _deviceOutputs = ["List of devices attached\nemulator-5554\tdevice product:sdk_gphone\n"]
     /// Backs `settings put/get system <key>` like the real store, so a read-back sees the write.
@@ -56,7 +57,8 @@ actor MockADBRunner: ADBRunning {
             return result
         }
         if let failing = _failingRawCommandSuffix, Array(arguments.suffix(failing.count)) == failing {
-            throw AmooError.commandFailed(command: arguments.joined(separator: " "), output: "exit 1")
+            throw _rawCommandError
+                ?? AmooError.commandFailed(command: arguments.joined(separator: " "), output: "exit 1")
         }
         if arguments.count >= 3, arguments[arguments.count - 3] == "pull" {
             _pulledFiles.append((arguments[arguments.count - 2], arguments[arguments.count - 1]))
@@ -236,8 +238,9 @@ actor MockADBRunner: ADBRunning {
         _packageList = output
     }
 
-    func setFailingRawCommandSuffix(_ suffix: [String]?) {
+    func setFailingRawCommandSuffix(_ suffix: [String]?, error: (any Error)? = nil) {
         _failingRawCommandSuffix = suffix
+        _rawCommandError = error
     }
 
     func setAVDName(_ name: String, serial: String) {

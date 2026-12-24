@@ -13,7 +13,8 @@ struct ForegroundOperation {
 extension DriverToolExecutor {
     /// Brings `app_id`, or the app launched last, back to the foreground in its running process, and
     /// waits until it is frontmost. An app that is not running is refused: starting it would be a cold
-    /// launch, which is what a caller of this tool is testing against.
+    /// launch, which is what a caller of this tool is testing against. For the same reason nothing is sent
+    /// while its state is unknown; a state that could not be read is that read's error.
     func executeActivateApplication(driver: any PlatformDriver, arguments: [String: String]) async throws
         -> ToolResult {
         let given = arguments["app_id"].flatMap { $0.isEmpty ? nil : $0 }
@@ -25,7 +26,14 @@ extension DriverToolExecutor {
                 extra: ["argument": .string("app_id"), "dispatch_status": .string("not_dispatched")]
             )
         }
-        let state = try? await driver.appState(appID: appID)
+        let logger = AmooLogger.forType(Self.self)
+        let state: AppState
+        do {
+            state = try await driver.appState(appID: appID)
+        } catch {
+            logger.error("App state not read", error: error, context: "action=activate_application app=\(appID)")
+            throw error
+        }
         if state == .notRunning || state == .notInstalled {
             throw ToolExecutionError(
                 code: "app_not_running",
@@ -34,7 +42,14 @@ extension DriverToolExecutor {
                 extra: ["app_id": .string(appID), "dispatch_status": .string("not_dispatched")]
             )
         }
-        let logger = AmooLogger.forType(Self.self)
+        if state == .unknown {
+            throw ToolExecutionError(
+                code: "app_state_unknown",
+                message: "activate_application resumes a running app, and the device did not say whether \(appID)"
+                    + " runs, so nothing was sent. Start it with device_launch_app.",
+                extra: ["app_id": .string(appID), "dispatch_status": .string("not_dispatched")]
+            )
+        }
         logger.info("Activating app", context: "action=activate_application app=\(appID)")
         do {
             try await driver.activateApp(appID: appID)

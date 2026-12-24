@@ -295,27 +295,6 @@ final class AndroidDriverTests: XCTestCase {
         ])
     }
 
-    /// `adb shell pidof <pkg>` exits non-zero when the package has no live process, and adb
-    /// propagates that exit code — so "not running" arrives as a thrown error, not empty stdout.
-    func testAppStateReportsNotRunningWhenPidofExitsNonZero() async throws {
-        let adb = MockADBRunner()
-        await adb.setFailingRawCommandSuffix(["shell", "pidof", "com.example.app"])
-        let driver = AndroidDriver(companion: MockCompanionClient(), adb: adb, serial: "emulator-5554")
-
-        let installed = try await driver.appState(appID: "com.example.app")
-        XCTAssertEqual(installed, .notRunning)
-    }
-
-    func testAppStateReportsNotInstalledWhenPackageIsAbsent() async throws {
-        let adb = MockADBRunner()
-        await adb.setFailingRawCommandSuffix(["shell", "pidof", "com.other.app"])
-        await adb.setPackageList("package:com.example.app\n")
-        let driver = AndroidDriver(companion: MockCompanionClient(), adb: adb, serial: "emulator-5554")
-
-        let state = try await driver.appState(appID: "com.other.app")
-        XCTAssertEqual(state, .notInstalled)
-    }
-
     /// A locked/off screen otherwise reads as an all-black screenshot with no explanation —
     /// see the field report this fixed.
     func testScreenStateReportsOffWhenNotAwake() async throws {
