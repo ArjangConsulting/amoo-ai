@@ -44,6 +44,17 @@ final class StableSelectorWarningTests: XCTestCase {
         XCTAssertFalse(warning.contains("Welcome"), warning)
     }
 
+    func testAChecksTextCountsBesideAnID() throws {
+        let warning = try XCTUnwrap(StableSelectorWarning.warning(for: test([
+            ("assert_selected", ["contains_text": "Inbox", "expected": "true"]),
+            ("assert_visible", ["id": "home.title", "label": "Signed in"]),
+            ("assert_visible", ["id": "home.title"])
+        ])))
+        XCTAssertTrue(warning.contains("2 step(s)"), warning)
+        XCTAssertTrue(warning.contains("step 1 assert_selected contains_text \"Inbox\""), warning)
+        XCTAssertTrue(warning.contains("step 2 assert_visible label \"Signed in\""), warning)
+    }
+
     func testAndroidNamesTestTags() throws {
         let warning = try XCTUnwrap(StableSelectorWarning.warning(for: test(
             [("tap_element", ["label": "Sign in"])], platform: .android

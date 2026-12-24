@@ -7,7 +7,8 @@ import TestSession
 private let logger = AmooLogger.forType(DroppedWaits.self)
 
 /// A plan holds no `wait` steps, since a generated test waits for what each step needs. A pause before
-/// an `assert_absent`, or before an extension's step that says its result can still change, is different:
+/// an `assert_absent` or an `assert_selected_count` of zero, or before an extension's step that says its result can
+/// still change, is different:
 /// it gives something unwanted time to happen, and the generated check does not wait for that.
 /// `generate plan` records a warning for it. What an extension's step depends on comes only from its
 /// `describe` reply and the step's arguments, never from their names.
@@ -74,7 +75,8 @@ enum DroppedWaits {
         }
     }
 
-    /// One warning per `assert_absent` or such extension step of `flow`, its calls expanded, that a `wait`
+    /// One warning per `assert_absent`, `assert_selected_count` of zero or such extension step of `flow`, its calls
+    /// expanded, that a `wait`
     /// precedes with no step that drives the app between them. `actionSteps` gives each plan action's flow step index.
     /// A step with `repeat` gets one, at its first action: each run has the same arguments and follows the same `wait`.
     ///
@@ -122,7 +124,10 @@ enum DroppedWaits {
                 waits = []
                 continue
             }
-            guard tool == "assert_absent", !waits.isEmpty, let action = actionSteps.firstIndex(of: index) else {
+            // A count of zero is met before anything has had time to appear, as an absence is.
+            let expectsNone = tool == "assert_absent"
+                || (tool == StudioTool.assertSelectedCount.rawValue && arguments["expected"] == "0")
+            guard expectsNone, !waits.isEmpty, let action = actionSteps.firstIndex(of: index) else {
                 continue
             }
             let selector = SessionPlanCompiler.selectorSummary(arguments)
@@ -130,6 +135,7 @@ enum DroppedWaits {
                 waits: waits,
                 check: check(tool, number: index + 1, of: step, detail: selector),
                 action: action,
+                tool: tool,
                 selector: selector
             ))
         }
@@ -267,12 +273,13 @@ enum DroppedWaits {
         waits: [String],
         check: String,
         action: Int,
+        tool: String,
         selector: String?
     ) -> StudioPlanWarning {
         StudioPlanWarning(
             kind: .notApplicable,
             actionIndex: action,
-            toolName: "assert_absent",
+            toolName: tool,
             reason: "\(named(waits)) before \(check)"
                 + " \(waits.count == 1 ? "is" : "are") not in the generated test, whose check passes as soon as the"
                 + " element is absent, so it misses one that would appear during the pause. Before the absence check,"

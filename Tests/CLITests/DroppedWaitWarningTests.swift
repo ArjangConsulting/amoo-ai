@@ -70,6 +70,17 @@ final class DroppedWaitWarningTests: XCTestCase {
         XCTAssertTrue(reason.contains("assert_absent at flow step 9"), reason)
     }
 
+    func testAWaitBeforeASelectedCountOfZeroIsNamed() throws {
+        let count = { (expected: String) in
+            #"{ "tool": "assert_selected_count", "arguments": "#
+                + #"{ "parent_id": "calendar.grid", "expected": "\#(expected)" } }"#
+        }
+        let warnings = try planWarnings(plan([launch, tap, wait, count("0")]))
+        XCTAssertEqual(warnings.map(\.toolName), ["assert_selected_count"], "\(warnings)")
+        XCTAssertEqual(warnings.first?.category?.rawValue, "wait_before_absence_dropped")
+        XCTAssertEqual(try planWarnings(plan([launch, tap, wait, count("2")])), [])
+    }
+
     func testOtherWaitsAreDroppedWithoutAWarning() throws {
         XCTAssertEqual(try planWarnings(plan([launch, wait, tap, absent])), [], "a tap follows the wait")
         XCTAssertEqual(try planWarnings(plan([launch, tap, wait, visible])), [], "a presence check waits by itself")
