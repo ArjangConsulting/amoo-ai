@@ -60,7 +60,7 @@ final class VisibilityAssertionCodegenTests: XCTestCase {
     func testABoundVisibilityWaitWinsOverABoundHittabilityWait() throws {
         let context = StudioTestContext(waitBindings: [
             "waitForHittability": "waitUntilShown({{element}})",
-            "waitForVisibility": "waitUntilOnScreen({{element}})",
+            "waitForVisibility": "waitUntilOnScreen({{element}})"
         ])
         let source = try generated([visible], context: context)
         XCTAssertTrue(source.contains("waitUntilOnScreen(dashboardCard)"), source)
