@@ -1,3 +1,4 @@
+import AmooTools
 @testable import CLI
 import Foundation
 import StudioProtocol
@@ -50,6 +51,56 @@ final class ActivateApplicationFlowTests: XCTestCase {
             let findings = await check(steps)
             XCTAssertEqual(findings, [])
         }
+    }
+
+    func testALaunchThatNamesNoAppIsNothingToDefaultTo() async {
+        let findings = await check([#"{ "tool": "device_launch_app", "arguments": { "app_id": "" } }"#, activate])
+        XCTAssertTrue(findings.contains { $0.step == 2 && $0.key == "app_id" }, "\(findings)")
+    }
+
+    /// The run's own check and the flow's step take the default from the same runtime.
+    func testTheRuntimesLastLaunchIsTheDefaultOnItsOwnDevice() async throws {
+        let store = try DeviceRuntimeStore(directory: makeScratchDirectory().url)
+        var runtime = try store.start(platform: .ios, deviceID: "sim-1")
+        let steps = Data(flow([home, activate]).utf8)
+        var overrides = FlowOverrides(runtimeID: runtime.id, variables: ["device": "sim-1"])
+        let before = await flowRunRefusal(steps, overrides: overrides, store: store)
+        XCTAssertNotNil(before, "nothing launched on the runtime yet")
+
+        runtime.launchedAppID = "com.example.app"
+        runtime = try store.refresh(runtime)
+        let after = await flowRunRefusal(steps, overrides: overrides, store: store)
+        XCTAssertNil(after)
+        overrides.deviceID = "sim-2"
+        let elsewhere = await flowRunRefusal(steps, overrides: overrides, store: store)
+        XCTAssertNotNil(elsewhere, "the app was launched on another device")
+        XCTAssertEqual(
+            runtimeLaunchedAppID(flag: nil, deviceID: nil, store: store, environment: ["AMOO_RUNTIME_ID": runtime.id]),
+            "com.example.app"
+        )
+    }
+
+    /// What `amoo flow` sends for a step that names no app.
+    func testTheStepIsSentWithTheAppLaunchedLast() async throws {
+        actor Recorder: ToolExecutor {
+            private(set) var activated: [String?] = []
+
+            func execute(toolName: String, arguments: [String: String]) async -> ToolResult {
+                if toolName == "activate_application" {
+                    activated.append(arguments["app_id"])
+                }
+                return toolName == "device_launch_app" ? .error("Not frontmost.") : .success("ok")
+            }
+        }
+        let recorder = Recorder()
+        var context = FlowRunContext(environment: [:], continueOnError: true)
+        context.launchedApps = FlowLaunchedApps(lastAppID: "com.example.runtime")
+        let steps = [activate, launch, activate, activating("com.example.other"), activate]
+        let decoded = try JSONDecoder().decode(TestFlow.self, from: Data(flow(steps).utf8))
+        _ = await runFlowSteps(decoded, executor: recorder, context: context)
+        let activated = await recorder.activated
+        // A launch that failed its check is still the app the flow is about.
+        XCTAssertEqual(activated, ["com.example.runtime", "com.example.app", "com.example.other", "com.example.app"])
     }
 
     func testCheckRefusesAnUnknownArgument() async {

@@ -135,10 +135,18 @@ func runFlowSteps(
 /// The apps a flow run launched, in launch order.
 actor FlowLaunchedApps {
     private(set) var appIDs: [String] = []
+    /// The app a step means that names none: the one launched last, whether or not the launch succeeded,
+    /// and before any launch the one the run's runtime launched last.
+    private(set) var lastAppID: String?
+
+    init(lastAppID: String? = nil) {
+        self.lastAppID = lastAppID
+    }
 
     /// Counts `appID` as launched while its launch runs, so a signal that cuts the launch off does not
     /// leave the app running. Returns whether it is new here, for ``launchFailed(_:)``.
     func launching(_ appID: String) -> Bool {
+        lastAppID = appID
         guard !appIDs.contains(appID) else { return false }
         appIDs.append(appID)
         return true
@@ -348,13 +356,16 @@ func runFlowStep(
             return .error("\(error)")
         }
     }
-    let arguments: [String: String]
+    var arguments: [String: String]
     do {
         arguments = try applyingFlowExtensionLaunchEnvironment(
             extensionEnvironment, toTool: step.tool, arguments: step.arguments.mapValues(resolve)
         )
     } catch {
         return .error("\(error)")
+    }
+    if step.tool == StudioTool.activateApplication.rawValue, arguments["app_id"]?.isEmpty ?? true {
+        arguments["app_id"] = await context.launchedApps.lastAppID
     }
     switch step.tool {
     case FlowPseudoTool.wait:

@@ -30,6 +30,7 @@ func renderFlowCheckHelp() -> String {
     left out.
     "expanded" is missing when the file is not a flow or a call cannot be expanded.
     `amoo flow` runs the same check before step 1 and runs nothing while it finds a problem.
+    With AMOO_RUNTIME_ID set, activate_application without app_id may mean the app that runtime launched.
     A flow file named "check" runs as `amoo flow ./check`.
     """
 }
@@ -73,7 +74,8 @@ func runFlowCheckCommand(_ arguments: [String]) async -> CLIResult {
             outputDirectory: "<output-dir>",
             environment: ProcessInfo.processInfo.environment,
             describe: extensionDescriber(flowPath: fileURL.path, data: data),
-            fileURL: fileURL
+            fileURL: fileURL,
+            launchedAppID: runtimeLaunchedAppID(flag: nil, deviceID: nil)
         ))
     } catch {
         logger.error("Could not read a flow to check", error: error, context: "action=read")
@@ -126,14 +128,20 @@ private func extensionDescriber(flowPath: String, data: Data) -> @Sendable (Stri
 
 /// The run's own check before step 1: the problems that would make it refuse the flow or fail a step,
 /// as one refusal, or `nil` to run. A file that is not a flow at all is left to the run, which says so.
-func flowRunRefusal(_ data: Data, at fileURL: URL? = nil, overrides: FlowOverrides) async -> FlowOutcome? {
+func flowRunRefusal(
+    _ data: Data,
+    at fileURL: URL? = nil,
+    overrides: FlowOverrides,
+    store: DeviceRuntimeStore = DeviceRuntimeStore()
+) async -> FlowOutcome? {
     let findings = await checkFlow(data, context: FlowCheckContext(
         variables: overrides.variables,
         deviceID: overrides.deviceID,
         outputDirectory: overrides.outputDirectory,
         environment: ProcessInfo.processInfo.environment,
         describe: nil,
-        fileURL: fileURL
+        fileURL: fileURL,
+        launchedAppID: runtimeLaunchedAppID(flag: overrides.runtimeID, deviceID: overrides.deviceID, store: store)
     )).filter { $0.code != "invalid_flow" }
     guard findings.contains(where: { $0.severity == .error }) else { return nil }
     logger.info("Refused a flow before step 1", context: "findings=\(findings.count)")

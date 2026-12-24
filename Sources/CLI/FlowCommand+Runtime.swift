@@ -50,6 +50,25 @@ func adoptPresentedRuntime(
     return held
 }
 
+/// The app launched last on the runtime a flow would adopt, `nil` when `deviceID` names another device.
+/// A runtime that is gone has none; the run refuses that one itself.
+func runtimeLaunchedAppID(
+    flag: String?,
+    deviceID: String?,
+    store: DeviceRuntimeStore = DeviceRuntimeStore(),
+    environment: [String: String] = ProcessInfo.processInfo.environment
+) -> String? {
+    presentedRuntimeToleratingStale(flag: flag, environment: environment, store: store)
+        .flatMap { store.runtime(id: $0) }?.launchedAppID(onDevice: deviceID)
+}
+
+extension DeviceRuntime {
+    /// The app this runtime launched last, `nil` for a flow that runs on another device.
+    func launchedAppID(onDevice device: String?) -> String? {
+        device == nil || device == deviceID ? launchedAppID : nil
+    }
+}
+
 /// The companion port a flow connects to, settling an iOS flow's device on the companion's
 /// simulator when nothing named one.
 func flowCompanionPort(

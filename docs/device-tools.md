@@ -574,8 +574,11 @@ process, where `device_launch_app` would restart it:
 { "tool": "activate_application" }
 ```
 
-`app_id` defaults to the app the flow, session or runtime launched last. With neither, the step fails as
-`invalid_argument` before anything is sent, and `amoo flow check` reports it. An app that is not running
+`app_id` defaults to the app the flow, session or runtime launched last. In a
+flow that is the last app a step before it launched, otherwise the last one `amoo device
+device_launch_app` launched on the flow's runtime. With neither, the step fails as `invalid_argument`
+before anything is sent, and `amoo flow check` reports it; the check knows the runtime only from
+`AMOO_RUNTIME_ID`. An app that is not running
 is refused as `app_not_running` instead of being started. The call returns once the app is frontmost, or
 fails after `timeout_ms` (5000 by default).
 

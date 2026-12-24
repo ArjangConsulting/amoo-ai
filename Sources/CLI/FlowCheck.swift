@@ -48,6 +48,8 @@ struct FlowCheckContext {
     var describe: (@Sendable (String) async throws -> [String])?
     /// The flow's file, which `call` paths resolve against; `nil` when the flow has no file.
     var fileURL: URL?
+    /// The app the run's runtime launched last, which an `activate_application` before any launch means.
+    var launchedAppID: String?
 }
 
 extension FlowCheckContext {
@@ -129,7 +131,9 @@ func checkFlowExpanding(
     for (index, step) in flow.steps.enumerated() {
         findings += checker.findings(for: step, number: index + 1)
     }
-    findings += activationsWithoutAnApp(in: flow)
+    if context.launchedAppID == nil {
+        findings += activationsWithoutAnApp(in: flow)
+    }
     findings += FlowWarmRelaunch.misplaced(in: flow)
     // The flow's own problems first, then each step's in order; within a step, as found.
     let ordered = findings.enumerated()
@@ -138,10 +142,13 @@ func checkFlowExpanding(
     return (ordered, flow)
 }
 
-/// Each `activate_application` step that names no app and has no launch before it to take one from.
+/// Each `activate_application` step that names no app and has no launch before it to take one from, for a
+/// run whose runtime launched none either.
 private func activationsWithoutAnApp(in flow: TestFlow) -> [FlowCheckFinding] {
     let tool = StudioTool.activateApplication.rawValue
-    let firstLaunch = flow.steps.firstIndex { flowLaunchTools.contains($0.tool) } ?? flow.steps.count
+    let firstLaunch = flow.steps.firstIndex {
+        flowLaunchTools.contains($0.tool) && $0.arguments["app_id"]?.isEmpty == false
+    } ?? flow.steps.count
     return flow.steps.enumerated().compactMap { index, step in
         guard step.tool == tool, index < firstLaunch, step.arguments["app_id"]?.isEmpty ?? true else { return nil }
         return FlowCheckFinding(
@@ -149,7 +156,8 @@ private func activationsWithoutAnApp(in flow: TestFlow) -> [FlowCheckFinding] {
             step: index + 1,
             tool: tool,
             key: "app_id",
-            message: "\(tool) needs app_id: no step before it launches an app to default to."
+            message: "\(tool) needs app_id: no step before it, and no call on this runtime, launched an app"
+                + " to default to."
         )
     }
 }

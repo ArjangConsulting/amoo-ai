@@ -430,6 +430,7 @@ private func runFlowOnce(
 
         var context = FlowRunContext(flow: flow, overrides: overrides)
         context.interruption = interruption
+        context.launchedApps = FlowLaunchedApps(lastAppID: runtime?.launchedAppID(onDevice: flow.deviceID))
         context.extensions = flowExtensionSession(
             for: flow, at: fileURL, platform: platform, overrides: overrides, secrets: context.secrets
         )
