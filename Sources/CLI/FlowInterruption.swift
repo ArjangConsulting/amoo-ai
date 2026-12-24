@@ -1,5 +1,10 @@
 import Dispatch
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#else
+import Glibc
+#endif
 
 /// A signal that ends a flow run.
 struct FlowSignal: Sendable, Equatable {
@@ -33,14 +38,15 @@ enum FlowInterruptionLimit {
     static let terminateApps = Duration.seconds(3)
     static let extensionEnd = Duration.seconds(6)
     static let finish = Duration.seconds(7)
-    /// The process exits here whatever is still running, report or not.
+    /// The process kills what it started and exits here, report or not.
     static let exit = Duration.seconds(9)
 }
 
 /// Turns SIGINT and SIGTERM into an orderly end of a flow run.
 ///
 /// The first signal stops further steps and puts a time limit on whatever the run still does, through
-/// ``limited(to:operation:)``. A later one exits at once. Signals are read by dispatch sources on a queue
+/// ``limited(to:operation:)``. A later one exits at once, killing what the run started. Signals are read by dispatch
+/// sources on a queue
 /// of their own, never in a signal handler, so a busy or stuck run cannot hold them up.
 ///
 /// Extensions, adb and simctl run in process groups of their own, so a Ctrl-C at the terminal or a signal
@@ -57,6 +63,8 @@ final class FlowInterruption: @unchecked Sendable {
     private var received: (signal: FlowSignal, at: ContinuousClock.Instant)?
     private var observers: [UUID: @Sendable () -> Void] = [:]
     private var sources: [any DispatchSourceSignal] = []
+    /// Runs that have not written their report yet, one per device.
+    private var openRuns = 0
 
     /// The signal that ended the run, or `nil` while none has.
     var signal: FlowSignal? {
@@ -113,15 +121,45 @@ final class FlowInterruption: @unchecked Sendable {
 
     private func receive(_ signal: FlowSignal) {
         guard isInterrupted else {
-            queue.asyncAfter(deadline: .now() + FlowInterruptionLimit.exit.timeInterval) {
-                _exit(signal.exitCode)
+            queue.asyncAfter(deadline: .now() + FlowInterruptionLimit.exit.timeInterval) { [self] in
+                exitNow(signal)
             }
             interrupt(by: signal)
             return
         }
         if elapsed > Self.repeatWindow {
-            _exit(signal.exitCode)
+            exitNow(signal)
         }
+    }
+
+    /// Notes that a run began, so an exit that cuts it off can say its report is missing.
+    func runBegan() {
+        lock.withLock { openRuns += 1 }
+    }
+
+    /// Notes that a run ended, its report written if it was to have one.
+    func runEnded() {
+        lock.withLock { openRuns -= 1 }
+    }
+
+    /// Ends the process with the run unfinished: first the processes it started, which would outlive it.
+    private func exitNow(_ signal: FlowSignal) -> Never {
+        ChildProcesses.killAll()
+        let unreported = lock.withLock { openRuns }
+        if unreported > 0 {
+            let reports = unreported == 1 ? "its report was" : "\(unreported) of its reports were"
+            writeLastLine("amoo: \(signal.name) ended the flow at once, before \(reports) written.\n")
+        }
+        _exit(signal.exitCode)
+    }
+
+    /// Writes `line` to stderr if it can take it now: a reader that stopped reading, or went away, must not
+    /// hold up or change the exit.
+    private func writeLastLine(_ line: String) {
+        _ = Foundation.signal(SIGPIPE, SIG_IGN)
+        var target = pollfd(fd: STDERR_FILENO, events: Int16(POLLOUT), revents: 0)
+        guard poll(&target, 1, 0) == 1, target.revents & Int16(POLLOUT) != 0 else { return }
+        _ = Array(line.utf8).withUnsafeBytes { write(STDERR_FILENO, $0.baseAddress, $0.count) }
     }
 
     /// Runs `operation` to its end, or, once a signal came, until `limit` after the signal. Then it is

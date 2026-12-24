@@ -178,7 +178,7 @@ public enum ProcessAncestry {
         return result
     }
 
-    static func parentPID(of pid: pid_t) -> pid_t? {
+    package static func parentPID(of pid: pid_t) -> pid_t? {
         #if canImport(Darwin)
         var info = kinfo_proc()
         var size = MemoryLayout<kinfo_proc>.stride

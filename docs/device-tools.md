@@ -386,7 +386,8 @@ at `fail` with its own reason, and a signal that comes after the last step leave
 A device or extension that does not answer cannot hold this up: app ends are given up on 3 seconds after
 the signal, extensions after 6 (shared among those left) and recordings after 7, and the process exits
 after 9 whatever is still running. A second signal exits at once, without the rest of the cleanup, so
-allow about 10 seconds between SIGTERM and SIGKILL. Signals within half a second of the first count as
+allow about 10 seconds between SIGTERM and SIGKILL. Both of these exits first kill the extension, `adb` and
+`simctl` processes the run started, and say on stderr when `report.json` was not written. Signals within half a second of the first count as
 the same one, since `timeout` and some wrappers deliver theirs twice.
 
 The runtime from `amoo env up` and its companion are processes of their own and stay up; run

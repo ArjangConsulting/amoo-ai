@@ -202,6 +202,15 @@ final class FlowSignalProcessTests: XCTestCase {
         var process: Process
         var directory: URL
 
+        var stderr: String {
+            (try? String(contentsOf: directory.appending(path: "stderr"), encoding: .utf8)) ?? ""
+        }
+
+        /// How often the process a hanging extension left working has reported in.
+        var beats: Int {
+            (try? Data(contentsOf: directory.appending(path: "beats")).count) ?? 0
+        }
+
         /// The verbs the extension was called with so far.
         var verbs: [String] {
             let log = try? String(contentsOf: directory.appending(path: "verbs"), encoding: .utf8)
@@ -223,18 +232,22 @@ final class FlowSignalProcessTests: XCTestCase {
         return found
     }
 
-    /// Starts a flow whose first step hangs, and whose `flow_end` does too with `hangingEnd`.
-    private func start(hangingEnd: Bool = false) throws -> Run {
+    /// Starts a flow whose first step hangs, and whose `flow_end` does too with `hangingEnd`. Whatever hangs
+    /// reports in ten times a second from a process of its own, for 30 seconds at most.
+    private func start(hangingEnd: Bool = false, output: FileHandle = .nullDevice) throws -> Run {
         let directory = try makeScratchDirectory().url
         let program = directory.appending(path: "amoo-ext-mock")
         try """
         #!/bin/sh
+        hang() {
+          sh -c 'for i in $(seq 300); do printf . >> "$0"; sleep 0.1; done' "\(directory.path)/beats"
+        }
         cat > /dev/null
         echo "$1" >> "\(directory.path)/verbs"
         case "$1" in
           describe) echo '{"protocol":1,"steps":["check"]}' ;;
-          step) sleep 30 ;;
-          flow_end) \(hangingEnd ? "sleep 30" : #"echo '{"protocol":1,"ok":true,"message":"released"}'"#) ;;
+          step) hang ;;
+          flow_end) \(hangingEnd ? "hang" : #"echo '{"protocol":1,"ok":true,"message":"released"}'"#) ;;
           *) echo '{"protocol":1,"ok":true}' ;;
         esac
         """.write(to: program, atomically: true, encoding: .utf8)
@@ -252,8 +265,10 @@ final class FlowSignalProcessTests: XCTestCase {
         environment["AMOO_SESSIONS_DIR"] = directory.appending(path: "sessions").path
         environment["AMOO_RUNTIME_ID"] = nil
         process.environment = environment
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
+        process.standardOutput = output
+        let errors = directory.appending(path: "stderr")
+        try Data().write(to: errors)
+        process.standardError = try FileHandle(forWritingTo: errors)
         try process.run()
         addTeardownBlock {
             if process.isRunning {
@@ -272,6 +287,14 @@ final class FlowSignalProcessTests: XCTestCase {
         let started = ContinuousClock.now
         _ = try await waitUntil(timeout: .seconds(20)) { run.process.isRunning } matching: { !$0 }
         return ContinuousClock.now - started
+    }
+
+    /// Fails when anything the run started still works after it.
+    private func assertNothingLeftRunning(_ run: Run) async throws {
+        let beats = run.beats
+        XCTAssertGreaterThan(beats, 0, "Nothing hung.")
+        try await Task.sleep(for: .milliseconds(600))
+        XCTAssertEqual(run.beats, beats, "A process outlived the run.")
     }
 
     private func assertInterrupted(_ run: Run, by signal: String) throws {
@@ -322,6 +345,8 @@ final class FlowSignalProcessTests: XCTestCase {
         try assertInterrupted(run, by: "SIGTERM")
         let teardown = try XCTUnwrap(flowReport(in: run.directory)["teardown"] as? [[String: Any]])
         XCTAssertEqual(teardown.first?["ok"] as? Bool, false)
+        XCTAssertFalse(run.stderr.contains("before its report was written"), run.stderr)
+        try await assertNothingLeftRunning(run)
     }
 
     func testASecondSignalExitsAtOnce() async throws {
@@ -337,6 +362,33 @@ final class FlowSignalProcessTests: XCTestCase {
         XCTAssertEqual(run.process.terminationStatus, 143)
         XCTAssertLessThan(took, .seconds(3))
         XCTAssertThrowsError(try flowReport(in: run.directory))
+        XCTAssertEqual(
+            run.stderr.split(separator: "\n").filter { $0.hasPrefix("amoo: ") },
+            ["amoo: SIGTERM ended the flow at once, before its report was written."]
+        )
+        try await assertNothingLeftRunning(run)
+    }
+
+    /// A caller that stopped reading stdout blocks the last print, which no cancellation reaches.
+    func testAStuckProcessExitsOnItsOwnAndDoesNotDisownItsReport() async throws {
+        let unread = Pipe()
+        let output = unread.fileHandleForWriting
+        let flags = fcntl(output.fileDescriptor, F_GETFL)
+        _ = fcntl(output.fileDescriptor, F_SETFL, flags | O_NONBLOCK)
+        while write(output.fileDescriptor, "x", 1) == 1 {}
+        _ = fcntl(output.fileDescriptor, F_SETFL, flags)
+        let run = try start(output: output)
+        try await wait(for: "step", in: run)
+
+        run.send(SIGTERM)
+        let took = try await exit(of: run)
+
+        XCTAssertEqual(run.process.terminationStatus, 143)
+        XCTAssertGreaterThan(took, .seconds(8))
+        XCTAssertLessThan(took, .seconds(12))
+        try assertInterrupted(run, by: "SIGTERM")
+        XCTAssertFalse(run.stderr.contains("before its report was written"), run.stderr)
+        withExtendedLifetime(unread) {}
     }
 }
 
