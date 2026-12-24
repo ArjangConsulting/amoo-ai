@@ -2,6 +2,7 @@ import AmooCore
 import AmooTools
 import Foundation
 import StudioProtocol
+import TestSession
 
 /// One problem `amoo flow check` found in a flow file, without a device.
 struct FlowCheckFinding: Equatable {
@@ -44,8 +45,8 @@ struct FlowCheckContext {
     var deviceID: String?
     var outputDirectory: String?
     var environment: [String: String]
-    /// The steps the extension with this prefix offers, from its `describe`; `nil` skips that check.
-    var describe: (@Sendable (String) async throws -> [String])?
+    /// What the extension with this prefix says of itself, with the given secrets masked; `nil` skips that check.
+    var describe: (@Sendable (String, ArtifactRedactor) async throws -> FlowExtensionDescription)?
     /// The flow's file, which `call` paths resolve against; `nil` when the flow has no file.
     var fileURL: URL?
     /// The app the run's runtime launched last, which an `activate_application` before any launch means.
@@ -197,12 +198,16 @@ private func offeredExtensionSteps(
     _ flow: TestFlow,
     context: FlowCheckContext,
     findings: inout [FlowCheckFinding]
-) async -> [String: [String]] {
+) async -> [String: FlowExtensionDescription] {
     guard let describe = context.describe else { return [:] }
-    var offered: [String: [String]] = [:]
+    var secrets = ArtifactRedactor()
+    for value in flowSecretValues(flow, overrides: context.variables, environment: context.environment) {
+        secrets.register(value)
+    }
+    var offered: [String: FlowExtensionDescription] = [:]
     for prefix in flow.extensionPrefixes {
         do {
-            offered[prefix] = try await describe(prefix)
+            offered[prefix] = try await describe(prefix, secrets)
         } catch {
             findings.append(FlowCheckFinding(code: "extension_unavailable", key: prefix, message: "\(error)"))
         }
@@ -216,7 +221,7 @@ private struct FlowStepChecker {
     var environment: [String: String]
     /// An extension can set variables at flow_start, which only a run learns.
     var extensionsMaySet: Bool
-    var offered: [String: [String]]
+    var offered: [String: FlowExtensionDescription]
     /// The platform the flow runs on; `nil` when it names none amoo knows.
     var platform: Platform?
 
@@ -285,9 +290,8 @@ private struct FlowStepChecker {
     ) {
         let complete = resolved.count == step.arguments.count
         if let tool = FlowExtensionTool(toolName: step.tool) {
-            if let steps = offered[tool.prefix], !steps.contains(tool.step) {
-                let list = steps.sorted().joined(separator: ", ")
-                let message = "\(tool.executableName) does not offer \(tool.step). It offers: \(list)."
+            if let description = offered[tool.prefix], description.step(named: tool.step) == nil {
+                let message = "\(tool.executableName) does not offer \(tool.step). It offers: \(description.offered)."
                 add("unknown_extension_step", nil, message, .error)
             }
         } else if FlowPseudoTool.all.contains(step.tool) {

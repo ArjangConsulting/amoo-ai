@@ -14,7 +14,12 @@ final class FlowTeardownSecretTests: XCTestCase {
         var endError: FlowExtensionError?
 
         func invoke(prefix _: String, verb: String, request _: Value, timeout _: Swift.Duration) async throws -> Value {
-            guard verb == "flow_end" else { return .object(["protocol": .int(1), "ok": .bool(true)]) }
+            guard verb == "flow_end" else {
+                return .object([
+                    "protocol": .int(1), "ok": .bool(true), "description": .string("A stub."),
+                    "steps": describedSteps([])
+                ])
+            }
             if let endError { throw endError }
             return .object(endReply)
         }

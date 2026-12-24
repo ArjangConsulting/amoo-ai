@@ -69,7 +69,7 @@ An extension that speaks several versions answers in the highest one listed. Any
 
 | Verb | When | Request adds | Reply adds |
 | --- | --- | --- | --- |
-| `describe` | Once per run, before anything else, for each extension the flow declares or a step uses | — | `steps`: the step names it offers (strings, or `{name}` objects). A flow step it does not list fails the run before any step runs. |
+| `describe` | Once per run, before anything else, for each extension the flow declares or a step uses | — | `description` and `steps`: what the extension is for and the steps it offers; see [Describing steps](#describing-steps). A flow step it does not list, or a reply without the required fields, fails the run before any step runs. `amoo flow check` and [`amoo generate plan`](#generated-tests-emit) can call it too, outside a run. |
 | `flow_start` | Once per run, before the first step | `vars`: the flow's variables | `ok`; with `false`, `message` says why. `false` fails the run before any step runs. See below. |
 | `step` | For each of its steps | `step: {tool, name?, number, arguments}`; `tool` is the part after the dot | `ok`, `message` (the step's line in the output), `result` (any JSON, saved in `report.json`; amoo reads [some keys](#a-steps-result) of an object) |
 | `flow_end` | After the last step, or when the run's extensions did not all start, for each one that answered `flow_start` | `verdict`: the run's verdict, `pass`, `fail` or `unknown`; `passed`: `true` only for `pass`; `apps_launched`: how many apps the run launched (`device_launch_app`, `start_session`); `app_terminated`: whether amoo ended every app the run launched first, so `false` with `apps_launched: 0` means there was nothing to end | `ok`, optional `message` and `result.failure_kind`. See below. |
@@ -106,6 +106,55 @@ the extension.
 `amoo flow --devices` runs one flow per device, so each device gets its own `run.id`, `flow_start` and
 `flow_end`: an extension that opens a resource per run (a mock-server session) keeps parallel devices apart.
 
+### Describing steps
+
+`describe` answers with a catalog that people and tools can read:
+
+```json
+{
+  "protocol": 1,
+  "description": "Drives the Example mock server: picks canned responses and checks the requests the app sent.",
+  "steps": [
+    { "name": "select_variant",
+      "description": "Serves a named canned response for one endpoint until the run ends." },
+    { "name": "assert_request",
+      "description": "Checks the requests an endpoint received: how many, in which order, with which headers.",
+      "check": { "kind": "exact_count", "argument": "times" },
+      "needs_settle_when": ["distinct", "increasing"] },
+    { "name": "assert_no_errors",
+      "description": "Fails when the mock server rejected any request since the last mark.",
+      "check": { "kind": "absence" } }
+  ]
+}
+```
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `description` | yes | What the extension is for. |
+| `steps` | yes | Every step it offers, as objects. May be empty. |
+| `steps[].name` | yes | The step's name, the part after the dot. |
+| `steps[].description` | yes | What the step does, for whoever writes a flow. amoo prints it where it lists the steps an extension offers. |
+| `steps[].check` | no | The step asserts something that more activity could turn from pass to fail. `kind` is `exact_count` or `absence`. |
+| `steps[].check.argument` | for `exact_count` | The top-level argument that holds the count. When it is a whole number (`0` included, or a string that is one once `${name}` resolves), the step asserts exactly that many. With any other value, or without it, that call is no such check. |
+| `steps[].needs_settle_when` | no | Names of top-level arguments. When the flow gives any of them a value other than JSON `false` or `null`, the step's result can depend on activity that is still going on. |
+
+`check` and `needs_settle_when` have one use today: they say whether a flow's `wait` before the step matters
+to a [generated test](#generated-tests-emit). amoo decides that from them and the step's arguments alone; the
+names of steps and arguments mean nothing to it.
+
+- A property or `check.kind` amoo does not know is ignored, so an extension may declare more than the amoo
+  that runs it reads. A known property never changes shape or meaning.
+- A property that starts with `x_` is the extension's own; amoo will never define one.
+- A known property with the wrong shape, a step that is only a name, and a missing or empty `description` make
+  the reply invalid. The error names the place (`steps[1].check.argument`), never the value.
+- `kind`, `argument` and the names in `needs_settle_when` are lowercase ASCII letters, digits and `_`, starting
+  with a letter, as step names are.
+- Descriptions are static text, not built from configuration: amoo masks only the values it knows are secret
+  (the flow's secret variables and overrides).
+
+`"codegen": {"declared_checks": true}` in `amoo capabilities` reports an amoo that reads these properties. An older one
+uses only `name`, and still needs nothing else to run the steps.
+
 ### A step's result
 
 `report.json` keeps a step's `result` as the extension wrote it, with secret values masked. When it is an object and `ok` is not
@@ -130,9 +179,19 @@ amoo reads them from `step` replies only, except `failure_kind`, which it also k
 
 ## Generated tests: `emit`
 
-A generated test has no `wait` steps. When a flow pauses before an `assert_*` step whose `times` is a whole
-number, `0` included, `amoo generate plan` records an `exact_count_wait_dropped` warning that
-`generate test` prints: without the pause, the emitted check can pass before an extra request arrives.
+A generated test has no `wait` steps. When a flow pauses before an extension's step, with no step driving the
+app between them, `amoo generate plan` runs that extension's `describe` and records a warning, which
+`generate test` prints, when the step [declares](#describing-steps) that the pause matters:
+
+| Declared | Warning category |
+| --- | --- |
+| `check` of kind `exact_count`, and the argument is a whole number | `exact_count_wait_dropped` |
+| `check` of kind `absence` | `wait_before_absence_dropped` |
+| `needs_settle_when`, and one of its arguments is given | `wait_before_absence_dropped` |
+
+A step gets one warning, the first that applies. If the extension is not installed, fails, answers with an
+invalid description or does not offer the step, `generate plan` writes no plan, says what to fix and exits 65.
+A flow with no pause before an extension's step never runs the extension here.
 
 `amoo generate plan --from-flow` keeps an extension step in the plan as written: its tool stays
 `prefix.step`, and its arguments are kept as the flow's JSON (`${name}` references to the flow's

@@ -1,16 +1,69 @@
+import AmooLogging
+import Foundation
 import SessionCompiler
 import StudioProtocol
+import TestSession
+
+private let logger = AmooLogger.forType(DroppedWaits.self)
 
 /// A plan holds no `wait` steps, since a generated test waits for what each step needs. A pause before
-/// an `assert_absent`, or before an extension's check of an exact request count, is different: it gives
-/// something unwanted time to happen, and the generated check does not wait for that. `generate plan`
-/// records a warning for it.
+/// an `assert_absent`, or before an extension's step that says its result can still change, is different:
+/// it gives something unwanted time to happen, and the generated check does not wait for that.
+/// `generate plan` records a warning for it. What an extension's step depends on comes only from its
+/// `describe` reply and the step's arguments, never from their names.
 enum DroppedWaits {
-    /// One warning per `assert_absent` or exact-count step of `flow`, its calls expanded, that a `wait`
+    /// An extension could not say whether one of its steps depends on the pause before it.
+    struct Undecided: Error, CustomStringConvertible {
+        var tool: String
+        var step: Int
+        var waits: [String]
+        var underlying: any Error
+
+        var description: String {
+            "generate plan has to ask an extension about \(tool) at flow step \(step), and could not. A generated"
+                + " test leaves out \(DroppedWaits.named(waits)) before it, and only the extension can say whether"
+                + " the step depends on that pause.\n\(underlying)\nNo plan was written. Fix this, then run"
+                + " generate plan again."
+        }
+    }
+
+    /// The warnings for the flow at `url`, asking `describer` about its extensions with the flow's secret
+    /// values masked.
+    static func warnings(
+        for flow: TestFlow,
+        at url: URL,
+        actionSteps: [Int],
+        describer: any FlowExtensionDescribing
+    ) throws -> [StudioPlanWarning] {
+        var secrets = ArtifactRedactor()
+        for value in flowSecretValues(flow, overrides: [:], environment: ProcessInfo.processInfo.environment) {
+            secrets.register(value)
+        }
+        let run = FlowExtensionRun(id: UUID().uuidString, flowPath: url.path, platform: flow.platform.lowercased())
+        do {
+            return try warnings(for: flow, actionSteps: actionSteps) {
+                try describer.describe(prefix: $0, run: run, secrets: secrets)
+            }
+        } catch {
+            logger.error("Extension could not be asked about a pause", error: error, context: "action=describe")
+            throw error
+        }
+    }
+
+    /// One warning per `assert_absent` or such extension step of `flow`, its calls expanded, that a `wait`
     /// precedes with no step that drives the app between them. `actionSteps` gives each plan action's flow step index.
-    static func warnings(for flow: TestFlow, actionSteps: [Int]) -> [StudioPlanWarning] {
+    ///
+    /// `describe` is called at most once per extension, and only for one with a step after a `wait`.
+    ///
+    /// - Throws: ``Undecided`` when an extension it has to ask cannot be asked or does not offer the step.
+    private static func warnings(
+        for flow: TestFlow,
+        actionSteps: [Int],
+        describe: (String) throws -> FlowExtensionDescription
+    ) throws -> [StudioPlanWarning] {
         var waits: [String] = []
         var warnings: [StudioPlanWarning] = []
+        var described: [String: FlowExtensionDescription] = [:]
         for (index, step) in flow.steps.enumerated() {
             let arguments = step.arguments.mapValues { FlowVariableText.filling($0, from: flow.vars) }
             if step.tool == FlowPseudoTool.wait {
@@ -18,10 +71,23 @@ enum DroppedWaits {
                 continue
             }
             guard let (tool, _) = flowStepForPlan(step) else { continue }
-            if StudioExtensionCode.isExtensionTool(tool) {
-                if let count = exactCount(tool: tool, arguments: arguments), !waits.isEmpty,
-                   let action = actionSteps.firstIndex(of: index) {
-                    warnings.append(warning(waits: waits, step: index + 1, action: action, tool: tool, count: count))
+            if let owned = FlowExtensionTool(toolName: tool) {
+                guard !waits.isEmpty, let action = actionSteps.firstIndex(of: index) else { continue }
+                let declared: FlowExtensionDescription.Step
+                do {
+                    let description = try described[owned.prefix] ?? describe(owned.prefix)
+                    described[owned.prefix] = description
+                    guard let offered = description.step(named: owned.step) else {
+                        throw FlowExtensionError.unknownStep(tool: tool, offered: description)
+                    }
+                    declared = offered
+                } catch {
+                    throw Undecided(tool: tool, step: index + 1, waits: waits, underlying: error)
+                }
+                if let reliance = Reliance(of: step, filled: arguments, declared: declared) {
+                    warnings.append(warning(
+                        waits: waits, step: index + 1, action: action, tool: tool, reliance: reliance
+                    ))
                 }
                 continue
             }
@@ -37,12 +103,65 @@ enum DroppedWaits {
         return warnings
     }
 
-    /// The count an extension's `assert_*` step states as `times`, `0` included, or `nil` for any other
-    /// step. An extension's arguments are its own; a whole number under that name is an exact count,
-    /// which one more request breaks. The `times` of a step that asserts nothing sets something up.
-    private static func exactCount(tool: String, arguments: [String: String]) -> Int? {
-        guard FlowExtensionTool(toolName: tool)?.step.hasPrefix("assert_") == true else { return nil }
-        return arguments["times"].flatMap(Int.init)
+    /// Why an extension's step depends on a pause before it.
+    private enum Reliance {
+        /// It checks for exactly `count`, `0` included, so one more breaks it.
+        case exactCount(argument: String, count: Int)
+        case absence
+        /// It is given an argument that its extension declares under `needs_settle_when`.
+        case settling(argument: String)
+
+        /// `nil` when nothing `declared` applies to `step`, whose arguments with the flow's variables filled
+        /// in are `filled`. The declared check comes before `needs_settle_when`.
+        init?(of step: FlowStep, filled: [String: String], declared: FlowExtensionDescription.Step) {
+            switch declared.check {
+            case let .exactCount(argument):
+                if let count = filled[argument].flatMap(Int.init) {
+                    self = .exactCount(argument: argument, count: count)
+                    return
+                }
+            case .absence:
+                self = .absence
+                return
+            case nil:
+                break
+            }
+            let given = declared.needsSettleWhen.first { name in
+                step.extensionArguments?[name].map { $0 != .null && $0 != .bool(false) } ?? false
+            }
+            guard let given else { return nil }
+            self = .settling(argument: given)
+        }
+
+        /// What made it so, after the step's name.
+        var detail: String {
+            switch self {
+            case let .exactCount(argument, count): " (\(argument)=\(count))"
+            case .absence: ""
+            case let .settling(argument): " (\(argument))"
+            }
+        }
+
+        /// What the check loses without the pause.
+        var effect: String {
+            switch self {
+            case let .exactCount(_, count):
+                "whose check can pass as soon as the count is \(count), so it can miss one more that would come"
+                    + " during the pause"
+            case .absence:
+                "whose check passes while nothing has happened yet, so it can miss what would happen during the pause"
+            case let .settling(argument):
+                "whose check can look before the app is done; its extension says that matters when \(argument) is"
+                    + " given"
+            }
+        }
+
+        var category: StudioPlanWarning.Category {
+            switch self {
+            case .exactCount: .exactCountWaitDropped
+            case .absence, .settling: .waitBeforeAbsenceDropped
+            }
+        }
     }
 
     private static func duration(_ arguments: [String: String], repeats: Int?) -> String {
@@ -75,21 +194,20 @@ enum DroppedWaits {
         step: Int,
         action: Int,
         tool: String,
-        count: Int
+        reliance: Reliance
     ) -> StudioPlanWarning {
         StudioPlanWarning(
             kind: .notApplicable,
             actionIndex: action,
             toolName: tool,
-            reason: "\(named(waits)) before \(tool) at flow step \(step) (times=\(count))"
-                + " \(waits.count == 1 ? "is" : "are") not in the generated test, whose check can pass as soon as the"
-                + " count is \(count), so it can miss a request that would arrive during the pause. Before the check,"
+            reason: "\(named(waits)) before \(tool) at flow step \(step)\(reliance.detail)"
+                + " \(waits.count == 1 ? "is" : "are") not in the generated test, \(reliance.effect). Before the check,"
                 + " assert something visible that shows the app is done, or keep this check in the flow.",
-            category: .exactCountWaitDropped
+            category: reliance.category
         )
     }
 
-    private static func named(_ waits: [String]) -> String {
+    static func named(_ waits: [String]) -> String {
         (waits.count == 1 ? "the wait at flow step " : "the waits at flow steps ") + waits.joined(separator: ", ")
     }
 }

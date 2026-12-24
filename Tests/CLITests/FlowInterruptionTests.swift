@@ -25,7 +25,10 @@ final class FlowInterruptionTests: XCTestCase {
                 interruption.interrupt(by: .terminate)
                 try await Task.sleep(for: .milliseconds(100))
             }
-            return .object(["protocol": .int(1), "ok": .bool(true), "steps": .array([.string("check")])])
+            return .object([
+                "protocol": .int(1), "ok": .bool(true), "description": .string("A stub."),
+                "steps": describedSteps(["check"])
+            ])
         }
     }
 
@@ -245,7 +248,7 @@ final class FlowSignalProcessTests: XCTestCase {
         cat > /dev/null
         echo "$1" >> "\(directory.path)/verbs"
         case "$1" in
-          describe) echo '{"protocol":1,"steps":["check"]}' ;;
+          describe) echo '{"protocol":1,"description":"A stub.","steps":[{"name":"check","description":"Checks."}]}' ;;
           step) hang ;;
           flow_end) \(hangingEnd ? "hang" : #"echo '{"protocol":1,"ok":true,"message":"released"}'"#) ;;
           *) echo '{"protocol":1,"ok":true}' ;;

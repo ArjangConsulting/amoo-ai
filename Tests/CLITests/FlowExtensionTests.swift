@@ -11,7 +11,7 @@ final class FlowExtensionTests: XCTestCase {
     private actor FakeInvoker: FlowExtensionInvoking {
         private(set) var calls: [(verb: String, request: Value)] = []
         private(set) var timeouts: [Swift.Duration] = []
-        private let steps: [String]
+        private let steps: Value
         private let failingSteps: Set<String>
         private let protocolVersion: Int
         private let endReply: Value
@@ -19,7 +19,7 @@ final class FlowExtensionTests: XCTestCase {
         private let stepReply: Value?
 
         init(
-            steps: [String] = ["select_variant", "assert_request"],
+            steps: Value = describedSteps(["select_variant", "assert_request"]),
             failingSteps: Set<String> = [],
             protocolVersion: Int = 1,
             endReply: Value = .object(["protocol": .int(1), "ok": .bool(true)]),
@@ -40,7 +40,9 @@ final class FlowExtensionTests: XCTestCase {
             let fields = request.objectValue ?? [:]
             switch verb {
             case "describe":
-                return .object(["protocol": .int(protocolVersion), "steps": .array(steps.map(Value.string))])
+                return .object([
+                    "protocol": .int(protocolVersion), "description": .string("A stub."), "steps": steps
+                ])
             case "flow_start":
                 if let message = startFailures[prefix] {
                     return .object(["protocol": .int(1), "ok": .bool(false), "message": .string(message)])
@@ -182,7 +184,7 @@ final class FlowExtensionTests: XCTestCase {
     }
 
     func testAStepTheExtensionDoesNotOfferFailsBeforeAnyStepRuns() async throws {
-        let invoker = FakeInvoker(steps: ["select_variant"])
+        let invoker = FakeInvoker(steps: describedSteps(["select_variant"]))
         let executor = RecordingExecutor()
         let flow = try decodeFlow("""
         { "platform": "ios", "steps": [ { "tool": "press_back" }, { "tool": "moq.reset_everything" } ] }
@@ -192,6 +194,7 @@ final class FlowExtensionTests: XCTestCase {
 
         XCTAssertFalse(result.succeeded)
         XCTAssertTrue(result.lines[0].contains("moq.reset_everything is not a step"), result.lines[0])
+        XCTAssertTrue(result.lines[0].contains("It offers: select_variant (Does select_variant.)."), result.lines[0])
         let deviceCalls = await executor.calls
         XCTAssertTrue(deviceCalls.isEmpty)
         let verbs = await invoker.calls.map(\.verb)

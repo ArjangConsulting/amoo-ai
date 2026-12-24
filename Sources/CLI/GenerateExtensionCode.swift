@@ -18,50 +18,72 @@ struct ProcessFlowExtensionEmitter: FlowExtensionEmitting {
     var environment: [String: String] = ProcessInfo.processInfo.environment
 
     func emit(prefix: String, request: Value) throws -> Value {
-        let path = try ProcessFlowExtensionInvoker(environment: environment).executablePath(for: prefix)
+        try ProcessFlowExtensionInvoker(environment: environment)
+            .reply(prefix: prefix, verb: "emit", request: request, protocols: flowExtensionEmitProtocols)
+    }
+}
+
+extension ProcessFlowExtensionInvoker {
+    /// Runs one request and waits for the reply, which must be in one of `protocols`. For the one-shot
+    /// `amoo generate` commands. With a `timeout`, a program still running after it is killed.
+    func reply(
+        prefix: String,
+        verb: String,
+        request: Value,
+        protocols: [Int],
+        timeout: Swift.Duration? = nil
+    ) throws -> Value {
+        let path = try executablePath(for: prefix)
         let name = "amoo-ext-\(prefix)"
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)
-        process.arguments = ["emit"]
+        process.arguments = [verb]
         let input = Pipe()
-        let output = Pipe()
-        // stderr goes to a file, so a chatty extension cannot fill a pipe nothing reads yet.
-        let errorsURL = FileManager.default.temporaryDirectory.appending(path: "amoo-ext-\(UUID().uuidString).log")
-        try Data().write(to: errorsURL, options: .atomic)
-        defer { try? FileManager.default.removeItem(at: errorsURL) }
-        let errors = try FileHandle(forWritingTo: errorsURL)
-        defer { try? errors.close() }
+        let captured = try CapturedOutput()
+        defer { captured.remove() }
         process.standardInput = input
-        process.standardOutput = output
-        process.standardError = errors
-        logger.debug("Asking extension for code: prefix=\(prefix)")
+        process.standardOutput = captured.stdout
+        process.standardError = captured.stderr
+        logger.debug("Calling extension: prefix=\(prefix) verb=\(verb)")
         let body = try JSONEncoder().encode(request)
+        // A program that answers without reading its request must not end amoo when the write below fails.
+        _ = signal(SIGPIPE, SIG_IGN)
+        let ended = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in ended.signal() }
         try process.run()
-        // Written from another thread: a request larger than the pipe's buffer would otherwise block
-        // here while the extension blocks writing its reply, which nothing reads yet.
+        // Written from another thread: a request larger than the pipe's buffer would otherwise block here
+        // for as long as the extension does not read it.
         let writer = input.fileHandleForWriting
         DispatchQueue.global().async {
             try? writer.write(contentsOf: body)
             try? writer.close()
         }
-        let stdout = output.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        let stderr = (try? Data(contentsOf: errorsURL)) ?? Data()
+        let limit = timeout.map { DispatchTime.now() + $0 / Swift.Duration.seconds(1) } ?? .distantFuture
+        // The end is not awaited after the kill: on Linux, Foundation reports it only once every program that
+        // the killed one started has ended too.
+        guard ended.wait(timeout: limit) == .success else {
+            kill(process.processIdentifier, SIGKILL)
+            throw FlowExtensionError.failed(
+                executable: name, verb: verb, exitCode: SIGKILL, stderr: "no reply in time, so amoo ended it"
+            )
+        }
+        let stdout = try captured.read(CapturedOutput.stdoutName)
+        let stderr = (try? captured.read(CapturedOutput.stderrName)) ?? Data()
         guard process.terminationStatus == 0 else {
             throw FlowExtensionError.failed(
                 executable: name,
-                verb: "emit",
+                verb: verb,
                 exitCode: process.terminationStatus,
-                stderr: String(bytes: stderr, encoding: .utf8) ?? ""
+                stderr: quotedStderr(String(bytes: stderr, encoding: .utf8) ?? "")
             )
         }
         let reply: Value
         do {
             reply = try JSONDecoder().decode(Value.self, from: stdout)
         } catch {
-            throw FlowExtensionError.malformedReply(executable: name, verb: "emit", detail: "\(error)")
+            throw FlowExtensionError.malformedReply(executable: name, verb: verb, detail: "\(error)")
         }
-        guard let version = reply.objectValue?["protocol"]?.intValue, flowExtensionEmitProtocols.contains(version)
+        guard let version = reply.objectValue?["protocol"]?.intValue, protocols.contains(version)
         else {
             throw FlowExtensionError.unsupportedProtocol(
                 executable: name,
@@ -69,6 +91,39 @@ struct ProcessFlowExtensionEmitter: FlowExtensionEmitting {
             )
         }
         return reply
+    }
+}
+
+/// The files a program writes its output to. With files instead of pipes, a chatty extension cannot fill
+/// a pipe nothing reads yet, and a program that a killed wrapper script leaves behind cannot keep amoo
+/// waiting for the end of one.
+private struct CapturedOutput {
+    static let stdoutName = "stdout"
+    static let stderrName = "stderr"
+
+    let stdout: FileHandle
+    let stderr: FileHandle
+    private let directory: URL
+
+    init() throws {
+        directory = FileManager.default.temporaryDirectory.appending(path: "amoo-ext-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(
+            at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]
+        )
+        try Data().write(to: directory.appending(path: Self.stdoutName))
+        try Data().write(to: directory.appending(path: Self.stderrName))
+        stdout = try FileHandle(forWritingTo: directory.appending(path: Self.stdoutName))
+        stderr = try FileHandle(forWritingTo: directory.appending(path: Self.stderrName))
+    }
+
+    func read(_ name: String) throws -> Data {
+        try Data(contentsOf: directory.appending(path: name))
+    }
+
+    func remove() {
+        try? stdout.close()
+        try? stderr.close()
+        try? FileManager.default.removeItem(at: directory)
     }
 }
 

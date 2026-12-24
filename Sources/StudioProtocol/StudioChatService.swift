@@ -782,11 +782,13 @@ public struct StudioPlanWarning: Codable, Equatable, Sendable {
         /// It does not block generation.
         case deviceStateUntranslatable = "device_state_untranslatable"
         /// A flow paused with `wait` before an `assert_absent`. The plan has no waits, so the generated
-        /// check looks at once and proves less than the flow's. `generate test` repeats the warning.
+        /// check looks at once and proves less than the flow's. `generate test` repeats the warning. The
+        /// same before an extension's step that declares an `absence` check, or that is given an argument
+        /// its `needs_settle_when` lists.
         case waitBeforeAbsenceDropped = "wait_before_absence_dropped"
-        /// A flow paused with `wait` before an extension's `assert_*` step with an exact `times`, `0`
-        /// included, to give a request beyond that count time to arrive. The generated check looks at
-        /// once. `generate test` repeats the warning.
+        /// A flow paused with `wait` before an extension's step that declares an `exact_count` check and is
+        /// given a whole number, `0` included, so that one more had time to come. The generated check looks
+        /// at once. `generate test` repeats the warning.
         case exactCountWaitDropped = "exact_count_wait_dropped"
         /// A tap's `expect_absent` names an element no earlier step showed. The flow passes without
         /// looking after the tap when the element was never there; the generated test looks, and fails

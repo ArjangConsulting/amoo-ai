@@ -7,7 +7,7 @@ import TestCodeGenerator
 import TestSession
 
 /// `amoo generate plan` — recompile a recorded session's `report.json`, or compile a hand-authored
-/// `*.amoo.json` flow, into `plan.json` and `flow.json` offline.
+/// `*.amoo.json` flow, into `plan.json` and `flow.json` without a device.
 ///
 /// This is the offline replay path for a recorded scenario: the same deterministic
 /// `SessionPlanCompiler` the session-backed executor runs, so control-plane calls are
@@ -23,6 +23,8 @@ func renderGeneratePlanHelp() -> String {
 
       Compiles a session report or an authored flow into plan.json and flow.json.
       Prints the plan JSON to stdout when --out is omitted.
+      When a flow pauses with wait before an extension's step, runs that extension's describe to learn
+      whether the step depends on the pause, and writes no plan if it cannot.
 
       --report            Path to the recorded session report.json.
       --from-flow         Path to a hand-written flow (the same *.amoo.json `amoo flow` runs) to
@@ -384,12 +386,12 @@ private struct PlanInput {
     var writtenArguments: [Int: [String: String]] = [:]
     var preLaunchActions = 0
     var optionalActions: Set<Int> = []
-    /// What the plan changes of the flow that compiling the report cannot see: the pauses before absence
-    /// and exact-count checks it leaves out, and an optional launch it requires.
+    /// What the plan changes of the flow that compiling the report cannot see: the pauses it leaves out
+    /// before steps whose result can still change, and an optional launch it requires.
     var flowWarnings: [StudioPlanWarning] = []
 }
 
-private func planInput(_ options: GeneratePlanOptions) throws -> PlanInput {
+private func planInput(_ options: GeneratePlanOptions, describer: any FlowExtensionDescribing) throws -> PlanInput {
     if let flowPath = options.flowPath {
         let flowURL = URL(fileURLWithPath: (flowPath as NSString).expandingTildeInPath)
         let flow = try planFlow(at: flowURL)
@@ -404,7 +406,7 @@ private func planInput(_ options: GeneratePlanOptions) throws -> PlanInput {
         }
         let planned = planSession(flow, at: flowURL, recordedTypes: recordedTypes)
         let actionSteps = planned.session.actionSteps
-        return PlanInput(
+        return try PlanInput(
             report: planned.session.report,
             flow: flow,
             groups: planned.groups,
@@ -412,7 +414,7 @@ private func planInput(_ options: GeneratePlanOptions) throws -> PlanInput {
             preLaunchActions: planned.session.preLaunchActions,
             optionalActions: OptionalFlowSteps.actions(of: flow, actionSteps: actionSteps),
             flowWarnings: OptionalFlowSteps.launchWarnings(for: flow, actionSteps: actionSteps)
-                + DroppedWaits.warnings(for: flow, actionSteps: actionSteps)
+                + DroppedWaits.warnings(for: flow, at: flowURL, actionSteps: actionSteps, describer: describer)
         )
     }
     guard let reportPath = options.reportPath else {
@@ -425,12 +427,17 @@ private func planInput(_ options: GeneratePlanOptions) throws -> PlanInput {
     ))
 }
 
-func runGeneratePlanCommand(options: GeneratePlanOptions) throws -> CLIResult {
+func runGeneratePlanCommand(
+    options: GeneratePlanOptions,
+    describer: any FlowExtensionDescribing = ProcessFlowExtensionDescriber()
+) throws -> CLIResult {
     let input: PlanInput
     do {
-        input = try planInput(options)
+        input = try planInput(options, describer: describer)
     } catch let refusal as PlanFlowRefusal {
         return refusal.result
+    } catch let undecided as DroppedWaits.Undecided {
+        return CLIResult(output: undecided.description, exitCode: 65)
     }
     let report = input.report
 

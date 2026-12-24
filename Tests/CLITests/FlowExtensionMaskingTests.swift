@@ -22,7 +22,8 @@ final class FlowExtensionMaskingTests: XCTestCase {
             return .object([
                 "protocol": .int(1),
                 "ok": .bool(verb != refusing),
-                "steps": .array([.string("check")]),
+                "description": .string("Knows hunter2."),
+                "steps": describedSteps(["check"]),
                 "message": .string("\(verb) got hunter2"),
                 "result": .object(["failure_kind": .string("hunter2_rejected"), "seen": .array([.string("hunter2")])]),
                 "state": .object(["key": .string("hunter2")]),

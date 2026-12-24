@@ -1,6 +1,8 @@
+import AmooTools
 @testable import CLI
 import Foundation
 import TestCommons
+import TestSession
 import XCTest
 
 /// `amoo flow check` lists every problem a run would refuse a flow for or fail a step on, without a
@@ -11,7 +13,7 @@ final class FlowCheckTests: XCTestCase {
         _ json: String,
         variables: [String: String] = ["device": "booted", "output_dir": "<output-dir>"],
         environment: [String: String] = [:],
-        describe: (@Sendable (String) async throws -> [String])? = nil
+        describe: (@Sendable (String, ArtifactRedactor) async throws -> FlowExtensionDescription)? = nil
     ) async -> [FlowCheckFinding] {
         await checkFlow(Data(json.utf8), context: FlowCheckContext(
             variables: variables, environment: environment, describe: describe
@@ -85,14 +87,21 @@ final class FlowCheckTests: XCTestCase {
           { "tool": "moq.select_variant", "arguments": { "session": "${moq_session}" } },
           { "tool": "moq.reset_all", "arguments": {} },
           { "tool": "auth.sign_in", "arguments": {} } ] }
-        """, describe: { prefix in
-            guard prefix == "moq" else { throw FlowExtensionError.unknownStep(tool: "auth", offered: []) }
-            return ["select_variant"]
+        """, describe: { prefix, secrets in
+            guard prefix == "moq" else {
+                throw FlowExtensionError.notFound(executable: "amoo-ext-\(prefix)", searched: [])
+            }
+            return try FlowExtensionDescription(
+                reply: .object(["description": .string("A stub."), "steps": describedSteps(["select_variant"])]),
+                prefix: prefix,
+                secrets: secrets
+            )
         })
 
         XCTAssertEqual(findings.map(\.code), ["extension_unavailable", "undefined_variable", "unknown_extension_step"])
         XCTAssertEqual(findings[1].severity, .warning)
         XCTAssertTrue(findings[2].message.contains("does not offer reset_all"), findings[2].message)
+        XCTAssertTrue(findings[2].message.contains("select_variant (Does select_variant.)"), findings[2].message)
     }
 
     func testAFileThatIsNotAFlowSaysWhere() async {

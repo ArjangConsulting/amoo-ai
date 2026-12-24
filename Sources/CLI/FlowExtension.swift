@@ -27,7 +27,8 @@ struct FlowExtensionTool: Equatable {
         "amoo-ext-\(prefix)"
     }
 
-    private static func isName(_ part: Substring) -> Bool {
+    /// Whether `part` can name a prefix, a step or an argument an extension declares.
+    static func isName(_ part: some StringProtocol) -> Bool {
         guard let first = part.first, first.isASCII, first.isLowercase else { return false }
         return part.allSatisfy { ($0.isASCII && ($0.isLowercase || $0.isNumber)) || $0 == "_" }
     }
@@ -55,7 +56,9 @@ enum FlowExtensionError: Error, CustomStringConvertible, Equatable {
     case failed(executable: String, verb: String, exitCode: Int32, stderr: String)
     case malformedReply(executable: String, verb: String, detail: String)
     case unsupportedProtocol(executable: String, version: Int?)
-    case unknownStep(tool: String, offered: [String])
+    /// A `describe` reply whose known property at `path` has the wrong shape. Never quotes the value.
+    case invalidDescription(executable: String, path: String, problem: String)
+    case unknownStep(tool: String, offered: FlowExtensionDescription)
 
     var description: String {
         switch self {
@@ -71,8 +74,11 @@ enum FlowExtensionError: Error, CustomStringConvertible, Equatable {
             "\(executable) speaks flow-extension protocol \(version.map(String.init) ?? "(none)"),"
                 + " but this amoo reads "
                 + flowExtensionSupportedProtocols.map(String.init).joined(separator: ", ") + "."
+        case let .invalidDescription(executable, path, problem):
+            "\(executable) describe replied with a description amoo cannot use: \(path) \(problem)."
+                + " Update the extension; docs/flow-extensions.md, \"Describing steps\", has the format."
         case let .unknownStep(tool, offered):
-            "\(tool) is not a step its extension offers. It offers: \(offered.sorted().joined(separator: ", "))."
+            "\(tool) is not a step its extension offers. It offers: \(offered.offered)."
         }
     }
 }
@@ -147,7 +153,7 @@ struct ProcessFlowExtensionInvoker: FlowExtensionInvoking {
         return reply
     }
 
-    private func quotedStderr(_ stderr: String) -> String {
+    func quotedStderr(_ stderr: String) -> String {
         let text = secrets.redact(stderr.trimmingCharacters(in: .whitespacesAndNewlines))
         return text.count > Self.quotedStderrLength ? "…" + text.suffix(Self.quotedStderrLength) : text
     }
@@ -230,7 +236,7 @@ actor FlowExtensionSession {
                 let offered = try await interruption.limited(to: FlowInterruptionLimit.step) {
                     try await self.describe(prefix: prefix)
                 }
-                for tool in tools where tool.prefix == prefix && !offered.contains(tool.step) {
+                for tool in tools where tool.prefix == prefix && offered.step(named: tool.step) == nil {
                     throw FlowExtensionError.unknownStep(tool: "\(tool.prefix).\(tool.step)", offered: offered)
                 }
                 guard !interruption.isInterrupted else { throw FlowInterrupted() }
@@ -252,11 +258,10 @@ actor FlowExtensionSession {
         }
     }
 
-    /// The steps `prefix` offers, from its `describe` reply.
-    func describe(prefix: String) async throws -> [String] {
+    /// What `prefix` says about itself and the steps it offers.
+    func describe(prefix: String) async throws -> FlowExtensionDescription {
         let reply = try await call(prefix: prefix, verb: "describe", fields: [:])
-        let steps = reply.objectValue?["steps"]?.arrayValue ?? []
-        return steps.compactMap { $0.stringValue ?? $0.objectValue?["name"]?.stringValue }
+        return try FlowExtensionDescription(reply: reply, prefix: prefix, secrets: secrets)
     }
 
     /// Runs one extension step. A failed or unreachable extension is a failed step, never a crash.

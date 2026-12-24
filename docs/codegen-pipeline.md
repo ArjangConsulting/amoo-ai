@@ -302,8 +302,9 @@ an id listed in `selectorExpressions`. Full schema: [`test-context.md`](test-con
 
 A flow step named `prefix.step` belongs to an outside `amoo-ext-<prefix>` program
 ([flow extensions](flow-extensions.md)). The compiler keeps it as an operation with that tool and an
-`arguments_json` argument, never excluding it. `generate test` calls the extension's `emit` verb
-(`Sources/CLI/GenerateExtensionCode.swift`), replaces each such operation with an `extension_code`
+`arguments_json` argument, never excluding it. When a `wait` precedes the step, `generate plan` runs
+the extension's `describe` (`Sources/CLI/DroppedWaits.swift`) and refuses the plan if it cannot. `generate test`
+calls the extension's `emit` verb (`Sources/CLI/GenerateExtensionCode.swift`), replaces each such operation with an `extension_code`
 operation carrying its lines, and attaches imports, members, setup, teardown and `requires` as
 `StudioAuthoredTest.extensionCode`. Each emitter's `statement` prints `extension_code` lines as they are;
 XCUITest places setup and teardown in its lifecycle overrides, and the Kotlin emitters add `@Before` /
@@ -400,8 +401,8 @@ checks became:
 | `action_excluded` | `excluded` | A required action has no plan equivalent; blocks generation. |
 | `selector_constraint_discarded` | `approximate` | A recorded selector field is not part of the compiled selector. |
 | `device_state_untranslatable` | `notApplicable` | A step sets or checks host device state no generated test can reproduce (`set_posture`, `assert_posture`); left out, `generate test` warns that the test cannot be accurately translated to code, and generation is **not** blocked. |
-| `wait_before_absence_dropped` | `notApplicable` | A flow paused with `wait` before an `assert_absent`, with no step driving the app between them. The plan holds no waits, so the generated check passes as soon as the element is absent and misses one that would appear during the pause; `generate test` repeats the warning, naming the wait and the check by flow step. |
-| `exact_count_wait_dropped` | `notApplicable` | The same pause before an extension's `assert_*` step whose `times` is a whole number, `0` included (`moq.assert_request` with `"times": 1`). It was there for a request beyond that count, which the generated check can miss; `generate test` repeats the warning. |
+| `wait_before_absence_dropped` | `notApplicable` | A flow paused with `wait` before an `assert_absent`, with no step driving the app between them. The plan holds no waits, so the generated check passes as soon as the element is absent and misses one that would appear during the pause; `generate test` repeats the warning, naming the wait and the check by flow step. The same before a flow extension's step that [declares](flow-extensions.md#describing-steps) an `absence` check, or that is given an argument it lists in `needs_settle_when`. |
+| `exact_count_wait_dropped` | `notApplicable` | The same pause before an extension's step that [declares](flow-extensions.md#describing-steps) an `exact_count` check, when the argument it names is a whole number, `0` included. It was there for one more beyond that count, which the generated check can miss; `generate test` repeats the warning. |
 | `expect_absent_never_shown` | `approximate` | A tap's `expect_absent` names an element no earlier step showed. The check is kept, but the flow may have passed without looking after the tap; see [Assertion-quality review](#assertion-quality-review). |
 
 `assert_selected_count` reaches the plan as itself, with an `assertion_preserved` warning stating

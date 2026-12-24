@@ -116,14 +116,18 @@ private func maskingSecrets(
     }
 }
 
-/// Asks an extension for the steps it offers, as a run does before step 1.
-private func extensionDescriber(flowPath: String, data: Data) -> @Sendable (String) async throws -> [String] {
+/// Asks an extension to describe itself, as a run does before step 1.
+private func extensionDescriber(
+    flowPath: String,
+    data: Data
+) -> @Sendable (String, ArtifactRedactor) async throws -> FlowExtensionDescription {
     let platform = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["platform"] as? String
-    let session = FlowExtensionSession(
-        invoker: ProcessFlowExtensionInvoker(),
-        run: FlowExtensionRun(id: UUID().uuidString, flowPath: flowPath, platform: platform ?? "", deviceID: nil)
-    )
-    return { prefix in try await session.describe(prefix: prefix) }
+    let run = FlowExtensionRun(id: UUID().uuidString, flowPath: flowPath, platform: platform ?? "", deviceID: nil)
+    return { prefix, secrets in
+        let session = FlowExtensionSession(invoker: ProcessFlowExtensionInvoker(secrets: secrets), run: run)
+        await session.maskReplies(with: secrets)
+        return try await session.describe(prefix: prefix)
+    }
 }
 
 /// The run's own check before step 1: the problems that would make it refuse the flow or fail a step,

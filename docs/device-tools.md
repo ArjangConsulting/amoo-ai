@@ -48,7 +48,8 @@ device, and the flags go after the subcommand. `amoo device` with no tool lists 
 `amoo generate` carries over from a flow (`pre_launch_steps`: extension steps before the first launch
 run before it in a generated test; `pre_launch_hook`: the XCUITest context's `preLaunchHook` holds them
 under a harness that launches the app; `member_dedupe`: a member several emit replies declare alike is
-declared once). Its `failure_kinds` lists every `failure_kind` amoo itself writes in a result; a flow
+declared once; `declared_checks`: what an extension's step depends on is read from its
+[description](flow-extensions.md#describing-steps)). Its `failure_kinds` lists every `failure_kind` amoo itself writes in a result; a flow
 extension's steps can add [their own](flow-extensions.md#a-steps-result). Both companions bind IPv4 loopback; remote network exposure is not a supported deployment mode. Physical devices need USB forwarding; see
 [prerequisites](prerequisites.md).
 
@@ -415,7 +416,7 @@ Flow-only steps cover what used to need a shell loop:
 
 | Step | Arguments | Does |
 | --- | --- | --- |
-| `wait` | `duration_ms` or `seconds` | Pauses. A generated test has no such pause; before an `assert_absent` or an extension's `assert_*` step with an exact `times`, `generate plan` records a warning that `generate test` prints. |
+| `wait` | `duration_ms` or `seconds` | Pauses. A generated test has no such pause; before an `assert_absent`, or an extension's step that [declares](flow-extensions.md#describing-steps) that the pause matters, `generate plan` records a warning that `generate test` prints. |
 | `wait_for` | `id`/`label`/`contains_text`, `timeout_ms` (default 10000) | Waits for the element (an `assert_visible` with a timeout). |
 | `wait_for` | `idle: true`, `stable_ms` (500), `timeout_ms` | Waits until the screen stops changing — first frame after a launch, end of a rotation, a dialog still animating in (the system can drop a tap made during that animation). |
 | `screenshot` | `name` (optional) | Saves `<--output-dir>/NN-<name>.png`, numbered by step. |

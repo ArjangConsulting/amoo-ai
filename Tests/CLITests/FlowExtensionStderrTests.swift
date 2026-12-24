@@ -24,7 +24,7 @@ final class FlowExtensionStderrTests: XCTestCase {
           \(script)
           exit 3
         fi
-        echo '{"protocol":1,"ok":true,"steps":["check"]}'
+        echo '{"protocol":1,"ok":true,"description":"A stub.","steps":[{"name":"check","description":"Checks."}]}'
         """.write(to: program, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
         return ProcessFlowExtensionInvoker(environment: ["AMOO_EXTENSION_PATH": directory.path])

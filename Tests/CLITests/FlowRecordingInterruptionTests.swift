@@ -58,7 +58,10 @@ final class FlowRecordingInterruptionTests: XCTestCase {
             if verb == "flow_end" {
                 try await Task.sleep(for: .seconds(60))
             }
-            return .object(["protocol": .int(1), "ok": .bool(true), "steps": .array([.string("check")])])
+            return .object([
+                "protocol": .int(1), "ok": .bool(true), "description": .string("A stub."),
+                "steps": describedSteps(["check"])
+            ])
         }
     }
 

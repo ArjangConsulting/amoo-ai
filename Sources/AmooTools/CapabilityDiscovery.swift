@@ -53,7 +53,8 @@ public enum CapabilityDiscovery {
                 "pre_launch_steps": .bool(true),
                 "pre_launch_hook": .bool(true),
                 "member_dedupe": .bool(true),
-                "selected_count": .bool(true)
+                "selected_count": .bool(true),
+                "declared_checks": .bool(true)
             ])
             fields["binary"] = .object([
                 "path": AmooBuildInfo.current.executablePath.map(Value.string) ?? .null,
