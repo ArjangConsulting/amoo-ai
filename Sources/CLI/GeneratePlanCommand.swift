@@ -438,6 +438,8 @@ func runGeneratePlanCommand(
         return refusal.result
     } catch let undecided as DroppedWaits.Undecided {
         return CLIResult(output: undecided.description, exitCode: 65)
+    } catch let unknown as DroppedWaits.UnknownCount {
+        return CLIResult(output: unknown.description, exitCode: 65)
     }
     let report = input.report
 

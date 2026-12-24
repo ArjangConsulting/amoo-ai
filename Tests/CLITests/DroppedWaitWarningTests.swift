@@ -257,9 +257,10 @@ final class DroppedWaitWarningTests: XCTestCase {
             XCTAssertEqual(describer.asked, [])
         }
     }
+}
 
-    // MARK: - Extensions that cannot answer
-
+/// Plans that cannot say whether a pause matters.
+extension DroppedWaitWarningTests {
     private func refusal(
         _ step: String,
         describer: any FlowExtensionDescribing,
@@ -291,6 +292,40 @@ final class DroppedWaitWarningTests: XCTestCase {
 
         let other = try refusal(step, describer: Describer(steps: [declaration(#""x_a": 1"#, name: "mark")]))
         XCTAssertTrue(other.contains("example.expect_calls is not a step its extension offers"), other)
+    }
+
+    /// The plan cannot say whether the check is an exact count, and does not look in the environment.
+    func testACountTheFlowDoesNotSetRefusesThePlan() throws {
+        let describer = Describer(steps: [exactCount])
+        for (count, vars) in [
+            ("${EXPECTED_CALLS}", "{}"), ("1${EXPECTED_CALLS}", "{}"), ("${n}", #"{ "n": "${EXPECTED_CALLS}" }"#),
+            // Always set in the environment.
+            ("${PATH}", "{}")
+        ] {
+            let output = try refusal(request("\"count\": \"\(count)\""), describer: describer, vars: vars)
+            let name = count == "${PATH}" ? count : "${EXPECTED_CALLS}"
+            XCTAssertTrue(output.contains("takes its count, count, from \(name), which the flow's vars"), output)
+            XCTAssertTrue(output.contains("No plan was written."), output)
+        }
+    }
+
+    /// Where the count cannot be a whole number, or no pause precedes the step, there is nothing to decide.
+    func testAnUnsetVariableThatDecidesNothingIsLeftAlone() throws {
+        for arguments in [
+            #""count": "about ${EXPECTED_CALLS}""#,
+            #""count": "-${EXPECTED_CALLS}""#,
+            #""count": { "min": "${EXPECTED_CALLS}" }"#,
+            #""count": 1, "path": "${EXPECTED_CALLS}""#
+        ] {
+            let (test, _) = try plan([launch, tap, wait, request(arguments)], describing: exactCount)
+            XCTAssertEqual(planWarnings(test).count, arguments.contains("path") ? 1 : 0, arguments)
+        }
+        let count = request(#""count": "${EXPECTED_CALLS}""#)
+        XCTAssertEqual(try planWarnings(plan([launch, wait, tap, count], describing: exactCount).test), [])
+        let (settled, _) = try plan(
+            [launch, tap, wait, request(#""distinct": "${EXPECTED_CALLS}""#)], describing: settling
+        )
+        XCTAssertEqual(planWarnings(settled).map(\.category), [.waitBeforeAbsenceDropped])
     }
 
     /// A program that runs `script` for the describe request.

@@ -192,7 +192,9 @@ app between them, `amoo generate plan` runs that extension's `describe` and reco
 A step gets one warning, the first that applies, also when it has a `repeat`: the warning names that, and is
 about every run. If the extension is not installed, fails, answers with an
 invalid description or does not offer the step, `generate plan` writes no plan, says what to fix and exits 65.
-A flow with no pause before an extension's step never runs the extension here.
+It does the same when the count of an `exact_count` check comes from a `${name}` that the flow's `vars` do not
+set, such as one from the environment: plan generation does not read the environment, so it cannot tell whether
+the count is a whole number. A flow with no pause before an extension's step never runs the extension here.
 
 `amoo generate plan --from-flow` keeps an extension step in the plan as written: its tool stays
 `prefix.step`, and its arguments are kept as the flow's JSON (`${name}` references to the flow's

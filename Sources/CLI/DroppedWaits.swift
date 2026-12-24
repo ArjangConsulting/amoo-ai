@@ -27,6 +27,30 @@ enum DroppedWaits {
         }
     }
 
+    /// The declared count of an extension's step refers to variables the flow does not set, so the plan
+    /// cannot say whether the step checks for an exact count.
+    struct UnknownCount: Error, CustomStringConvertible {
+        var tool: String
+        var step: Int
+        var waits: [String]
+        var unset: UnsetCount
+
+        var description: String {
+            let names = unset.variables.map { "${\($0)}" }.joined(separator: ", ")
+            return "\(tool) at flow step \(step) takes its count, \(unset.argument), from \(names), which the flow's"
+                + " vars do not set. A generated test leaves out \(DroppedWaits.named(waits)) before it, and whether"
+                + " that weakens the check depends on the count. generate plan does not read the environment, so that"
+                + " a flow always gives the same plan.\nNo plan was written. Write the count in the step or set it in"
+                + " the flow's vars, then run generate plan again."
+        }
+    }
+
+    /// The argument holding a step's count, and the variables in it that have no value.
+    struct UnsetCount: Error {
+        var argument: String
+        var variables: [String]
+    }
+
     /// The warnings for the flow at `url`, asking `describer` about its extensions with the flow's secret
     /// values masked.
     static func warnings(
@@ -56,7 +80,8 @@ enum DroppedWaits {
     ///
     /// `describe` is called at most once per extension, and only for one with a step after a `wait`.
     ///
-    /// - Throws: ``Undecided`` when an extension it has to ask cannot be asked or does not offer the step.
+    /// - Throws: ``Undecided`` when an extension it has to ask cannot be asked or does not offer the step, and
+    ///   ``UnknownCount`` when the count such a step declares has no value in the flow.
     private static func warnings(
         for flow: TestFlow,
         actionSteps: [Int],
@@ -74,18 +99,15 @@ enum DroppedWaits {
             guard let (tool, _) = flowStepForPlan(step) else { continue }
             if let owned = FlowExtensionTool(toolName: tool) {
                 guard !waits.isEmpty, let action = actionSteps.firstIndex(of: index) else { continue }
-                let declared: FlowExtensionDescription.Step
-                do {
+                let reliance = try reliance(on: waits, of: step, at: index + 1, filled: arguments) {
                     let description = try described[owned.prefix] ?? describe(owned.prefix)
                     described[owned.prefix] = description
-                    guard let offered = description.step(named: owned.step) else {
+                    guard let declared = description.step(named: owned.step) else {
                         throw FlowExtensionError.unknownStep(tool: tool, offered: description)
                     }
-                    declared = offered
-                } catch {
-                    throw Undecided(tool: tool, step: index + 1, waits: waits, underlying: error)
+                    return declared
                 }
-                if let reliance = Reliance(of: step, filled: arguments, declared: declared) {
+                if let reliance {
                     warnings.append(warning(
                         waits: waits,
                         check: check(tool, number: index + 1, of: step, detail: reliance.detail),
@@ -114,6 +136,23 @@ enum DroppedWaits {
         return warnings
     }
 
+    /// Why the extension's `step`, number `number`, depends on `waits` before it, or `nil` when it does not.
+    private static func reliance(
+        on waits: [String],
+        of step: FlowStep,
+        at number: Int,
+        filled: [String: String],
+        declared: () throws -> FlowExtensionDescription.Step
+    ) throws -> Reliance? {
+        do {
+            return try Reliance(of: step, filled: filled, declared: declared())
+        } catch let unset as UnsetCount {
+            throw UnknownCount(tool: step.tool, step: number, waits: waits, unset: unset)
+        } catch {
+            throw Undecided(tool: step.tool, step: number, waits: waits, underlying: error)
+        }
+    }
+
     /// Why an extension's step depends on a pause before it.
     private enum Reliance {
         /// It checks for exactly `count`, `0` included, so one more breaks it.
@@ -124,13 +163,22 @@ enum DroppedWaits {
 
         /// `nil` when nothing `declared` applies to `step`, whose arguments with the flow's variables filled
         /// in are `filled`. The declared check comes before `needs_settle_when`.
-        init?(of step: FlowStep, filled: [String: String], declared: FlowExtensionDescription.Step) {
+        ///
+        /// - Throws: ``UnsetCount`` when the declared count could be a whole number once variables the flow
+        ///   does not set have a value.
+        init?(
+            of step: FlowStep,
+            filled: [String: String],
+            declared: FlowExtensionDescription.Step
+        ) throws(UnsetCount) {
             switch declared.check {
             case let .exactCount(argument):
                 if let count = filled[argument].flatMap(Self.wholeNumber) {
                     self = .exactCount(argument: argument, count: count)
                     return
                 }
+                let unset = Self.unsetVariables(inCount: filled[argument] ?? "")
+                guard unset.isEmpty else { throw UnsetCount(argument: argument, variables: unset) }
             case .absence:
                 self = .absence
                 return
@@ -146,7 +194,28 @@ enum DroppedWaits {
 
         /// `text` as a count: ASCII digits only, so neither `-1` nor `+2` is one.
         private static func wholeNumber(_ text: String) -> Int? {
-            text.allSatisfy { $0.isASCII && $0.isNumber } ? Int(text) : nil
+            isDigits(text) ? Int(text) : nil
+        }
+
+        private static func isDigits(_ text: String) -> Bool {
+            text.allSatisfy { $0.isASCII && $0.isNumber }
+        }
+
+        /// The variables `text` still refers to, when only digits stand around them. With any other text it
+        /// is no count, whatever they hold.
+        private static func unsetVariables(inCount text: String) -> [String] {
+            var names: [String] = []
+            for segment in FlowVariableText.segments(in: text) {
+                switch segment {
+                case let .text(literal):
+                    guard isDigits(literal) else { return [] }
+                case let .reference(name):
+                    if !names.contains(name) {
+                        names.append(name)
+                    }
+                }
+            }
+            return names
         }
 
         /// What made it so.
