@@ -108,7 +108,10 @@ struct EnvUpReport: Codable {
     }
 
     /// What the caller should know although the start succeeded; absent when there is nothing.
+    /// Those that follow from ``device`` and ``companion`` come first and change with them; any other stays.
     var warnings: [String]?
+    /// The ones among ``warnings`` that ``updateWarnings()`` put there. Not part of the JSON.
+    private(set) var derivedWarnings: [String] = []
     var timings: EnvUpTimings?
     /// The run every `amoo device` call on the runtime belongs to, and the folder its screens go to.
     var runID: String?
@@ -156,7 +159,9 @@ struct EnvUpReport: Codable {
 
     private mutating func updateWarnings() {
         let current = [passwordAutoFillWarning, staleCompanionWarning].compactMap(\.self)
-        warnings = current.isEmpty ? nil : current
+        let others = (warnings ?? []).filter { !derivedWarnings.contains($0) && !current.contains($0) }
+        derivedWarnings = current
+        warnings = current.isEmpty && others.isEmpty ? nil : current + others
     }
 
     /// Says that `--disable-password-autofill` did nothing, why, and how to get it.

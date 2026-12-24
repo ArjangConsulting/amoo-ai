@@ -184,6 +184,24 @@ final class CompanionBuildIdentityTests: XCTestCase {
         XCTAssertEqual(report.warnings?.count, 1)
     }
 
+    func testAWarningAddedDirectlySurvivesTheDerivedOnes() {
+        var report = EnvUpReport(ok: true, runtimeID: "r1", platform: "ios", port: 22093)
+        report.warnings = ["The disk is nearly full."]
+        report.device = EnvDeviceReport(id: "sim", name: "iPhone", bootedByEnv: false)
+        XCTAssertEqual(report.warnings, ["The disk is nearly full."])
+
+        let stale = CompanionStartPhase(name: "check", outcome: "stale", milliseconds: 1)
+        report.companion = EnvCompanionReport(phases: [stale])
+        report.companion = EnvCompanionReport(phases: [stale])
+        XCTAssertEqual(report.warnings?.count, 2, "\(report.warnings ?? [])")
+        report.warnings?.append("Another session is building.")
+
+        let current = CompanionStartPhase(name: "check", outcome: "current", milliseconds: 1)
+        report.companion = EnvCompanionReport(phases: [current])
+        XCTAssertEqual(report.warnings, ["The disk is nearly full.", "Another session is building."])
+        XCTAssertFalse(renderJSON(report).lowercased().contains("derived"))
+    }
+
     func testTheSourceCommitIsReadFromTheBuildDirectory() throws {
         let scratch = try TemporaryDirectory()
         defer { try? scratch.remove() }
