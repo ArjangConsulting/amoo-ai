@@ -203,10 +203,39 @@ extension XCUITestEmitter {
     /// Whether `statement` uses a name `body` declares (an extension step's `let mark = …`) that it
     /// does not declare itself, so the run cannot end before it.
     private static func usesNameDeclared(in body: String, by statement: String) -> Bool {
-        let declared = declaredNames(in: body).subtracting(declaredNames(in: statement))
-        return declared.contains { name in
-            statement.range(of: "(?<![A-Za-z0-9_.])\(name)(?![A-Za-z0-9_])", options: .regularExpression) != nil
+        declaredNames(in: body).subtracting(declaredNames(in: statement))
+            .contains { usesOuter($0, in: statement) }
+    }
+
+    /// Whether `statement` mentions `name` where no `let` or `var` of its own, inside a block such as an
+    /// optional step's, hides the outer one. A block's declaration serves the lines after it down to the
+    /// first one indented less.
+    private static func usesOuter(_ name: String, in statement: String) -> Bool {
+        var hiddenFrom: Int?
+        for line in statement.split(separator: "\n") where !line.allSatisfy(\.isWhitespace) {
+            let depth = line.prefix { $0 == " " }.count
+            if let indent = hiddenFrom, depth < indent {
+                hiddenFrom = nil
+            }
+            guard hiddenFrom == nil else { continue }
+            var code = withoutPlainLiterals(String(line))
+            if declaredName(in: line) == name {
+                hiddenFrom = depth
+                // What the declaration is set to can still be the outer one.
+                code = code.replacing(#/^\s*(?:let|var) [A-Za-z0-9_]+/#, with: "")
+            }
+            if code.range(of: "(?<![A-Za-z0-9_.])\(name)(?![A-Za-z0-9_])", options: .regularExpression) != nil {
+                return true
+            }
         }
+        return false
+    }
+
+    /// `line` with its string literals emptied, since an identifier in one is no use of a local. A line that
+    /// interpolates, or holds a raw or multi-line literal, stays as it is.
+    private static func withoutPlainLiterals(_ line: String) -> String {
+        guard !line.contains("\"\"\""), !line.contains("#\""), !line.contains(#/\\#*\(/#) else { return line }
+        return line.replacing(#/"(?:[^"\\]|\\.)*"/#, with: "\"\"")
     }
 
     /// The names `source` declares at its outermost indent. A `let` inside a closure of a step is that
@@ -214,9 +243,11 @@ extension XCUITestEmitter {
     private static func declaredNames(in source: String) -> Set<String> {
         let lines = source.split(separator: "\n").filter { !$0.allSatisfy(\.isWhitespace) }
         let outermost = lines.map { $0.prefix { $0 == " " }.count }.min() ?? 0
-        return Set(lines.filter { $0.prefix { $0 == " " }.count == outermost }.compactMap { line in
-            line.firstMatch(of: #/^\s*(?:let|var) ([A-Za-z_][A-Za-z0-9_]*)/#).map { String($0.output.1) }
-        })
+        return Set(lines.filter { $0.prefix { $0 == " " }.count == outermost }.compactMap(declaredName))
+    }
+
+    private static func declaredName(in line: Substring) -> String? {
+        line.firstMatch(of: #/^\s*(?:let|var) ([A-Za-z_][A-Za-z0-9_]*)/#).map { String($0.output.1) }
     }
 }
 

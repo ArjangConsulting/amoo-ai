@@ -64,6 +64,51 @@ final class StepFunctionLocalsCodegenTests: XCTestCase {
         try CompileVerification.verifySwiftCompiles(source, swiftVersion: 6)
     }
 
+    /// An optional step looks its element up inside its block, so a required step's local of the same name
+    /// in an earlier function is no reason to keep the two together.
+    func testAnOptionalStepsOwnLocalsDoNotStopTheSplit() throws {
+        let operations = (0 ..< 10).map { index in
+            StudioToolOperation(
+                id: "step-\(index)",
+                tool: "tap_element",
+                arguments: ["id": (index / 2).isMultiple(of: 2) ? "next" : "skip"],
+                optional: index.isMultiple(of: 2) ? nil : true
+            )
+        }
+        let source = try XCUITestEmitter().generate(OptionalStepCodegenTests.test(
+            .ios,
+            operations,
+            context: StudioTestContext(codeStyle: .init(maxBodyLines: 10))
+        )).source
+
+        let functions = source.components(separatedBy: "func steps").dropFirst()
+        XCTAssertGreaterThan(functions.count, 1, source)
+        for function in functions {
+            let body = try XCTUnwrap(function.components(separatedBy: "\n    }").first)
+            XCTAssertLessThanOrEqual(body.components(separatedBy: "\n").count - 1, 10, source)
+        }
+        try CompileVerification.verifySwiftCompiles(source, swiftVersion: 6)
+    }
+
+    /// A block that declares the name only after using the earlier step's local still needs that local.
+    func testABlockUsingAMarkBeforeHidingItKeepsTheMark() throws {
+        let source = try XCUITestEmitter().generate(makeTest(
+            platform: .ios,
+            mark: "let markRelaunch = mark()",
+            check: "run {\n    assertRequest(since: markRelaunch)\n}\n"
+                + "run {\n    let markRelaunch = 1\n    assertRequest(since: markRelaunch)\n}",
+            members: [
+                "private func mark() -> Int { 0 }",
+                "private func assertRequest(since _: Int) {}",
+                "private func run(_ body: () -> Void) { body() }"
+            ]
+        )).source
+
+        let holder = try function(holding: "assertRequest(since: markRelaunch)", in: source, keyword: "func ")
+        XCTAssertTrue(holder.contains("let markRelaunch = mark()"), source)
+        try CompileVerification.verifySwiftCompiles(source, swiftVersion: 6)
+    }
+
     /// A mark kept in a member leaves no local to keep, so the test splits at the limit as any other.
     func testAMarkInAMemberSplitsAtTheLimit() throws {
         let ios = try XCUITestEmitter().generate(makeTest(
