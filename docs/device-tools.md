@@ -736,6 +736,11 @@ elements. A generated test polls too, up to the step's `timeout_ms`: `expected=f
 `waitForEnabled(element, expected: false, …)` in XCUITest, and a wait for the state followed by
 `check(matches(not(isEnabled())))` in Espresso and `assertIsNotEnabled()` in Compose.
 
+The generated XCUITest and Compose checks deliberately ask only that the control exists and has that
+state, not that it is on screen. Scrolling to a control is a step the test must state: put a
+`scroll_to_element` before the assertion when the control starts off screen, as a tap would need too.
+In Espresso the wait itself looks for a displayed view.
+
 #### Asserting selection
 
 `assert_selected` (`id`/`label`/`contains_text`/`description`, `expected=true|false`, default
