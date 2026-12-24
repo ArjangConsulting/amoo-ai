@@ -223,11 +223,7 @@ private func runFlowStepSequence(
             }
             let started = ContinuousClock.now
             let startedAt = Date().timeIntervalSince1970
-            // Nothing acts on an optional step's failure, so it returns when its own work ends.
-            let outcome = await FailureFollowUp.$skipped.withValue(step.optional) {
-                await runInterruptibleFlowStep(step, number: index + 1, executor: executor, context: context)
-            }.redacted(using: context.secrets)
-                .notingStaleCompanion(step.optional ? nil : context.staleCompanionNote, tool: step.tool)
+            let outcome = await runReportedFlowStep(step, number: index + 1, executor: executor, context: context)
             let endedAt = Date().timeIntervalSince1970
             // The step's own time: the failure screenshot after it is not part of it.
             let elapsed = milliseconds(since: started)
@@ -268,6 +264,23 @@ private func runFlowStepSequence(
         }
     }
     return result
+}
+
+/// The step's outcome as the run reports it: masked, and noting a companion older than its sources when a
+/// failed step reached it.
+private func runReportedFlowStep(
+    _ step: TestFlow.Step,
+    number: Int,
+    executor: any ToolExecutor,
+    context: FlowRunContext
+) async -> ToolResult {
+    let stepExecutor = FlowStepExecutor(executor)
+    // Nothing acts on an optional step's failure, so it returns when its own work ends.
+    let outcome = await FailureFollowUp.$skipped.withValue(step.optional) {
+        await runInterruptibleFlowStep(step, number: number, executor: stepExecutor, context: context)
+    }.redacted(using: context.secrets)
+    let blamesCompanion = await stepExecutor.wasCalled && !step.optional
+    return outcome.notingStaleCompanion(blamesCompanion ? context.staleCompanionNote : nil, tool: step.tool)
 }
 
 /// `outcome` as a failure when the flow could not verify the tap's postcondition.

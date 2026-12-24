@@ -24,7 +24,8 @@ dates. `env up --json` then reports the `check` phase as `stale` (`current` othe
 is `prebuilt` or `cached`; its top-level `warnings` says so in words and names the command that
 rebuilds it, and the plain summary ends with the same warning. Every failed `amoo device` call and
 flow step served by that companion repeats it as one of the result's `warnings`, since the failure may
-come from something the sources already fix. A local build counts as stale when its recorded source fingerprint no
+come from something the sources already fix. A call that was never sent to the device, or whose verdict is
+`unknown`, does not. A local build counts as stale when its recorded source fingerprint no
 longer matches and a source file is newer than the build. In a source checkout, packaged `prebuilt/`
 products are stale when a source file is newer than they are. A release install's prebuilt ships
 with its sources and is never reported stale.

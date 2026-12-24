@@ -74,6 +74,42 @@ final class StaleCompanionNoteTests: XCTestCase {
             structuredContent: .object(["code": .string("invalid_argument")])
         )
         XCTAssertEqual(refused.notingStaleCompanion("old", tool: "assert_selected"), refused)
+        for field in [["verdict": "unknown"], ["dispatch_status": "not_dispatched"]] {
+            let unjudged = ToolResult(
+                content: "No.", isError: true, structuredContent: .object(field.mapValues(Value.string))
+            )
+            XCTAssertEqual(unjudged.notingStaleCompanion("old", tool: "tap_element"), unjudged)
+        }
+    }
+
+    /// Neither step reaches the executor, let alone the companion.
+    func testAFlowStepThatFailsBeforeItIsSentDoesNotSayIt() async {
+        var context = FlowRunContext(environment: [:])
+        context.staleCompanionNote = "The running android companion is older than its sources."
+        for step in [
+            TestFlow.Step(tool: "assert_selected", arguments: ["id": "${undefined}"]),
+            TestFlow.Step(tool: "screenshot", arguments: ["name": "home"])
+        ] {
+            let result = await runFlowSteps(
+                TestFlow(platform: "android", steps: [step]), executor: FailingExecutor(), context: context
+            )
+            XCTAssertEqual(result.failed, 1)
+            XCTAssertFalse(result.lines.joined().contains("older than its sources"), "\(result.lines)")
+        }
+    }
+
+    /// The executor's own refusal: nothing was launched here to activate.
+    func testARefusalByTheExecutorDoesNotSayIt() async {
+        struct NoDevice: PlatformDriver {}
+        var context = FlowRunContext(environment: [:])
+        context.staleCompanionNote = "The running android companion is older than its sources."
+        let result = await runFlowSteps(
+            TestFlow(platform: "android", steps: [TestFlow.Step(tool: "activate_application")]),
+            executor: DriverToolExecutor(driver: NoDevice(), defaultPlatform: .android),
+            context: context
+        )
+        XCTAssertEqual(result.failed, 1)
+        XCTAssertFalse(result.lines.joined().contains("older than its sources"), "\(result.lines)")
     }
 
     func testAFailedFlowStepSaysItAndKeepsItsReason() async {
