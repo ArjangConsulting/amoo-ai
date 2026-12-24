@@ -196,6 +196,26 @@ final class SystemPromptCodegenTests: XCTestCase {
         XCTAssertFalse(source.contains("\n\n\n"), "no run of blank lines")
     }
 
+    /// With every wait bound, a scroll that names no element still answers a prompt first, so the helper
+    /// it calls stays and only the wait helper goes.
+    func testABlindScrollKeepsTheAnswerHelperWhenEveryWaitIsBound() throws {
+        let context = StudioTestContext(waitBindings: [
+            "waitForExistence": "waitFor({{element}}, timeout: {{timeout}})",
+            "waitForHittability": "waitFor({{element}}, timeout: {{timeout}})",
+            "waitForAbsence": "waitFor({{element}}, timeout: {{timeout}})",
+            "waitForVisibility": "waitFor({{element}}, timeout: {{timeout}})"
+        ])
+        let scroll = StudioToolOperation(id: "op-5", tool: "scroll", arguments: ["direction": "down"])
+        let source = try XCUITestEmitter()
+            .generate(makeTest(answering: true, context: context, extra: [scroll])).source
+
+        XCTAssertTrue(source.contains("_ = answerSystemPasswordPrompt(onlyWhileItsServiceRuns: true)"), source)
+        XCTAssertTrue(source.contains("func answerSystemPasswordPrompt("), source)
+        XCTAssertFalse(source.contains("waitAnsweringSystemPrompt"), source)
+        let stub = "\n@MainActor func waitFor(_ element: XCUIElement, timeout: TimeInterval) {}\n"
+        try CompileVerification.verifySwiftCompiles(source + stub, swiftVersion: 6)
+    }
+
     /// Removing a bound helper keeps the next helper's doc comment and leaves no run of blank lines.
     func testABoundHelperIsRemovedWithoutItsNeighboursDocComment() throws {
         let context =

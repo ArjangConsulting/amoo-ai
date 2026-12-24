@@ -153,9 +153,11 @@ extension XCUITestEmitter {
         for helper in context.waitBindings.keys.sorted() {
             source = removingMember(named: helper, from: source)
         }
-        // With every wait bound, nothing is left to call the prompt helpers.
+        // With every wait bound, only a gesture that names no element is left to call a prompt helper.
         if !callsMember(named: "waitAnsweringSystemPrompt", in: source) {
             source = removingMember(named: "waitAnsweringSystemPrompt", from: source)
+        }
+        if !callsMember(named: "answerSystemPasswordPrompt", in: source) {
             source = promptAnsweringSteps.reduce(source) { removingMember(named: $1, from: $0) }
         }
         return source
