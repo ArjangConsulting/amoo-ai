@@ -86,7 +86,7 @@ extension DriverToolExecutor {
         }
         if startingRecordings[key] != nil {
             throw ToolExecutionError(
-                code: "recording_active", message: "A recording is already starting. Call stop_recording first."
+                code: "recording_active", message: "A recording is already starting. Call stop_recording once it runs."
             )
         }
     }
