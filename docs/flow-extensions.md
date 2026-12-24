@@ -229,7 +229,8 @@ cannot express that part in this framework: generation stops and names it, as it
 with no equivalent, unless `--allow-incomplete` is passed, which puts a failing statement there (for a refused
 `setup` or `teardown`, in that method). With `--out`, the generated file's
 [provenance sidecar](codegen-pipeline.md) then lists each one under `refused_steps`.
-A missing extension, a non-zero exit or a reply that is not JSON stops generation.
+A missing extension, a non-zero exit or a reply that is not JSON stops generation. In the `message` and in the
+stderr a failure quotes, amoo masks every `--var` value and each flow variable whose name reads as a secret.
 
 ### Optional steps
 

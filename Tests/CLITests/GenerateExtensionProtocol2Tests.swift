@@ -5,6 +5,7 @@ import Foundation
 import StudioProtocol
 import TestCodeGenerator
 import TestCommons
+import TestSession
 import XCTest
 
 /// Flow-extension protocol 2 at `emit`: mapped variables reach an extension as code, and a setup reply
@@ -15,7 +16,7 @@ final class GenerateExtensionProtocol2Tests: XCTestCase {
         var version = 2
         var launchEnvironment: [String: [String: Value]] = [:]
 
-        func emit(prefix: String, request: Value) throws -> Value {
+        func emit(prefix: String, request: Value, secrets _: ArtifactRedactor) throws -> Value {
             let fields = request.objectValue ?? [:]
             requests.append((prefix, fields))
             var reply: [String: Value] = ["protocol": .int(version)]

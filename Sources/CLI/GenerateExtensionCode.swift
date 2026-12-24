@@ -4,12 +4,14 @@ import AmooTools
 import Foundation
 import StudioProtocol
 import TestCodeGenerator
+import TestSession
 
 private let logger = AmooLogger.forType(ExtensionCodeError.self)
 
 /// Asks one flow extension for test code: `amoo-ext-<prefix> emit`, with the request on stdin.
+/// `secrets` are masked in what an error quotes of the program's stderr.
 protocol FlowExtensionEmitting {
-    func emit(prefix: String, request: Value) throws -> Value
+    func emit(prefix: String, request: Value, secrets: ArtifactRedactor) throws -> Value
 }
 
 /// Runs the extension program and waits for it; `amoo generate test` is a one-shot command, so a
@@ -17,8 +19,8 @@ protocol FlowExtensionEmitting {
 struct ProcessFlowExtensionEmitter: FlowExtensionEmitting {
     var environment: [String: String] = ProcessInfo.processInfo.environment
 
-    func emit(prefix: String, request: Value) throws -> Value {
-        try ProcessFlowExtensionInvoker(environment: environment)
+    func emit(prefix: String, request: Value, secrets: ArtifactRedactor) throws -> Value {
+        try ProcessFlowExtensionInvoker(environment: environment, secrets: secrets)
             .reply(prefix: prefix, verb: "emit", request: request, protocols: flowExtensionEmitProtocols)
     }
 }
@@ -198,7 +200,8 @@ func extensionFramework(platform: Platform, toolkit: UIToolkit) -> String {
 /// statement takes the step's place so the gap fails loudly at run time.
 ///
 /// Each request carries `vars`: the flow's, as the plan recorded them, then `variables` (the
-/// command's `--var`), the same set `amoo flow` sends at `flow_start`.
+/// command's `--var`), the same set `amoo flow` sends at `flow_start`. Their secret values are masked in
+/// what an extension says; the code it writes is kept as written.
 ///
 /// `onRefused` gets what `allowIncomplete` let through, empty when nothing was refused.
 func attachingExtensionCode(
@@ -213,6 +216,7 @@ func attachingExtensionCode(
     let context = try test.testContext.map { try Value($0) } ?? .null
     let expressions = test.testContext?.varExpressions ?? [:]
     let allVars = (plan.vars ?? [:]).merging(variables) { _, override in override }
+    let secrets = emitSecrets(planVars: plan.vars ?? [:], variables: variables)
     // A mapped variable has no literal value in the generated test, so it is only in `var_expressions`.
     let vars = Value.object(allVars.filter { expressions[$0.key] == nil }.mapValues(Value.string))
     var code = StudioExtensionCode()
@@ -229,11 +233,11 @@ func attachingExtensionCode(
             "vars": vars, "var_expressions": .object(expressions.mapValues(Value.string))
         ]
         request["step"] = step
-        let reply = try emitter.emit(prefix: prefix, request: .object(request)).objectValue ?? [:]
+        let reply = try emitter.emit(prefix: prefix, request: .object(request), secrets: secrets).objectValue ?? [:]
         let tool = step?.objectValue?["tool"]?.stringValue.map { "\(prefix).\($0)" } ?? "\(prefix) \(phase)"
         if reply["ok"]?.boolValue == false {
             let message = reply["message"]?.stringValue ?? "no reason given"
-            refusals.append(RefusedExtensionStep(id: id, step: tool, message: message))
+            refusals.append(RefusedExtensionStep(id: id, step: tool, message: secrets.redact(message)))
             return nil
         }
         if let refusal = versionOneRefusal(reply, step: step) {
@@ -274,6 +278,18 @@ func attachingExtensionCode(
     onRefused(refusals)
     logger.info("Attached extension code: prefixes=\(plan.extensionPrefixes.count) refusals=\(refusals.count)")
     return test.attachingExtensionCode(code, operations: operations)
+}
+
+/// The values an extension's words must not show, as `amoo flow` masks them: every `--var`, and every flow
+/// var whose name reads as a secret, as written and with its references filled in.
+private func emitSecrets(planVars: [String: String], variables: [String: String]) -> ArtifactRedactor {
+    var secrets = ArtifactRedactor()
+    let vars = planVars.merging(variables) { _, override in override }
+    for (name, value) in vars where variables[name] != nil || ArtifactRedactor.isSensitiveKey(name) {
+        secrets.register(value)
+        secrets.register(FlowVariableText.filling(value, from: vars))
+    }
+    return secrets
 }
 
 /// `operations` with each extension step replaced by one carrying the lines its extension wrote for

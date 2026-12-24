@@ -5,6 +5,7 @@ import Foundation
 import StudioProtocol
 import TestCodeGenerator
 import TestCommons
+import TestSession
 import XCTest
 
 /// `generate plan --from-flow` keeps a flow extension's steps, and `generate test` asks the
@@ -16,7 +17,7 @@ final class GenerateExtensionCodeTests: XCTestCase {
         var refusePhases: Set<String> = []
         var stepMembers: [String] = []
 
-        func emit(prefix: String, request: Value) throws -> Value {
+        func emit(prefix: String, request: Value, secrets _: ArtifactRedactor) throws -> Value {
             let fields = request.objectValue ?? [:]
             requests.append((prefix, fields))
             let phase = fields["phase"]?.stringValue ?? ""

@@ -5,6 +5,7 @@ import Foundation
 import StudioProtocol
 import TestCodeGenerator
 import TestCommons
+import TestSession
 import XCTest
 
 /// A flow extension's step written before the app's first launch runs before it in the generated
@@ -12,7 +13,7 @@ import XCTest
 final class PreLaunchExtensionOrderTests: XCTestCase {
     /// Each extension's setup and teardown print their phase; each step prints its tool.
     private final class Emitter: FlowExtensionEmitting, @unchecked Sendable {
-        func emit(prefix: String, request: Value) throws -> Value {
+        func emit(prefix: String, request: Value, secrets _: ArtifactRedactor) throws -> Value {
             let fields = request.objectValue ?? [:]
             let phase = fields["phase"]?.stringValue ?? ""
             let tool = fields["step"]?.objectValue?["tool"]?.stringValue
