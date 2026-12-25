@@ -1,9 +1,28 @@
 #!/bin/sh
-# This file is generated at build time, never from the checkout at MCP startup.
+# Writes the version and source identity compiled into amoo. It runs at build time, so a running
+# binary never reads them from the checkout.
 set -eu
 repo=$1
 out=$2
 mkdir -p "$out"
+
+version_file=Sources/AmooCore/Version.swift
+
+# Reduces Version.swift to what a release leaves alone: the release version, and the `current` line that
+# a release replaces with the same bare version.
+without_release_stamp() {
+    sed -E \
+        -e 's/(static let releaseVersion = )"[0-9]+\.[0-9]+\.[0-9]+"$/\1<version>/' \
+        -e 's/(static let current = )("[0-9]+\.[0-9]+\.[0-9]+"|CompiledBuildProvenance\.version \?\? releaseVersion)$/\1<version>/'
+}
+
+# Whether Version.swift differs from HEAD only by the version numbers a release stamps into it.
+only_release_stamp() {
+    [ -f "$repo/$version_file" ] || return 1
+    committed=$(git -C "$repo" show "HEAD:$version_file" 2>/dev/null) || return 1
+    [ "$(printf '%s\n' "$committed" | without_release_stamp)" = "$(without_release_stamp < "$repo/$version_file")" ]
+}
+
 commit=unknown
 fingerprint=unknown
 dirty=unknown
@@ -11,7 +30,10 @@ version=nil
 if git -C "$repo" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     commit=$(git -C "$repo" rev-parse HEAD)
     dirty=false
-    if [ -n "$(git -C "$repo" status --porcelain -- Sources Protos Package.swift Package.resolved BuildPlugins scripts/build-provenance.sh)" ]; then
+    if [ -n "$(git -C "$repo" status --porcelain -- Sources Protos Package.swift Package.resolved BuildPlugins scripts/build-provenance.sh \
+        ":(exclude)$version_file")" ]; then
+        dirty=true
+    elif [ -n "$(git -C "$repo" status --porcelain -- "$version_file")" ] && ! only_release_stamp; then
         dirty=true
     fi
     description=$(git -C "$repo" describe --tags --long --match '[0-9]*.[0-9]*.[0-9]*' --abbrev=12 2>/dev/null || true)
