@@ -77,7 +77,10 @@ final class FlowRunnerTests: XCTestCase {
         XCTAssertEqual(result.failed, 1)
         XCTAssertTrue(result.stopped)
         let calls = await executor.calls
-        XCTAssertEqual(calls.map(\.tool), ["tap_element", "take_screenshot"], "the failure's screen, then stop")
+        XCTAssertEqual(
+            calls.map(\.tool), ["tap_element", "take_screenshot", "get_view_hierarchy"],
+            "the failure's screen, then stop"
+        )
     }
 
     /// Every failed step keeps the screen as it left it, next to report.json.
@@ -91,9 +94,11 @@ final class FlowRunnerTests: XCTestCase {
         let expected = output.appending(path: "01-sign-in-failure.png").path
         XCTAssertEqual(result.steps.first?.failureScreenshot, expected)
         XCTAssertTrue(result.lines[0].contains("screenshot: \(expected)"), result.lines[0])
-        let screenshot = await executor.calls.last
-        XCTAssertEqual(screenshot?.tool, "take_screenshot")
+        let screenshot = await executor.calls.first { $0.tool == "take_screenshot" }
         XCTAssertEqual(screenshot?.arguments["output"], expected)
+        let tree = output.appending(path: "01-sign-in-failure.tree.txt").path
+        XCTAssertTrue(result.lines[0].contains("view tree: \(tree)"), result.lines[0])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: tree))
     }
 
     /// A step's `elapsed_ms` is its own time; a slow failure screenshot after it is not counted.
@@ -230,7 +235,10 @@ final class FlowRunnerTests: XCTestCase {
         XCTAssertEqual(result.failed, 1)
         XCTAssertTrue(result.lines[0].contains("nope"), result.lines[0])
         let calls = await executor.calls
-        XCTAssertEqual(calls.map(\.tool), ["take_screenshot"], "only the failure's screenshot reaches the device")
+        XCTAssertEqual(
+            calls.map(\.tool), ["take_screenshot", "get_view_hierarchy"],
+            "only the failure's capture reaches the device"
+        )
     }
 
     // MARK: - flow-only steps

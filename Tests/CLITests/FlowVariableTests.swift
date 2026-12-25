@@ -173,7 +173,11 @@ final class FlowVariableTests: XCTestCase {
         XCTAssertEqual(result.failed, 1)
         XCTAssertTrue(result.lines[0].contains("${a} -> ${b} -> ${a}"), result.lines[0])
         let calls = await executor.calls
-        XCTAssertEqual(calls.map(\.tool), ["take_screenshot"], "only the failure's screenshot reaches the device")
+        XCTAssertEqual(
+            calls.map(\.tool),
+            ["take_screenshot", "get_view_hierarchy"],
+            "only the failure's capture reaches the device"
+        )
     }
 
     func testPlanResolutionExpandsNestedFlowVariablesAndKeepsTheRest() {

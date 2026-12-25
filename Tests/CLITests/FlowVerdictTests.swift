@@ -81,7 +81,7 @@ final class FlowVerdictTests: XCTestCase {
             result.verdictLine, "Verdict: FAIL (assertion_mismatch): 0 passed, 1 failed, 0 unknown, 3 not run"
         )
         XCTAssertEqual(result.verdict.exitCode, 1)
-        XCTAssertEqual(calls, ["assert_value", "take_screenshot"])
+        XCTAssertEqual(calls, ["assert_value", "take_screenshot", "get_view_hierarchy"])
     }
 
     func testAnUnknownStepStopsTheRunEvenWhenEveryFailureContinues() async {
@@ -156,7 +156,7 @@ final class FlowVerdictTests: XCTestCase {
         XCTAssertTrue(
             result.lines[0].hasPrefix("✗ 1. assert_visible (precondition): Expected Home"), result.lines[0]
         )
-        XCTAssertEqual(calls, ["assert_visible", "take_screenshot"])
+        XCTAssertEqual(calls, ["assert_visible", "take_screenshot", "get_view_hierarchy"])
     }
 
     func testAFailedPreconditionOnAnOptionalStepStaysOptional() async {

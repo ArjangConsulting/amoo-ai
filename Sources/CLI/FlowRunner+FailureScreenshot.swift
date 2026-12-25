@@ -52,7 +52,37 @@ func captureFailureScreen(
         return FailureScreenshot(path: nil, line: "screenshot not saved: \(result.content)")
     }
     logger.info("Captured the screen after a failed step", context: "step=\(number)")
-    return FailureScreenshot(path: file.path, line: "screenshot: \(file.path)")
+    let tree = await captureFailureHierarchy(beside: file, number: number, executor: executor, context: context)
+    let treeLine = tree.map { "\n  view tree: \($0)" } ?? ""
+    return FailureScreenshot(path: file.path, line: "screenshot: \(file.path)\(treeLine)")
+}
+
+/// Saves the element tree of the screen a failed step left, as `NN-<step>-failure.tree.txt`, with the
+/// flow's secret values masked. A tree that cannot be read or written is logged and left out.
+private func captureFailureHierarchy(
+    beside screenshot: URL,
+    number: Int,
+    executor: any ToolExecutor,
+    context: FlowRunContext
+) async -> String? {
+    let result = await executor.execute(toolName: "get_view_hierarchy", arguments: [:])
+    guard !result.isError else {
+        logger.error(
+            "Could not read the view tree after a failed step",
+            error: FailureScreenshotError(message: result.content),
+            context: "step=\(number)"
+        )
+        return nil
+    }
+    let file = screenshot.deletingPathExtension().appendingPathExtension("tree.txt")
+    do {
+        try Data(context.secrets.redact(result.content).utf8).write(to: file, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+    } catch {
+        logger.error("Could not save the view tree of a failed step", error: error, context: "step=\(number)")
+        return nil
+    }
+    return file.path
 }
 
 /// With `--screenshots actions`, saves the screen before a step that can change it as
