@@ -293,21 +293,13 @@ extension CLITests {
         XCTAssertTrue(options.force)
     }
 
-    /// `booted` is `--device`'s default and what simctl accepts, but xcodebuild has no such alias:
-    /// it rejected `id=booted` outright, so every `amoo companion start` on the default device
-    /// failed. The alias must be resolved to a real UDID before it reaches xcodebuild.
-    func testCompanionResolvesBootedAliasToConcreteUDIDForXcodebuild() async throws {
+    /// `booted` is `--device`'s default, and `xcodebuild` has no such alias. A build needs no particular
+    /// simulator, so it names none and borrows no booted one.
+    func testCompanionBuildWithoutADeviceUsesAGenericSimulatorDestination() async throws {
         let companionDir = try makeTemporaryDirectory()
 
-        let simctlJSON = """
-        {"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-27-0":[
-          {"udid":"REAL-UDID-1","name":"iPhone 17 Pro","state":"Booted"},
-          {"udid":"SHUTDOWN-UDID","name":"iPhone 17","state":"Shutdown"}
-        ]}}
-        """
         let runner = MockCLIProcessRunner(results: [
             .success(.init(exitCode: 0, stdout: "generated", stderr: "")),
-            .success(.init(exitCode: 0, stdout: simctlJSON, stderr: "")),
             .success(.init(exitCode: 0, stdout: "built", stderr: ""))
         ])
         let manager = CompanionManager(processRunner: runner)
@@ -323,7 +315,7 @@ extension CLITests {
             return [command[index + 1]]
         }
 
-        XCTAssertEqual(destinations, ["platform=iOS Simulator,id=REAL-UDID-1"])
+        XCTAssertEqual(destinations, ["generic/platform=iOS Simulator"])
         XCTAssertFalse(
             destinations.contains { $0.contains("id=booted") },
             "xcodebuild must never receive the `booted` alias."

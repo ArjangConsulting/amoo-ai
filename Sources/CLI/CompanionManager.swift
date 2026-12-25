@@ -330,7 +330,6 @@ final class CompanionManager: @unchecked Sendable {
             .buildForTesting()
             .project(config.companionDir + "/AmooCompanion.xcodeproj")
             .option(.scheme(config.scheme))
-            .option(.derivedDataPath(config.companionDir + "/build"))
         if Self.buildsForAnySimulator(config) {
             // No simulator was named, so none is borrowed: another session may own the booted one, and
             // there may be none. Only the host's architecture is built, as for a named simulator.
@@ -339,6 +338,7 @@ final class CompanionManager: @unchecked Sendable {
         } else {
             build = build.option(.destination(xcodeDestination(for: config, deviceUDID: config.deviceUDID)))
         }
+        build = build.option(.derivedDataPath(config.companionDir + "/build"))
         let buildResult = try await build.run().processResult
 
         if buildResult.exitCode != 0 {
