@@ -75,6 +75,13 @@ public struct StudioTestGenerationPipeline: Sendable {
             if prepared.compiledPlan?.dismissSystemDialogs == true, !problems.isEmpty {
                 throw RepositoryTestProfile.ProfileError(problems.joined(separator: " "))
             }
+            try SharedLibraryRequirement.check(
+                context,
+                platform: prepared.platform,
+                from: contextPath.map {
+                    URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath).deletingLastPathComponent()
+                } ?? discoveryDirectory
+            )
         }
         if let testName {
             prepared = prepared.replacingName(testName)

@@ -492,7 +492,10 @@ With the library, the generated test also calls these helpers instead of pasting
 **SwiftTestCommons 0.11.0** and **KotlinTestCommons 0.4.0** or later. Older SwiftTestCommons releases
 are not supported: 0.9.0 replaced the functions the earlier output called, and 0.10.0 renamed the
 product `TestCommonsXCUI` to `SwiftTestCommonsXCUI`, so generation refuses a context that still imports
-the old name.
+the old name. On iOS and macOS, generation also reads the `Package.resolved` nearest the context file
+(beside it or in a `.xcodeproj` / `.xcworkspace` there, then in each parent up to the repository root) and
+refuses a test that uses the library when it pins an older SwiftTestCommons. A local package, a branch or
+revision pin, or no `Package.resolved` is not checked.
 
 | Step | iOS (SwiftTestCommonsXCUI) | Compose (KotlinTestCommons) |
 | --- | --- | --- |
