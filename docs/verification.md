@@ -96,8 +96,8 @@ and `arguments_delivery` with `argument_count`; they do not expose environment o
 deliver process environment. Configured Android launches force-stop before starting and deliver
 Intent extras, including argument-only launches. Environment entries are string extras under their own
 keys. One launch argument is the string extra `arg`; several are one string extra `args` holding a JSON
-array, read with `org.json.JSONArray(intent.getStringExtra("args"))`, so commas and empty values arrive
-unchanged. App support is required to consume those extras.
+array, read with `org.json.JSONArray(intent.getStringExtra("args"))`; see
+[launch arguments](device-tools.md#launch-arguments-and-environment). App support is required to consume those extras.
 Unknown providers report null fresh-process status and unknown delivery. Host delivery does not
 establish that the app consumed a flag or reached a business postcondition.
 

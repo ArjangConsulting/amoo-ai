@@ -59,6 +59,17 @@ instrumentation, then collect the Android CLI sample against the unchanged scree
 to a package or system process always use the companion because Android CLI's current `layout`
 command has no package-scoping option.
 
+## Android companion permissions
+
+The companion app (`com.amoo.companion`) declares two permissions:
+
+- `INTERNET`, for the gRPC server that the host reaches through `adb forward`.
+- `QUERY_ALL_PACKAGES`, so that on Android 11 (API 30) and later it can see the app under test and read its
+  resources. It uses them to recognize Jetpack Compose's localized "Selected" and "Not selected" descriptions.
+
+`QUERY_ALL_PACKAGES` lets the companion see every package installed on the device. It is a test tool that is
+installed on test devices only and never published to a store. The app under test needs no manifest change.
+
 ## Contributor Commands
 
 From the repo root:

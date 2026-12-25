@@ -575,6 +575,31 @@ warning. Give `position_x` and `position_y`, each from 0 to 1 across the element
 it. Generated XCUITest taps the same position; Android test generation refuses such a step, since its tests
 tap the centre. The warning needs a tree with nesting, which Android's flat inspection does not report.
 
+### Launch arguments and environment
+
+`device_launch_app` takes `launch_args` (comma-separated) and `environment` (`KEY=VALUE` pairs). On the
+command line, `--arg` and `--env` can be repeated instead:
+
+```sh
+amoo device --runtime-id <id> --json device_launch_app app_id=com.example.app --arg -uitest --arg fast --env STAGE=test
+```
+
+A comma always separates two launch arguments, also inside one `--arg`, and empty arguments are dropped. Use an
+environment variable for a value that contains a comma.
+
+- **iOS and macOS**: the app reads them from its process arguments and environment.
+- **Android**: an app has neither, so they arrive as string extras of the launch intent. The app is force-stopped
+  first. Each environment variable is an extra under its own key. One launch argument is the extra `arg`; two or
+  more are one extra `args` that holds a JSON array of strings:
+
+```kotlin
+val arguments: List<String> = intent.getStringExtra("args")
+    ?.let { json -> JSONArray(json).let { array -> List(array.length()) { array.getString(it) } } }
+    ?: listOfNotNull(intent.getStringExtra("arg"))
+```
+
+`args` is a string, not a string array, so `getStringArrayExtra("args")` returns `null`.
+
 ### Background and foreground
 
 `press_home` sends the app to the background; `activate_application` brings it back in the same

@@ -1,6 +1,6 @@
 # Amoo Mobile Testing
 
-Swift-first mobile testing infrastructure for iOS and Android, with:
+Swift-first testing infrastructure for iOS and Android apps, and experimentally for macOS apps, with:
 
 - protocol-based drivers
 - gRPC companion communication
@@ -47,7 +47,22 @@ amoo env up --platform android --avd <name> --app-id <package> --json
 `amoo env up` leases a simulator or emulator and starts its companion; pass the `runtime_id` it prints
 to `amoo device` and `amoo flow`, and release it with `amoo env down`. `amoo device` with no tool lists
 every tool and its arguments. Reusable sequences are checked-in flows (`amoo flow <file.amoo.json>`),
-which `amoo generate plan --from-flow` and `amoo generate test` turn into XCUITest or Espresso tests.
+which `amoo generate plan --from-flow` and `amoo generate test` turn into native tests:
+
+| App | Generated test |
+| --- | --- |
+| iOS | XCUITest |
+| macOS (experimental) | XCUITest with pointer and scroll-wheel input |
+| Android, View-based | Espresso |
+| Android, Jetpack Compose | Compose UI test, with `amoo generate test --ui-toolkit compose` (without it, Espresso) |
+
+**Foldables:** `get_posture` and `assert_posture` read a foldable's posture on both platforms, and `set_posture`
+folds an Android emulator or, through Xcode 27's Device Hub, an iOS simulator. Physical devices cannot be folded
+from the host. See [folding a device](docs/device-tools.md#folding-a-device).
+
+**macOS (experimental):** `--platform macos` drives apps on this Mac's own desktop. `amoo env up` does not lease
+the Mac; start its companion with `amoo companion start --platform macos` instead. See [macOS](docs/macos.md).
+
 See the [tool guide](docs/device-tools.md) and [prerequisites](docs/prerequisites.md).
 
 ## Use amoo from any AI agent
