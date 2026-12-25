@@ -1,7 +1,7 @@
 import StudioProtocol
 import TestSession
 
-/// Per-tool argument remapping for the MCP tool names that need it. Split out of
+/// Per-tool argument remapping for the device tool names that need it. Split out of
 /// `SessionPlanCompiler` to keep that type's body reviewable — these are mechanical
 /// translations, one function per tool, with no shared state.
 extension SessionPlanCompiler {
@@ -19,10 +19,10 @@ extension SessionPlanCompiler {
         return ProcessedAction(operation: operation, step: step, warnings: [])
     }
 
-    // One case per MCP tool that needs remapping; splitting the lookup would only hide the table.
+    // One case per device tool that needs remapping; splitting the lookup would only hide the table.
     // swiftlint:disable cyclomatic_complexity
 
-    /// MCP tool names that map onto Studio's codegen-facing tool vocabulary, and how their
+    /// Device tool names that map onto Studio's codegen-facing tool vocabulary, and how their
     /// arguments translate. Anything not listed here has no Studio-tool equivalent and is
     /// excluded from `compiledPlan.toolOperations` (but still included, untranslated, in the
     /// replayable `testFlow`).
@@ -60,7 +60,7 @@ extension SessionPlanCompiler {
 
     // swiftlint:enable cyclomatic_complexity
 
-    /// MCP tool names that map 1:1 onto a Studio tool with no argument remapping needed.
+    /// Device tool names that map 1:1 onto a Studio tool with no argument remapping needed.
     ///
     /// `scroll` is listed separately from `swipe_in_direction` on purpose, even though its
     /// `direction`/`distance` arguments look like a subset of the latter's. The two have *inverted*

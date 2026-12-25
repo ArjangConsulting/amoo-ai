@@ -45,9 +45,9 @@ public enum TelemetryAttribute {
 
 /// Which amoo surface is handling the current request, recorded on tool-execution spans.
 public struct TelemetryCallContext: Sendable {
-    /// `mcp`, `cli` or `flow`.
+    /// `cli` for the `amoo` executable. Tool calls with no context are recorded as `library`.
     public var surface: String
-    /// The MCP client's `clientInfo.name`, when known.
+    /// The name of the program calling amoo, when known.
     public var clientName: String?
 
     public init(surface: String, clientName: String? = nil) {

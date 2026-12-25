@@ -24,7 +24,7 @@ struct DefaultSessionBootstrapper: SessionBootstrapper {
     let screenStabilizationTimeoutSeconds: Double
     /// Cross-process device runtimes (`amoo env up`); injectable so tests never read `~/.amoo`.
     let runtimeStore: DeviceRuntimeStore
-    /// The `--port` an MCP server was started with, used for iOS sessions that name no port of
+    /// A default companion port, used for iOS sessions that name no port of
     /// their own. `nil` derives a stable per-simulator port instead (see `IOSCompanionPort`).
     let serverPort: Int?
 

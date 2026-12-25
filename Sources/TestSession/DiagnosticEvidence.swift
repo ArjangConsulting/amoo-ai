@@ -28,7 +28,7 @@ public struct DiagnosticEvidence: Codable, Sendable, Equatable {
     }
 }
 
-/// Codable JSON without a dependency on an MCP client library in persisted session artifacts.
+/// Codable JSON without a dependency on a client library in persisted session artifacts.
 indirect public enum DiagnosticValue: Codable, Sendable, Equatable {
     case object([String: Self])
     case array([Self])

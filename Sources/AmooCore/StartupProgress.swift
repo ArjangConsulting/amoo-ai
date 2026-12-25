@@ -46,7 +46,7 @@ public actor StartupOperation {
     }
 }
 
-/// Recent startups, available to clients that do not surface MCP progress notifications.
+/// Recent startups, available to clients that read startup progress after the fact.
 public actor StartupProgressStore {
     public static let shared = StartupProgressStore()
     private var operations: [StartupOperation] = []

@@ -400,7 +400,7 @@ public enum SessionPlanCompiler {
             ))
         }
 
-        // A recording made through the MCP flow keeps `compile_session_to_plan` out of its history,
+        // A recorded session keeps `compile_session_to_plan` out of its history,
         // so its `test_name` / `test_description` would otherwise be lost when `end_session` (or a
         // re-run of `amoo generate plan`) recompiles the report. Recover them from any control-plane
         // call the history still carries, so the descriptive name survives a recompile.

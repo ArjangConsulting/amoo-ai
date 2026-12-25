@@ -238,7 +238,7 @@ extension SessionPlanCompiler {
     /// The effect is that collapsing is opt-in for agent-driven recordings: nothing is silently
     /// folded away, and a caller who knows a run was a retry loop raises the window (the kept runs
     /// are reported with their gaps, so they can see what to raise it to). A human driving a
-    /// recorder directly, with no MCP hop, can still produce genuine sub-300ms hammering, which is
+    /// recorder directly, with no agent in between, can still produce genuine sub-300ms hammering, which is
     /// the case this default continues to catch.
     public static let defaultRetryTapInterval: TimeInterval = 0.3
 

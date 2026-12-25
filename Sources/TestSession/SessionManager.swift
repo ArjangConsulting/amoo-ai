@@ -1,7 +1,7 @@
 import AmooCore
 import Foundation
 
-/// Owns active sessions and bootstraps new ones. Created once per MCP server.
+/// Owns active sessions and bootstraps new ones. Created once per amoo process.
 public actor SessionManager {
     private let bootstrapper: any SessionBootstrapper
     private let idGenerator: @Sendable () -> String
@@ -258,7 +258,7 @@ public actor SessionManager {
     }
 
     /// The on-disk directory backing a session, or `nil` when no store is
-    /// configured. The MCP layer writes `plan.json` / `flow.json` here.
+    /// configured. The tool executor writes `plan.json` / `flow.json` here.
     public func sessionDirectory(for id: String) -> URL? {
         store?.directory(for: id)
     }
@@ -332,7 +332,7 @@ public actor SessionManager {
         try await bootstrapper.companionStatus(platform: platform, deviceHint: deviceHint)
     }
 
-    /// Closes every active session. Used during MCP server shutdown.
+    /// Closes every active session. Used when the process shuts down.
     /// Stops the companion left running for a device a session has ended on.
     public func stopCompanion(platform: Platform, deviceID: String) async {
         await bootstrapper.stopCompanion(platform: platform, deviceID: deviceID)

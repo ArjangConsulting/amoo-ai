@@ -41,7 +41,7 @@ enum CompanionOwnership: Equatable {
 /// started by another `amoo` process or an older build. Returns `nil` for a physical device reached
 /// through `iproxy`, on platforms without `lsof`, or when the listener cannot be inspected.
 func companionSimulatorUDID(port: Int, processRunner: any ProcessRunner) async -> String? {
-    // Absolute paths: MCP clients often spawn servers with a minimal PATH that omits /usr/sbin.
+    // Absolute paths: AI clients often run commands with a minimal PATH that omits /usr/sbin.
     guard let listing = try? await processRunner.run([
         "/usr/sbin/lsof", "-nP", "-iTCP:\(port)", "-sTCP:LISTEN", "-Fp"
     ]),

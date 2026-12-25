@@ -2,13 +2,13 @@ import Foundation
 
 /// Persists a session's recorded history to disk so `get_session_report`,
 /// `list_sessions`, and `compile_session_to_plan` still resolve a session after
-/// the MCP server process restarts — the in-memory registry does not survive one.
+/// the amoo process restarts — the in-memory registry does not survive one.
 ///
 /// Every method is best-effort: a persistence failure must never break a live
 /// session, so writes swallow their errors and reads return `nil`.
 public protocol SessionStore: Sendable {
     /// Directory that holds one session's artifacts (`report.json`, and — written
-    /// by the MCP layer — `plan.json` / `flow.json`).
+    /// by the tool executor — `plan.json` / `flow.json`).
     func directory(for sessionID: String) -> URL
 
     /// Write (or overwrite) `report.json` for this session.

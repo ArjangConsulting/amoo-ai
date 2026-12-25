@@ -37,7 +37,7 @@ extension CompanionManager {
     }
 
     /// The only companion this manager launched, for the single-companion CLI commands that wait
-    /// on "the" runner. With several tracked (an MCP server), the first stands in.
+    /// on "the" runner. With several tracked, the first stands in.
     func soleTracked() -> RunningCompanion? {
         stateLock.withLock { running.values.first }
     }

@@ -7,7 +7,7 @@ public protocol SessionStartupFailure: Error {
 }
 
 /// Produces fully configured drivers for new sessions. Implemented in the CLI
-/// layer so the MCP server stays decoupled from the build toolchain.
+/// layer so the tool executor stays decoupled from the build toolchain.
 public protocol SessionBootstrapper: Sendable {
     /// Boot/select a device, ensure the companion is reachable, install + launch
     /// the app, and return a ready-to-use driver bound to that session.
