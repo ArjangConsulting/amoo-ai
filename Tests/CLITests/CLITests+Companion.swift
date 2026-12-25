@@ -156,7 +156,7 @@ extension CLITests {
         XCTAssertEqual(
             commands,
             [
-                ["xcodegen", "generate", "--spec", companionDir + "/project.yml"],
+                ["xcodegen", "generate", "--spec=" + companionDir + "/project.yml"],
                 [
                     "xcodebuild",
                     "-project", companionDir + "/AmooCompanion.xcodeproj",

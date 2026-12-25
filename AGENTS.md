@@ -116,8 +116,9 @@ never device or runtime ids. Full contract: [`docs/init.md`](docs/init.md#contri
 Colors, prompts (text, secret, yes/no, single key, radio/checkbox menus), spinners, progress, step
 lists, live command output, tables/alerts and the REPL line editor come from
 [SwiftyTerminal](https://github.com/maniramezan/SwiftyTerminal) (`SwiftyTerminal`,
-`SwiftyTerminalLineEditor`), shared with ShipIt. Add terminal UX there, not in `Sources/CLI`. It tracks
-`branch: "main"` until `0.1.0`; while it is unpublished, resolve it from a local checkout with
+`SwiftyTerminalLineEditor`), shared with ShipIt. Add terminal UX there, not in `Sources/CLI`. It is
+pinned to a released minor version (`.upToNextMinor`), so a change there needs a SwiftyTerminal release; to try one
+first, resolve it from a local checkout with
 `swift package config set-mirror --original https://github.com/maniramezan/SwiftyTerminal.git --mirror <path>`.
 
 ## Recording → plan → generated-test pipeline

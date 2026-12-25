@@ -34,17 +34,16 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/apple/swift-crypto.git", from: "4.5.2"),
         .package(url: "https://github.com/maniramezan/SwiftTestCommons.git", from: "0.8.0"),
-        // Tracks main until the release carrying swift-syntax 604 is tagged; then pin `from:`.
-        .package(url: "https://github.com/maniramezan/SwiftyChain.git", branch: "main"),
+        .package(url: "https://github.com/maniramezan/SwiftyChain.git", from: "2.0.0"),
         // AmooLogging's Linux backend; Apple platforms log through OSLog.
         .package(url: "https://github.com/apple/swift-log.git", from: "1.16.1"),
         .package(url: "https://github.com/maniramezan/SwiftyShell.git", from: "0.7.0"),
-        // Prompts, progress, styling and line editing shared with ShipItSwifty. Tracks main until 0.1.0.
-        .package(url: "https://github.com/maniramezan/SwiftyTerminal.git", branch: "main"),
+        // Prompts, progress, styling and line editing shared with ShipItSwifty. Minor releases can break before 1.0.
+        .package(url: "https://github.com/maniramezan/SwiftyTerminal.git", .upToNextMinor(from: "0.2.0")),
         // Typed tool wrappers (xcrun/simctl, Gradle, adb, …). A minor release can break the API before 1.0.
-        .package(url: "https://github.com/ShipItSwifty/cli-wrappers.git", .upToNextMinor(from: "0.3.1")),
-        // Device, build, test, and inspection mechanisms shared with ShipItSwifty. Tracks main until 1.0.
-        .package(url: "https://github.com/ShipItSwifty/mobile-kits.git", branch: "main"),
+        .package(url: "https://github.com/ShipItSwifty/cli-wrappers.git", .upToNextMinor(from: "0.3.3")),
+        // Device, build, test, and inspection mechanisms shared with ShipItSwifty. Minor releases can break before 1.0.
+        .package(url: "https://github.com/ShipItSwifty/mobile-kits.git", .upToNextMinor(from: "0.3.3")),
         .package(url: "https://github.com/grpc/grpc-swift-2.git", from: "2.0.0"),
         // OpenTelemetry instrumentation API; AmooTelemetry provides the tracer and OTLP export.
         .package(url: "https://github.com/apple/swift-distributed-tracing.git", from: "1.7.4"),

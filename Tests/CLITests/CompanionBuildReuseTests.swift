@@ -203,6 +203,7 @@ final class CompanionBuildReuseTests: XCTestCase {
         #endif
     }
 
+    /// The simulator was already booted, so the wait has no `-b`: that would undo someone else's shutdown.
     func testSimulatorBootUsesInjectedRunnerAndWaitsForBootStatus() async throws {
         let runner = MockCLIProcessRunner(results: [
             .success(ProcessResult(exitCode: 149, stdout: "", stderr: "current state: Booted")),
@@ -215,7 +216,7 @@ final class CompanionBuildReuseTests: XCTestCase {
         let commands = await runner.recordedCommands()
         XCTAssertEqual(commands, [
             ["xcrun", "simctl", "boot", "sim-123"],
-            ["xcrun", "simctl", "bootstatus", "sim-123", "-b"]
+            ["xcrun", "simctl", "bootstatus", "sim-123"]
         ])
     }
 
@@ -232,7 +233,7 @@ final class CompanionBuildReuseTests: XCTestCase {
         config.bootSimulator = true
         try await manager.prepareSimulator(config: config)
         let commands = await runner.recordedCommands()
-        XCTAssertEqual(commands.last, ["xcrun", "simctl", "bootstatus", "sim-123", "-b"])
+        XCTAssertEqual(commands.last, ["xcrun", "simctl", "bootstatus", "sim-123"])
     }
 
     func testSimulatorBootFailureDoesNotProceedToReadiness() async {

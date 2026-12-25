@@ -97,8 +97,11 @@ final class SimctlBootTimeoutTests: XCTestCase {
 
         try await SimulatorBootRecovery.boot("SIM", shell: ShellContext(executor: executor))
 
+        // `SimulatorManager.boot` shuts down a simulator it booted and could not wait for. The recovery's own
+        // shutdown is still needed for one that was already booted, and does nothing here.
         XCTAssertEqual(executor.recordedCommands.map(\.arguments), [
-            ["simctl", "boot", "SIM"], ["simctl", "bootstatus", "SIM", "-b"], ["simctl", "shutdown", "SIM"],
+            ["simctl", "boot", "SIM"], ["simctl", "bootstatus", "SIM", "-b"],
+            ["simctl", "shutdown", "SIM"], ["simctl", "shutdown", "SIM"],
             ["simctl", "boot", "SIM"], ["simctl", "bootstatus", "SIM", "-b"]
         ])
         XCTAssertEqual(executor.recordedCommands[1].timeoutOverride, .seconds(300))

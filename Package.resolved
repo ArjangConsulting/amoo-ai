@@ -1,13 +1,13 @@
 {
-  "originHash" : "d156f0c1b84829157fe6b97452076317331995c156fda78893382a67be205407",
+  "originHash" : "6c30b49294f5b5dc6e30332170f8eaca1045063947e30aeaa6792cd412bcae84",
   "pins" : [
     {
       "identity" : "cli-wrappers",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/ShipItSwifty/cli-wrappers.git",
       "state" : {
-        "revision" : "75add33877f34e2c14ba76d6650d36202b158cad",
-        "version" : "0.3.1"
+        "revision" : "2a78f4571f649453656e2d7e0b7bb009ea2e93f8",
+        "version" : "0.3.3"
       }
     },
     {
@@ -42,8 +42,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/ShipItSwifty/mobile-kits.git",
       "state" : {
-        "branch" : "main",
-        "revision" : "5c90a4ec6a433f3511763f7f86d95c6694339bd7"
+        "revision" : "f175973766e0e0ba84bf9ce8b8209438931dfe85",
+        "version" : "0.3.3"
       }
     },
     {
@@ -276,8 +276,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/maniramezan/SwiftyChain.git",
       "state" : {
-        "branch" : "main",
-        "revision" : "4249b2103c70dddcfcae3dc855b4122a1c72bcbc"
+        "revision" : "d4cfa0121ac114c590f3dba3b298a2b5a9e33960",
+        "version" : "2.0.0"
       }
     },
     {
@@ -294,8 +294,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/maniramezan/SwiftyTerminal.git",
       "state" : {
-        "branch" : "main",
-        "revision" : "acb6c679a79f4b2b96525c502d6d4b37ad423d0d"
+        "revision" : "a5dc3156f373164d490de62d24b7509ff9ce203f",
+        "version" : "0.2.0"
       }
     }
   ],
