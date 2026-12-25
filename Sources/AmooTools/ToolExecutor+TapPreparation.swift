@@ -123,7 +123,7 @@ extension DriverToolExecutor {
             lookStarted: request.lookStarted,
             log: request.log
         )
-        guard let matched = target else {
+        guard var matched = target else {
             throw ToolExecutionError(
                 code: "element_not_found",
                 message: "tap_element failed: no element matched the selector",
@@ -133,6 +133,8 @@ extension DriverToolExecutor {
         guard matched.isVisible, matched.isEnabled else {
             return .refused(.error("tap_element failed: matched element is not visible and enabled"))
         }
+        let position = try TapPosition.parse(request.arguments)
+        matched = try position?.applied(to: matched) ?? matched
         // Independent of the preflight hierarchy read, so it overlaps it instead of adding a round trip.
         async let foregroundRead = try? await driver.currentApp().bundleID
         request.log.enter("hittable_check")
@@ -161,7 +163,9 @@ extension DriverToolExecutor {
         let settled = try await settledElement(matched, hierarchy: preflight.hierarchy) {
             try await resolveElement(selector: selector, driver: driver, appID: appID, pick: pick)
         }
-        return .ready(matched: settled, preflight: preflight, foreground: foreground)
+        return try .ready(
+            matched: position?.applied(to: settled) ?? settled, preflight: preflight, foreground: foreground
+        )
     }
 }
 

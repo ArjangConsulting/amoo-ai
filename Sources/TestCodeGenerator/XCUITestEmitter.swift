@@ -268,7 +268,7 @@ public struct XCUITestEmitter: StudioCodeEmitting {
             return try """
             \(declaration)
             \(indent)\(waitCall(.hittability, variable, operation, context: context))
-            \(indent)\(variable).tap()
+            \(indent)\(positioned(variable, operation)).tap()
             """
 
         case .setText:

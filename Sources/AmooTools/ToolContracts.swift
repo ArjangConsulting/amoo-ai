@@ -163,6 +163,10 @@ enum ToolContracts {
                     type: "boolean",
                     description: "Whether the tap point was checked against the hierarchy"
                 )
+                fields["nested_control_at_tap_point"] = .init(
+                    type: "string",
+                    description: "A control inside the target that the tap point is on, which takes the tap"
+                )
                 fields["confirmed_by"] = .init(
                     type: "string",
                     description: "expectation when a met expect_* confirmed the tap;"
@@ -255,7 +259,20 @@ struct ToolRequest: Sendable {
             "timeout_ms", "duration_ms", "character_count", "offset", "settle_timeout_ms", "hittable_timeout_ms",
             "effect_timeout_ms", "hold_ms"
         ]
-        let coordinates = ["x", "y", "from_x", "from_y", "to_x", "to_y", "latitude", "longitude", "distance", "scale"]
+        let coordinates = [
+            "x",
+            "y",
+            "from_x",
+            "from_y",
+            "to_x",
+            "to_y",
+            "latitude",
+            "longitude",
+            "distance",
+            "scale",
+            "position_x",
+            "position_y"
+        ]
         for key in nonnegative + coordinates {
             guard let raw = arguments[key] else { continue }
             guard let number = Double(raw), number.isFinite, abs(number) <= 1_000_000_000,

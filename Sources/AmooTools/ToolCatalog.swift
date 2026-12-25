@@ -130,6 +130,15 @@ extension ToolDefinition {
                 description: "Restrict to descendants of this identifier"
             )
         }
+        if name == "tap_element" {
+            for axis in ["x", "y"] {
+                copy.properties["position_\(axis)"] = .init(
+                    type: "number",
+                    description: "Where to tap across the element's frame on \(axis), 0 to 1. Give both"
+                        + " position_x and position_y; default is the element's hit point."
+                )
+            }
+        }
         if Self.pickingTools.contains(name) {
             copy.properties["index"] = .init(
                 type: "string",

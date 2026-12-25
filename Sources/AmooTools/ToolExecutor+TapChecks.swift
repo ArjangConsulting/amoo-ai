@@ -425,6 +425,10 @@ extension DriverToolExecutor {
         if let point = matched.hitPoint ?? matched.frame?.centre {
             fields["tap_point"] = .object(["x": .double(point.x), "y": .double(point.y)])
         }
+        if let warning = nestedControlWarning(context, name: name) {
+            fields["nested_control_at_tap_point"] = .string(warning.control)
+            notes.append(warning.note)
+        }
         if let dismissed = context.dismissedBlock {
             fields["hit_test"] = .string(HitTestVerdict.hittable.rawValue)
             notes.append(

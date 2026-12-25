@@ -205,7 +205,9 @@ extension CLITests {
                 "dismiss_system_dialogs=", "effect_timeout_ms=", "expect_absent=", "expect_contains_text=",
                 "expect_id=", "expect_label=", "expect_timeout_ms=",
                 "first=",
-                "hittable_timeout_ms=", "id=", "index=", "label=", "parent_id=", "response_mode=", "run_id=", "scope=",
+                "hittable_timeout_ms=", "id=", "index=", "label=", "parent_id=", "position_x=", "position_y=",
+                "response_mode=",
+                "run_id=", "scope=",
                 "timeout_ms="
             ]
         )

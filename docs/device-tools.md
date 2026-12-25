@@ -447,7 +447,9 @@ Without `--output-dir` it goes to the runtime's `run_dir`, or with no runtime to
 folder under `amoo-flow-failures/`, and the run's output prints the path either way. `--screenshots
 actions` (or the runtime's `env up --screenshots actions`) also saves each action's starting screen as
 `NN-<step>-before.png`, named in `before_screenshot`; `--screenshots off` saves neither. See
-[run screenshots](device-runtimes.md#run-screenshots).
+[run screenshots](device-runtimes.md#run-screenshots). The screen's element tree is
+saved beside it as `NN-<step>-failure.tree.txt`, with the flow's secret values masked. Like the screenshot,
+it can hold what was typed or shown, so treat the folder accordingly.
 
 A step that acts on or checks one element (`tap_element`, `set_text`, `assert_visible`, …) also
 records the type its selector resolved to as `element_type` (`button`, `textField`, …; for
@@ -566,6 +568,12 @@ control when you intend that action. A generated test does the same: XCUITest em
 helper, and Espresso and Compose call `closeSoftKeyboard()`; with `method=return` it presses the keyboard's
 return key on iOS and sends the focused field's IME action on Android. Deadlines are 12s per call; set `AMOO_RPC_TIMEOUT_SECONDS` (1–600) when a very
 large accessibility tree needs longer.
+
+`tap_element` taps the element's hit point. When that point is on a control inside the element, a switch in
+a row for example, the control takes the tap, and the result names it in `nested_control_at_tap_point` with a
+warning. Give `position_x` and `position_y`, each from 0 to 1 across the element's frame, to tap elsewhere in
+it. Generated XCUITest taps the same position; Android test generation refuses such a step, since its tests
+tap the centre. The warning needs a tree with nesting, which Android's flat inspection does not report.
 
 ### Background and foreground
 

@@ -87,7 +87,7 @@ extension XCUITestEmitter {
             return try """
             \(declaration)
             \(indent)\(waitCall(.hittability, variable, operation, context: context))
-            \(indent)\(variable).click()
+            \(indent)\(positioned(variable, operation)).click()
             """
 
         case .swipeInDirection, .scroll, .scrollToElement:

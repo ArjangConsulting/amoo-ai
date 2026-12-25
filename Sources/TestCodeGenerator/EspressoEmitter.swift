@@ -259,6 +259,7 @@ public struct EspressoEmitter: StudioCodeEmitting {
         // No `default`: adding a StudioTool case must fail to compile here until it is handled.
         switch tool {
         case .tapElement:
+            try AndroidTapPosition.refuse(operation)
             let target = try matcher(operation)
             return try """
             \(indent)\(displayedWait(target, for: operation, shared: useTestCommons))

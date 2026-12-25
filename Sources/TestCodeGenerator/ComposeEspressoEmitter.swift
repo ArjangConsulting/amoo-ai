@@ -247,6 +247,7 @@ public struct ComposeEspressoEmitter: StudioCodeEmitting {
         // No `default`: adding a StudioTool case must fail to compile here until it is handled.
         switch tool {
         case .tapElement:
+            try AndroidTapPosition.refuse(operation)
             let target = try guardedNode(operation, shared: useTestCommons)
             return "\(target.wait)\n\(indent)\(target.node).assertIsDisplayed().performClick()"
         case .setText:
