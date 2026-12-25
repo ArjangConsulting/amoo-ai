@@ -24,7 +24,7 @@ public enum TestCodeGeneratorError: Error, CustomStringConvertible, Equatable {
     /// A `varExpressions` variable in an argument that is not text, such as `timeout_ms`.
     case varExpressionInNonTextArgument(tool: String, argument: String, name: String)
     /// A finished file longer than the context's `codeStyle.maxFileLines`.
-    case fileTooLong(fileName: String, lines: Int, limit: Int)
+    case fileTooLong(fileName: String, lines: Int, limit: Int, breakdown: String)
 
     public var description: String {
         switch self {
@@ -56,8 +56,9 @@ public enum TestCodeGeneratorError: Error, CustomStringConvertible, Equatable {
                 + " substituting a weaker assertion."
         case let .unsupportedOnTarget(tool, target, reason):
             "'\(tool)' cannot be generated for \(target): \(reason)"
-        case let .fileTooLong(fileName, lines, limit):
-            "\(fileName) would have \(lines) lines, over codeStyle.maxFileLines (\(limit)). Split the flow into"
+        case let .fileTooLong(fileName, lines, limit, breakdown):
+            "\(fileName) would have \(lines) lines, over codeStyle.maxFileLines (\(limit)). \(breakdown)"
+                + " Split the flow into"
                 + " shorter flows, or paste fewer helpers: set useTestCommons, or bind the repository's own."
         }
     }

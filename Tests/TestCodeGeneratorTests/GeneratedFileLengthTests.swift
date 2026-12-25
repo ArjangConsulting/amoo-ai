@@ -118,14 +118,33 @@ final class GeneratedFileLengthTests: XCTestCase {
                 try emitter.generate(test(platform: platform, context: style(lines))).source, plain.source
             )
             XCTAssertThrowsError(try emitter.generate(test(platform: platform, context: style(lines - 1)))) { error in
-                XCTAssertEqual(
-                    error as? TestCodeGeneratorError,
-                    .fileTooLong(fileName: plain.fileName, lines: lines, limit: lines - 1)
-                )
+                guard case let .fileTooLong(name, count, limit, breakdown) = error as? TestCodeGeneratorError else {
+                    return XCTFail("\(error)")
+                }
+                XCTAssertEqual([name, "\(count)", "\(limit)"], [plain.fileName, "\(lines)", "\(lines - 1)"])
+                XCTAssertTrue(breakdown.contains("outside functions "), breakdown)
+                let numbers = breakdown.matches(of: #/ (\d+)[,.]/#).compactMap { Int($0.output.1) }
+                XCTAssertEqual(numbers.reduce(0, +), lines, breakdown)
                 XCTAssertTrue("\(error)".contains("Split the flow"), "\(error)")
                 XCTAssertTrue("\(error)".contains("useTestCommons"), "\(error)")
             }
         }
+    }
+
+    func testARefusalCountsTheWaitsAddedToAnswerPrompts() throws {
+        func refusal(binding: String) throws -> String {
+            let context = StudioTestContext(
+                waitBindings: ["waitForHittability": binding], codeStyle: .init(maxFileLines: 1)
+            )
+            let refused = test(taps: 3, context: context).answeringSystemDialogs(true)
+            var message = ""
+            XCTAssertThrowsError(try XCUITestEmitter().generate(refused)) { message = "\($0)" }
+            return message
+        }
+        let added = try refusal(binding: "await({{element}}, {{timeout}})")
+        XCTAssertTrue(added.contains("9 of them are waits that answer a system prompt"), added)
+        let answered = try refusal(binding: "await({{element}}, {{timeout}}, {{answersSystemPrompts}})")
+        XCTAssertFalse(answered.contains("waits that answer"), answered)
     }
 
     /// No file has fewer than one line, so such a limit is a mistake in the context, not a long file.
