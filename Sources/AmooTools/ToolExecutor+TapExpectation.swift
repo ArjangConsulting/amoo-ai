@@ -139,7 +139,7 @@ extension DriverToolExecutor {
             } else if !expectation.absent {
                 // Nothing like it in the capture: the usual causes are a row past the fold and a
                 // window the companion cannot read, which a probe would otherwise have to rule out.
-                note += Self.nothingSimilarNote
+                note += await screenChangeNote(context, driver: driver) ?? Self.nothingSimilarNote
             }
         }
         if let waitError {
