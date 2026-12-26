@@ -1,5 +1,5 @@
 {
-  "originHash" : "6c30b49294f5b5dc6e30332170f8eaca1045063947e30aeaa6792cd412bcae84",
+  "originHash" : "6a960ecbfeac4a455b2966b02ee65d64f1c194ccfe35bca4c08fac5471c9398c",
   "pins" : [
     {
       "identity" : "cli-wrappers",
@@ -294,8 +294,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/maniramezan/SwiftyTerminal.git",
       "state" : {
-        "revision" : "a5dc3156f373164d490de62d24b7509ff9ce203f",
-        "version" : "0.2.0"
+        "revision" : "2321db3930d3ce8c5c954928c46c581dfff3fa9d",
+        "version" : "0.3.0"
       }
     }
   ],

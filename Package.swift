@@ -39,7 +39,7 @@ let package = Package(
         .package(url: "https://github.com/apple/swift-log.git", from: "1.16.1"),
         .package(url: "https://github.com/maniramezan/SwiftyShell.git", from: "0.7.0"),
         // Prompts, progress, styling and line editing shared with ShipItSwifty. Minor releases can break before 1.0.
-        .package(url: "https://github.com/maniramezan/SwiftyTerminal.git", .upToNextMinor(from: "0.2.0")),
+        .package(url: "https://github.com/maniramezan/SwiftyTerminal.git", .upToNextMinor(from: "0.3.0")),
         // Typed tool wrappers (xcrun/simctl, Gradle, adb, …). A minor release can break the API before 1.0.
         .package(url: "https://github.com/ShipItSwifty/cli-wrappers.git", .upToNextMinor(from: "0.3.3")),
         // Device, build, test, and inspection mechanisms shared with ShipItSwifty. Minor releases can break before 1.0.
