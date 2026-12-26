@@ -48,7 +48,8 @@ extension DriverToolExecutor {
                 + " last observed \(Self.observedSummary(lastMatch, reads: reads))."
                 : "Assertion could not complete its observation after \(milliseconds)ms: "
                 + "\(observationError ?? "unknown")"
-                + " Companion/device health is unconfirmed; app postcondition remains unverified.",
+                + " Companion/device health is unconfirmed; app postcondition remains unverified."
+                + slowSnapshotHint(for: (observationError ?? "").lowercased()),
             isError: true, structuredContent: .object(fields)
         )
     }

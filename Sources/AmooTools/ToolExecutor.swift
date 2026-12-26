@@ -457,7 +457,7 @@ extension DriverToolExecutor {
     /// Explains a deadline the device missed with no one else driving it. The usual cause is an
     /// accessibility snapshot too large to finish in time — an accessibility Dynamic Type size, a
     /// long list, a deep SwiftUI tree — not a wedged companion, so say how to get past it.
-    private func slowSnapshotHint(for errorText: String) -> String {
+    func slowSnapshotHint(for errorText: String) -> String {
         guard errorText.contains("timed out") || errorText.contains("deadlineexceeded")
             || errorText.contains("deadline exceeded") else { return "" }
         return "\nThe device did not answer in time. If the screen is large or dense (accessibility text sizes,"
@@ -466,5 +466,6 @@ extension DriverToolExecutor {
             + " reset a stuck snapshot, or raise the deadline by setting"
             + " AMOO_RPC_TIMEOUT_SECONDS=<seconds> (1-600) in the environment of the amoo env up, amoo device"
             + " or amoo flow command."
+            + Self.hostLoadHint(load: Self.hostLoadAverage(), cores: ProcessInfo.processInfo.activeProcessorCount)
     }
 }
