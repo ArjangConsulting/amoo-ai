@@ -337,6 +337,14 @@ otherwise. A harness whose own waits answer prompts instead takes `{{answersSyst
 `waitBindings`, `assertionBindings` and `scrollToElement` templates (`true` when the flow asked, `false`
 otherwise); a wait template that takes it is called alone.
 
+### Names the shared library also uses
+
+In a test that imports `SwiftTestCommonsXCUI`, give your own helpers names the library does not use.
+With the same name, Swift can choose the library's method, for one when yours has one more defaulted
+parameter, and the test compiles while your code never runs. An extension member cannot be called by
+module name, so `generate test` warns when a `waitBindings` or `assertionBindings` template calls a name
+the library declares. A template that means the library's method can ignore the warning.
+
 ## Launch configuration
 
 Label-based selectors and selected-state labels depend on the app's language, locale and text

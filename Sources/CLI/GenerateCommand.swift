@@ -271,6 +271,7 @@ func generateWarnings(for test: StudioAuthoredTest, toolkitFlag: UIToolkit? = ni
         WarmRelaunchWarning.warning(for: test),
         UntranslatableStepsWarning.warning(for: test),
         DroppedWaitWarning.warning(for: test),
+        LibraryShadowWarning.warning(for: test),
         OptionalStepWarning.warning(for: test)
     ].compactMap(\.self)
     return warnings.isEmpty ? nil : warnings.joined(separator: "\n")
