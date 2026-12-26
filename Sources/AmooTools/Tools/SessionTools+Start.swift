@@ -76,7 +76,8 @@ extension SessionTools {
             ),
             "launch_args": .init(
                 type: "string",
-                description: "Comma-separated arguments passed to the app at launch. When omitted, the"
+                description: "Comma-separated arguments passed to the app at launch; a space does not separate"
+                    + " them. When omitted, the"
                     + " launchArguments of the discovered amoo.md / test context (locale and text size"
                     + " seeded by amoo init) apply; the result's launch_config_source says which."
             ),

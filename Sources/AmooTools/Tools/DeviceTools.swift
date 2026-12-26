@@ -79,7 +79,8 @@ public enum DeviceTools {
                 ),
                 "launch_args": .init(
                     type: "string",
-                    description: "Comma-separated arguments passed to the app at launch (e.g. '-uitest,fast')"
+                    description: "Comma-separated arguments passed to the app at launch (e.g. '-uitest,fast')."
+                        + " A space does not separate arguments."
                 ),
                 "environment": .init(
                     type: "string",

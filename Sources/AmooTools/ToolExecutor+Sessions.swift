@@ -134,6 +134,7 @@ extension DriverToolExecutor {
             var text = "Started session \(session.id) for \(session.appID) on \(session.platform.rawValue)"
                 + " device \(session.deviceID)."
             let warnings = [contextWarning, contentionWarning].compactMap(\.self)
+                + Self.launchArgumentWarnings(launchArgs)
             if !warnings.isEmpty {
                 summary["warnings"] = .array(warnings.map(Value.string))
                 text += warnings.map { "\n⚠️ \($0)" }.joined()

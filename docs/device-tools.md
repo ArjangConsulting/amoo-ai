@@ -585,7 +585,8 @@ amoo device --runtime-id <id> --json device_launch_app app_id=com.example.app --
 ```
 
 A comma always separates two launch arguments, also inside one `--arg`, and empty arguments are dropped. Use an
-environment variable for a value that contains a comma.
+environment variable for a value that contains a comma. A space never separates them: `-key value` is two arguments,
+`-key,value`. An argument that starts like a flag and contains a space is passed as is, with a warning.
 
 - **iOS and macOS**: the app reads them from its process arguments and environment.
 - **Android**: an app has neither, so they arrive as string extras of the launch intent. The app is force-stopped

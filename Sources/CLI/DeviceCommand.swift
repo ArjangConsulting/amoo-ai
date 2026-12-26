@@ -114,7 +114,8 @@ Environment variables:
     environment=UITEST=1,API_HOST=http://localhost:8080
 
 Launch arguments:
-  Repeat --arg once per argument, or pass launch_args=<a,b,c>.
+  Repeat --arg once per argument, or pass launch_args=<a,b,c>. A space does not
+  separate arguments: -key value is --arg -key --arg value.
 
 Live frames:
   amoo device stream [--platform ios|android] [--device <id>] [--fps <n>] streams screenshots as

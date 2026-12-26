@@ -131,7 +131,7 @@ extension DriverToolExecutor {
                 awaitingFirstReadAfterLaunch = true
             }
             result.structuredContent = .object(fields)
-            return result
+            return Self.addingLaunchArgumentWarnings(to: result, arguments: launchArgs)
 
         case "device_terminate_app":
             guard let appID = arguments["app_id"] else {
