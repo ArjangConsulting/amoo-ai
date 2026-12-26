@@ -374,6 +374,9 @@ private func planFlow(at url: URL) throws -> TestFlow {
     if let misplaced = FlowWarmRelaunch.misplaced(in: flow).first {
         throw PlanFlowRefusal(result: CLIResult(output: misplaced.line, exitCode: 65))
     }
+    if let refusal = unknownFlowToolRefusal(flow) {
+        throw PlanFlowRefusal(result: refusal)
+    }
     return flow
 }
 

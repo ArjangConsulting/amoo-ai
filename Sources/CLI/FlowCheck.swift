@@ -67,6 +67,26 @@ private let deviceToolDefinitions = Dictionary(
     ToolCatalog().toolDefinitions().map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first }
 )
 
+/// A refusal naming every step of `flow` with a tool that does not exist, or an argument its tool does
+/// not take. Flow-only and extension steps are checked elsewhere.
+func unknownFlowToolRefusal(_ flow: TestFlow) -> CLIResult? {
+    let problems = flow.steps.enumerated().flatMap { index, step -> [String] in
+        guard FlowExtensionTool(toolName: step.tool) == nil, !FlowPseudoTool.all.contains(step.tool) else {
+            return []
+        }
+        guard let definition = deviceToolDefinitions[step.tool] else {
+            return ["Step \(index + 1): unknown tool '\(step.tool)'."]
+        }
+        let accepted = Set(definition.properties.keys)
+        return step.arguments.keys.sorted().filter { !accepted.contains($0) }.map { key in
+            "Step \(index + 1): " + unknownArgumentMessage(tool: step.tool, key: key, accepted: accepted)
+        }
+    }
+    guard !problems.isEmpty else { return nil }
+    let output = problems.joined(separator: "\n") + "\nRun `amoo flow check` to see every problem."
+    return CLIResult(output: output, exitCode: 65)
+}
+
 /// Every problem in the flow `data` that a run would refuse it for or fail a step on, found without a
 /// device: unknown flow and step keys, unknown tools, arguments a tool does not take or values it
 /// rejects, and `${name}` references nothing defines. A run stops at the first of these, some only
