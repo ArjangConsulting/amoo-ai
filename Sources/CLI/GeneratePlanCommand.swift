@@ -179,8 +179,7 @@ func flowSession(
             }
             launched = true
             appID = step.arguments["app_id"] ?? appID
-            launchArguments = step.arguments["launch_args"]
-                .map { $0.split(separator: ",").map(String.init) } ?? launchArguments
+            launchArguments = step.arguments["launch_args"].map(AppLaunchArguments.parse) ?? launchArguments
             launchEnvironment = step.arguments["environment"]
                 .map { DriverToolExecutor.parseEnvironment($0) } ?? launchEnvironment
             continue

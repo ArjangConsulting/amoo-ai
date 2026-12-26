@@ -307,7 +307,7 @@ extension SessionPlanCompiler {
               launch.intent == .testStep, launch.arguments["app_id"] == appID,
               Set(launch.arguments.keys).isSubset(of: allowed)
         else { return nil }
-        let arguments = launch.arguments["launch_args"].map { $0.split(separator: ",").map(String.init) } ?? []
+        let arguments = AppLaunchArguments.parse(launch.arguments["launch_args"])
         let environment = AppLaunchEnvironment.parse(launch.arguments["environment"])
         let acknowledgement = launch.arguments.filter { $0.key == RelaunchConfiguration.warmRelaunchOKKey }
         guard arguments == session.arguments,

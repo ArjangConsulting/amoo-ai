@@ -109,8 +109,7 @@ extension DriverToolExecutor {
     /// without every caller having to remember them. The profile's environment sits beneath an
     /// explicit one key by key.
     static func launchConfiguration(arguments: [String: String], contextJSON: String?) -> LaunchConfiguration {
-        let explicitArguments: [String] = arguments["launch_args"]
-            .map { $0.split(separator: ",").map(String.init) } ?? []
+        let explicitArguments = AppLaunchArguments.parse(arguments["launch_args"])
         let explicitEnvironment = parseEnvironment(arguments["environment"])
         let profile = contextJSON.flatMap { try? JSONDecoder().decode(StudioTestContext.self, from: Data($0.utf8)) }
         let profileArguments = explicitArguments.isEmpty ? profile?.launchArguments ?? [] : []

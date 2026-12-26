@@ -152,7 +152,7 @@ private func parseDeviceToolArguments(_ remaining: [String]) -> Result<[String: 
         guard arguments["launch_args"] == nil else {
             return .failure(.malformedArgument("launch_args (duplicate --arg and structured argument)"))
         }
-        arguments["launch_args"] = launchArgs.joined(separator: ",")
+        arguments["launch_args"] = AppLaunchArguments.joined(launchArgs)
     }
 
     return .success(arguments)

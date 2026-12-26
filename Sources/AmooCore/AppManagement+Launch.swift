@@ -19,6 +19,24 @@ public enum AppLaunchEnvironment {
     }
 }
 
+/// The `launch_args` tool argument shared by live launches and recorded plans.
+public enum AppLaunchArguments {
+    /// One argument per line when `raw` holds a newline, so an argument may contain a comma;
+    /// otherwise comma-separated.
+    public static func parse(_ raw: String?) -> [String] {
+        guard let raw else { return [] }
+        let separator: Character = raw.contains("\n") ? "\n" : ","
+        return raw.split(separator: separator).map(String.init)
+    }
+
+    /// The `launch_args` value that ``parse(_:)`` reads back as `arguments`.
+    public static func joined(_ arguments: [String]) -> String {
+        guard arguments.contains(where: { $0.contains(",") }) else { return arguments.joined(separator: ",") }
+        // The trailing newline keeps a single argument from being split at its commas.
+        return arguments.map { $0 + "\n" }.joined()
+    }
+}
+
 /// A launch operation that states whether it guarantees a fresh process.
 public protocol AppLaunchReporting: Sendable {
     func launchAppWithReceipt(

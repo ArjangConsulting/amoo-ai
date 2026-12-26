@@ -115,7 +115,8 @@ Environment variables:
 
 Launch arguments:
   Repeat --arg once per argument, or pass launch_args=<a,b,c>. A space does not
-  separate arguments: -key value is --arg -key --arg value.
+  separate arguments: -key value is --arg -key --arg value. In launch_args, one argument
+  per line lets an argument hold a comma; --arg needs no such care.
 
 Live frames:
   amoo device stream [--platform ios|android] [--device <id>] [--fps <n>] streams screenshots as

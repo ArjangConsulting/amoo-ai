@@ -31,7 +31,7 @@ actor CLIStudioSessions: StudioSessionDriving {
             arguments["build_path"] = buildPath
         }
         if let launchArguments = spec.launchArguments, !launchArguments.isEmpty {
-            arguments["launch_args"] = launchArguments.joined(separator: ",")
+            arguments["launch_args"] = AppLaunchArguments.joined(launchArguments)
         }
         if let description = spec.testDescription, !description.isEmpty {
             arguments["test_description"] = description

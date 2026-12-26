@@ -110,8 +110,7 @@ extension DriverToolExecutor {
             guard let appID = arguments["app_id"] else {
                 return .error("Missing required argument: app_id")
             }
-            let launchArgs: [String] = arguments["launch_args"]
-                .map { $0.split(separator: ",").map(String.init) } ?? []
+            let launchArgs = AppLaunchArguments.parse(arguments["launch_args"])
             let env = Self.parseEnvironment(arguments["environment"])
             let receipt = try await driver.launchAppWithReceipt(appID: appID, arguments: launchArgs, environment: env)
             // Bind the launched app as the companion's target before verifying. With no target
