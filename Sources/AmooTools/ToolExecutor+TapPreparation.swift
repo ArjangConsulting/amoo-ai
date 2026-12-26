@@ -124,9 +124,10 @@ extension DriverToolExecutor {
             log: request.log
         )
         guard var matched = target else {
+            let hint = await closestLabelsHint(for: selector, driver: driver, appID: appID)
             throw ToolExecutionError(
                 code: "element_not_found",
-                message: "tap_element failed: no element matched the selector",
+                message: "tap_element failed: no element matched the selector" + hint,
                 extra: ["dispatch_status": .string("not_dispatched"), "failure_kind": .failureKind(.selectorMiss)]
             )
         }
