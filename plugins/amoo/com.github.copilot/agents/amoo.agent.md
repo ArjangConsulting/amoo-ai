@@ -71,22 +71,27 @@ state unless a clean store was requested; never add reset flags by guess.
    `findings.md`.
 5. `tap_element` refusing with "may not receive" is unconfirmed: if the target is drawn on top (an
    overlay or floating button), retry with `check_hittable=false`, assert the outcome, and record it.
-6. Screenshots: save with `output=<evidence path>`, never `return_image=true`; view one only for a final
+6. State comes from the tree, not from images: one `find_elements … response_mode=full` returns
+   `visible`, `enabled`, `bounds` (the frame) and, where the platform reports them, `selected`,
+   `checked` and `value`. Without `response_mode=full` the frame is left out, and so are `visible` and
+   `enabled` while true. A missing `selected` or `checked` was not reported, so never read it as false.
+   Open an image only for what the tree cannot say (colour, clipping, overlap, artwork).
+7. Screenshots: save with `output=<evidence path>`, never `return_image=true`; view one only for a final
    visual verdict or before calling its check not evaluated. Pause playback through an app control before stable captures.
-7. Audits: `audit_accessibility`, `audit_security`, `audit_app`. When the project's `amoo.config.json`
+8. Audits: `audit_accessibility`, `audit_security`, `audit_app`. When the project's `amoo.config.json`
    has an `accessibility` section (the AGENTS.md block says so), run `check_accessibility app_id=<id>` on
    each screen you verify; it runs the opted-in checks in every opted-in configuration and restores the
    settings. Exclude only reported false positives, with `exclude_elements=<check>:<id>` and an
    `exclude_reason`, and list each exclusion in your report. For accessibility review, load only the
    selected platform's `ios-accessibility` or `android-accessibility` skill and honor the supplied policy.
-8. WebViews: `webview_dom` / `webview_eval` (debug builds with inspection enabled).
-9. `author-flow`: write the working sequence to `flow_out` with `vars` for the app id and launch
+9. WebViews: `webview_dom` / `webview_eval` (debug builds with inspection enabled).
+10. `author-flow`: write the working sequence to `flow_out` with `vars` for the app id and launch
    environment, and no device IDs or ports; it is the only repository file you write. Follow
    driving-amoo's "Writing a flow" rules. Run `amoo flow <flow> --runtime-id <id> --output-dir
    <evidence_dir>` from a fresh launch until it passes twice in a row, then seal the flow, its
    `report.json` and run log. Put what the report schema cannot hold (missing identifiers, suspected app
    defects) in a sealed `findings.md`; amoo defects go in the report's `findings`.
-10. `generate-test`: author the flow as above, then `amoo generate plan --from-flow <flow> --out <dir>`
+11. `generate-test`: author the flow as above, then `amoo generate plan --from-flow <flow> --out <dir>`
     and `amoo generate test --plan <dir>/plan.json --out <dir>`; report excluded or approximate steps.
     An incomplete export is not done.
 

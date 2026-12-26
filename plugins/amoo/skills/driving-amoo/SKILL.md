@@ -41,6 +41,7 @@ every action to `run_dir`, for walking back a failure.
 | Confirm app identity | current_app (also names a blocking system dialog) |
 | Orient on a screen | get_screen_context; describe_screen for more |
 | Locate a target | find_elements with id, label or contains_text |
+| Read an element's state and frame | find_elements with response_mode=full (visible, enabled, bounds; selected, checked and value where reported). Without it, bounds are left out, and visible and enabled while true. Open a screenshot only for what the tree cannot say |
 | Act and confirm | tap_element with expect_id / expect_label (expect_absent=true for one that goes) |
 | Verify a postcondition | assert_visible, assert_absent, assert_enabled, assert_value, assert_selected, assert_selected_count (`parent_id` + `expected=N`; waits for the scope first), assert_checked, assert_state_description |
 | Compare screens | get_screen_context, then assert_screen_changed from_token=… |
