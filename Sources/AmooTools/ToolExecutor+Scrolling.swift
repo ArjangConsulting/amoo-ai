@@ -226,19 +226,14 @@ extension DriverToolExecutor {
     }
 
     /// The screen in the units element frames and scroll distances share: points on iOS, pixels on
-    /// Android (its frames and swipes are both in pixels, so dp are scaled back up). Best effort: an
-    /// unknown screen pages a fixed distance and never jumps.
+    /// Android. Both drivers report `widthPoints` in that unit already (Android's companion sends
+    /// pixels there), so the density is not applied to it. Best effort: an unknown screen pages a
+    /// fixed distance and never jumps.
     func screenViewport(driver: any PlatformDriver) async -> Rect? {
         await Self.withinBudget(milliseconds: 2000) {
             guard let screen = try? await driver.screenGeometry(),
                   screen.widthPoints > 0, screen.heightPoints > 0 else { return nil }
-            let framesPerUnit = await (try? driver.elementGeometry())?.framesPerUnit ?? 1
-            return Rect(
-                x: 0,
-                y: 0,
-                width: screen.widthPoints * framesPerUnit,
-                height: screen.heightPoints * framesPerUnit
-            )
+            return Rect(x: 0, y: 0, width: screen.widthPoints, height: screen.heightPoints)
         }
     }
 
