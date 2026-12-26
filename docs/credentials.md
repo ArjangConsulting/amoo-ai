@@ -9,7 +9,7 @@ accounts in a checked-in **`amoo.config.json`**; the agent passes a reference,
 A person runs `amoo credentials add` in a terminal (guided `amoo init` offers the same step). It asks
 for a profile name, the app ids the account may sign in to, where the values should live, the sign-in
 name (any text: an email, a username, a phone number) and password, and any
-launch environment amoo must have set, then writes the profile to the nearest `amoo.config.json` (the
+[launch environment](#launch-environment-requirement) amoo must have set, then writes the profile to the nearest `amoo.config.json` (the
 repository root when there is none). You choose where the values live:
 
 | Storage | What is saved | Use it for | Trade-off |
@@ -37,6 +37,26 @@ plain text for accounts that are safe to share.
 rebuilt binary (a local debug build) has a new signature: macOS asks again, and an agent's read reports
 `blocked: credential store locked` after 10 seconds instead of waiting. Run `amoo credentials check` and
 choose **Always Allow**. Environment variables and plain text never need approval.
+
+## Launch environment requirement
+
+`requires_launch_env` is optional. It ties an account to how the app was launched, so that, for
+example, a staging account is not typed into a build pointed at production.
+
+**You need it** only when the app chooses its backend from its launch environment (process environment
+on iOS, string Intent extras on Android). If the backend is fixed when the app is built, separate bundle
+or package ids in `apps` do this job: press Enter.
+
+| Answer to the `amoo credentials add` question | amoo fills the account only when it launched the app with |
+| --- | --- |
+| *(Enter)* | anything; there is no requirement |
+| `API_ENV=staging` | `API_ENV` equal to `staging` |
+| `FIREBASE_AUTH_EMULATOR_HOST` | `FIREBASE_AUTH_EMULATOR_HOST` set to any value |
+| `API_ENV=staging,USE_MOCKS` | both of the above forms at once |
+
+The requirement is checked, not applied: amoo does not add these variables to a launch. Pass them when
+launching, as in [Using a credential](#using-a-credential). Otherwise the sign-in reports
+`blocked: profile not allowed for <app>`.
 
 ## `amoo.config.json`
 

@@ -158,6 +158,7 @@ func runCredentialsAdd(
     case let .success(account): collected = account
     case let .failure(refusal): return refusal.result
     }
+    prompter.say(launchRequirementHelp)
     guard let launchAnswer = prompter.ask(
         "Launch environment amoo must set when it launches the app (KEY or KEY=VALUE, comma-separated; Enter for none)",
         default: "",
@@ -363,6 +364,15 @@ private func validateCredentialName(_ name: String) -> String? {
 private func parseList(_ raw: String) -> [String] {
     raw.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
 }
+
+/// Said before the launch environment question, so a person can tell whether it applies to them.
+let launchRequirementHelp = """
+Optional: a safety lock that keeps this account out of a build pointed at the wrong backend.
+Use it only if your app picks its backend from a launch environment variable, for example
+API_ENV=staging. amoo then fills this account only into an app it launched with that value.
+Otherwise press Enter. Learn more:
+https://github.com/ArjangConsulting/amoo-ai/blob/main/docs/credentials.md#launch-environment-requirement
+"""
 
 /// `KEY` means the key must be present; `KEY=VALUE` means it must equal VALUE.
 func parseLaunchRequirements(_ raw: String) -> [String: String] {
